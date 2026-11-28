@@ -6,6 +6,7 @@ import { cleanCommand } from './clean.js';
 import { devApproveCommand } from './dev-approve.js';
 import { devInitCommand } from './dev-init.js';
 import { killCommand } from './kill.js';
+import { planCommand } from './plan.js';
 import { resumeCommand } from './resume.js';
 import { statusCommand } from './status.js';
 
@@ -88,6 +89,7 @@ export const defaultCommands: CommandTable = {
   'dev-approve': devApproveCommand,
   'dev-init': devInitCommand,
   kill: killCommand,
+  plan: planCommand,
   resume: resumeCommand,
   status: statusCommand,
   help: {

@@ -87,4 +87,5 @@ The `preflight` library in [Preflight](/reference/preflight) checks a run in `pr
 
 ## Deferred
 
-- The `factory` commands `run`, `plan`, `approve` and `outcome` (`kill` is in [factory kill](/reference/kill), `resume` in [factory resume](/reference/resume), `status` in [factory status](/reference/status)); intake, routing, real gates, verifiers, reviewer and opening a draft pull request.
+- The `factory` commands `run`, `approve` and `outcome` (`plan` is in [the CLI page](/reference/cli#factory-plan-ticket), `kill` in [factory kill](/reference/kill), `resume` in [factory resume](/reference/resume), `status` in [factory status](/reference/status)). `factory plan` does the ticket intake and moves the run to `routing` as flow A; a flow classifier, real gates, verifiers, reviewer and opening a draft pull request stay deferred.
+- A later build path will call the existing `assertTicketUnchanged` with the stored `ticket.json` snapshot; `factory plan` and `runStubBuild` do not call it.

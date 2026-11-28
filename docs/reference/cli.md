@@ -18,6 +18,7 @@ factory <command> [arguments] [--json]
 | `version` | Prints `factory <version>` from `package.json`. `factory --version` is the same command. | no |
 | `clean` | Deletes worktrees 7 days after a merge or an abandon, and `ticket.json`, prompts and evidence 30 days after a run ended; prints disk use per area. See [factory clean](/reference/clean). | no |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
+| `plan <ticket>` | Runs preflight, reads the ticket into a snapshot, makes the worktree and runs the plan step, then stops at `awaiting_approval`. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
 | `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>` and `--cap +$N`. See [factory resume](/reference/resume). | yes |
 | `status [ticket]` | Lists the active and the 10 most recent runs, or only the runs of one ticket, without writing anything. See [factory status](/reference/status). | no |
 | `dev-init [path]` | Dev only. With a path, creates a throwaway factory home (marker and starter `config.yaml`). With `--sample <tag>`, unpacks the checked-in to-do sample under an existing throwaway home and writes a path-matched repo config. Path and `--sample` together are refused. Installs nothing. See [Sandbox and dev-init](/reference/sandbox). | no |
@@ -50,6 +51,17 @@ factory kill FE-123
 It stops the recorded process trees (children first, a polite stop before SIGKILL), moves the run to `killed`, writes a `killed` event and keeps the worktree. On success `next_command` is `factory resume FE-123` and the text names the ticket, that the worktree was kept, and the run folder path. Details: [factory kill](/reference/kill); to continue the run, see [`factory resume`](#factory-resume-ticket).
 
 A second `factory kill FE-123` on a run that is already `killed`, with no live matching process, exits 0, signals nothing and keeps the worktree.
+
+### `factory plan <ticket>`
+
+```sh
+cd path/to/example-frontend
+factory plan FE-123
+```
+
+`plan` finds the repo from the current folder the same way `kill` does, starts a flow A run and runs the preflight checks. It then writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), moves the run to `routing`, makes the worktree and runs the planner. The planner may change worktree `plan.md` and nothing else; the command copies it into the run folder and removes the worktree file. It runs no install and no build step.
+
+On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A stop in `breach` exits 3; any other stop before approval exits 1 as `plan_stopped`. The command has no live ticket source yet: without an injected one it is refused as `ticket_source_missing`.
 
 ### `factory resume <ticket>`
 
@@ -140,8 +152,9 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `unknown_command` | 2 | The command is not in the table | run `factory help` |
 | `unknown_flag` | 2 | A flag the command does not accept | run `factory help` |
 | `invalid_usage` | 2 | Another argument problem, for example a stray argument or a second ticket for `status` | run `factory help` |
-| `ticket_invalid` | 2 | `kill`, `resume` or `status` got a ticket that is not a slug | pass a ticket key such as `FE-123` |
-| `checkout_invalid` | 2 | `kill` or `resume` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
+| `ticket_invalid` | 2 | `kill`, `plan`, `resume` or `status` got a ticket that is not a slug | pass a ticket key such as `FE-123` |
+| `checkout_invalid` | 2 | `kill`, `plan` or `resume` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
+| `ticket_source_missing` | 2 | `plan` has no ticket source; nothing was started | none yet: there is no live ticket source |
 | `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | create the repo config file |
 | `run_not_found` | 2 | No running or stopped run for that repo and ticket; nothing was signalled | check the ticket and the checkout |
 | `run_not_resumable` | 2 | `resume` on a run that is `passed`, `refused` or `breach`; nothing was started | start a new run for the ticket |
