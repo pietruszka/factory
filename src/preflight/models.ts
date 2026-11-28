@@ -382,7 +382,7 @@ export function loadOpenCodeModelIds(
   return last;
 }
 
-function loadModelCatalogFromCli(
+export function loadModelCatalogFromCli(
   clis: string[],
   wantedByCli: Record<string, string[]>,
   env: NodeJS.ProcessEnv,
