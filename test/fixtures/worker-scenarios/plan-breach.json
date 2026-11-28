@@ -1,0 +1,1 @@
+{"edits":[{"path":"plan.md","content":"# Plan\n\nExample plan.\n"},{"path":"src/app.ts","content":"export const app = 999;\n"}]}

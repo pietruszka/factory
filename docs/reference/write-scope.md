@@ -42,7 +42,7 @@ A glob is matched against the whole worktree-relative path, with `/` separators.
 
 ## The run-folder `plan.md`
 
-The official `plan.md` lives in the [run folder](/reference/run-folder), outside the worktree. The snapshot never sees it, and the factory does not scan the run folder. The `planner` default `plan.md` covers a file of that name at the top of the worktree. A planner that changes any other worktree file is a breach.
+The official `plan.md` lives in the [run folder](/reference/run-folder), outside the worktree. The snapshot never sees it, and the factory does not scan the run folder. The `planner` default `plan.md` covers a file of that name at the top of the worktree. A planner that changes any other worktree file is a breach. After a clean planner step, the plan entry (`runPlan`, see [Run state](/reference/run-state)) copies worktree `plan.md` into the run folder and removes the worktree file. The guard still allows only that worktree path.
 
 ## Check after a step
 
