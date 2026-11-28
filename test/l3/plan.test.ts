@@ -9,6 +9,7 @@ import { defaultCommands, lookupCommand } from '../../src/cli/router.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { openEventLogReadOnly } from '../../src/event-log/open.js';
 import { FactoryError } from '../../src/platform/errors.js';
+import type { RunCommand } from '../../src/ports/run-command.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { assertTicketUnchanged } from '../../src/run-folder/intake.js';
 import { runFolderPath } from '../../src/run-folder/path.js';
@@ -22,6 +23,26 @@ import { scopeConfig } from '../support/write-scope.js';
 const SCENARIOS = join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios');
 const PLAN_BODY = '# Plan\n\nExample plan.\n';
 const SHA256 = /^[0-9a-f]{64}$/;
+const VIEW_FIXTURE = readFileSync(join(import.meta.dirname, '..', 'fixtures', 'acli', 'fe-123-view.json'), 'utf8');
+const AUTH_ARGS = ['jira', 'auth', 'status'];
+const VIEW_ARGS = ['jira', 'workitem', 'view', 'FE-123', '--json', '--fields', 'key,summary,status,description,labels,issuelinks'];
+
+/** Local fake runner: records each call and answers from a script. Throws when the script is empty. */
+function scriptedRun(replies: Array<{ stdout: string; exitCode: number }>): {
+  run: RunCommand;
+  calls: Array<[string, readonly string[]]>;
+} {
+  const calls: Array<[string, readonly string[]]> = [];
+  const run: RunCommand = (command, args) => {
+    calls.push([command, [...args]]);
+    const reply = replies.shift();
+    if (!reply) {
+      throw new Error('unexpected command');
+    }
+    return Promise.resolve(reply);
+  };
+  return { run, calls };
+}
 
 function exampleTicket() {
   return {
@@ -187,5 +208,123 @@ describe('factory plan at L3', () => {
       expect(refusal.message).toContain('factory plan FE-123');
       expect(refusal.nextCommand).toBe('factory plan FE-123');
     }
+  });
+
+  test('without an injected source, factory plan reads the ticket through acli once', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const tempDir = join(factoryHome, 'scratch');
+    mkdirSync(tempDir, { recursive: true });
+    const { run, calls } = scriptedRun([
+      { stdout: '', exitCode: 0 },
+      { stdout: VIEW_FIXTURE, exitCode: 0 },
+    ]);
+
+    const planned = await capture(['plan', 'FE-123', '--json'], {
+      cwd: checkout,
+      commands: {
+        plan: createPlanCommand({
+          deps: createFakeDeps(),
+          run,
+          runtime: ({ deps, log, spawner, processTable }) =>
+            createFakeWorkerRuntime({
+              scenario: loadScenario(join(SCENARIOS, 'plan-only.json')),
+              spawner,
+              processTable,
+              deps,
+              eventLog: log,
+            }),
+          model: 'test-model',
+          probe: probe(),
+          loadCatalog: catalogSpy().loadCatalog,
+          writeScope: { config: scopeConfig(), tempDir },
+        }),
+      },
+    });
+
+    expect(planned.exitCode, planned.stderr).toBe(0);
+    expect(parseEnvelope(planned)).toMatchObject({
+      command: 'plan',
+      ok: true,
+      next_command: 'factory approve FE-123',
+      data: { status: 'awaiting_approval', ticket: 'FE-123' },
+    });
+    expect(calls).toEqual([
+      ['acli', AUTH_ARGS],
+      ['acli', VIEW_ARGS],
+    ]);
+
+    const snapshot = JSON.parse(
+      readFileSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'ticket.json'), 'utf8'),
+    ) as { ticket: Record<string, unknown>; hash: { digest: string } };
+    expect(snapshot.ticket).toEqual({
+      key: 'FE-123',
+      summary: 'Example summary',
+      description: 'Example description.\n\n## Acceptance criteria\n\n* Example criterion.\n* Another criterion.',
+      acceptanceCriteria: '* Example criterion.\n* Another criterion.',
+      status: 'To Do',
+      labels: ['example-label'],
+      links: ['FE-456'],
+    });
+
+    const same = {
+      key: 'FE-123',
+      summary: 'Example summary',
+      description: 'Example description.\n\n## Acceptance criteria\n\n* Example criterion.\n* Another criterion.',
+      acceptanceCriteria: '* Example criterion.\n* Another criterion.',
+      status: 'To Do',
+      labels: ['example-label'],
+      links: ['FE-456'],
+    };
+    expect(() => assertTicketUnchanged(snapshot, same)).not.toThrow();
+    expect(() => assertTicketUnchanged(snapshot, { ...same, labels: ['other-label'], links: ['FE-999'] })).not.toThrow();
+    try {
+      assertTicketUnchanged(snapshot, { ...same, summary: 'Example summary changed' });
+      expect.fail('expected a FactoryError refusal');
+    } catch (error) {
+      expect(error).toBeInstanceOf(FactoryError);
+      const refusal = error as FactoryError;
+      expect(refusal.code).toBe('ticket_changed');
+      expect(refusal.exitCode).toBe(2);
+      expect(refusal.nextCommand).toBe('factory plan FE-123');
+    }
+  });
+
+  test('when acli is missing, factory plan is refused and leaves no run, run folder or worktree', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const tempDir = join(factoryHome, 'scratch');
+    mkdirSync(tempDir, { recursive: true });
+    const { run, calls } = scriptedRun([{ stdout: '', exitCode: 127 }]);
+
+    const planned = await capture(['plan', 'FE-123', '--json'], {
+      cwd: checkout,
+      commands: {
+        plan: createPlanCommand({
+          deps: createFakeDeps(),
+          run,
+          model: 'test-model',
+          probe: probe(),
+          loadCatalog: catalogSpy().loadCatalog,
+          writeScope: { config: scopeConfig(), tempDir },
+        }),
+      },
+    });
+
+    expect(planned.exitCode).toBe(2);
+    expect(parseEnvelope(planned)).toMatchObject({
+      command: 'plan',
+      ok: false,
+      next_command: null,
+      errors: [
+        {
+          code: 'ticket_source_missing',
+          message: 'acli is not installed, so factory cannot read the ticket.',
+        },
+      ],
+    });
+    expect(calls).toEqual([['acli', AUTH_ARGS]]);
+    expect(existsSync(runFolderPath(process.env, 'todo-app', 'FE-123'))).toBe(false);
+    expect(existsSync(worktreePath(process.env, 'todo-app', 'FE-123'))).toBe(false);
+    // The ticket is read before the event log opens, so no run row can exist: there is no event log at all.
+    expect(existsSync(join(factoryHome, 'factory.db'))).toBe(false);
   });
 });

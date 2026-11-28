@@ -1,0 +1,24 @@
+{
+  "key": "FE-123",
+  "fields": {
+    "summary": "Example summary",
+    "status": { "name": "To Do" },
+    "labels": ["example-label"],
+    "issuelinks": [{ "outwardIssue": { "key": "FE-456" } }],
+    "description": {
+      "type": "doc",
+      "version": 1,
+      "content": [
+        { "type": "paragraph", "content": [{ "type": "text", "text": "Example description." }] },
+        { "type": "heading", "attrs": { "level": 2 }, "content": [{ "type": "text", "text": "Acceptance criteria" }] },
+        {
+          "type": "bulletList",
+          "content": [
+            { "type": "listItem", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Example criterion." }] }] },
+            { "type": "listItem", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Another criterion." }] }] }
+          ]
+        }
+      ]
+    }
+  }
+}

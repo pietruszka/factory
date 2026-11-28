@@ -1,0 +1,154 @@
+import { FactoryError, refused } from '../platform/errors.js';
+import { runCommand, type RunCommand } from './run-command.js';
+import type { Ticket, TicketSource } from './ticket-source.js';
+
+const KEY = /^[A-Z][A-Z0-9_]+-\d+$/; // shortcut: one-letter project keys are refused; widen the regex when a real key is refused.
+const FIELDS = 'key,summary,status,description,labels,issuelinks';
+const NOT_STARTED = 127;
+
+type Json = Record<string, unknown>;
+
+function isObject(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function nodeText(node: unknown): string {
+  if (!isObject(node)) {
+    return '';
+  }
+  const children = Array.isArray(node.content) ? (node.content as unknown[]) : [];
+  const inline = () => children.map(nodeText).join('');
+  switch (node.type) {
+    case 'text':
+      return typeof node.text === 'string' ? node.text : '';
+    case 'hardBreak':
+      return '\n';
+    case 'heading': {
+      const level = isObject(node.attrs) ? node.attrs.level : undefined;
+      const k = typeof level === 'number' && level >= 1 && level <= 6 ? level : 1;
+      return `${'#'.repeat(k)} ${inline()}`;
+    }
+    case 'bulletList':
+      return children.map((child) => `* ${nodeText(child)}`).join('\n');
+    case 'doc':
+      return children.map(nodeText).filter((block) => block !== '').join('\n\n');
+    // shortcut: unknown ADF nodes contribute child text only; upgrade when a live ticket uses a node this drops.
+    default:
+      return inline();
+  }
+}
+
+function acceptanceCriteriaOf(description: string): string {
+  const lines = description.split('\n');
+  const start = lines.findIndex((line) => /^#{1,6} Acceptance criteria$/.test(line));
+  if (start === -1) {
+    return '';
+  }
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^#{1,6} /.test(line));
+  return (end === -1 ? rest : rest.slice(0, end)).join('\n').replace(/^\n+|\n+$/g, '');
+}
+
+/** Maps acli's view JSON onto a Ticket. Throws on any shape it does not accept. */
+function mapTicket(key: string, stdout: string): Ticket {
+  const root: unknown = JSON.parse(stdout);
+  if (!isObject(root) || !isObject(root.fields) || (typeof root.key === 'string' && root.key !== key)) {
+    throw new Error('shape');
+  }
+  const { summary, status, description, labels, issuelinks } = root.fields;
+  const statusName = isObject(status) ? status.name : status;
+  if (typeof summary !== 'string' || typeof statusName !== 'string' || statusName === '') {
+    throw new Error('shape');
+  }
+  if (description !== null && description !== undefined && typeof description !== 'string' && !isObject(description)) {
+    throw new Error('shape');
+  }
+  const text = description === null || description === undefined ? '' : typeof description === 'string' ? description : nodeText(description);
+  if (labels !== null && labels !== undefined && !(Array.isArray(labels) && labels.every((l) => typeof l === 'string'))) {
+    throw new Error('shape');
+  }
+  if (issuelinks !== null && issuelinks !== undefined && !Array.isArray(issuelinks)) {
+    throw new Error('shape');
+  }
+  const links = issuelinks?.flatMap((link) =>
+    [isObject(link) ? link.outwardIssue : undefined, isObject(link) ? link.inwardIssue : undefined]
+      .map((issue) => (isObject(issue) ? issue.key : undefined))
+      .filter((linked): linked is string => typeof linked === 'string'),
+  );
+  return {
+    key,
+    summary,
+    description: text,
+    acceptanceCriteria: acceptanceCriteriaOf(text),
+    status: statusName,
+    ...(labels ? { labels } : {}),
+    ...(links ? { links } : {}),
+  };
+}
+
+function notInstalled(): FactoryError {
+  return refused({
+    code: 'ticket_source_missing',
+    message: 'acli is not installed, so factory cannot read the ticket.',
+    where: 'acli',
+    next: 'Install acli, then run factory plan again.',
+  });
+}
+
+/** Read-only Jira source: `acli jira auth status`, then `acli jira workitem view`. Never logs in, never writes. */
+export function createAcliTicketSource(options: { run?: RunCommand } = {}): TicketSource {
+  const run = options.run ?? runCommand;
+  return {
+    fetchTicket: async (key) => {
+      if (!KEY.test(key)) {
+        throw refused({
+          code: 'ticket_invalid',
+          message: `The ticket "${key}" is not a Jira work item key.`,
+          where: 'ticket',
+          next: 'Pass a Jira key such as FE-123.',
+        });
+      }
+      const retry = `factory plan ${key}`;
+      const auth = await run('acli', ['jira', 'auth', 'status']);
+      if (auth.exitCode === NOT_STARTED) {
+        throw notInstalled();
+      }
+      if (auth.exitCode !== 0) {
+        throw refused({
+          code: 'ticket_source_unauthenticated',
+          message: `acli is not signed in to Jira, so factory cannot read ${key}.`,
+          where: 'acli',
+          next: 'Run `acli jira auth login` yourself, then run factory plan again.',
+        });
+      }
+      // shortcut: a started acli that exits 127 is reported as not installed; upgrade if a live read shows that.
+      const view = await run('acli', ['jira', 'workitem', 'view', key, '--json', '--fields', FIELDS]);
+      if (view.exitCode === NOT_STARTED) {
+        throw notInstalled();
+      }
+      if (view.exitCode !== 0) {
+        throw new FactoryError({
+          code: 'ticket_not_found',
+          message: `Could not read ${key}. Check the key and your access.`,
+          where: 'ticket',
+          next: `Check the key and your access, then run \`${retry}\` again.`,
+          nextCommand: retry,
+          exitCode: 2,
+        });
+      }
+      try {
+        // shortcut: stdout must be a single JSON value; upgrade when a live read shows a banner.
+        return mapTicket(key, view.stdout);
+      } catch {
+        throw new FactoryError({
+          code: 'ticket_unreadable',
+          message: `The ticket ${key} could not be read from the acli response.`,
+          where: 'ticket',
+          next: `Check that acli can show ${key}, then run \`${retry}\` again.`,
+          nextCommand: retry,
+          exitCode: 2,
+        });
+      }
+    },
+  };
+}

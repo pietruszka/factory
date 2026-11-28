@@ -61,7 +61,7 @@ factory plan FE-123
 
 `plan` finds the repo from the current folder the same way `kill` does, starts a flow A run and runs the preflight checks. It then writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), moves the run to `routing`, makes the worktree and runs the planner. The planner may change worktree `plan.md` and nothing else; the command copies it into the run folder and removes the worktree file. It runs no install and no build step.
 
-On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A stop in `breach` exits 3; any other stop before approval exits 1 as `plan_stopped`. The command has no live ticket source yet: without an injected one it is refused as `ticket_source_missing`.
+On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A stop in `breach` exits 3 as `plan_breach`. Any other stop before approval exits 1 as `plan_stopped`. The ticket is read with `acli` before the run starts, and the read is read-only. A failed read is refused and leaves no run, no run folder and no worktree. `acli` missing, not signed in, not found and unreadable are the codes `ticket_source_missing`, `ticket_source_unauthenticated`, `ticket_not_found` and `ticket_unreadable`. Factory never runs `acli jira auth login`; sign in yourself. An opt-in live read exists, see [npm scripts](/reference/scripts#ticket-live); it runs only with Piotr's approval.
 
 ### `factory resume <ticket>`
 
@@ -137,9 +137,9 @@ The output is checked against its schema (`CliOutputSchema` in `src/cli/schemas.
 | Code | Name | Meaning |
 | --- | --- | --- |
 | 0 | `ok` | Done |
-| 1 | `needsAttention` | Stopped and needs attention (not used yet) |
+| 1 | `needsAttention` | Stopped and needs attention (`plan_stopped`) |
 | 2 | `refused` | Refused, or the command was used wrongly |
-| 3 | `breach` | A safety limit was breached (not used yet) |
+| 3 | `breach` | A safety limit was breached (`plan_breach`) |
 | 4 | `internal` | Internal error: a bug in the factory |
 
 An uncaught error in a command is caught at the top and reported as `internal_error` with exit 4.
@@ -152,9 +152,14 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `unknown_command` | 2 | The command is not in the table | run `factory help` |
 | `unknown_flag` | 2 | A flag the command does not accept | run `factory help` |
 | `invalid_usage` | 2 | Another argument problem, for example a stray argument or a second ticket for `status` | run `factory help` |
-| `ticket_invalid` | 2 | `kill`, `plan`, `resume` or `status` got a ticket that is not a slug | pass a ticket key such as `FE-123` |
+| `ticket_invalid` | 2 | `kill`, `plan`, `resume` or `status` got a ticket that is not a slug, or the `acli` read got a key that is not a Jira key | pass a ticket key such as `FE-123` |
 | `checkout_invalid` | 2 | `kill`, `plan` or `resume` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
-| `ticket_source_missing` | 2 | `plan` has no ticket source; nothing was started | none yet: there is no live ticket source |
+| `ticket_source_missing` | 2 | `plan` could not start `acli`; nothing was started | install acli, then run `factory plan` again |
+| `ticket_source_unauthenticated` | 2 | `acli` is not signed in to Jira; nothing was started | run `acli jira auth login` yourself, then run `factory plan` again |
+| `ticket_not_found` | 2 | `acli` could not show the ticket; nothing was started | check the key and your access, then run `factory plan <ticket>` again |
+| `ticket_unreadable` | 2 | The `acli` response was not a ticket factory can map; nothing was started | check that `acli` can show the ticket, then run `factory plan <ticket>` again |
+| `plan_stopped` | 1 | The plan step stopped before approval | `factory status <ticket>` |
+| `plan_breach` | 3 | The plan step stopped as `breach` | `factory status <ticket>` |
 | `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | create the repo config file |
 | `run_not_found` | 2 | No running or stopped run for that repo and ticket; nothing was signalled | check the ticket and the checkout |
 | `run_not_resumable` | 2 | `resume` on a run that is `passed`, `refused` or `breach`; nothing was started | start a new run for the ticket |

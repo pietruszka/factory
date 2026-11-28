@@ -18,6 +18,7 @@ description: The only npm scripts in the factory repository.
 | `test:sample-gates` | `tsx scripts/sample-gates.ts` | Opt-in, needs network: installs the to-do sample in a temp folder and runs its gates. Not part of `test` or `test:l3`. See [Sandbox](/reference/sandbox) |
 | `check` | `typecheck && lint && test && test:l3 && build && docs:build` | All quality gates in order; stops at the first failure |
 | `sandbox:pack` | `tsx scripts/pack-todo-sandbox.ts` | Dev only: rebuilds the to-do sample zip and manifest from `scripts/sandbox/todo-app/`. See [Sandbox](/reference/sandbox) |
+| `ticket:live` | `tsx scripts/live-ticket.ts` | Opt-in, needs `FACTORY_LIVE=1`, `FACTORY_LIVE_TICKET` and a signed-in `acli`: reads one ticket twice. Not part of `test`, `test:l3` or `check` |
 | `probe` | `tsx src/probe/probe.ts` | Live CLI probe (needs `FACTORY_LIVE`) |
 | `preflight` | `tsx src/preflight/models.ts` | Model preflight |
 | `docs:dev` | `vitepress dev docs` | Local dev server with reload |
@@ -60,6 +61,12 @@ Runs every test once with Vitest 5.1.2 on the `forks` pool, capped at two worker
 ## `test:l3`
 
 Runs `scripts/run-layer.ts`, which starts `vitest run test/l3/`, prints `L3 took N s` and exits non-zero when vitest fails or the run is over its budget. The budget is 120 s, printed as `L3 took 121 s, budget 120 s` on breach. When `test/l3/` has no `*.test.ts` file, it prints `test/l3/ has no test files` and exits 1 without starting vitest. See [Testing](/reference/testing#l3-tests-and-their-budget).
+
+## `ticket:live`
+
+Reads one real Jira ticket twice through `acli` and prints whether the two reads match, plus the ticket key, status, summary and the lengths of the description and criteria (never their text). It needs `FACTORY_LIVE=1` and `FACTORY_LIVE_TICKET=<one Jira key>`; without them it stops before starting anything. It writes no file and does not touch a factory home. Exit 0 when the reads match, 1 when they differ. `npm test` and `npm run check` do not run it.
+
+Run only with Piotr's approval.
 
 ## `docs:dev`
 
