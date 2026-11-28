@@ -2,6 +2,10 @@ export interface Ticket {
   key: string;
   summary: string;
   description: string;
+  acceptanceCriteria: string;
+  status: string;
+  labels?: string[];
+  links?: string[];
 }
 
 /** Read-only view of the ticket system. It has no write method. */
