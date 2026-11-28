@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
-import type { TicketSource } from '../ports/ticket-source.js';
+import { FactoryError } from '../platform/errors.js';
+import type { Ticket, TicketSource } from '../ports/ticket-source.js';
 import { existingRunFolder, writeSecureFile } from './files.js';
 
 export interface IntakeTicketOptions {
@@ -18,6 +19,20 @@ function countedDigest(t: { summary: string; description: string; acceptanceCrit
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([key, value]) => `${JSON.stringify(key)}:${JSON.stringify(value)}`);
   return createHash('sha256').update(`{${entries.join(',')}}`, 'utf8').digest('hex');
+}
+
+/** Refuses (exit 2) when the counted fields of `ticket` no longer hash to the snapshot digest. */
+export function assertTicketUnchanged(snapshot: { hash: { digest: string } }, ticket: Ticket): void {
+  if (countedDigest(ticket) === snapshot.hash.digest) return;
+  // `refused()` cannot carry `nextCommand`, so build the exit-2 error directly.
+  throw new FactoryError({
+    code: 'ticket_changed',
+    message: `Ticket changed since the snapshot. Re-plan with factory plan ${ticket.key}.`,
+    where: 'ticket.json',
+    next: `Re-plan with factory plan ${ticket.key}.`,
+    nextCommand: `factory plan ${ticket.key}`,
+    exitCode: 2,
+  });
 }
 
 /**
