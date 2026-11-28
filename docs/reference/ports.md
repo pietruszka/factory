@@ -21,6 +21,7 @@ The core reaches outside systems only through ports: small interfaces in `src/po
 
 Each fake records every call in `calls`. Reads return what the test scripted.
 
+- `Ticket` has `key`, `summary`, `description`, `acceptanceCriteria` (one string) and `status`, plus optional `labels` and `links`.
 - `createRecordingTicketSource({ tickets })` returns the ticket for a key and records `{ method: 'fetchTicket', key }`. An unscripted key throws.
 - `createRecordingCodeHost({ pullRequests })` returns the pull request for `owner/repo#number`.
 

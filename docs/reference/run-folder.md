@@ -39,8 +39,11 @@ The writers add these files:
 | `savePrompt({ env, repo, ticket, step, prompt, extraSecrets? })` | `prompts/<step>.md` |
 | `writeEvidenceDiff({ env, repo, ticket, diff })` | `evidence/diff.patch` |
 | `writeReport({ env, log, runId, worktreePath })` | `report.md` |
+| `intakeTicket({ env, repo, ticket, source })` | `ticket.json` |
 
-`ticket.json`, `decisions.md` and `review.md` are not written by product code yet. The report only refers to them. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory dev-approve`. The writers need the folder to exist; call `createRunFolder` first.
+`decisions.md` and `review.md` are not written by product code yet. The report only refers to them. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory dev-approve`. The writers need the folder to exist; call `createRunFolder` first.
+
+`intakeTicket` fetches the ticket through a `TicketSource` and writes `ticket.json` (mode 0600) as `{ "ticket": <full Ticket>, "hash": { "algorithm": "sha256", "digest": "<64 hex chars>" } }`. The hash covers only `summary`, `description`, `acceptanceCriteria` and `status`: a canonical JSON object of those four keys (keys sorted, no insignificant whitespace, strings kept as they are), hashed as UTF-8. `key`, `labels` and `links` are stored but not counted. Nothing compares the stored hash yet.
 
 The run folder holds no checkout. No writer copies a worktree, a `.git` directory or a source tree. `createRunFolder` refuses a folder that already contains `.git`.
 
@@ -105,4 +108,4 @@ Each is a `FactoryError` with `where` and `next`.
 
 ## Not in this ticket
 
-A factory command, the inspector, worktree creation (see [Worktrees](/reference/worktrees)), the run state machine and marking a run `passed`, writing `ticket.json`, the plan itself or `plan.approved`, and opening a draft PR.
+A factory command, the inspector, worktree creation (see [Worktrees](/reference/worktrees)), the run state machine and marking a run `passed`, the plan itself or `plan.approved`, and opening a draft PR.

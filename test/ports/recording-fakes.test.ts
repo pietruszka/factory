@@ -57,7 +57,13 @@ describe('a CodeHost recording fake', () => {
 });
 
 describe('a TicketSource recording fake', () => {
-  const TICKET = { key: 'FE-123', summary: 'Example summary', description: 'Example description.' };
+  const TICKET = {
+    key: 'FE-123',
+    summary: 'Example summary',
+    description: 'Example description.',
+    acceptanceCriteria: 'Example acceptance criteria.',
+    status: 'To Do',
+  };
 
   test('returns a scripted ticket and records the fetch; it has no write method', async () => {
     const source = createRecordingTicketSource({ tickets: { 'FE-123': TICKET } });
