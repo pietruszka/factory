@@ -77,6 +77,10 @@ The `preflight` library in [Preflight](/reference/preflight) checks a run in `pr
 
 `runStubPlan` and `runStubBuild` in `src/run-state/stub-pipeline.ts` exist for tests. They drive one run with a fake worker: `preflight` to `routing` to `planning` with a stub plan step, then `awaiting_approval`. After an approval was recorded by the test (`runStubBuild` refuses with `approval_missing` without one), one stub build step runs, the later phases are entered without work, a stub diff and the report are written, and the run becomes `passed` when `canPassFromReport` allows it, or `needs_human` when it does not. A build step that fails or times out ends the run in the matching stop status.
 
+## Plan step
+
+`runPlan` in `src/run-state/plan.ts` runs the Flow A planning step for a run that is already in `routing`. It reads the `FLOW_A_PLANNING` definition and runs its one `planner` step through `runSteps` with the required `writeScope`, so the worker may change worktree `plan.md` and nothing else. The checkpoint is the existing `steps` row. After a clean step, `runPlan` copies worktree `plan.md` into the run folder, removes the worktree file, moves the run to `awaiting_approval` and returns `{ status, next, nextCommand }` with `factory approve <ticket>`. A missing worktree `plan.md` ends the run as `needs_human`. Any earlier stop, including `breach`, returns only `{ status }` and copies nothing. The stub pipeline above is unchanged.
+
 ## Retention
 
 `factory clean` reads `runs.ended_at` to age a run's artifacts and never changes a run's status; it does not call `transition`, `markStaleRuns` or `killRun`. See [factory clean](/reference/clean).
