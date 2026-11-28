@@ -9,7 +9,7 @@ The core reaches outside systems only through ports: small interfaces in `src/po
 
 | Port | What it is for | Fake | Real implementation |
 | --- | --- | --- | --- |
-| `TicketSource` | Read a ticket: `fetchTicket(key)`. No write method. | `createRecordingTicketSource` | Not yet (see Deferred) |
+| `TicketSource` | Read a ticket: `fetchTicket(key)`. No write method. | `createRecordingTicketSource` | `createAcliTicketSource` |
 | `CodeHost` | `fetchPullRequest`, `push`, `openDraftPr`. | `createRecordingCodeHost` | Not yet (see Deferred) |
 | `Spawner` | Start a child in its own process group; kill that tree. | `createFakeSpawner` | `createPosixSpawner` |
 | `ProcessTable` | Record `{ pid, command, startedAt }`; say whether a pid still runs its command. | `createFakeProcessTable` | `createPosixProcessTable` |
@@ -35,6 +35,10 @@ host.allow('push');
 await host.push({ repo: 'example-org/example-frontend', branch: 'feat/FE-123-example' });
 // host.openDraftPr(...) still throws write_not_allowed
 ```
+
+## Ticket source
+
+`createAcliTicketSource({ run? })` reads a ticket with two fixed `acli` calls and no shell: `acli jira auth status`, then `acli jira workitem view <key> --json --fields <list>`. The key must look like a Jira key (`FE-123`) or the read is refused as `ticket_invalid` before anything starts. It has no write call, never runs `acli jira auth login` and never reads a token. Errors are chosen by exit code only; see [The factory command](/reference/cli#error-codes). `run` defaults to the real runner; tests inject a fake one, so nothing in `npm test` starts `acli`.
 
 ## Spawner and ProcessTable
 
@@ -102,4 +106,4 @@ Local `git` is allowed. So are the spawn sites that existed before this ticket: 
 
 ## Deferred
 
-Not in this ticket (the worker runtime is [FAC-19](/reference/worker-runtime)): live `acli` and `gh` adapters (they come with intake and draft pull requests), the `factory kill` command and run state wiring, the screenshot, pixel-diff and region-judge ports, and moving git, install, preflight, probe and version-check onto `Spawner`. File `chmod` also stays outside `Platform`.
+Not in this ticket (the worker runtime is [FAC-19](/reference/worker-runtime)): the live `gh` adapter (it comes with draft pull requests), the `factory kill` command and run state wiring, the screenshot, pixel-diff and region-judge ports, and moving git, install, preflight, probe and version-check onto `Spawner`. File `chmod` also stays outside `Platform`.

@@ -10,7 +10,9 @@ import { FactoryError, refused } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { preflight } from '../preflight/preflight.js';
 import { loadModelCatalogFromCli, type ModelCatalogLoader } from '../preflight/models.js';
+import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
 import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
+import { runCommand, type RunCommand } from '../ports/run-command.js';
 import { createPosixSpawner, type Spawner } from '../ports/spawner.js';
 import type { TicketSource } from '../ports/ticket-source.js';
 import { createRunFolder } from '../run-folder/create.js';
@@ -32,8 +34,10 @@ import { runGitVersion, type EnvironmentProbe } from './version-check.js';
 
 export interface PlanCommandOptions {
   deps?: Deps;
-  /** The ticket system. There is no live one yet, so the command refuses without it. */
+  /** The ticket system. Without it the ticket is read through the default ticket source. */
   source?: TicketSource;
+  /** Runs the live ticket source when no `source` is injected. Ignored when `source` is given. */
+  run?: RunCommand;
   /** Receives the log the command just opened, so a fake shares that connection. */
   runtime?: (bindings: { deps: Deps; log: EventLog; spawner: Spawner; processTable: ProcessTable }) => WorkerRuntime;
   model?: string;
@@ -65,15 +69,6 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
           next: 'Pass the ticket key, for example `factory plan FE-123`.',
         });
       }
-      const { source } = options;
-      if (source === undefined) {
-        throw refused({
-          code: 'ticket_source_missing',
-          message: 'No ticket source is configured, so factory cannot read the ticket.',
-          where: 'ticket source',
-          next: 'Inject a ticket source; there is no live one yet.',
-        });
-      }
       const env = process.env;
       const deps = options.deps ?? createSystemDeps();
       const checkout = checkoutRoot(env, cwd, 'plan');
@@ -100,6 +95,9 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
       }
       const baseCommit = head.stdout;
 
+      const source = options.source ?? createAcliTicketSource({ run: options.run ?? runCommand });
+      const fetched = await source.fetchTicket(ticket);
+
       // The writer creates the event log, so it opens first.
       const log = openEventLog({ env, deps, factoryVersion: packageVersion });
       try {
@@ -120,7 +118,8 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
             run: { context, runId },
           });
           createRunFolder({ env, repo, ticket, workRepoPath: checkout });
-          await intakeTicket({ env, repo, ticket, source });
+          // Intake fetches again; this returns the ticket already read, so the source is read once.
+          await intakeTicket({ env, repo, ticket, source: { fetchTicket: () => Promise.resolve(fetched) } });
           // Every `factory plan` is flow A until a classifier exists.
           transition(context, runId, 'routing');
           createWorktree({ env, deps, log, reader, runId, repo, ticket, repoPath: checkout, baseCommit });
