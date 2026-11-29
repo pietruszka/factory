@@ -158,6 +158,12 @@ function nextActionLines(log: EventLogReadOnly, runId: string): string[] {
   return next === undefined ? [] : ['## Next action', '', next, ''];
 }
 
+/** The rule of the latest `route` event, or "not recorded". */
+function routeRule(log: EventLogReadOnly, runId: string): string {
+  const row = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'route' ORDER BY id DESC LIMIT 1", runId)[0];
+  return row === undefined ? 'not recorded' : readPayload(row, 'route').rule;
+}
+
 function formatDuration(startedAt: string | undefined, endedAt: string | undefined): string {
   if (startedAt === undefined || endedAt === undefined) {
     return 'not finished (no end time recorded)';
@@ -200,6 +206,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     '',
     `- **Flow:** ${flow}`,
     `- **Tier:** ${asText(run.tier) ?? 'not recorded'}`,
+    `- **Rule:** ${routeRule(log, runId)}`,
     '',
     '## Config',
     '',

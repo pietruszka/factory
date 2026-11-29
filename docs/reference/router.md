@@ -1,0 +1,80 @@
+---
+title: Router (FAC-70)
+description: How factory plan classifies a ticket into a flow and a tier, which rule it records, what M2 refuses, and the order of the decisions.
+---
+
+# Router
+
+`route(ticket, riskTiers)` in `src/router/route.ts` is a pure function: no I/O, no git, no model call. `factory plan` calls it once after the ticket is read and before any preflight, run folder or worktree. It records the flow and tier on the run and writes one `route` event (flow, tier, size, clarity, `ui_involvement`, `contract_need`, rule, decision, reason, next, paths). See [factory plan](/reference/cli#factory-plan-ticket).
+
+The Developer confirms the route by approving the plan. There is no separate confirmation step.
+
+## Tier of a path
+
+Paths come from the summary, description and acceptance criteria: backtick spans first, then bare words. Labels are not paths. Absolute paths, `..` segments, URLs and anything with `\`, `:` or `@` are dropped. Nothing checks that a path exists.
+
+Each path is checked against the `risk_tiers` lists of the repo config: T2 globs, then T1, then T0. Lists can overlap. The highest tier wins: T2 > T1 > T0. For example `src/readme.md` matches `**/*.md` (T0) and `src/**` (T1), so it is T1. Several paths take the highest tier.
+
+A path that no list matches is T2. A ticket with no extracted path is T2. The rule then ends in `tier:unmatched`.
+
+`risk_tiers` is required: `T0`, `T1` and `T2` must each be a non-empty list. Otherwise the run is refused as `risk_tiers_missing` before labels or paths are read. Extra keys are ignored. Run `factory init` to write the starter lists.
+
+The next action is: Run `factory init` from the work-repo checkout to write starter risk_tiers.
+
+## Flow
+
+Labels first (trimmed, lower-case, array order, the first known one wins), then keywords, then flow A. The rule is `<flow rule>+tier:<T0, T1, T2 or unmatched>`.
+
+| Label | Flow | Flow rule |
+| --- | --- | --- |
+| `flow-a` | A | `label:flow-a` |
+| `flow-b` | B | `label:flow-b` |
+| `flow-c` | C | `label:flow-c` |
+| `flow-d` | D | `label:flow-d` |
+| `flow-e` | E | `label:flow-e` |
+| `flow-f` | F | `label:flow-f` |
+| `flow-g` | G | `label:flow-g` |
+| `flow-h` | H | `label:flow-h` |
+| `bug` | E | `label:bug` |
+| `regression` | E | `label:regression` |
+| `review` | F | `label:review` |
+| `chore` | H | `label:chore` |
+| `spike` | G | `label:spike` |
+| `contract` | D | `label:contract` |
+| `refinement` | C | `label:refinement` |
+| `epic` | B | `label:epic` |
+
+Keywords are case-insensitive phrases with a non-alphanumeric boundary. Table order is priority, not the order in the text.
+
+| Phrase | Flow | Flow rule |
+| --- | --- | --- |
+| `large story` | B | `keyword:large story` |
+| `parallel worktrees` | B | `keyword:parallel worktrees` |
+| `refinement` | C | `keyword:refinement` |
+| `api contract` | D | `keyword:api contract` |
+| `regression` | E | `keyword:regression` |
+| `pull request review` | F | `keyword:pull request review` |
+| `spike` | G | `keyword:spike` |
+| `prototype` | G | `keyword:prototype` |
+| `lint autofix` | H | `keyword:lint autofix` |
+| `dependency bump` | H | `keyword:dependency bump` |
+
+No label and no keyword gives flow A with the rule `default:A`.
+
+## Decision order
+
+1. Incomplete `risk_tiers`: refused.
+2. Classify the flow and the tier.
+3. Empty acceptance criteria (whitespace counts as empty): `needs_human`, with three questions. This comes before T2 and before the flow refusals.
+4. Tier T2: refused.
+5. Flow B, C, D or G: refused.
+6. Flow E, F or H: refused as not available yet. Flow H at T1 adds: H runs only at T0.
+7. Flow A at T0 or T1: accepted.
+
+A `chore` label with a T1 path such as `src/todos.ts` is flow H at T1 with the rule `label:chore+tier:T1`, and the reason is `Flow H is not available yet. H runs only at T0.`
+
+A refused run ends as `refused` (exit 2, `route_refused`). A `needs_human` run ends with exit 1 as `route_questions`. Both write `run_stop` with the next action and create no run folder, no worktree and no worker.
+
+## Derived fields
+
+The `route` event also holds `size` (always `S`), `clarity` (`clear` or `vague`), `ui_involvement` (`ui` for a `.css`, `.scss`, `.html` or `.vue` path) and `contract_need` (`contract` for flow D). `factory status <ticket>` shows the rule and the next action. `report.md` names the rule under `## Route`.

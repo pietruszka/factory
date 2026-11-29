@@ -19,7 +19,7 @@ factory <command> [arguments] [--json]
 | `clean` | Deletes worktrees 7 days after a merge or an abandon, and `ticket.json`, prompts and evidence 30 days after a run ended; prints disk use per area. See [factory clean](/reference/clean). | no |
 | `init` | Writes a starter `config.yaml` and a starter repo config for the current checkout, never over an existing file. See [factory init](#factory-init). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
-| `plan <ticket>` | Runs preflight, reads the ticket into a snapshot, makes the worktree and runs the plan step, then stops at `awaiting_approval`. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
+| `plan <ticket>` | Classifies the ticket, then for flow A at T0 or T1 runs preflight, reads the ticket into a snapshot, makes the worktree and runs the plan step, and stops at `awaiting_approval`. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
 | `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>` and `--cap +$N`. See [factory resume](/reference/resume). | yes |
 | `status [ticket]` | Lists the active and the 10 most recent runs, or only the runs of one ticket, without writing anything. See [factory status](/reference/status). | no |
 | `dev-init [path]` | Dev only. With a path, creates a throwaway factory home (marker and starter `config.yaml`). With `--sample <tag>`, unpacks the checked-in to-do sample under an existing throwaway home and writes a path-matched repo config. Path and `--sample` together are refused. Installs nothing. See [Sandbox and dev-init](/reference/sandbox). | no |
@@ -71,7 +71,7 @@ cd path/to/example-frontend
 factory plan FE-123
 ```
 
-`plan` finds the repo from the current folder the same way `kill` does, starts a flow A run and runs the preflight checks. It then writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), moves the run to `routing`, makes the worktree and runs the planner. The planner may change worktree `plan.md` and nothing else; the command copies it into the run folder and removes the worktree file. It runs no install and no build step.
+`plan` finds the repo from the current folder the same way `kill` does and reads the ticket. It then classifies the ticket, records the flow and tier on the run, and continues only for flow A at T0 or T1: anything else is refused, and empty acceptance criteria stop with three questions, before preflight, a run folder or a worktree exists. See [Router](/reference/router). For an accepted ticket it runs the preflight checks and writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), moves the run to `routing`, makes the worktree and runs the planner. The planner may change worktree `plan.md` and nothing else; the command copies it into the run folder and removes the worktree file. It runs no install and no build step.
 
 On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A stop in `breach` exits 3 as `plan_breach`. Any other stop before approval exits 1 as `plan_stopped`. The ticket is read with `acli` before the run starts, and the read is read-only. A failed read is refused and leaves no run, no run folder and no worktree. `acli` missing, not signed in, not found and unreadable are the codes `ticket_source_missing`, `ticket_source_unauthenticated`, `ticket_not_found` and `ticket_unreadable`. Factory never runs `acli jira auth login`; sign in yourself. An opt-in live read exists, see [npm scripts](/reference/scripts#ticket-live); it runs only with Piotr's approval.
 
@@ -170,6 +170,8 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `ticket_source_unauthenticated` | 2 | `acli` is not signed in to Jira; nothing was started | run `acli jira auth login` yourself, then run `factory plan` again |
 | `ticket_not_found` | 2 | `acli` could not show the ticket; nothing was started | check the key and your access, then run `factory plan <ticket>` again |
 | `ticket_unreadable` | 2 | The `acli` response was not a ticket factory can map; nothing was started | check that `acli` can show the ticket, then run `factory plan <ticket>` again |
+| `route_refused` | 2 | `plan` refused the route: `risk_tiers` is empty or missing, tier T2, or a flow M2 does not run; no worktree was made | the line in `next`; for `risk_tiers`, run `factory init` |
+| `route_questions` | 1 | `plan` found empty acceptance criteria; the message holds three questions | answer them on the ticket, then plan again |
 | `plan_stopped` | 1 | The plan step stopped before approval | `factory status <ticket>` |
 | `plan_breach` | 3 | The plan step stopped as `breach` | `factory status <ticket>` |
 | `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | run `factory init` |

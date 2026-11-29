@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { WORKTREE_MODES } from '../config/schema.js';
 import { FactoryError } from '../platform/errors.js';
+import { FLOW_IDS, TIER_IDS } from '../router/route.js';
 import { RUN_STATUSES } from './schema.js';
 
 const text = z.string().min(1);
@@ -71,6 +72,19 @@ export const EVENT_PAYLOAD_SCHEMAS = {
       }),
     ),
     restored: z.array(z.string()),
+  }),
+  route: z.strictObject({
+    flow: z.enum(FLOW_IDS),
+    tier: z.enum(TIER_IDS),
+    size: z.literal('S'),
+    clarity: z.enum(['clear', 'vague']),
+    ui_involvement: z.enum(['none', 'ui']),
+    contract_need: z.enum(['none', 'contract']),
+    rule: text,
+    decision: z.enum(['accept', 'refused', 'needs_human']),
+    reason: text,
+    next: text,
+    paths: z.array(z.string()),
   }),
   usage: z.undefined(),
 } as const;

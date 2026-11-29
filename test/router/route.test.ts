@@ -1,0 +1,238 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, test } from 'vitest';
+
+import { STARTER_RISK_TIERS } from '../../src/config/starter.js';
+import { ROUTE_REFUSED_RISK_TIERS_NEXT } from '../../src/config/init-next.js';
+import { route } from '../../src/router/route.js';
+import type { Ticket } from '../../src/ports/ticket-source.js';
+
+const INIT_NEXT = 'Run `factory init` from the work-repo checkout to write starter risk_tiers.';
+const QUESTIONS =
+  'Acceptance criteria are empty. Ask: What should be true when this ticket is done? Which existing behaviour must stay the same? How can a tester see that it worked, without reading the diff?';
+
+function ticket(overrides: Partial<Ticket> = {}): Ticket {
+  return {
+    key: 'FE-123',
+    summary: 'Example summary',
+    description: '',
+    acceptanceCriteria: 'Example criteria',
+    status: 'To Do',
+    ...overrides,
+  };
+}
+
+const at = (path: string, overrides: Partial<Ticket> = {}) => ticket({ description: `\`${path}\``, ...overrides });
+
+test('the init next action is the FAC-69 sentence', () => {
+  expect(ROUTE_REFUSED_RISK_TIERS_NEXT).toBe(INIT_NEXT);
+});
+
+describe('route: tier of a path', () => {
+  test('highest tier wins when globs overlap', () => {
+    const result = route(at('src/readme.md'), STARTER_RISK_TIERS);
+    expect(result).toMatchObject({
+      flow: 'A',
+      tier: 'T1',
+      rule: 'default:A+tier:T1',
+      decision: 'accept',
+      reason: 'Flow A at T1.',
+      next: 'factory approve FE-123',
+      paths: ['src/readme.md'],
+      size: 'S',
+      clarity: 'clear',
+      uiInvolvement: 'none',
+      contractNeed: 'none',
+    });
+  });
+
+  test.each([
+    ['docs/guide.md', 'T0', 'default:A+tier:T0', 'Flow A at T0.'],
+    ['src/todos.ts', 'T1', 'default:A+tier:T1', 'Flow A at T1.'],
+  ])('%s is %s and accepted', (path, tier, rule, reason) => {
+    expect(route(at(path), STARTER_RISK_TIERS)).toMatchObject({ tier, rule, reason, decision: 'accept' });
+  });
+
+  test('a T2 path is refused with one line and a next action', () => {
+    expect(route(at('package.json'), STARTER_RISK_TIERS)).toMatchObject({
+      tier: 'T2',
+      rule: 'default:A+tier:T2',
+      decision: 'refused',
+      reason: 'Tier T2 is refused.',
+      next: 'M2 accepts flow A at T0 or T1 only.',
+    });
+  });
+
+  test('an unmatched path is T2', () => {
+    expect(route(at('lib/util.ts'), STARTER_RISK_TIERS)).toMatchObject({
+      tier: 'T2',
+      rule: 'default:A+tier:unmatched',
+      decision: 'refused',
+      reason: 'Tier T2 is refused.',
+    });
+  });
+
+  test('several paths take the highest tier', () => {
+    const result = route(ticket({ description: '`docs/guide.md` and `package.json`' }), STARTER_RISK_TIERS);
+    expect(result).toMatchObject({ tier: 'T2', rule: 'default:A+tier:T2', paths: ['docs/guide.md', 'package.json'] });
+  });
+
+  test('a ticket with no path is T2, and empty input yields no path', () => {
+    expect(route(ticket(), STARTER_RISK_TIERS)).toMatchObject({
+      tier: 'T2',
+      rule: 'default:A+tier:unmatched',
+      decision: 'refused',
+      paths: [],
+    });
+    expect(route(ticket({ summary: '', description: '', acceptanceCriteria: '' }), STARTER_RISK_TIERS).paths).toEqual([]);
+  });
+});
+
+describe('route: path extraction', () => {
+  test.each([
+    ['`src/todos.ts`', ['src/todos.ts']],
+    ['`./src/todos.ts`', ['src/todos.ts']],
+    ['Edit package.json now', ['package.json']],
+    ['`src/readme.md` and `docs/guide.md`', ['src/readme.md', 'docs/guide.md']],
+    ['`https://example.com/src/a.ts`', []],
+    ['`/src/todos.ts`', []],
+    ['`../src/todos.ts`', []],
+    ['`src/../todos.ts`', []],
+  ])('description %j gives %j', (description, paths) => {
+    expect(route(ticket({ description }), STARTER_RISK_TIERS).paths).toEqual(paths);
+  });
+
+  test('a label is not a path', () => {
+    expect(route(ticket({ labels: ['src/todos.ts'] }), STARTER_RISK_TIERS).paths).toEqual([]);
+  });
+});
+
+describe('route: flow', () => {
+  test('a label beats a keyword', () => {
+    const labelled = route(at('src/todos.ts', { description: '`src/todos.ts` api contract', labels: ['flow-b'] }), STARTER_RISK_TIERS);
+    expect(labelled).toMatchObject({ flow: 'B', rule: 'label:flow-b+tier:T1', decision: 'refused', reason: 'Flow B is refused.' });
+    const keyword = route(ticket({ description: '`src/todos.ts` api contract' }), STARTER_RISK_TIERS);
+    expect(keyword).toMatchObject({ flow: 'D', rule: 'keyword:api contract+tier:T1', contractNeed: 'contract' });
+  });
+
+  test('label order, keyword table order and the default', () => {
+    const in1 = (labels: string[], description = '`src/todos.ts`') =>
+      route(ticket({ description, labels }), STARTER_RISK_TIERS);
+    expect(in1(['chore', 'flow-b']).flow).toBe('H');
+    expect(in1(['m2', 'flow-b']).flow).toBe('B');
+    expect(in1([], '`src/todos.ts` spike for a large story')).toMatchObject({ flow: 'B', rule: 'keyword:large story+tier:T1' });
+    expect(in1([], '`src/todos.ts` fix the bug in review')).toMatchObject({ flow: 'A', rule: 'default:A+tier:T1' });
+  });
+
+  test.each([
+    ['flow-c', 'C'],
+    ['flow-d', 'D'],
+    ['flow-g', 'G'],
+  ])('label %s is refused as flow %s', (label, flow) => {
+    expect(route(at('src/todos.ts', { labels: [label] }), STARTER_RISK_TIERS)).toMatchObject({
+      flow,
+      decision: 'refused',
+      reason: `Flow ${flow} is refused.`,
+      next: 'M2 does not run this flow.',
+    });
+  });
+
+  test.each([
+    ['flow-e', 'E'],
+    ['flow-f', 'F'],
+  ])('label %s is not available yet', (label, flow) => {
+    expect(route(at('src/todos.ts', { labels: [label] }), STARTER_RISK_TIERS)).toMatchObject({
+      flow,
+      decision: 'refused',
+      reason: `Flow ${flow} is not available yet.`,
+      next: 'This flow is not available yet.',
+    });
+  });
+
+  test('flow H is refused, with the T0 sentence only above T0, and T2 comes first', () => {
+    const chore = (path: string) => route(at(path, { labels: ['chore'] }), STARTER_RISK_TIERS);
+    expect(chore('src/todos.ts')).toMatchObject({
+      flow: 'H',
+      tier: 'T1',
+      rule: 'label:chore+tier:T1',
+      reason: 'Flow H is not available yet. H runs only at T0.',
+    });
+    const docs = chore('docs/guide.md');
+    expect(docs).toMatchObject({ flow: 'H', tier: 'T0', reason: 'Flow H is not available yet.' });
+    expect(docs.reason).not.toContain('only at T0');
+    expect(chore('package.json')).toMatchObject({ rule: 'label:chore+tier:T2', reason: 'Tier T2 is refused.' });
+  });
+});
+
+describe('route: order of the decisions', () => {
+  test('empty acceptance criteria stop with the questions, before the T2 refusal', () => {
+    for (const acceptanceCriteria of ['', '   ']) {
+      expect(route(at('package.json', { acceptanceCriteria }), STARTER_RISK_TIERS)).toMatchObject({
+        decision: 'needs_human',
+        clarity: 'vague',
+        reason: QUESTIONS,
+        next: QUESTIONS,
+      });
+    }
+  });
+
+  test('incomplete risk_tiers come first, whatever the labels, paths or criteria', () => {
+    const incomplete = [
+      undefined,
+      {},
+      { T0: ['docs/**'], T1: [], T2: ['package.json'] },
+      { T0: ['docs/**'], T1: ['src/**'] },
+      { high: ['src/**'] },
+    ];
+    for (const tiers of incomplete) {
+      const result = route(at('src/todos.ts', { labels: ['flow-b'], acceptanceCriteria: '' }), tiers);
+      expect(result).toMatchObject({
+        flow: 'A',
+        tier: 'T2',
+        rule: 'risk_tiers_missing',
+        decision: 'refused',
+        reason: 'risk_tiers is empty or missing. T0, T1 and T2 must each be a non-empty list.',
+        next: INIT_NEXT,
+        paths: [],
+      });
+    }
+  });
+
+  test('an extra key in risk_tiers is ignored', () => {
+    const result = route(at('src/todos.ts'), { ...STARTER_RISK_TIERS, high: ['**/*'] });
+    expect(result).toMatchObject({ tier: 'T1', rule: 'default:A+tier:T1' });
+  });
+
+  test('the same ticket routes twice to the same result', () => {
+    const t = at('src/readme.md', { labels: ['m2'] });
+    expect(route(t, STARTER_RISK_TIERS)).toEqual(route(t, STARTER_RISK_TIERS));
+  });
+});
+
+describe('router docs', () => {
+  test('router docs state the overlap rule, the tables and the init sentence', () => {
+    const root = join(import.meta.dirname, '..', '..', 'docs', 'reference');
+    const router = readFileSync(join(root, 'router.md'), 'utf8');
+    for (const literal of [
+      'src/readme.md',
+      '**/*.md',
+      'src/**',
+      'T2 > T1 > T0',
+      'tier:unmatched',
+      '`chore`',
+      'large story',
+      'api contract',
+      INIT_NEXT,
+      'The Developer confirms the route by approving the plan. There is no separate confirmation step.',
+    ]) {
+      expect(router).toContain(literal);
+    }
+    expect(router).not.toContain('/Users');
+    expect(router).not.toContain('ghp_');
+    const cli = readFileSync(join(root, 'cli.md'), 'utf8');
+    expect(cli).toContain('route_refused');
+    expect(cli).toContain('route_questions');
+    expect(cli).not.toContain('starts a flow A run');
+    expect(readFileSync(join(root, 'sandbox.md'), 'utf8')).toContain('risk_tiers');
+  });
+});

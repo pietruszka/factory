@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { stringify } from 'yaml';
 
+import { STARTER_RISK_TIERS } from '../config/starter.js';
 import { runDevInit } from '../dev/dev-init.js';
 import { resolveFactoryHome } from '../dev/home.js';
 import { FactoryError, refused } from '../platform/errors.js';
@@ -27,6 +28,7 @@ const repoConfigYaml = (sandboxPath: string): string =>
       package_manager: 'npm',
       install: 'npm ci',
       gates: { lint: 'npm run lint', typecheck: 'npm run typecheck', test: 'npm test' },
+      risk_tiers: STARTER_RISK_TIERS,
     }),
   ].join('\n');
 
