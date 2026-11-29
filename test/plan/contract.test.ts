@@ -1,0 +1,221 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, test } from 'vitest';
+
+import { plannerPrompt, plannerRetryPrompt, splitCriteria, validatePlan } from '../../src/plan/contract.js';
+
+const PATH_LINES = 'allowed_paths:\n  - src/todos.ts\n';
+const DENY_LINE = 'deny_paths: []\n';
+const CHECKS = [
+  'ac_checks:',
+  '  - ac: 1',
+  '    test: "test/example.test.ts::example criterion"',
+  '  - ac: 2',
+  '    test: "test/example.test.ts::another criterion"',
+  '',
+].join('\n');
+const QUESTIONS_LINE = 'open_questions: []\n';
+
+const plan = (...front: string[]): string => `---\n${front.join('')}---\n\n# Plan\n\nExample plan.\n`;
+const CANONICAL = plan(PATH_LINES, DENY_LINE, CHECKS, QUESTIONS_LINE);
+
+const ONE = [{ ac: 1, text: 'Example criteria' }];
+const TWO = [
+  { ac: 1, text: 'Example criterion.' },
+  { ac: 2, text: 'Another criterion.' },
+];
+const check = (markdown: string, criteria = ONE, protectedGlobs: string[] = []) =>
+  validatePlan({ markdown, criteria, protectedGlobs });
+
+const PROMPT = [
+  'Read the context pack at context/pack.json. It is the only source for the ticket, the gates, the tier and the protected globs.',
+  'Write plan.md in the worktree root. Change no other file.',
+  'Start the file with YAML front matter between a line --- and a line ---. The front matter has these keys and no others:',
+  'allowed_paths: a non-empty list of paths this plan may change.',
+  'deny_paths: a list of paths this plan must not change. An empty list is allowed.',
+  'ac_checks: one entry for every acceptance criterion in the pack. An entry is { ac: <number>, test: "<file>::<name>" } or { ac: <number>, manual: "<note>" }, and not both.',
+  'open_questions: a list of { question: "<text>", blocking: true } or { question: "<text>", blocking: false }. Omit blocking to mean false. A blocking question means the plan cannot be approved.',
+  'An allowed_paths entry must not match a protected glob. Matching is the entry text against the glob. A wider entry such as src/** is not rejected for a protected path, and it does not excuse one.',
+  'Every criterion number in the pack needs an ac_checks entry with that ac. Ask a blocking question instead of guessing.',
+  '',
+  '---',
+  'allowed_paths:',
+  '  - src/todos.ts',
+  'deny_paths: []',
+  'ac_checks:',
+  '  - ac: 1',
+  '    test: "test/todos.test.ts::adds a todo"',
+  'open_questions: []',
+  '---',
+  '',
+  '# Goal',
+  '',
+  'State the goal, the steps and the assumptions in the body.',
+].join('\n');
+
+describe('splitCriteria', () => {
+  test.each([
+    ['Example criteria', [{ ac: 1, text: 'Example criteria' }]],
+    ['* Example criterion.\n* Another criterion.', TWO],
+    ['- one\n- two', [{ ac: 1, text: 'one' }, { ac: 2, text: 'two' }]],
+    ['1. one\n2) two', [{ ac: 1, text: 'one' }, { ac: 2, text: 'two' }]],
+    ['* one\ncontinued', [{ ac: 1, text: 'one\ncontinued' }]],
+    ['Note:\n* one', [{ ac: 1, text: 'one' }]],
+    ['* one\n\n* two', [{ ac: 1, text: 'one' }, { ac: 2, text: 'two' }]],
+    ['', []],
+    ['   ', []],
+  ])('splits %j into numbered criteria', (input, expected) => {
+    expect(splitCriteria(input)).toEqual(expected);
+  });
+});
+
+describe('validatePlan accepts a contract', () => {
+  test('the four keys are accepted and an extra ac entry is ignored', () => {
+    const one = check(CANONICAL);
+    expect(one).toMatchObject({ ok: true, approvable: true, questions: [], plan: { allowed_paths: ['src/todos.ts'] } });
+    expect(check(CANONICAL, TWO)).toMatchObject({ ok: true, approvable: true });
+  });
+
+  test('a key outside the four is refused, including ticket', () => {
+    expect(check(plan('ticket: FE-123\n', PATH_LINES, DENY_LINE, CHECKS, QUESTIONS_LINE))).toEqual({
+      ok: false,
+      error: 'plan.md front matter has an unknown key ticket.',
+      approvable: false,
+      questions: [],
+    });
+  });
+
+  test('the planner prompt names the pack and the front matter keys', () => {
+    expect(plannerPrompt('context/pack.json')).toBe(PROMPT);
+  });
+});
+
+describe('validatePlan rejects a plan that is not a contract', () => {
+  test.each([
+    ['# Plan\n', 'plan.md is missing front matter.'],
+    ['---', 'plan.md is missing front matter.'],
+    ['---\nallowed_paths:\n  - src/todos.ts\n', 'plan.md front matter is not closed.'],
+    ['---\nallowed_paths: [\n---\n', 'plan.md front matter is not valid YAML.'],
+    [plan(DENY_LINE, CHECKS, QUESTIONS_LINE), 'plan.md front matter is missing allowed_paths.'],
+    [plan(PATH_LINES, CHECKS, QUESTIONS_LINE), 'plan.md front matter is missing deny_paths.'],
+    [
+      plan('allowed_paths: []\n', DENY_LINE, CHECKS, QUESTIONS_LINE),
+      'plan.md front matter key allowed_paths must be a non-empty list of strings.',
+    ],
+    [
+      plan(PATH_LINES, DENY_LINE, 'ac_checks:\n  - ac: 1\n    test: "adds a todo"\n', QUESTIONS_LINE),
+      'plan.md ac_checks entry for criterion 1 test must be "<file>::<name>".',
+    ],
+  ])('rejects %j', (markdown, error) => {
+    expect(check(markdown)).toEqual({ ok: false, error, approvable: false, questions: [] });
+  });
+
+  test('the retry prompt is the prompt, a blank line and the two retry lines', () => {
+    expect(plannerRetryPrompt('context/pack.json', 'plan.md front matter is missing allowed_paths.')).toBe(
+      `${PROMPT}\n\nThe previous plan.md was rejected: plan.md front matter is missing allowed_paths.\nWrite plan.md again and fix that. Change no other file.`,
+    );
+  });
+});
+
+describe('validatePlan checks paths and criteria', () => {
+  const paths = (...entries: string[]) => `allowed_paths:\n${entries.map((entry) => `  - ${entry}\n`).join('')}`;
+  const ac1 = 'ac_checks:\n  - ac: 1\n    manual: "Open the page."\n';
+
+  test('an allowed path that matches a protected glob is refused by name', () => {
+    expect(check(plan(paths('src/todos.ts', 'src/secret.ts'), DENY_LINE, CHECKS, QUESTIONS_LINE), ONE, ['src/secret.ts'])).toMatchObject({
+      ok: false,
+      error: 'plan.md allowed_paths includes src/secret.ts, which matches a protected glob.',
+    });
+    expect(check(plan(paths('src/secret/key.ts'), DENY_LINE, CHECKS, QUESTIONS_LINE), ONE, ['src/secret/**'])).toMatchObject({
+      ok: false,
+      error: 'plan.md allowed_paths includes src/secret/key.ts, which matches a protected glob.',
+    });
+  });
+
+  test('a wider entry or an unrelated glob is accepted', () => {
+    expect(check(plan(paths('src/**'), DENY_LINE, CHECKS, QUESTIONS_LINE), ONE, ['src/secret/**'])).toMatchObject({ ok: true });
+    expect(check(plan(paths('src/secret.ts'), DENY_LINE, CHECKS, QUESTIONS_LINE), ONE, ['**/*.lock'])).toMatchObject({ ok: true });
+  });
+
+  test('a criterion without an ac_checks entry is refused by number and text', () => {
+    expect(check(plan(PATH_LINES, DENY_LINE, ac1, QUESTIONS_LINE), TWO)).toMatchObject({
+      ok: false,
+      error: 'plan.md ac_checks has no entry for criterion 2 (Another criterion.).',
+    });
+  });
+
+  test('a check for a criterion that does not exist is ignored', () => {
+    const only9 = 'ac_checks:\n  - ac: 9\n    manual: "Open the page."\n';
+    expect(check(plan(PATH_LINES, DENY_LINE, only9, QUESTIONS_LINE), [])).toMatchObject({ ok: true, approvable: true });
+  });
+});
+
+describe('validatePlan keeps one check per criterion', () => {
+  test('the returned plan drops a check for a missing criterion and a second check for the same one', () => {
+    const twice =
+      'ac_checks:\n  - ac: 1\n    manual: "First."\n  - ac: 1\n    manual: "Second."\n  - ac: 9\n    manual: "Extra."\n';
+    expect(check(plan(PATH_LINES, DENY_LINE, twice, QUESTIONS_LINE), ONE)).toMatchObject({
+      ok: true,
+      plan: { ac_checks: [{ ac: 1, manual: 'First.' }] },
+    });
+  });
+});
+
+describe('validatePlan reads blocking questions', () => {
+  const questions = (...lines: string[]) => `open_questions:\n${lines.join('')}`;
+
+  test('a blocking question is not approvable and the other question is kept as non-blocking', () => {
+    const body = plan(
+      PATH_LINES,
+      DENY_LINE,
+      CHECKS,
+      questions(
+        '  - question: "Which file owns the heading?"\n    blocking: true\n',
+        '  - question: "Is the heading level 2?"\n    blocking: false\n',
+      ),
+    );
+    expect(check(body)).toMatchObject({
+      ok: true,
+      approvable: false,
+      questions: ['Which file owns the heading?'],
+      plan: { open_questions: [{ question: 'Which file owns the heading?', blocking: true }, { question: 'Is the heading level 2?', blocking: false }] },
+    });
+  });
+
+  test('a question without blocking is not blocking', () => {
+    const body = plan(PATH_LINES, DENY_LINE, CHECKS, questions('  - question: "Is the heading level 2?"\n'));
+    expect(check(body)).toMatchObject({ ok: true, approvable: true, questions: [] });
+  });
+});
+
+describe('plan contract docs', () => {
+  test('plan contract docs state the keys, the pack, the retry and the protected limit', () => {
+    const root = join(import.meta.dirname, '..', '..', 'docs');
+    const page = readFileSync(join(root, 'reference', 'plan-contract.md'), 'utf8');
+    for (const literal of [
+      'context/pack.json',
+      'schema_version',
+      'allowed_paths',
+      'deny_paths',
+      'ac_checks',
+      'open_questions',
+      'blocking: true',
+      'plan.md front matter is missing allowed_paths.',
+      'src/**',
+      'src/secret/**',
+      'plan_invalid',
+      'does not copy it into the worktree',
+    ]) {
+      expect(page).toContain(literal);
+    }
+    expect(page).not.toContain('/Users');
+    expect(page).not.toContain('ghp_');
+    const cli = readFileSync(join(root, 'reference', 'cli.md'), 'utf8');
+    expect(cli).toContain('plan_invalid');
+    expect(cli).toContain('approvable');
+    const flow = readFileSync(join(root, 'flow.md'), 'utf8');
+    expect(flow).toContain('exactly four keys');
+    expect(flow).not.toContain('front matter (ticket, base commit)');
+    expect(readFileSync(join(root, 'reference', 'run-folder.md'), 'utf8')).toContain('context/pack.json');
+  });
+});

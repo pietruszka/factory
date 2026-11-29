@@ -1,0 +1,37 @@
+---
+title: Plan contract (FAC-71)
+description: The context pack, the four front matter keys of plan.md, how a plan is validated, the retry of one invalid plan, blocking questions and the protected-glob limit (FAC-71).
+---
+
+# Plan contract (FAC-71)
+
+`factory plan` writes a context pack, asks the planner for `plan.md`, and checks that its front matter is a contract. The code is `src/plan/contract.ts` and `src/plan/context-pack.ts`. For every step of the command, see [How factory plan runs](/reference/cli#how-factory-plan-runs).
+
+## Context pack
+
+`<run folder>/context/pack.json` (mode 0600) is written after the ticket is read and before the worktree exists. Its keys are `schema_version` (the number `1`), `key`, `summary`, `description`, `acceptance_criteria`, `criteria`, `status`, `labels`, `links`, `flow`, `tier`, `base_commit`, `gates`, `gates_cwd`, `protected_globs` and `forbidden_globs`. It holds no `secrets`, `models`, `rate_table` or `caps`. `criteria` is `{ ac, text }` numbered from 1 by `splitCriteria`: one per bullet (`-`, `*`, `1.` or `1)`), or the whole text as criterion 1 when there is no bullet.
+
+The prompt names the context pack by its absolute path and does not copy it into the worktree. A planner CLI that cannot read outside the worktree will not see the pack. That check is manual and is not a test.
+
+## Front matter
+
+`plan.md` starts with a line `---`, then YAML with exactly these keys, then a line `---`. The body is free text.
+
+| Key | Rule |
+| --- | --- |
+| `allowed_paths` | Non-empty list of non-empty strings |
+| `deny_paths` | List of non-empty strings; may be empty |
+| `ac_checks` | List of `{ ac, test }` or `{ ac, manual }`; `test` is `<file>::<name>`; one entry for every criterion |
+| `open_questions` | Optional list of `{ question, blocking }`; `blocking` defaults to false |
+
+Any other key, including `ticket`, is refused. An `ac_checks` entry for a criterion that does not exist is ignored. `validatePlan` is pure and returns the first error only, for example `plan.md front matter is missing allowed_paths.`
+
+A question with `blocking: true` means the plan cannot be approved: the run stops at `awaiting_approval`, `factory plan` exits 0 with `approvable: false` and no `next_command`, and `factory status <ticket>` says so.
+
+## Retry and failure
+
+An invalid `plan.md` is sent back once with the error in the prompt. A second invalid plan ends the run `needs_human`, exits 1 as `plan_invalid`, and leaves the bad plan in the worktree. Only a valid plan is copied into the run folder. Each check writes a `plan_contract` event.
+
+## Protected globs
+
+No `allowed_paths` entry may match a protected glob; the entry text is matched against the glob. A wider entry is not caught here: `src/**` against `src/secret/**` is accepted. Write scope still enforces protected globs when a file is written. `deny_paths` and `forbidden_globs` are recorded and not enforced yet.

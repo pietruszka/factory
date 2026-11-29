@@ -71,9 +71,74 @@ cd path/to/example-frontend
 factory plan FE-123
 ```
 
-`plan` finds the repo from the current folder the same way `kill` does and reads the ticket. It then classifies the ticket, records the flow and tier on the run, and continues only for flow A at T0 or T1: anything else is refused, and empty acceptance criteria stop with three questions, before preflight, a run folder or a worktree exists. See [Router](/reference/router). For an accepted ticket it runs the preflight checks and writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), moves the run to `routing`, makes the worktree and runs the planner. The planner may change worktree `plan.md` and nothing else; the command copies it into the run folder and removes the worktree file. It runs no install and no build step.
+`plan` finds the repo from the current folder the same way `kill` does and reads the ticket. It then classifies the ticket, records the flow and tier on the run, and continues only for flow A at T0 or T1: anything else is refused, and empty acceptance criteria stop with three questions, before preflight, a run folder or a worktree exists. See [Router](/reference/router). For an accepted ticket it runs the preflight checks and writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), writes `context/pack.json`, moves the run to `routing`, makes the worktree and runs the planner. The planner may change worktree `plan.md` and nothing else. The command validates `plan.md`, sends one invalid plan back once, copies a valid plan into the run folder and removes the worktree file. The plan step runs under the flow A caps, 5 dollars and 30 minutes. It runs no install and no build step. See [Plan contract](/reference/plan-contract).
 
-On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A stop in `breach` exits 3 as `plan_breach`. Any other stop before approval exits 1 as `plan_stopped`. The ticket is read with `acli` before the run starts, and the read is read-only. A failed read is refused and leaves no run, no run folder and no worktree. `acli` missing, not signed in, not found and unreadable are the codes `ticket_source_missing`, `ticket_source_unauthenticated`, `ticket_not_found` and `ticket_unreadable`. Factory never runs `acli jira auth login`; sign in yourself. An opt-in live read exists, see [npm scripts](/reference/scripts#ticket-live); it runs only with Piotr's approval.
+On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A plan with a blocking question also ends `awaiting_approval` and exits 0, but `data.approvable` is `false`, `data.open_questions` lists the blocking questions and there is no `next_command`. A second validation failure exits 1 as `plan_invalid`. A stop in `breach` exits 3 as `plan_breach`. A budget stop is still `plan_stopped`, with run status `budget`. The ticket is read with `acli` before the run starts, and the read is read-only. A failed read is refused and leaves no run, no run folder and no worktree. `acli` missing, not signed in, not found and unreadable are the codes `ticket_source_missing`, `ticket_source_unauthenticated`, `ticket_not_found` and `ticket_unreadable`. Factory never runs `acli jira auth login`; sign in yourself. An opt-in live read exists, see [npm scripts](/reference/scripts#ticket-live); it runs only with Piotr's approval.
+
+#### How factory plan runs
+
+Every step the command takes, with the exit code where it ends. Red boxes end the command.
+
+```mermaid
+flowchart TB
+  S(["factory plan TICKET"]) --> A["Check platform, command, Node and git, then flags and arguments"]
+  A --> B{"Ticket key is a slug?"}
+  B -->|"yes"| C["Find the checkout, name the repo, load the config"]
+  C --> D{"Planner model set?"}
+  D -->|"yes"| E["Read HEAD with git rev-parse"]
+  E --> F["Read the ticket with acli, read only"]
+  F --> G["Route the ticket, pure"]
+  G --> H["Open the event log and start the run"]
+  H --> I{"Route decision"}
+  I -->|"stop"| J["Move to routing, write the route event, set refused or needs_human, write run_stop"]
+  J --> K["Exit 2 route_refused or exit 1 route_questions. No preflight, run folder, context pack, worktree or worker"]
+  I -->|"flow A at T0 or T1"| L{"Preflight passes?"}
+  L -->|"yes"| N["Create the run folder and write ticket.json"]
+  N --> O["Write context/pack.json"]
+  O --> P["Move to routing and write the route event"]
+  P --> Q["Create the worktree"]
+  Q --> R["Planner step, write scope on, flow A caps 30 minutes and 5 dollars, usage recorded"]
+  R -->|"breach"| Sb["Exit 3 plan_breach"]
+  R -->|"budget, timeout, killed, cost_missing or other stop"| Sx["Exit 1 plan_stopped. The run status is the stop reason"]
+  R -->|"clean"| T{"Worktree plan.md exists?"}
+  T -->|"no"| Sn["Run needs_human. Exit 1 plan_stopped. No retry"]
+  T -->|"yes"| U{"plan.md valid?"}
+  U -->|"invalid, first time"| V["Send it back once: second planner step, same caps"]
+  V -->|"clean"| T
+  V -->|"breach"| Sb
+  V -->|"other stop"| Sx
+  U -->|"invalid, second time"| Y["Run needs_human. Exit 1 plan_invalid. The bad plan stays in the worktree"]
+  U -->|"valid"| Z["Copy plan.md into the run folder, remove the worktree file, move to awaiting_approval"]
+  Z --> W{"Blocking question?"}
+  W -->|"no"| Ok1["Exit 0, approvable true, next_command factory approve TICKET"]
+  W -->|"yes"| Ok2["Exit 0, approvable false, questions printed, no next_command"]
+  R0["Exit 2, no run, no run folder, no worktree"]
+  A -->|"no_command, unknown_command, unknown_flag, invalid_usage, node_too_old, git_missing, git_too_old"| R0
+  B -->|"no, ticket_invalid"| R0
+  C -->|"checkout_invalid or a config error, next is factory init"| R0
+  D -->|"no, model_missing"| R0
+  E -->|"fails, checkout_invalid"| R0
+  F -->|"ticket_source_missing, ticket_source_unauthenticated, ticket_not_found, ticket_unreadable"| R0
+  L -->|"toolchain fails: node_too_old, git_missing or git_too_old. Run is refused"| M["Exit 2. No run folder, context pack, worktree or worker"]
+  L -->|"models fail: for example missing_role, fast_model or model_not_accepted_by_cli. Run is refused"| M
+  L -->|"protected_folder, when a role uses OpenCode. Run is refused"| M
+  L -->|"config_drift. Run is config_drift"| M
+
+  classDef start fill:#fafafa,stroke:#44403c,color:#1c1917,stroke-width:1.5px
+  classDef core fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a,stroke-width:1.5px
+  classDef agent fill:#ede9fe,stroke:#6d28d9,color:#5b21b6,stroke-width:1.5px
+  classDef decision fill:#ccfbf1,stroke:#0f766e,color:#115e59,stroke-width:1.5px
+  classDef ok fill:#dcfce7,stroke:#15803d,color:#14532d,stroke-width:1.5px
+  classDef stop fill:#ffe4e6,stroke:#be123c,color:#9f1239,stroke-width:1.5px
+  class S start
+  class A,C,E,F,G,H,J,N,O,P,Q,Z core
+  class R,V agent
+  class B,D,I,L,T,U,W decision
+  class Ok1,Ok2 ok
+  class R0,K,M,Sb,Sx,Sn,Y stop
+```
+
+Blue is factory code, violet is the planner, teal is a decision, green is success and red is a stop.
 
 ### `factory resume <ticket>`
 
@@ -172,6 +237,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `ticket_unreadable` | 2 | The `acli` response was not a ticket factory can map; nothing was started | check that `acli` can show the ticket, then run `factory plan <ticket>` again |
 | `route_refused` | 2 | `plan` refused the route: `risk_tiers` is empty or missing, tier T2, or a flow M2 does not run; no worktree was made | the line in `next`; for `risk_tiers`, run `factory init` |
 | `route_questions` | 1 | `plan` found empty acceptance criteria; the message holds three questions | answer them on the ticket, then plan again |
+| `plan_invalid` | 1 | `plan.md` failed the plan contract twice; the message names the key, path or criterion | read the error, then run `factory plan <ticket>` again |
 | `plan_stopped` | 1 | The plan step stopped before approval | `factory status <ticket>` |
 | `plan_breach` | 3 | The plan step stopped as `breach` | `factory status <ticket>` |
 | `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | run `factory init` |

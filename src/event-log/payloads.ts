@@ -86,6 +86,12 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     next: text,
     paths: z.array(z.string()),
   }),
+  plan_contract: z.strictObject({
+    valid: z.boolean(),
+    approvable: z.boolean(),
+    error: text.optional(),
+    questions: z.array(text),
+  }),
   usage: z.undefined(),
 } as const;
 
