@@ -26,6 +26,7 @@ The run state machine that decides when a run may end as `passed` is described i
 ```text
 runs/<repo>/<ticket>/
   context/
+    pack.json
   evidence/
     gates/
   prompts/
@@ -40,6 +41,9 @@ The writers add these files:
 | `writeEvidenceDiff({ env, repo, ticket, diff })` | `evidence/diff.patch` |
 | `writeReport({ env, log, runId, worktreePath })` | `report.md` |
 | `intakeTicket({ env, repo, ticket, source })` | `ticket.json` |
+| `writeContextPack({ env, repo, ticket, fetched, ... })` | `context/pack.json` |
+
+The pack holds the ticket, the numbered criteria, the gates, and the glob lists, and it holds no secrets. See [Plan contract](/reference/plan-contract).
 
 `decisions.md` and `review.md` are not written by product code yet. The report only refers to them. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory dev-approve`. The writers need the folder to exist; call `createRunFolder` first.
 

@@ -70,4 +70,13 @@ describe('the plan approval hash', () => {
     expect(text).toContain('prepare');
     expect(approvalHash(text)).toBe(approvalHash(''));
   });
+
+  test('front matter stays in the approval hash and the progress section does not', () => {
+    const plan = '---\nallowed_paths:\n  - src/todos.ts\ndeny_paths: []\n---\n\n# Plan\n';
+    const section =
+      '\n<!-- factory:progress:begin -->\n## Pipeline progress\n\n- Current step: plan\n- Done steps: none\n- Last result: ok\n<!-- factory:progress:end -->';
+
+    expect(approvalHash(`${plan}${section}`)).toBe(approvalHash(plan));
+    expect(approvalHash(plan.replace('src/todos.ts', 'src/other.ts'))).not.toBe(approvalHash(plan));
+  });
 });

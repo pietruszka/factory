@@ -10,7 +10,8 @@ import { scopeConfig } from '../support/write-scope.js';
 afterEach(cleanupRunStateTest);
 
 const APP_TS = 'export const app = 1;\n';
-const PLAN_BODY = '# Plan\n\nExample plan.\n';
+const PLAN_BODY =
+  '---\nallowed_paths:\n  - src/todos.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/example.test.ts::example criterion"\n  - ac: 2\n    test: "test/example.test.ts::another criterion"\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n';
 
 function arrangePlan(scenario: string) {
   const state = runStateFixture();
@@ -31,6 +32,10 @@ async function runArrangedPlan(scenario: string) {
     worktree: arranged.state.worktree,
     model: 'test-model',
     writeScope: { config: scopeConfig(), tempDir: arranged.tempDir },
+    packPath: 'context/pack.json',
+    criteria: [{ ac: 1, text: 'Example criteria' }],
+    protectedGlobs: [],
+    cost: { rateTable: {}, minutes: 30, expectedUsage: [] },
   });
   return { ...arranged, result };
 }
@@ -50,6 +55,10 @@ describe('runPlan writes the plan and stops for approval', () => {
     expect(readFileSync(join(state.worktree, 'src/app.ts'), 'utf8')).toBe(APP_TS);
     expect(worker.requests).toHaveLength(1);
     expect(worker.requests[0]).toMatchObject({ stepId: 'plan', role: 'planner', model: 'test-model' });
+    expect(worker.requests[0]?.prompt).toContain('Read the context pack at context/pack.json.');
+    expect(state.rows("SELECT payload_json FROM events WHERE type = 'plan_contract'").map((row) => JSON.parse(String(row.payload_json)))).toEqual([
+      { valid: true, approvable: true, questions: [] },
+    ]);
   });
 
   test('a planner that changes another worktree file is a breach and that file is restored', async () => {

@@ -181,7 +181,7 @@ Flows A, E, and H pause here. Flow F has no plan.
 
 There is one plan per ticket: `~/.factory/runs/<repo>/<ticket>/plan.md`. The planner writes it from a context pack kept in that run's `context/` directory.
 
-The plan holds the goal, allowed paths, deny list, steps, an acceptance-criteria-to-check map, open questions with answers, and assumptions. It is Markdown with a small YAML front matter (ticket, base commit) so code can read the paths and the map.
+The plan holds the goal, allowed paths, deny list, steps, an acceptance-criteria-to-check map, open questions with answers, and assumptions. The plan is Markdown. Code reads a YAML front matter with exactly four keys: allowed_paths, deny_paths, ac_checks and open_questions. The ticket and the base commit stay in the context pack and the run row. See [Plan contract](/reference/plan-contract). For every step the command takes, see [How factory plan runs](/reference/cli#how-factory-plan-runs).
 
 `revise` and hand edits change that same file in place. No version history is kept. The client shows the diff once, in chat or in CLI output, and does not store it.
 

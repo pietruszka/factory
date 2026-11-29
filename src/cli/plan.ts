@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createCursorAgentRuntime } from '../adapters/cursor-agent.js';
 import { FACTORY_INIT_COMMAND, MODEL_MISSING_NEXT } from '../config/init-next.js';
 import { loadConfig } from '../config/load.js';
+import { flowCaps } from '../cost/caps.js';
 import type { Config } from '../config/schema.js';
 import { openEventLog, openEventLogReadOnly, type EventLog } from '../event-log/open.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
@@ -11,6 +12,7 @@ import { FactoryError, refused } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { preflight } from '../preflight/preflight.js';
 import { loadModelCatalogFromCli, type ModelCatalogLoader } from '../preflight/models.js';
+import { writeContextPack } from '../plan/context-pack.js';
 import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
 import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
 import { runCommand, type RunCommand } from '../ports/run-command.js';
@@ -122,7 +124,8 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
             // Only A, E, F and H have caps; for the other flows `flowCaps` would throw `unknown_flow`.
             Object.hasOwn(config.caps, result.flow) ? { caps: config.caps } : {},
           );
-          // A stopped route needs no preflight, run folder or worktree.
+          // A stopped route needs no preflight, run folder, context pack or worktree; only the accept path sets `pack`.
+          let pack!: ReturnType<typeof writeContextPack>;
           if (result.decision === 'accept') {
             await preflight({
               env,
@@ -135,6 +138,19 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
             createRunFolder({ env, repo, ticket, workRepoPath: checkout });
             // Intake fetches again; this returns the ticket already read, so the source is read once.
             await intakeTicket({ env, repo, ticket, source: { fetchTicket: () => Promise.resolve(fetched) } });
+            pack = writeContextPack({
+              env,
+              repo,
+              ticket,
+              fetched,
+              flow: result.flow,
+              tier: result.tier,
+              baseCommit,
+              gates: config.gates,
+              gatesCwd: config.gates_cwd,
+              protectedGlobs: config.protected_globs,
+              forbiddenGlobs: config.forbidden_globs,
+            });
           }
           transition(context, runId, 'routing');
           log.appendEvent({
@@ -182,8 +198,21 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
             worktree: worktreePath(env, repo, ticket),
             model,
             writeScope,
+            packPath: pack.path,
+            criteria: pack.criteria,
+            protectedGlobs: config.protected_globs,
+            cost: { rateTable: config.rate_table, minutes: flowCaps(config.caps, result.flow).minutes, expectedUsage: [] },
           });
 
+          if (outcome.error !== undefined) {
+            throw new FactoryError({
+              code: 'plan_invalid',
+              message: outcome.error,
+              where: 'plan.md',
+              next: `Read the error, then run \`factory plan ${ticket}\` again.`,
+              exitCode: EXIT_CODES.needsAttention,
+            });
+          }
           if (outcome.status !== 'awaiting_approval') {
             throw new FactoryError({
               code: outcome.status === 'breach' ? 'plan_breach' : 'plan_stopped',
@@ -194,14 +223,19 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
               exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
             });
           }
+          const questions = outcome.questions ?? [];
           return {
-            message: `Planned ${ticket} (run ${runId}); it is awaiting_approval.`,
+            message: `Planned ${ticket} (run ${runId}); it is awaiting_approval${
+              questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`
+            }`,
             data: {
               run_id: runId,
               ticket,
               repo,
               status: outcome.status,
               run_folder: runFolderPath(env, repo, ticket),
+              approvable: questions.length === 0,
+              open_questions: questions,
             },
             ...(outcome.nextCommand === undefined ? {} : { nextCommand: outcome.nextCommand }),
           };

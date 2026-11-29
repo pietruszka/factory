@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -11,17 +11,19 @@ import { openEventLogReadOnly } from '../../src/event-log/open.js';
 import { FactoryError } from '../../src/platform/errors.js';
 import type { RunCommand } from '../../src/ports/run-command.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import type { StepRequest } from '../../src/worker-runtime/types.js';
 import { assertTicketUnchanged } from '../../src/run-folder/intake.js';
 import { runFolderPath } from '../../src/run-folder/path.js';
 import { worktreePath } from '../../src/worktree/path.js';
 import { parseEnvelope, type CliRun } from '../support/cli-harness.js';
 import { createFakeDeps } from '../support/fake-deps.js';
-import { createFakeWorkerRuntime, loadScenario } from '../support/fake-worker.js';
+import { createFakeWorkerRuntime, loadScenario, type WorkerScenario } from '../support/fake-worker.js';
 import { catalogSpy, probe } from '../support/preflight.js';
 import { scopeConfig } from '../support/write-scope.js';
 
 const SCENARIOS = join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios');
-const PLAN_BODY = '# Plan\n\nExample plan.\n';
+const PLAN_BODY =
+  '---\nallowed_paths:\n  - src/todos.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/example.test.ts::example criterion"\n  - ac: 2\n    test: "test/example.test.ts::another criterion"\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n';
 const SHA256 = /^[0-9a-f]{64}$/;
 // The description names a T1 path so the router accepts the ticket.
 const VIEW_FIXTURE = readFileSync(join(import.meta.dirname, '..', 'fixtures', 'acli', 'fe-123-view.json'), 'utf8').replace(
@@ -152,6 +154,82 @@ async function planFe123(
   return { planned, ticket };
 }
 
+const planEvents = (): unknown[] =>
+  query(process.env, "SELECT payload_json FROM events WHERE type = 'plan_contract' ORDER BY id").map((row) =>
+    JSON.parse(String(row.payload_json)),
+  );
+
+const runStops = () =>
+  query(process.env, "SELECT status, payload_json FROM events WHERE type = 'run_stop' ORDER BY id").map((row) => ({
+    status: row.status,
+    payload: JSON.parse(String(row.payload_json)) as unknown,
+  }));
+
+const usageRows = () =>
+  query(process.env, "SELECT step, cost_usd, usage_source FROM events WHERE type = 'usage' ORDER BY id");
+
+const errorOf = (run: CliRun) =>
+  parseEnvelope(run) as unknown as {
+    next_command: string | null;
+    data: { approvable?: boolean; open_questions?: string[] };
+    errors: Array<{ code: string; message: string; where?: string }>;
+  };
+
+/** The canonical plan with the front matter lines named in `front` replaced. */
+const planBody = (front: { checks?: string; questions?: string; paths?: string } = {}): string =>
+  `---\n${front.paths ?? 'allowed_paths:\n  - src/todos.ts\n'}deny_paths: []\n${front.checks ?? 'ac_checks:\n  - ac: 1\n    manual: "Open the page."\n  - ac: 2\n    manual: "Open the page again."\n'}${front.questions ?? 'open_questions: []\n'}---\n\n# Plan\n\nExample plan.\n`;
+
+/** A fresh sample home and one `factory plan FE-123` with an inline scenario; records every planner request. */
+async function planWith(opts: {
+  scenario: WorkerScenario;
+  ticket?: Partial<ReturnType<typeof exampleTicket>>;
+  repoAppend?: string;
+}) {
+  const { factoryHome, checkout } = await arrangeSampleHome();
+  if (opts.repoAppend !== undefined) {
+    appendFileSync(join(factoryHome, 'repos', 'todo-app.yaml'), `\n${opts.repoAppend}`);
+  }
+  const tempDir = join(factoryHome, 'scratch');
+  mkdirSync(tempDir, { recursive: true });
+  const requests: StepRequest[] = [];
+  const source = createRecordingTicketSource({ tickets: { 'FE-123': { ...exampleTicket(), ...opts.ticket } } });
+  const planned = await capture(['plan', 'FE-123', '--json'], {
+    cwd: checkout,
+    commands: {
+      plan: createPlanCommand({
+        deps: createFakeDeps(),
+        source,
+        runtime: ({ deps, log, spawner, processTable }) => {
+          const fake = createFakeWorkerRuntime({ scenario: opts.scenario, spawner, processTable, deps, eventLog: log });
+          return {
+            ...fake,
+            start: (request) => {
+              requests.push(request);
+              return fake.start(request);
+            },
+          };
+        },
+        model: 'test-model',
+        probe: probe(),
+        loadCatalog: catalogSpy().loadCatalog,
+        writeScope: { config: scopeConfig(), tempDir },
+      }),
+    },
+  });
+  return {
+    planned,
+    requests,
+    checkout,
+    runFolder: runFolderPath(process.env, 'todo-app', 'FE-123'),
+    worktree: worktreePath(process.env, 'todo-app', 'FE-123'),
+  };
+}
+
+const writes = (content: string, extra: Partial<WorkerScenario> = {}): WorkerScenario => ({
+  edits: [{ path: 'plan.md', content }],
+  ...extra,
+});
+
 describe('factory plan at L3', () => {
   test('factory plan writes the snapshot and the plan, then waits for approval', async () => {
     const { factoryHome, checkout } = await arrangeSampleHome();
@@ -168,6 +246,8 @@ describe('factory plan at L3', () => {
     });
     const runId = (envelope.data as { run_id: string }).run_id;
     expect(runId).toMatch(/^run_/);
+    expect(envelope.data).toMatchObject({ approvable: true, open_questions: [] });
+    expect(planEvents()).toEqual([{ valid: true, approvable: true, questions: [] }]);
 
     const env = process.env;
     const runFolder = runFolderPath(env, 'todo-app', 'FE-123');
@@ -332,3 +412,156 @@ describe('factory plan at L3', () => {
     expect(existsSync(join(factoryHome, 'factory.db'))).toBe(false);
   });
 });
+
+describe('factory plan content', () => {
+  test('writes a context pack and names it in the planner prompt', async () => {
+    const run = await planWith({ scenario: writes(planBody()) });
+
+    expect(run.planned.exitCode, run.planned.stderr).toBe(0);
+    const packPath = join(run.runFolder, 'context', 'pack.json');
+    const text = readFileSync(packPath, 'utf8');
+    const pack = JSON.parse(text) as Record<string, unknown>;
+    expect(pack).toEqual({
+      schema_version: 1,
+      key: 'FE-123',
+      summary: 'Example summary',
+      description: 'Example description `src/todos.ts`.',
+      acceptance_criteria: 'Example criteria',
+      criteria: [{ ac: 1, text: 'Example criteria' }],
+      status: 'To Do',
+      labels: [],
+      links: [],
+      flow: 'A',
+      tier: 'T1',
+      base_commit: pack.base_commit,
+      gates: { lint: 'npm run lint', typecheck: 'npm run typecheck', test: 'npm test' },
+      gates_cwd: '.',
+      protected_globs: [],
+      forbidden_globs: [],
+    });
+    expect(pack.base_commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(query(process.env, 'SELECT base_commit FROM runs')).toEqual([{ base_commit: pack.base_commit }]);
+    expect(text).not.toContain('"secrets"');
+    expect(run.requests).toHaveLength(1);
+    expect(run.requests[0]?.prompt).toContain(`Read the context pack at ${packPath}.`);
+    expect(run.requests[0]?.prompt).toContain('Change no other file.');
+  });
+
+  test('retries a plan once and then stops needs_human naming allowed_paths', async () => {
+    const missing = 'plan.md front matter is missing allowed_paths.';
+    const bad = '---\ndeny_paths: []\nac_checks: []\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n';
+    const run = await planWith({ scenario: writes(bad, { costUsd: 1 }) });
+
+    expect(run.planned.exitCode).toBe(1);
+    const envelope = errorOf(run.planned);
+    expect(envelope.errors[0]).toMatchObject({ code: 'plan_invalid', message: missing, where: 'plan.md' });
+    expect(envelope.next_command).toBeNull();
+    expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'needs_human' }]);
+    expect(run.requests).toHaveLength(2);
+    expect(run.requests[1]?.prompt).toContain(`The previous plan.md was rejected: ${missing}`);
+    expect(query(process.env, "SELECT attempt, status, exit_reason FROM steps WHERE step = 'plan' ORDER BY attempt")).toEqual([
+      { attempt: 1, status: 'done', exit_reason: 'ok' },
+      { attempt: 2, status: 'done', exit_reason: 'ok' },
+    ]);
+    expect(existsSync(join(run.runFolder, 'plan.md'))).toBe(false);
+    expect(existsSync(join(run.worktree, 'plan.md'))).toBe(true);
+    expect(planEvents()).toEqual([
+      { valid: false, approvable: false, error: missing, questions: [] },
+      { valid: false, approvable: false, error: missing, questions: [] },
+    ]);
+    expect(runStops()).toEqual([{ status: 'needs_human', payload: { next: missing } }]);
+    expect(usageRows()).toEqual([
+      { step: 'plan', cost_usd: 1, usage_source: 'reported' },
+      { step: 'plan', cost_usd: 1, usage_source: 'reported' },
+    ]);
+  });
+
+  test('refuses a plan whose allowed path matches a protected glob', async () => {
+    const paths = 'allowed_paths:\n  - src/todos.ts\n  - src/secret.ts\n';
+    const run = await planWith({
+      scenario: writes(planBody({ paths })),
+      repoAppend: 'protected_globs:\n  - src/secret.ts\n',
+    });
+
+    expect(run.planned.exitCode).toBe(1);
+    expect(errorOf(run.planned).errors[0]).toMatchObject({
+      code: 'plan_invalid',
+      message: 'plan.md allowed_paths includes src/secret.ts, which matches a protected glob.',
+    });
+    const pack = JSON.parse(readFileSync(join(run.runFolder, 'context', 'pack.json'), 'utf8')) as { protected_globs: string[] };
+    expect(pack.protected_globs).toEqual(['src/secret.ts']);
+    expect(existsSync(join(run.runFolder, 'plan.md'))).toBe(false);
+    expect(run.requests).toHaveLength(2);
+  });
+
+  test('refuses a plan that leaves out a criterion', async () => {
+    const checks = 'ac_checks:\n  - ac: 1\n    manual: "Open the page."\n';
+    const run = await planWith({
+      scenario: writes(planBody({ checks })),
+      ticket: { acceptanceCriteria: '* Example criterion.\n* Another criterion.' },
+    });
+
+    expect(run.planned.exitCode).toBe(1);
+    expect(errorOf(run.planned).errors[0]).toMatchObject({
+      code: 'plan_invalid',
+      message: 'plan.md ac_checks has no entry for criterion 2 (Another criterion.).',
+    });
+    const pack = JSON.parse(readFileSync(join(run.runFolder, 'context', 'pack.json'), 'utf8')) as { criteria: unknown };
+    expect(pack.criteria).toEqual([
+      { ac: 1, text: 'Example criterion.' },
+      { ac: 2, text: 'Another criterion.' },
+    ]);
+  });
+
+  test('leaves a blocking question awaiting approval and not approvable', async () => {
+    const questions =
+      'open_questions:\n  - question: "Which file owns the heading?"\n    blocking: true\n  - question: "Is the heading level 2?"\n    blocking: false\n';
+    const run = await planWith({ scenario: writes(planBody({ questions })) });
+
+    expect(run.planned.exitCode, run.planned.stderr).toBe(0);
+    const envelope = parseEnvelope(run.planned) as unknown as ReturnType<typeof errorOf>;
+    expect(envelope).toMatchObject({
+      ok: true,
+      next_command: null,
+      data: { status: 'awaiting_approval', approvable: false, open_questions: ['Which file owns the heading?'] },
+    });
+    const message = (parseEnvelope(run.planned) as unknown as { message: string }).message;
+    expect(message).toContain('Which file owns the heading?');
+    expect(message).not.toContain('Is the heading level 2?');
+    expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'awaiting_approval' }]);
+    const stored = readFileSync(join(run.runFolder, 'plan.md'), 'utf8');
+    expect(stored).toContain('Which file owns the heading?');
+    expect(stored).toContain('Is the heading level 2?');
+    expect(existsSync(join(run.worktree, 'plan.md'))).toBe(false);
+    expect(planEvents()).toEqual([{ valid: true, approvable: false, questions: ['Which file owns the heading?'] }]);
+    expect(runStops()).toEqual([
+      { status: 'awaiting_approval', payload: { next: 'This plan has blocking questions, so it cannot be approved yet.' } },
+    ]);
+    const status = await capture(['status', 'FE-123'], { cwd: run.checkout });
+    expect(status.stdout).toContain('awaiting_approval');
+    expect(status.stdout).toContain('cannot be approved yet');
+    expect(run.requests).toHaveLength(1);
+  });
+
+  test('records the planner cost under the cap', async () => {
+    const run = await planWith({ scenario: writes(planBody(), { costUsd: 1 }) });
+
+    expect(run.planned.exitCode, run.planned.stderr).toBe(0);
+    expect(usageRows()).toEqual([{ step: 'plan', cost_usd: 1, usage_source: 'reported' }]);
+    expect(existsSync(join(run.runFolder, 'plan.md'))).toBe(true);
+  });
+
+  test('stops at budget when the reported cost is over 5 dollars', async () => {
+    const run = await planWith({ scenario: writes(planBody(), { costUsd: 6 }) });
+
+    expect(run.planned.exitCode).toBe(1);
+    expect(errorOf(run.planned).errors[0]).toMatchObject({
+      code: 'plan_stopped',
+      message: 'The plan step for FE-123 stopped as budget.',
+    });
+    expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'budget' }]);
+    expect(usageRows()).toEqual([{ step: 'plan', cost_usd: 6, usage_source: 'reported' }]);
+    expect(existsSync(join(run.runFolder, 'plan.md'))).toBe(false);
+  });
+});
+
