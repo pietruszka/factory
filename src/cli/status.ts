@@ -79,8 +79,11 @@ export function createStatusCommand(options: Partial<StatusCommandOptions> = {})
       // Disk use covers the whole home, whatever the ticket filter. Measuring reads sizes and writes nothing.
       const disk = diskReport((options.measureDisk ?? measureDiskUse)(env));
       const subject = ticket === undefined ? 'runs' : `runs of ${ticket}`;
+      const notes = rows
+        .filter((row) => row.rule !== undefined)
+        .map((row) => `${row.ticket}  ${row.status}  rule: ${row.rule}\nNext: ${row.next}`);
       return {
-        message: `${rows.length === 0 ? `No ${subject} recorded.` : renderRows(rows)}\n\n${renderDisk(disk)}`,
+        message: [rows.length === 0 ? `No ${subject} recorded.` : renderRows(rows), ...notes, renderDisk(disk)].join('\n\n'),
         data: { schema_version: 1, rows, disk },
       };
     },

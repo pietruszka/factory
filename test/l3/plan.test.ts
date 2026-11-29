@@ -23,7 +23,11 @@ import { scopeConfig } from '../support/write-scope.js';
 const SCENARIOS = join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios');
 const PLAN_BODY = '# Plan\n\nExample plan.\n';
 const SHA256 = /^[0-9a-f]{64}$/;
-const VIEW_FIXTURE = readFileSync(join(import.meta.dirname, '..', 'fixtures', 'acli', 'fe-123-view.json'), 'utf8');
+// The description names a T1 path so the router accepts the ticket.
+const VIEW_FIXTURE = readFileSync(join(import.meta.dirname, '..', 'fixtures', 'acli', 'fe-123-view.json'), 'utf8').replace(
+  'Example description.',
+  'Example description `src/todos.ts`.',
+);
 const AUTH_ARGS = ['jira', 'auth', 'status'];
 const VIEW_ARGS = ['jira', 'workitem', 'view', 'FE-123', '--json', '--fields', 'key,summary,status,description,labels,issuelinks'];
 
@@ -48,7 +52,7 @@ function exampleTicket() {
   return {
     key: 'FE-123',
     summary: 'Example summary',
-    description: 'Example description',
+    description: 'Example description `src/todos.ts`.',
     acceptanceCriteria: 'Example criteria',
     status: 'To Do',
   };
@@ -259,7 +263,7 @@ describe('factory plan at L3', () => {
     expect(snapshot.ticket).toEqual({
       key: 'FE-123',
       summary: 'Example summary',
-      description: 'Example description.\n\n## Acceptance criteria\n\n* Example criterion.\n* Another criterion.',
+      description: 'Example description `src/todos.ts`.\n\n## Acceptance criteria\n\n* Example criterion.\n* Another criterion.',
       acceptanceCriteria: '* Example criterion.\n* Another criterion.',
       status: 'To Do',
       labels: ['example-label'],
@@ -269,7 +273,7 @@ describe('factory plan at L3', () => {
     const same = {
       key: 'FE-123',
       summary: 'Example summary',
-      description: 'Example description.\n\n## Acceptance criteria\n\n* Example criterion.\n* Another criterion.',
+      description: 'Example description `src/todos.ts`.\n\n## Acceptance criteria\n\n* Example criterion.\n* Another criterion.',
       acceptanceCriteria: '* Example criterion.\n* Another criterion.',
       status: 'To Do',
       labels: ['example-label'],

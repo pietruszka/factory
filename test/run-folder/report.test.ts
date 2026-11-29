@@ -113,7 +113,8 @@ describe('run report', () => {
       fieldValue(text, 'Repo'),
       fieldValue(text, 'Flow'),
       fieldValue(text, 'Tier'),
-    ]).toEqual(['FE-123', 'example-frontend', 'A', 'medium']);
+      fieldValue(text, 'Rule'),
+    ]).toEqual(['FE-123', 'example-frontend', 'A', 'medium', 'not recorded']);
   });
 
   test('the report includes the merged config hash as sha256:<digest>', () => {

@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { loadConfig } from '../../src/config/load.js';
+import { STARTER_RISK_TIERS } from '../../src/config/starter.js';
 import { runDevInit } from '../../src/dev/dev-init.js';
 import { cleanupTempHomes, makeTempHome } from '../support/temp-home.js';
 import { parseEnvelope, runCapture } from '../support/cli-harness.js';
@@ -46,6 +47,7 @@ interface WrittenRepoConfig {
   package_manager: string;
   install?: string;
   gates?: Record<string, string>;
+  risk_tiers?: Record<string, string[]>;
 }
 
 /** The single repo config under `<factory home>/repos`, parsed. */
@@ -89,10 +91,12 @@ describe('factory dev-init --sample todo-v0 writes the repo config', () => {
     const run = await sample('--sample', 'todo-v0');
 
     expect(run.exitCode).toBe(0);
-    const { written } = readRepoConfig(factoryHome);
+    const { repoFile, written } = readRepoConfig(factoryHome);
     expect(written.base_branch).toBe('main');
     expect(written.package_manager).toBe('npm');
     expect(written.install).toBe('npm ci');
+    expect(written.risk_tiers).toEqual(STARTER_RISK_TIERS);
+    expect(readFileSync(repoFile, 'utf8')).toContain('src/**');
     expect(written.gates?.lint).toMatch(/lint/);
     expect(written.gates?.typecheck).toMatch(/tsc|typecheck/);
     expect(written.gates?.test).toMatch(/test|vitest/);

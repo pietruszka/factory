@@ -108,7 +108,7 @@ FACTORY_HOME=/tmp/example-factory-home factory dev-init --sample todo-v0
 
 1. Refuses unless `FACTORY_HOME` is set to an existing home that has the dev-home marker.
 2. Unpacks the zip and checks out the tag (detached HEAD). It does not install anything.
-3. Writes `<home>/repos/todo-app.yaml` with `match.path` set to the absolute sample path (no `match.origin`), `base_branch: main`, `package_manager: npm`, `install: npm ci`, and `gates.lint`, `gates.typecheck` and `gates.test` as the sample's npm scripts. The file is rewritten on every run.
+3. Writes `<home>/repos/todo-app.yaml` with `match.path` set to the absolute sample path (no `match.origin`), `base_branch: main`, `package_manager: npm`, `install: npm ci`, and `gates.lint`, `gates.typecheck` and `gates.test` as the sample's npm scripts, and `risk_tiers` with the starter T0, T1 and T2 lists. The file is rewritten on every run.
 
 `loadConfig({ env, repoPath: <sample path> })` then matches that file by path ([Factory config](/reference/factory-config)).
 

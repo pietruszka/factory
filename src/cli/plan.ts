@@ -16,6 +16,7 @@ import { createPosixProcessTable, type ProcessTable } from '../ports/process-tab
 import { runCommand, type RunCommand } from '../ports/run-command.js';
 import { createPosixSpawner, type Spawner } from '../ports/spawner.js';
 import type { TicketSource } from '../ports/ticket-source.js';
+import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
 import { intakeTicket } from '../run-folder/intake.js';
 import { isSlug, runFolderPath } from '../run-folder/path.js';
@@ -99,6 +100,7 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
 
       const source = options.source ?? createAcliTicketSource({ run: options.run ?? runCommand });
       const fetched = await source.fetchTicket(ticket);
+      const result = route(fetched, config.risk_tiers);
 
       // The writer creates the event log, so it opens first.
       const log = openEventLog({ env, deps, factoryVersion: packageVersion });
@@ -108,22 +110,63 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
           const context: RunStateContext = { env, deps, log, reader };
           const { run_id: runId } = startRun(
             context,
-            { repo, ticket, flow: 'A', base_commit: baseCommit, config_hash: loaded.hash.digest, factory_version: packageVersion },
-            { caps: config.caps },
+            {
+              repo,
+              ticket,
+              flow: result.flow,
+              tier: result.tier,
+              base_commit: baseCommit,
+              config_hash: loaded.hash.digest,
+              factory_version: packageVersion,
+            },
+            // Only A, E, F and H have caps; for the other flows `flowCaps` would throw `unknown_flow`.
+            Object.hasOwn(config.caps, result.flow) ? { caps: config.caps } : {},
           );
-          await preflight({
-            env,
-            repoPath: checkout,
-            deps,
-            probe: options.probe ?? { processVersion: process.version, runGitVersion },
-            loadCatalog: options.loadCatalog ?? ((clis, wanted) => loadModelCatalogFromCli(clis, wanted, env)),
-            run: { context, runId },
-          });
-          createRunFolder({ env, repo, ticket, workRepoPath: checkout });
-          // Intake fetches again; this returns the ticket already read, so the source is read once.
-          await intakeTicket({ env, repo, ticket, source: { fetchTicket: () => Promise.resolve(fetched) } });
-          // Every `factory plan` is flow A until a classifier exists.
+          // A stopped route needs no preflight, run folder or worktree.
+          if (result.decision === 'accept') {
+            await preflight({
+              env,
+              repoPath: checkout,
+              deps,
+              probe: options.probe ?? { processVersion: process.version, runGitVersion },
+              loadCatalog: options.loadCatalog ?? ((clis, wanted) => loadModelCatalogFromCli(clis, wanted, env)),
+              run: { context, runId },
+            });
+            createRunFolder({ env, repo, ticket, workRepoPath: checkout });
+            // Intake fetches again; this returns the ticket already read, so the source is read once.
+            await intakeTicket({ env, repo, ticket, source: { fetchTicket: () => Promise.resolve(fetched) } });
+          }
           transition(context, runId, 'routing');
+          log.appendEvent({
+            run_id: runId,
+            type: 'route',
+            payload: {
+              flow: result.flow,
+              tier: result.tier,
+              size: result.size,
+              clarity: result.clarity,
+              ui_involvement: result.uiInvolvement,
+              contract_need: result.contractNeed,
+              rule: result.rule,
+              decision: result.decision,
+              reason: result.reason,
+              next: result.next,
+              paths: result.paths,
+            },
+          });
+          if (result.decision !== 'accept') {
+            const status = result.decision;
+            transition(context, runId, status);
+            log.appendEvent({ run_id: runId, type: 'run_stop', status, payload: { next: result.next } });
+            const stop = {
+              code: status === 'refused' ? 'route_refused' : 'route_questions',
+              message: result.reason,
+              where: 'routing',
+              next: result.next,
+              ...(result.rule === 'risk_tiers_missing' ? { nextCommand: FACTORY_INIT_COMMAND } : {}),
+            };
+            throw status === 'refused' ? refused(stop) : new FactoryError({ ...stop, exitCode: EXIT_CODES.needsAttention });
+          }
           createWorktree({ env, deps, log, reader, runId, repo, ticket, repoPath: checkout, baseCommit });
 
           const processTable = createPosixProcessTable();

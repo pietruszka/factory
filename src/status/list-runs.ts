@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
+import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { PHASES } from '../run-state/transition.js';
@@ -15,6 +16,9 @@ export interface StatusRow {
   current_step: string | null;
   cost_usd?: number;
   cost_source?: 'reported' | 'estimated';
+  /** Set only when listing one ticket: the router's rule and the next action. */
+  rule?: string;
+  next?: string;
   last_event_at: string;
   elapsed_ms: number;
   stale: boolean;
@@ -29,6 +33,8 @@ const StatusRowSchema = z.strictObject({
   current_step: z.string().min(1).nullable(),
   cost_usd: z.number().finite().optional(),
   cost_source: z.enum(['reported', 'estimated']).optional(),
+  rule: z.string().min(1).optional(),
+  next: z.string().min(1).optional(),
   last_event_at: z.iso.datetime({ offset: true }),
   elapsed_ms: z.number().finite(),
   stale: z.boolean(),
@@ -97,6 +103,19 @@ function cost(row: Row | undefined): Pick<StatusRow, 'cost_usd' | 'cost_source'>
   return { cost_usd: Number(row.usd), cost_source: Number(row.reported) === Number(row.n) ? 'reported' : 'estimated' };
 }
 
+/** The rule and next action of a run from its `route` event, or its latest `run_stop` that is still the run status. */
+function routeNotes(reader: EventLogReadOnly, runId: string, status: string): Pick<StatusRow, 'rule' | 'next'> {
+  const events = reader.query(
+    "SELECT type, status, payload_json FROM events WHERE run_id = ? AND type IN ('route', 'run_stop') ORDER BY id",
+    runId,
+  );
+  const routed = events.find((event) => event.type === 'route');
+  if (routed === undefined) return {};
+  const { rule, next } = readPayload(routed, 'route');
+  const stop = events.filter((event) => event.type === 'run_stop' && event.status === status).at(-1);
+  return { rule, next: stop === undefined ? next : readPayload(stop, 'run_stop').next };
+}
+
 /** True when some un-ended process row of the run still runs the command it was recorded with. */
 async function hasLiveProcess(processTable: ProcessTable, rows: readonly Row[]): Promise<boolean> {
   for (const row of rows) {
@@ -152,6 +171,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
       status: String(run.status),
       current_step: currentStep(steps.get(runId) ?? []),
       ...cost(costs.get(runId)),
+      ...(ticket === undefined ? {} : routeNotes(reader, runId, String(run.status))),
       last_event_at: lastEventAt,
       elapsed_ms: now - Date.parse(lastEventAt),
       stale: isActive && !(await hasLiveProcess(processTable, processes.get(runId) ?? [])),
