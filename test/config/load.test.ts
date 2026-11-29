@@ -585,8 +585,7 @@ describe('loadConfig repo matching', () => {
     expect(error.code).toBe('repo_config_missing');
     expect(error.exitCode).toBe(2);
     expect(error.next).toContain(box.repoFile());
-    expect(error.next).toContain('match.origin');
-    expect(error.next).toContain('match.path');
+    expect(error.next).toContain('factory init');
   });
 
   test('a missing repos folder is a missing-file refusal', () => {
@@ -869,7 +868,7 @@ describe('loadConfig file locations', () => {
     expect(error.code).toBe('config_missing');
     expect(error.exitCode).toBe(2);
     expect(error.where).toBe(box.globalFile);
-    expect(error.next).toContain('factory dev-init');
+    expect(error.next).toContain('factory init');
     expect(refusal(() => loadGlobalConfig({ env: box.env })).code).toBe('config_missing');
   });
 

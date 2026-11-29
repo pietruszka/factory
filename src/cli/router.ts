@@ -5,6 +5,7 @@ import { EXIT_CODES } from './exit-codes.js';
 import { cleanCommand } from './clean.js';
 import { devApproveCommand } from './dev-approve.js';
 import { devInitCommand } from './dev-init.js';
+import { initCommand } from './init.js';
 import { killCommand } from './kill.js';
 import { planCommand } from './plan.js';
 import { resumeCommand } from './resume.js';
@@ -88,6 +89,7 @@ export const defaultCommands: CommandTable = {
   clean: cleanCommand,
   'dev-approve': devApproveCommand,
   'dev-init': devInitCommand,
+  init: initCommand,
   kill: killCommand,
   plan: planCommand,
   resume: resumeCommand,

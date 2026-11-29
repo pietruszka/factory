@@ -38,7 +38,7 @@ features:
 ## Current state
 
 ::: info
-The name "factory" refers to the personal software factory in [End-to-end flow](/flow). That page is the MVP requirements. This repository holds the factory command line tool. M1 ships the foundation CLI (`version`, `help`, `status`, `kill`, `resume`, `clean`, `dev-init`, `dev-approve`) plus platform, ports and run-state. Flow A/E/F/H commands such as `factory run` and `factory approve` are not implemented yet.
+The name "factory" refers to the personal software factory in [End-to-end flow](/flow). That page is the MVP requirements. This repository holds the factory command line tool. M1 ships the foundation CLI (`version`, `help`, `status`, `kill`, `resume`, `clean`, `init`, `dev-init`, `dev-approve`) plus platform, ports and run-state. Flow A/E/F/H commands such as `factory run` and `factory approve` are not implemented yet.
 :::
 
 This site is the documentation for the Git repository [pietruszka/factory](https://github.com/pietruszka/factory). It is not a guide to a framework or a library of that name. The product those requirements describe is [End-to-end flow](/flow).

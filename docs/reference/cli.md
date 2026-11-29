@@ -17,6 +17,7 @@ factory <command> [arguments] [--json]
 | --- | --- | --- |
 | `version` | Prints `factory <version>` from `package.json`. `factory --version` is the same command. | no |
 | `clean` | Deletes worktrees 7 days after a merge or an abandon, and `ticket.json`, prompts and evidence 30 days after a run ended; prints disk use per area. See [factory clean](/reference/clean). | no |
+| `init` | Writes a starter `config.yaml` and a starter repo config for the current checkout, never over an existing file. See [factory init](#factory-init). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
 | `plan <ticket>` | Runs preflight, reads the ticket into a snapshot, makes the worktree and runs the plan step, then stops at `awaiting_approval`. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
 | `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>` and `--cap +$N`. See [factory resume](/reference/resume). | yes |
@@ -38,6 +39,17 @@ A command accepts only its own flags, its declared positional arguments and the 
 A command declares its positionals by name, for example `kill` declares `ticket`. The router requires exactly one value per name. A missing value or an extra one is refused as `invalid_usage` (exit 2) with a message that names the argument, for example `factory kill needs a ticket.` A command that declares no positionals accepts none. A command can also declare optional positionals, for example `status` declares `[ticket]`: zero or one value is accepted, and a further one is refused as `invalid_usage`. `help` shows them in square brackets.
 
 Commands run from the folder given to `runCli` as `cwd`, which defaults to the process folder. Tests pass a temp folder instead of changing directory.
+
+### `factory init`
+
+```sh
+cd path/to/example-frontend
+factory init
+```
+
+`init` writes `<home>/config.yaml` and `<home>/repos/<checkout-folder>.yaml` as described in [Starter config](/reference/factory-config#starter-config). It takes no flags and no arguments; there is no `--force`. Outside a git checkout it can still write the global file.
+
+Exit 0 when at least one file was written; `next_command` is null. Exit 2 `init_present` when nothing was written, for example both files already exist. A printed section to paste in is part of the message. A file that does not load stops the command with its own error before anything is written. With `--json`, `data` is `{ "written": [...], "skipped": [...], "models_section": string or null, "risk_tiers_section": string or null }`.
 
 ### `factory kill <ticket>`
 
@@ -160,7 +172,10 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `ticket_unreadable` | 2 | The `acli` response was not a ticket factory can map; nothing was started | check that `acli` can show the ticket, then run `factory plan <ticket>` again |
 | `plan_stopped` | 1 | The plan step stopped before approval | `factory status <ticket>` |
 | `plan_breach` | 3 | The plan step stopped as `breach` | `factory status <ticket>` |
-| `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | create the repo config file |
+| `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | run `factory init` |
+| `config_missing` | 2 | `<home>/config.yaml` does not exist | run `factory init` |
+| `model_missing` | 2 | `plan` found no planner model in the config | run `factory init` |
+| `init_present` | 2 | `init` wrote nothing because the files are already there | edit the existing files; `init` never overwrites |
 | `run_not_found` | 2 | No running or stopped run for that repo and ticket; nothing was signalled | check the ticket and the checkout |
 | `run_not_resumable` | 2 | `resume` on a run that is `passed`, `refused` or `breach`; nothing was started | start a new run for the ticket |
 | `step_unknown` | 2 | `resume --from` names a step the pipeline does not have | pass one of the listed steps |
