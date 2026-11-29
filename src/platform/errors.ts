@@ -14,7 +14,7 @@ export interface FactoryErrorInit {
 }
 
 /** Fields shared by the refused and internal factories. */
-export type FactoryErrorFields = Omit<FactoryErrorInit, 'exitCode' | 'nextCommand'>;
+export type FactoryErrorFields = Omit<FactoryErrorInit, 'exitCode'>;
 
 /** Error with a stable code, where it happened, a next action and an exit code. */
 export class FactoryError extends Error {

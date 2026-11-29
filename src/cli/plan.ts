@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { createCursorAgentRuntime } from '../adapters/cursor-agent.js';
+import { FACTORY_INIT_COMMAND, MODEL_MISSING_NEXT } from '../config/init-next.js';
 import { loadConfig } from '../config/load.js';
 import type { Config } from '../config/schema.js';
 import { openEventLog, openEventLogReadOnly, type EventLog } from '../event-log/open.js';
@@ -81,7 +82,8 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
           code: 'model_missing',
           message: 'No planner model is configured.',
           where: 'models.planner',
-          next: 'Set models.planner in the factory config. See docs/reference/models.md.',
+          next: MODEL_MISSING_NEXT,
+          nextCommand: FACTORY_INIT_COMMAND,
         });
       }
       const head = runGit(env, checkout, ['rev-parse', 'HEAD'], { profile: 'user' });

@@ -7,6 +7,7 @@ import type { z } from 'zod';
 import { FactoryError, refused } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { runGit } from '../worktree/git.js';
+import { FACTORY_INIT_COMMAND, configMissingNext, repoConfigMissingNext } from './init-next.js';
 import { normaliseOrigin, samePath } from './origin.js';
 import {
   GlobalFileSchema,
@@ -136,7 +137,8 @@ function readGlobal(env: NodeJS.ProcessEnv): { parsed: ParsedFile; config: Parti
       code: 'config_missing',
       message: 'The factory config file does not exist.',
       where: configPath,
-      next: `Create ${configPath}, or run \`factory dev-init <throwaway-folder>\` to make a throwaway home with a starter config.`,
+      next: configMissingNext(configPath),
+      nextCommand: FACTORY_INIT_COMMAND,
       exitCode: 2,
     });
   }
@@ -155,7 +157,8 @@ interface RepoCandidate {
   repo: RepoFile;
 }
 
-function readRepoFiles(reposDir: string): RepoCandidate[] {
+/** Every `repos/*.yaml`, parsed and validated. The first file that does not load throws. */
+export function readRepoFiles(reposDir: string): RepoCandidate[] {
   if (!existsSync(reposDir)) {
     return [];
   }
@@ -175,13 +178,13 @@ function readGitOrigin(repoPath: string, env: NodeJS.ProcessEnv): string | undef
   return result.ok && result.stdout !== '' ? result.stdout : undefined;
 }
 
-/** Origin match wins over path match. More than one match in the winning group is refused. */
-function chooseRepoFile(
+/** Origin match wins over path match. More than one match in the winning group is refused; none is undefined. */
+export function findRepoFile(
   candidates: RepoCandidate[],
   origin: string | undefined,
   repoPath: string,
   reposDir: string,
-): RepoCandidate {
+): RepoCandidate | undefined {
   const byOrigin = candidates.filter(
     ({ repo }) =>
       origin !== undefined && repo.match.origin !== undefined && normaliseOrigin(repo.match.origin) === origin,
@@ -203,11 +206,25 @@ function chooseRepoFile(
       next: 'Keep one file for this repo, or change match.origin or match.path so only one file matches.',
     });
   }
+  return undefined;
+}
+
+function chooseRepoFile(
+  candidates: RepoCandidate[],
+  origin: string | undefined,
+  repoPath: string,
+  reposDir: string,
+): RepoCandidate {
+  const found = findRepoFile(candidates, origin, repoPath, reposDir);
+  if (found) {
+    return found;
+  }
   throw refused({
     code: 'repo_config_missing',
     message: `No repo config matches ${repoPath}.`,
     where: reposDir,
-    next: `Create ${join(reposDir, `${basename(repoPath)}.yaml`)} with match.origin (the git origin URL) or match.path (the absolute path of the repo), plus the required keys.`,
+    next: repoConfigMissingNext(join(reposDir, `${basename(repoPath)}.yaml`)),
+    nextCommand: FACTORY_INIT_COMMAND,
   });
 }
 

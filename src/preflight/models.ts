@@ -11,6 +11,7 @@ import {
   type ModelRole,
   type ModelsSection,
 } from '../config/models.js';
+import { MISSING_ROLE_NEXT } from '../config/init-next.js';
 import { readYamlConfig } from '../config/yaml.js';
 import { resolveFactoryHome } from '../dev/home.js';
 import { runAsMain } from '../dev/run-as-main.js';
@@ -37,6 +38,8 @@ export interface ModelsPreflightError {
   cli?: string;
   model?: string;
   message: string;
+  /** What to do about it; set for `missing_role` only. */
+  next?: string;
 }
 
 const TEN_MB = 10 * 1024 * 1024;
@@ -150,6 +153,7 @@ export function checkModelsPreflight(
         code: 'missing_role',
         role,
         message: `Missing models.${role} entry.`,
+        next: MISSING_ROLE_NEXT,
       });
     }
   }
@@ -451,6 +455,7 @@ async function runCli(argv: string[], env: NodeJS.ProcessEnv): Promise<void> {
   process.stderr.write('Model preflight failed:\n');
   for (const error of result.errors) {
     process.stderr.write(`- ${error.message}\n`);
+    if (error.next) process.stderr.write(`  ${error.next}\n`);
   }
   process.exitCode = 1;
 }
