@@ -253,7 +253,17 @@ describe('anti-slop lint rules', () => {
           'knip',
           '>=22.18',
           '// SAFETY:',
-          'FAC-84 records the decision for each rule left off.',
+          '## Rules left off',
+          '13909c9e07590f5a85d93c62712259fe14a883f7',
+          '@nkzw/oxlint-config',
+          'does not ship',
+          'There is no direct effect dependency and no effect import in src, test, or scripts.',
+          'Revisit only if Effect is added as a direct dependency.',
+          'no-manual-effect-error-tag',
+          'no-manual-tag-comparison',
+          'no-manual-tagged-construction',
+          'no-service-constructor-imports',
+          'prefer-effect-match',
           'options.typeAware: true',
           'oxlint-tsgolint',
           'categories.correctness',
@@ -262,7 +272,7 @@ describe('anti-slop lint rules', () => {
           'scripts/sandbox/**',
           ...rules,
         ],
-        [/Deferred rules/, /ghp_/, new RegExp(usersDir)],
+        [/Deferred rules/, /FAC-84 records the decision for each rule left off\./, /ghp_/, new RegExp(usersDir)],
       ],
       ['docs/reference/scripts.md', [script, '>=22.18'], [/eslint/i]],
       ['AGENTS.md', ['docs/reference/lint.md'], [/ESLint/]],
@@ -278,6 +288,29 @@ describe('anti-slop lint rules', () => {
       }
       for (const needle of banned) {
         expect(text, `${file} lacks ${needle}`).not.toMatch(needle);
+      }
+    }
+
+    const boundary = 'enable after schema-first boundary parsing';
+    const decisions: Array<[string, string]> = [
+      ['no-runtime-typeof', boundary],
+      ['no-unknown-parameters', boundary],
+      ['no-unknown-returns', boundary],
+      ['no-unknown-type-aliases', boundary],
+      ['no-unsafe-dictionary-type', boundary],
+      ['no-known-value-widening', boundary],
+      ['no-shape-in-symbol-names', 'keep off'],
+      ['no-conditional-empty-object-spread', 'enable after conditional-spread rewrite'],
+      ['require-readable-spacing', 'keep off'],
+    ];
+    const labels = ['enable now', 'enable after ', 'keep off'];
+    const lintDocs = readFileSync(join(repoRoot, 'docs/reference/lint.md'), 'utf8');
+    for (const [rule, label] of decisions) {
+      const rows = lintDocs.split('\n').filter((line) => line.startsWith('|') && line.includes(`\`${rule}\``));
+      expect(rows, `${rule} has one table row`).toHaveLength(1);
+      expect(rows[0], `${rule} is ${label}`).toContain(label);
+      for (const other of labels.filter((candidate) => !label.startsWith(candidate))) {
+        expect(rows[0], `${rule} is not ${other}`).not.toContain(other);
       }
     }
   });
