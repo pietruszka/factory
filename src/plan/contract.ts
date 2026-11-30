@@ -38,10 +38,12 @@ export function splitCriteria(acceptanceCriteria: string): PlanCriterion[] {
       texts[texts.length - 1] += `\n${line}`;
     }
   }
-  return texts
-    .map((text) => text.trim())
-    .filter((text) => text !== '')
-    .map((text, index) => ({ ac: index + 1, text }));
+  const criteria: PlanCriterion[] = [];
+  for (const raw of texts) {
+    const text = raw.trim();
+    if (text !== '') criteria.push({ ac: criteria.length + 1, text });
+  }
+  return criteria;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -99,10 +101,15 @@ function readContract(markdown: string): PlanContract | string {
       return `plan.md ac_checks entry for criterion ${ac} has an unknown key ${bad}.`;
     }
     const kinds = ['test', 'manual'].filter((key) => Object.hasOwn(entry, key));
+    const oneOf = `plan.md ac_checks entry for criterion ${ac} must have exactly one of test or manual.`;
+    if (kinds.length !== 1) {
+      return oneOf;
+    }
+    // SAFETY: kinds.length === 1 was just checked, and kinds is filtered from ['test', 'manual'], so kinds[0] is 'test' or 'manual'.
     const kind = kinds[0] as 'test' | 'manual';
     const value = entry[kind];
-    if (kinds.length !== 1 || !nonEmpty(value)) {
-      return `plan.md ac_checks entry for criterion ${ac} must have exactly one of test or manual.`;
+    if (!nonEmpty(value)) {
+      return oneOf;
     }
     if (kind === 'test' && !TEST_REF.test(value)) {
       return `plan.md ac_checks entry for criterion ${ac} test must be "<file>::<name>".`;

@@ -16,6 +16,7 @@ function nodeText(node: unknown): string {
   if (!isObject(node)) {
     return '';
   }
+  // SAFETY: Array.isArray confirmed node.content is an array; its items stay unknown and nodeText checks each one.
   const children = Array.isArray(node.content) ? (node.content as unknown[]) : [];
   const inline = () => children.map(nodeText).join('');
   switch (node.type) {
@@ -70,11 +71,14 @@ function mapTicket(key: string, stdout: string): Ticket {
   if (issuelinks !== null && issuelinks !== undefined && !Array.isArray(issuelinks)) {
     throw new Error('shape');
   }
-  const links = issuelinks?.flatMap((link) =>
-    [isObject(link) ? link.outwardIssue : undefined, isObject(link) ? link.inwardIssue : undefined]
-      .map((issue) => (isObject(issue) ? issue.key : undefined))
-      .filter((linked): linked is string => typeof linked === 'string'),
-  );
+  const links = issuelinks?.flatMap((link) => {
+    const linkedKeys: string[] = [];
+    for (const issue of [isObject(link) ? link.outwardIssue : undefined, isObject(link) ? link.inwardIssue : undefined]) {
+      const linked = isObject(issue) ? issue.key : undefined;
+      if (typeof linked === 'string') linkedKeys.push(linked);
+    }
+    return linkedKeys;
+  });
   return {
     key,
     summary,

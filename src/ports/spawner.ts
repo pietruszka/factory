@@ -96,6 +96,7 @@ const isAlive = (pid: number): boolean => {
     return true;
   } catch (error) {
     // EPERM means the process exists but belongs to someone else.
+    // SAFETY: process.kill throws a system error, which is an ErrnoException with an optional code.
     return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
 };
@@ -158,6 +159,7 @@ export function createPosixSpawner(options: {
           ),
         );
         child.once('spawn', () => {
+          // SAFETY: the spawn event fired, so the child started and has a pid.
           const pid = child.pid as number;
           processTable.record({ pid, command: commandLine(request), startedAt: deps.now() });
           resolve({

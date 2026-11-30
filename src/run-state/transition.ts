@@ -35,10 +35,12 @@ const STOP_STATUSES = [
 const EVENT_TYPE = 'run_status';
 
 function isPhase(status: RunStatus): boolean {
+  // SAFETY: PHASES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
   return (PHASES as readonly RunStatus[]).includes(status);
 }
 
 function isFinal(status: RunStatus): boolean {
+  // SAFETY: NON_RESUMABLE_RUN_STATUSES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
   return (NON_RESUMABLE_RUN_STATUSES as readonly RunStatus[]).includes(status);
 }
 
@@ -68,6 +70,7 @@ export function phaseToResume(context: RunStateContext, runId: string): RunStatu
 /** The statuses a run can move to from `from`. A stopped run goes back to the phase it left, or to any phase when that is not known. */
 function legalTargets(from: RunStatus, left: RunStatus | undefined): readonly RunStatus[] {
   if (isPhase(from)) {
+    // SAFETY: the isPhase(from) check above proved from is one of PHASES.
     const next = PHASES[PHASES.indexOf(from as (typeof PHASES)[number]) + 1] ?? 'passed';
     return [next, ...STOP_STATUSES];
   }

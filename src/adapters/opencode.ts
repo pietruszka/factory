@@ -47,7 +47,9 @@ function readStepTokens(tokens: unknown): OpenCodeTokenTotals {
     };
   }
 
+  // SAFETY: the guard above returned for null, non-object and array values, so tokens is a plain object readable as a string-keyed record.
   const tokenRecord = tokens as Record<string, unknown>;
+  // SAFETY: the truthy and typeof 'object' test leaves a non-null object that may be an array, and reading string keys from it is safe because an array yields undefined for them, which toFiniteNumber returns as undefined and the code below defaults to 0.
   const cache =
     tokenRecord.cache && typeof tokenRecord.cache === 'object' ? (tokenRecord.cache as Record<string, unknown>) : {};
 
@@ -124,6 +126,7 @@ export function parseOpenCodeStepResult(input: unknown, modelId?: string): StepR
 
   try {
     for (const line of lines) {
+      // SAFETY: the check on the next line skips null and non-object values, and each field is type-checked before use, so OpenCodeEvent is only trusted after that.
       const event = JSON.parse(line) as OpenCodeEvent;
       if (!event || typeof event !== 'object') {
         continue;

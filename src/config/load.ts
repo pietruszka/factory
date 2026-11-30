@@ -115,6 +115,7 @@ function describeIssue(issue: z.core.$ZodIssue): { path: Array<string | number>;
 function validate<T>(schema: z.ZodType, parsed: ParsedFile, input: unknown): T {
   const result = schema.safeParse(input);
   if (result.success) {
+    // SAFETY: safeParse succeeded for schema, and callers pass the T that schema describes.
     return result.data as T;
   }
   const issue = result.error.issues[0];

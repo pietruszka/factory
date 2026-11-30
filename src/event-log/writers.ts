@@ -86,6 +86,7 @@ function parseRow<S extends z.ZodType>(schema: S, input: unknown, table: string,
 
 /** Sets the fields that are `undefined` in `input` from `defaults`, which are computed only when needed. */
 function withDefaults(input: unknown, defaults: Record<string, () => string>): unknown {
+  // SAFETY: callers pass a row object or null, spreading null adds nothing, and parseRow validates every field after the defaults are filled.
   const filled: Row = { ...(input as Row | null) };
   for (const [field, make] of Object.entries(defaults)) {
     if (filled[field] === undefined) {
@@ -103,6 +104,7 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
   const now = (): string => deps.toIso(deps.now());
 
   /** Every string in the row, and in a JSON column's value, is redacted before it reaches SQL. */
+  // SAFETY: redactValue only replaces string leaves, so the result keeps the shape of row and is still a T.
   const redactRow = <T extends Row>(row: T): T => redactValue(row, secrets) as T;
 
   /** JSON text of `value` after redaction. Normalises through JSON first, so toJSON and Date behave. */

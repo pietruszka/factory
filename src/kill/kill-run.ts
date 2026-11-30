@@ -117,7 +117,9 @@ export async function killRun(options: KillRunOptions): Promise<KillRunResult> {
   const { runId, ...rest } = options;
   const { spawner, processTable, graceMs, ...context } = rest;
   const run = readRun(context, runId);
-  if (run.status !== 'killed' && !(PHASES as readonly RunStatus[]).includes(run.status)) {
+  // SAFETY: PHASES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
+  const inPhase = (PHASES as readonly RunStatus[]).includes(run.status);
+  if (run.status !== 'killed' && !inPhase) {
     transition(context, runId, 'killed'); // throws illegal_transition; nothing has been signalled yet
   }
 

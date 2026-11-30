@@ -24,6 +24,7 @@ function parseCursorPayload(stdout: string): CursorResultPayload | undefined {
     return undefined;
   }
 
+  // SAFETY: stdout is non-empty JSON text, and the object, array and null checks right below reject any other shape before a field is read.
   const parsed = JSON.parse(trimmed) as CursorResultPayload;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return undefined;

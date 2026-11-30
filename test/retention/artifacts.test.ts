@@ -44,7 +44,11 @@ describe('artifact retention: large evidence goes after 30 days, kept files neve
     expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
     const events = eventsOf(fx.reader, 'run-a', 'retention_cleaned');
     expect(events).toHaveLength(1);
-    const paths = (events[0]?.payload as { paths: string[] }).paths;
+    const event = events[0];
+    if (event === undefined) {
+      throw new Error('retention event missing');
+    }
+    const paths = (event.payload as { paths: string[] }).paths;
     expect(paths).toHaveLength(OLD_ARTIFACTS.length);
     expect(paths.some((path) => path.endsWith('diff.patch'))).toBe(true);
     expect(fx.reader.query("SELECT cost_usd FROM events WHERE type = 'retention_cleaned'")).toEqual([{ cost_usd: null }]);
@@ -91,7 +95,11 @@ describe('artifact retention: large evidence goes after 30 days, kept files neve
     expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
     const events = eventsOf(fx.reader, 'run-a', 'retention_cleaned');
     expect(events).toHaveLength(1);
-    expect((events[0]?.payload as { paths: string[] }).paths).toEqual(['evidence', 'prompts']);
+    const event = events[0];
+    if (event === undefined) {
+      throw new Error('retention event missing');
+    }
+    expect((event.payload as { paths: string[] }).paths).toEqual(['evidence', 'prompts']);
 
     const rowsAfterFirst = fx.eventRows();
     const second = await fx.clean();

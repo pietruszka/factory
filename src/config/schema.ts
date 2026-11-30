@@ -111,9 +111,11 @@ export type PartialConfig = DeepPartial<Config>;
 /** Makes every key of every nested object optional. Arrays, records and leaves stay as they are. */
 function deepPartial(schema: z.ZodType): z.ZodType {
   if (schema instanceof z.ZodOptional) {
+    // SAFETY: the instanceof ZodOptional check above makes unwrap() the inner schema, which is a ZodType.
     return deepPartial(schema.unwrap() as z.ZodType).optional();
   }
   if (schema instanceof z.ZodObject) {
+    // SAFETY: the instanceof ZodObject check above makes schema.shape a map from string keys to ZodType values.
     const shape = Object.fromEntries(
       Object.entries(schema.shape as Record<string, z.ZodType>).map(([key, value]) => [
         key,

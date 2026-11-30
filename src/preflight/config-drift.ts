@@ -45,8 +45,12 @@ function drift(key: string, problem: string, fix: string, where: string): Factor
 function readScripts(packageJson: string): Record<string, unknown> | undefined {
   if (!existsSync(packageJson)) return undefined;
   try {
+    // SAFETY: only the optional scripts field is read as unknown, and the typeof and null checks on the next line narrow it before use.
     const scripts = (JSON.parse(readFileSync(packageJson, 'utf8')) as { scripts?: unknown }).scripts;
-    return typeof scripts === 'object' && scripts !== null ? (scripts as Record<string, unknown>) : {};
+    // SAFETY: the typeof, non-null and Array.isArray checks on this line leave a JSON object, whose keys are read as strings.
+    return typeof scripts === 'object' && scripts !== null && !Array.isArray(scripts)
+      ? (scripts as Record<string, unknown>)
+      : {};
   } catch {
     return undefined;
   }

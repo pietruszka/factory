@@ -31,7 +31,7 @@ Instructions for coding agents working **on this repository**. This is not the p
 
 ## Invariants
 
-- Inject `Deps` from `src/platform/deps.ts`. Do not call `Date.now`, `new Date()`, timers, or `Math.random` / `randomUUID` outside `src/platform/deps.ts` (ESLint enforces this).
+- Inject `Deps` from `src/platform/deps.ts`. Do not call `Date.now`, `new Date()`, timers, or `Math.random` / `randomUUID` outside `src/platform/deps.ts` (the `local/use-deps` rule enforces this). See [docs/reference/lint.md](docs/reference/lint.md).
 - Reach outside systems only through `src/ports/`. Tests use recording fakes; see [docs/reference/ports.md](docs/reference/ports.md).
 - Exit codes: `0` ok, `1` needs attention, `2` refused / bad usage, `3` breach, `4` internal (`src/cli/exit-codes.ts`).
 - Machine output: `--json` envelope with `exit_code` and `next_command` ([docs/reference/cli.md](docs/reference/cli.md)).

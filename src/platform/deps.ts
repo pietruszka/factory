@@ -15,10 +15,11 @@ export interface Deps {
   toIso(ms: number): string;
 }
 
-/** The only place allowed to read the real clock, timers and randomness (see eslint.config.js). */
+/** The only place allowed to read the real clock, timers and randomness (see local/use-deps). */
 export function createSystemDeps(): Deps {
   const setTimer: Deps['setTimer'] = (fn, ms) => setTimeout(fn, ms);
 
+  // SAFETY: setTimer returns a NodeJS.Timeout as its opaque handle, so clearTimer receives that same type back.
   return {
     now: () => Date.now(),
     sleep: (ms) => new Promise<void>((resolve) => void setTimer(resolve, ms)),

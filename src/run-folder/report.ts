@@ -185,9 +185,13 @@ function artifactLines(folder: string, flow: string): string[] {
   const requiredLines = required.map(
     (path) => `- \`${path}\` (required): ${path === REPORT_FILE || isFile(join(folder, path)) ? 'present' : 'missing'}`,
   );
+  const optionalDirectories: string[] = [];
+  for (const path of OPTIONAL_DIRECTORIES) {
+    if (isDir(join(folder, path))) optionalDirectories.push(`${path}/`);
+  }
   const optional = [
     ...OPTIONAL_FILES.filter((path) => !required.includes(path) && isFile(join(folder, path))),
-    ...OPTIONAL_DIRECTORIES.filter((path) => isDir(join(folder, path))).map((path) => `${path}/`),
+    ...optionalDirectories,
     ...OPTIONAL_FOLDERS.flatMap((path) => listFiles(folder, path)),
   ].sort();
   return [...requiredLines, ...optional.map((path) => `- \`${path}\` (optional): present`)];

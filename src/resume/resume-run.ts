@@ -67,6 +67,7 @@ export const runNotFound = (repo: string, ticket: string): FactoryError =>
     next: 'Check the ticket and run the command from the checkout of the repo the run belongs to.',
   });
 
+// SAFETY: PHASES is a tuple of RunStatus values; widening it to readonly RunStatus[] only lets indexOf accept any RunStatus.
 const phaseIndex = (phase: RunStatus): number => (PHASES as readonly RunStatus[]).indexOf(phase);
 
 interface Flat {
@@ -93,7 +94,10 @@ function findFrom(stages: readonly ResumeStage[], flat: readonly Flat[], from: s
   }
   const stage = stages.find((each) => each.phase === from || each.phase === SHORT_NAMES[from]);
   if (stage === undefined) return undefined;
-  const redo = flat.filter((each) => phaseIndex(each.stage.phase) >= phaseIndex(stage.phase)).map((each) => each.spec.stepId);
+  const redo: string[] = [];
+  for (const each of flat) {
+    if (phaseIndex(each.stage.phase) >= phaseIndex(stage.phase)) redo.push(each.spec.stepId);
+  }
   return { phase: stage.phase, stepId: undefined, redo };
 }
 
@@ -141,6 +145,7 @@ function worktreeHead(env: NodeJS.ProcessEnv, repo: string, ticket: string): { p
 
 /** Moves the run forward through the phases without work, up to and including `target`. */
 function advanceTo(context: RunStateContext, runId: string, target: RunStatus): void {
+  // SAFETY: the runs row for runId was written by transition with a RunStatus, so its status column is one of that union.
   const current = String(context.reader.query('SELECT status FROM runs WHERE run_id = ?', runId)[0]?.status) as RunStatus;
   for (const phase of PHASES.slice(phaseIndex(current) + 1, phaseIndex(target) + 1)) {
     transition(context, runId, phase);
@@ -182,7 +187,9 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
   const run = findLatestRun(context.reader, repo, ticket);
   if (run === undefined) throw runNotFound(repo, ticket);
   const { runId, status: previousStatus } = run;
-  if ((NON_RESUMABLE_RUN_STATUSES as readonly RunStatus[]).includes(previousStatus)) {
+  // SAFETY: NON_RESUMABLE_RUN_STATUSES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
+  const nonResumable = (NON_RESUMABLE_RUN_STATUSES as readonly RunStatus[]).includes(previousStatus);
+  if (nonResumable) {
     throw refused({
       code: 'run_not_resumable',
       message: `Run ${runId} of ${ticket} is ${previousStatus}, so it cannot be resumed. Nothing was started.`,
@@ -227,7 +234,11 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
 
   const redoPending = new Set(redo);
   const progress = (lastResult: string): void => {
-    const done = flat.map((entry) => entry.spec.stepId).filter((id) => isStepDone(context, runId, id) && !redoPending.has(id));
+    const done: string[] = [];
+    for (const entry of flat) {
+      const id = entry.spec.stepId;
+      if (isStepDone(context, runId, id) && !redoPending.has(id)) done.push(id);
+    }
     const current = flat.find((entry) => !done.includes(entry.spec.stepId))?.spec.stepId ?? 'none';
     writeProgress({ env: context.env, repo, ticket, progress: { currentStep: current, doneSteps: done, lastResult } });
   };

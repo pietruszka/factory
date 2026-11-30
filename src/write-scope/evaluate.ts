@@ -23,6 +23,7 @@ export interface ScopeRow {
 
 /** The globs a role may write: a non-empty `role_write_globs` entry replaces the default as a whole. */
 function writeGlobsFor(role: string, config: Pick<WriteScopeConfig, 'role_write_globs'>): readonly string[] {
+  // SAFETY: the cast only adds undefined to the values, so a role with no entry is handled by the check on the next line.
   const override = (config.role_write_globs as Readonly<Record<string, readonly string[] | undefined>>)[role];
   return override !== undefined && override.length > 0 ? override : (DEFAULT_WRITE_GLOBS[role] ?? []);
 }

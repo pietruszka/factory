@@ -232,6 +232,7 @@ function getAgentEmail(
   }
 
   try {
+    // SAFETY: only optional string fields under userInfo are read from the parsed JSON, and email is checked for presence before it is returned.
     const parsed = JSON.parse(status.stdout ?? '') as {
       userInfo?: { email?: string; firstName?: string; lastName?: string };
     };
@@ -365,7 +366,9 @@ export function runProbe(options: RunProbeOptions = {}): ProbeRunSummary {
           const budget = new Budget(1);
           const recordCost = (): void => {
             hasAnyReportedCost = true;
+            // SAFETY: the enclosing if proved extracted.cost is not undefined, and narrowing does not carry into this closure.
             costByCli[spec.cli] = extracted.cost as number;
+            // SAFETY: the enclosing if proved extracted.cost is not undefined, and narrowing does not carry into this closure.
             totalReportedCostUsd += extracted.cost as number;
           };
           try {
@@ -430,6 +433,7 @@ export function runProbe(options: RunProbeOptions = {}): ProbeRunSummary {
     fixtures.push(redactedFixture);
   }
 
+  // SAFETY: costByCli is keyed only by ProbeCliName, so each entry key is a ProbeCliName.
   const unknownCostClis = Object.entries(costByCli)
     .filter(([, value]) => value === 'unknown')
     .map(([cli]) => cli as ProbeCliName);
