@@ -60,7 +60,9 @@ export function normalizeUsageTokens(usage: unknown): NormalizedUsageTokens | nu
     return null;
   }
 
+  // SAFETY: the guard above returned for null, non-object and array values, so usage is a plain object readable as a string-keyed record.
   const record = usage as Record<string, unknown>;
+  // SAFETY: the truthy and typeof 'object' test leaves a non-null object that may be an array, and reading string keys from it is safe because an array yields undefined for them, which toFiniteNumber returns as undefined and the code below defaults to 0.
   const cache = record.cache && typeof record.cache === 'object' ? (record.cache as Record<string, unknown>) : {};
 
   const inputTokensValue = toFiniteNumber(record.inputTokens) ?? toFiniteNumber(record.input);

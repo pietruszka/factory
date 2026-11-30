@@ -132,6 +132,7 @@ export function readYamlConfig(input: { file: string; bytes: Uint8Array }): Yaml
   const doc = parseDocument(decode(file, bytes), { ...PARSE_OPTIONS, lineCounter: lines });
   assertPlainData(doc, lines, file);
 
+  // SAFETY: assertPlainData accepted the document, and unknown is the widest type, so callers still validate the value.
   return {
     value: doc.toJS({ maxAliasCount: 0 }) as unknown,
     lineOf(path) {
@@ -143,6 +144,7 @@ export function readYamlConfig(input: { file: string; bytes: Uint8Array }): Yaml
           if (!pair) {
             return 1;
           }
+          // SAFETY: the find predicate matched a pair whose key isScalar, and a scalar node carries the optional source range that marker reads.
           marker = pair.key as typeof marker;
           node = pair.value;
         } else if (isSeq(node) && typeof segment === 'number') {
@@ -150,6 +152,7 @@ export function readYamlConfig(input: { file: string; bytes: Uint8Array }): Yaml
           if (item === undefined) {
             return 1;
           }
+          // SAFETY: item is a defined sequence entry, and every YAML node carries the optional source range that marker reads.
           marker = item as typeof marker;
           node = item;
         } else {

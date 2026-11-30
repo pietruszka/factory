@@ -33,6 +33,19 @@ describe('a config that no longer matches the repo', () => {
     expect(agentAndSpend(fx)).toEqual(NOTHING_STARTED);
   });
 
+  test('a scripts array is not read as a scripts object, so a gate that names its length is config_drift', async () => {
+    const gate = 'npm run length';
+    const fx = preflightFixture({ install: gate, gates: { lint: gate, typecheck: gate, test: gate } });
+    writeFileSync(join(fx.repoPath, 'package.json'), JSON.stringify({ name: 'example-frontend', scripts: [] }));
+
+    const error = await refusalOf(preflight(fx.dryOptions()));
+
+    expect(error).toMatchObject(refusal('config_drift'));
+    expect(error.message).toContain(
+      'Config drift in install: "npm run length" runs script "length", which is not in the scripts of ',
+    );
+  });
+
   test('when the configured package manager does not match the repo lockfile, preflight fails with config_drift and names package_manager', async () => {
     const { result } = drift({
       packageManager: 'pnpm',

@@ -40,7 +40,10 @@ export async function markStaleRuns(options: MarkStaleRunsOptions): Promise<stri
     }
     alive.set(child.runId, (alive.get(child.runId) ?? false) || matches);
   }
-  const stale = [...alive].filter(([, hasLiveProcess]) => !hasLiveProcess).map(([runId]) => runId);
+  const stale: string[] = [];
+  for (const [runId, hasLiveProcess] of alive) {
+    if (!hasLiveProcess) stale.push(runId);
+  }
   for (const runId of stale) {
     transition(context, runId, 'interrupted');
   }

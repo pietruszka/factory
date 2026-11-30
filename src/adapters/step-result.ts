@@ -40,6 +40,7 @@ function coerceTimedOut(value: unknown): boolean {
 
 export function coerceRawStepInput(input: unknown): RawStepInput {
   if (input && typeof input === 'object' && !Array.isArray(input)) {
+    // SAFETY: the enclosing if proved input is a non-null, non-array object, so it is a string-keyed record.
     const raw = input as Record<string, unknown>;
     return {
       stdout: coerceString(raw.stdout),

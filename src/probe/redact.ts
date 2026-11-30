@@ -103,5 +103,6 @@ export function buildRedactionValues(input: RedactionInput): RedactionBuildResul
 }
 
 export function redactProbeValue<T>(value: T, secrets: readonly string[]): T {
+  // SAFETY: redaction only rewrites string leaves, so the result has the same shape as value.
   return redactRecursively(value, secrets) as T;
 }

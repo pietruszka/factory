@@ -114,6 +114,7 @@ function readPackageVersion(): string {
     if (parent === dir) throw new Error('package.json not found');
     dir = parent;
   }
+  // SAFETY: the walk above stopped at a directory holding this CLI's own package.json, which always declares a string version.
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { version: string };
   return pkg.version;
 }

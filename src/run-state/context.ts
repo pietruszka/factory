@@ -36,5 +36,6 @@ export function readRun({ reader }: Pick<RunStateContext, 'reader'>, runId: stri
       exitCode: 2,
     });
   }
+  // SAFETY: run statuses are only written through transition with a RunStatus, so the stored column is one of that union.
   return { status: row.status as RunStatus, repo: String(row.repo), ticket: String(row.ticket) };
 }

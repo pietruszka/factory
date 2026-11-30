@@ -28,6 +28,7 @@ const MANAGERS = [
 /** Script names of `package.json`; empty when the file is missing, unreadable or not an object with a `scripts` object. */
 function readScripts(checkout: string): Set<string> {
   try {
+    // SAFETY: only the optional scripts field is read as unknown, and the typeof, null and Array.isArray checks below narrow it before use.
     const { scripts } = JSON.parse(readFileSync(join(checkout, 'package.json'), 'utf8')) as { scripts?: unknown };
     if (typeof scripts !== 'object' || scripts === null || Array.isArray(scripts)) return new Set();
     return new Set(Object.entries(scripts).flatMap(([name, value]) => (typeof value === 'string' ? [name] : [])));

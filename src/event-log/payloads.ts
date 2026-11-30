@@ -139,5 +139,6 @@ export function readPayload<T extends KnownEventType>(
   if (!result.success) {
     throw payloadInvalid(type, 'does not match its schema');
   }
+  // SAFETY: safeParse succeeded against EVENT_PAYLOAD_SCHEMAS[type], whose parsed shape is EventPayload<T> for that type.
   return result.data as EventPayload<T>;
 }

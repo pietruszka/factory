@@ -140,6 +140,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
     ticket ?? null,
     ticket ?? null,
   );
+  // SAFETY: status is a string column, and the cast only lets PHASES.includes test whether it is one of the phases.
   const active = runs.filter((run) => PHASES.includes(run.status as (typeof PHASES)[number]));
   const finished = runs.filter((run) => !active.includes(run)).slice(0, RECENT_RUNS);
   const shown = [...active, ...finished];

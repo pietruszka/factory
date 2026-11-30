@@ -1,0 +1,284 @@
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test } from 'vitest';
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const SLOW = 20_000;
+
+type Diagnostic = { code: string; message: string; filename: string };
+type LintRun = { status: number | null; diagnostics: Diagnostic[] };
+
+// Writes `files` into a temp copy of the lint setup and runs the real oxlint binary over it.
+function lint(files: Record<string, string>): LintRun {
+  const dir = mkdtempSync(join(tmpdir(), 'fac-83-'));
+  try {
+    for (const name of ['oxlint.config.ts', 'package.json', 'tsconfig.json']) {
+      copyFileSync(join(repoRoot, name), join(dir, name));
+    }
+    for (const name of ['node_modules', 'tools']) {
+      symlinkSync(join(repoRoot, name), join(dir, name), 'dir');
+    }
+    for (const [path, source] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), source);
+    }
+    const roots = new Set(Object.keys(files).map((path) => path.split('/')[0] ?? ''));
+    const result = spawnSync(
+      join(repoRoot, 'node_modules/.bin/oxlint'),
+      ['-c', 'oxlint.config.ts', '--format=json', ...roots],
+      { cwd: dir, encoding: 'utf8' },
+    );
+    const fail = (why: string): Error => new Error(`${why}: status ${result.status}, stderr ${result.stderr}`);
+    if (result.error) {
+      throw fail(String(result.error));
+    }
+    let diagnostics: Diagnostic[];
+    try {
+      diagnostics = (JSON.parse(result.stdout) as { diagnostics: Diagnostic[] }).diagnostics;
+    } catch {
+      throw fail('oxlint stdout is not JSON');
+    }
+    if (!Array.isArray(diagnostics)) {
+      throw fail('oxlint JSON has no diagnostics');
+    }
+    return { status: result.status, diagnostics };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function codes(run: LintRun): string[] {
+  return run.diagnostics.map((d) => d.code);
+}
+
+function expectHit(run: LintRun, path: string, code: string): void {
+  expect(run.status).not.toBe(0);
+  expect(run.diagnostics.filter((d) => d.filename === path && d.code === code).length).toBeGreaterThan(0);
+}
+
+const CHAINED = 'type User = { id: string };\ndeclare const input: object;\nconst user = input as object as User;\n';
+
+const SAFETY_HEAD = 'type UserId = string;\ndeclare const value: string;\n';
+const SAFETY_NOTE = '// SAFETY: parseUserId validated the identifier before branding it.\n';
+const SAFETY_CAST = 'const userId = value as UserId;\n';
+
+// [label, path, source, expects a missing-comment report]
+const SAFETY_ROWS: Array<[string, string, string, boolean]> = [
+  ['comment above the const', 'src/x.ts', SAFETY_HEAD + SAFETY_NOTE + SAFETY_CAST, false],
+  ['no comment', 'src/x.ts', SAFETY_HEAD + SAFETY_CAST, true],
+  ['comment above the type alias', 'src/x.ts', SAFETY_NOTE + SAFETY_HEAD + SAFETY_CAST, true],
+  ['no comment under test', 'test/x.ts', SAFETY_HEAD + SAFETY_CAST, false],
+  ['no comment under scripts', 'scripts/x.ts', SAFETY_HEAD + SAFETY_CAST, false],
+  ['as const', 'src/x.ts', 'const user = { id: "u" } as const;\n', false],
+];
+
+const REFLECT = [
+  'const fn = (): void => {};',
+  'const target = { id: "u" };',
+  'Reflect.apply(fn, target, []);',
+  'const id = Reflect.get(target, "id");',
+  '',
+].join('\n');
+
+const MAP_THEN_FILTER = [
+  'type User = { id: string };',
+  'const users: User[] = [];',
+  'function lookup(user: User): string | undefined {',
+  '  return user.id;',
+  '}',
+  'const emails = users.map(lookup).filter((value) => value !== undefined);',
+  '',
+].join('\n');
+
+const OFF_PATTERNS = [
+  'const input: unknown = "ok";',
+  'if (typeof input === "string") {',
+  '  const label = input;',
+  '}',
+  'function handle(value: unknown): unknown {',
+  '  return value;',
+  '}',
+  'type Metadata = Record<string, unknown>;',
+  'const CONFIG_SHAPE: Metadata = { id: "1" };',
+  'const row = { id: "1", ...(input === "ok" ? {} : {}) };',
+  'const first = 1;',
+  'const second = 2;',
+  '',
+].join('\n');
+
+const CURATED = [
+  'quality/no-chained-type-assertions',
+  'quality/no-widen-then-assert',
+  'quality/no-object-parameters',
+  'quality/no-reflect-apply',
+  'quality/no-reflect-get',
+  'quality/no-array-filter-map',
+  'quality/no-reduce-accumulator-copy',
+  'oxc/no-accumulating-spread',
+  'local/no-module-mocking',
+  'local/use-deps',
+  'local/no-home-paths',
+  'local/require-safety-comment',
+];
+
+const OFF_RULES = [
+  'no-runtime-typeof',
+  'no-unknown-parameters',
+  'no-unknown-returns',
+  'no-unknown-type-aliases',
+  'no-unsafe-dictionary-type',
+  'no-known-value-widening',
+  'no-shape-in-symbol-names',
+  'no-conditional-empty-object-spread',
+  'require-readable-spacing',
+  'no-manual-effect-error-tag',
+  'no-manual-tag-comparison',
+  'no-manual-tagged-construction',
+  'no-service-constructor-imports',
+  'prefer-effect-match',
+];
+
+describe('anti-slop lint rules', () => {
+  test('pins oxlint, drops eslint, and lints with oxlint then knip', () => {
+    const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as {
+      devDependencies: Record<string, string>;
+      engines: { node: string };
+      scripts: Record<string, string>;
+    };
+
+    expect(pkg.devDependencies.oxlint).toBe('1.95.0');
+    expect(pkg.devDependencies['oxlint-tsgolint']).toBe('7.0.2009');
+    expect(pkg.devDependencies['@nkzw/oxlint-config']).toBe('4.1.0');
+    for (const name of ['eslint', '@eslint/js', 'typescript-eslint', '@oxlint/plugins']) {
+      expect(pkg.devDependencies, name).not.toHaveProperty(name);
+    }
+    expect(pkg.engines.node).toBe('>=22.18');
+    expect(pkg.scripts.lint).toBe('oxlint -c oxlint.config.ts src test scripts && knip');
+    expect(existsSync(join(repoRoot, 'eslint.config.js'))).toBe(false);
+  });
+
+  test(
+    'flags a chained assertion in src and not under test',
+    () => {
+      expectHit(lint({ 'src/x.ts': CHAINED }), 'src/x.ts', 'quality(no-chained-type-assertions)');
+      expect(codes(lint({ 'test/x.ts': CHAINED }))).not.toContain('quality(no-chained-type-assertions)');
+    },
+    SLOW,
+  );
+
+  test(
+    'requires a SAFETY comment on a src assertion',
+    () => {
+      const code = 'local(require-safety-comment)';
+      for (const [label, path, source, flagged] of SAFETY_ROWS) {
+        const run = lint({ [path]: source });
+        if (flagged) {
+          expectHit(run, path, code);
+        } else {
+          expect(codes(run), label).not.toContain(code);
+        }
+      }
+    },
+    SLOW,
+  );
+
+  test(
+    'flags vi.mock',
+    () => {
+      expectHit(lint({ 'src/x.ts': 'vi.mock("./user-store");\n' }), 'src/x.ts', 'local(no-module-mocking)');
+    },
+    SLOW,
+  );
+
+  test(
+    'flags an object parameter',
+    () => {
+      expectHit(lint({ 'src/x.ts': 'function save(value: object) {}\n' }), 'src/x.ts', 'quality(no-object-parameters)');
+    },
+    SLOW,
+  );
+
+  test(
+    'flags Reflect.apply and Reflect.get',
+    () => {
+      const run = lint({ 'src/x.ts': REFLECT });
+
+      expectHit(run, 'src/x.ts', 'quality(no-reflect-apply)');
+      expectHit(run, 'src/x.ts', 'quality(no-reflect-get)');
+    },
+    SLOW,
+  );
+
+  test(
+    'flags map then filter',
+    () => {
+      expectHit(lint({ 'src/x.ts': MAP_THEN_FILTER }), 'src/x.ts', 'quality(no-array-filter-map)');
+    },
+    SLOW,
+  );
+
+  test(
+    'names accumulating spread on a copying reducer',
+    () => {
+      const source = 'const copy = [1, 2].reduce((acc, item) => [...acc, item], []);\n';
+
+      expectHit(lint({ 'src/x.ts': source }), 'src/x.ts', 'oxc(no-accumulating-spread)');
+    },
+    SLOW,
+  );
+
+  test(
+    'does not report the rules that stay off',
+    () => {
+      const reported = codes(lint({ 'src/x.ts': OFF_PATTERNS })).filter((code) => OFF_RULES.some((rule) => code.includes(rule)));
+
+      expect(reported).toEqual([]);
+    },
+    SLOW,
+  );
+
+  test('lint docs name the rules, the SAFETY policy and FAC-84', () => {
+    const script = 'oxlint -c oxlint.config.ts src test scripts && knip';
+    const usersDir = ['', 'Users', ''].join('/');
+    const rules = [...CURATED, 'src/platform/deps.ts', 'src/platform/paths.ts'];
+    // [file, must contain, must not match]
+    const checks: Array<[string, string[], RegExp[]]> = [
+      [
+        'docs/reference/lint.md',
+        [
+          'oxlint -c oxlint.config.ts src test scripts',
+          'knip',
+          '>=22.18',
+          '// SAFETY:',
+          'FAC-84 records the decision for each rule left off.',
+          'options.typeAware: true',
+          'oxlint-tsgolint',
+          'categories.correctness',
+          'test/**/*.ts',
+          'dist/**',
+          'scripts/sandbox/**',
+          ...rules,
+        ],
+        [/Deferred rules/, /ghp_/, new RegExp(usersDir)],
+      ],
+      ['docs/reference/scripts.md', [script, '>=22.18'], [/eslint/i]],
+      ['AGENTS.md', ['docs/reference/lint.md'], [/ESLint/]],
+      ['CONTEXT.md', ['docs/reference/lint.md'], []],
+      ['src/platform/deps.ts', [], [/eslint\.config\.js/]],
+      ['docs/.vitepress/config.ts', ['/reference/lint', '/reference/router', '/reference/plan-contract'], []],
+    ];
+
+    for (const [file, needles, banned] of checks) {
+      const text = readFileSync(join(repoRoot, file), 'utf8');
+      for (const needle of needles) {
+        expect(text, `${file} has ${needle}`).toContain(needle);
+      }
+      for (const needle of banned) {
+        expect(text, `${file} lacks ${needle}`).not.toMatch(needle);
+      }
+    }
+  });
+});

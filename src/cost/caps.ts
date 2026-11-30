@@ -19,6 +19,7 @@ export const MINUTE_MS = 60_000;
 
 /** The dollar and minute caps of a flow from the merged config. An unknown flow is `unknown_flow`. */
 export function flowCaps(caps: Config['caps'], flow: string): FlowCaps {
+  // SAFETY: Object.hasOwn confirmed flow is an own key of caps, so it is a keyof Config['caps'].
   const found = Object.hasOwn(caps, flow) ? caps[flow as keyof Config['caps']] : undefined;
   if (found === undefined) {
     throw new FactoryError({

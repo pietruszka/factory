@@ -15,6 +15,7 @@ export type { EventInput, RunInput } from './schema.js';
 // node:sqlite is loaded with createRequire because the vite-node runner that runs the tests strips
 // the node: prefix from a static import of it and then fails to resolve `sqlite`. This is still
 // the built-in driver; there is no other SQLite dependency.
+// SAFETY: createRequire loads the built-in node:sqlite, whose exports have the type of that module.
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 
 const BUSY_TIMEOUT_MS = 5000;
@@ -85,6 +86,7 @@ function asFactoryError(error: unknown, path: string): unknown {
     return error;
   }
   const detail = error instanceof Error ? error.message : String(error);
+  // SAFETY: the cast only reads an optional errcode off a possibly-null thrown value, and the typeof number check below validates it before use.
   const errcode = (error as { errcode?: unknown } | null)?.errcode;
   const primary = typeof errcode === 'number' ? errcode & 0xff : undefined;
   if (primary === SQLITE_BUSY || primary === SQLITE_LOCKED) {

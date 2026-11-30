@@ -10,6 +10,7 @@ export interface FoundRun {
 
 const FINALS_SQL = NON_RESUMABLE_RUN_STATUSES.map((status) => `'${status}'`).join(', ');
 
+// SAFETY: run statuses are only written through transition with a RunStatus, so the stored column is one of that union.
 const toFound = (row: Record<string, unknown> | undefined): FoundRun | undefined =>
   row === undefined ? undefined : { runId: String(row.run_id), status: row.status as RunStatus, flow: String(row.flow) };
 

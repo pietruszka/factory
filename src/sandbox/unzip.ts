@@ -45,6 +45,7 @@ const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
 function crc32(buffer: Buffer): number {
   let crc = 0xffffffff;
   for (const byte of buffer) {
+    // SAFETY: the index is masked to 0..255 and CRC_TABLE has 256 entries, so the lookup is defined.
     crc = (CRC_TABLE[(crc ^ byte) & 0xff] as number) ^ (crc >>> 8);
   }
   return (crc ^ 0xffffffff) >>> 0;
@@ -228,6 +229,7 @@ export function unzipSafely(options: UnzipOptions): void {
       continue;
     }
     const folder = ensureFolder(root, entry.parts.slice(0, -1));
+    // SAFETY: readEntries rejects empty path parts, and the isDir branch above continued, so a file entry has at least one part.
     const target = join(folder, entry.parts[entry.parts.length - 1] as string);
     try {
       if (lstatSync(target).isSymbolicLink()) throw linkRefusal(target);
