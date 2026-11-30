@@ -18,5 +18,7 @@ export function startRun(
   options: StartRunOptions = {},
 ): { run_id: string } {
   const cap = input.cap_usd_effective ?? (options.caps === undefined ? undefined : flowCaps(options.caps, input.flow).usd);
-  return context.log.insertRun({ ...input, ...(cap === undefined ? {} : { cap_usd_effective: cap }), status: 'preflight' });
+  const capField: Partial<Pick<RunInput, 'cap_usd_effective'>> = {};
+  if (cap !== undefined) capField.cap_usd_effective = cap;
+  return context.log.insertRun({ ...input, ...capField, status: 'preflight' });
 }

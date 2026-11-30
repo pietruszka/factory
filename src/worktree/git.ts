@@ -33,6 +33,8 @@ export function runGit(
 ): GitResult {
   const isolated = options.profile === 'isolated';
   const gitArgs = isolated ? ['-c', 'core.hooksPath=/dev/null', ...args] : [...args];
+  const isolation: NodeJS.ProcessEnv = {};
+  if (isolated) isolation.GIT_CONFIG_GLOBAL = '/dev/null';
   const result = spawnSync('git', gitArgs, {
     cwd,
     encoding: 'utf8',
@@ -41,7 +43,7 @@ export function runGit(
       HOME: env.HOME ?? '',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_TERMINAL_PROMPT: '0',
-      ...(isolated ? { GIT_CONFIG_GLOBAL: '/dev/null' } : {}),
+      ...isolation,
       ...options.extraEnv,
     },
   });

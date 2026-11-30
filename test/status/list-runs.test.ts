@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { listRuns } from '../../src/status/list-runs.js';
+import { listRuns, type ListRunsOptions } from '../../src/status/list-runs.js';
 import {
   cleanupStatusTest,
   DAY,
@@ -14,8 +14,15 @@ import {
 
 afterEach(cleanupStatusTest);
 
-const list = (fx: StatusFixture, ticket?: string) =>
-  listRuns({ reader: fx.reader, deps: fx.deps, processTable: fx.processTable, ...(ticket === undefined ? {} : { ticket }) });
+const list = (fx: StatusFixture, ticket?: string) => {
+  const options: ListRunsOptions = {
+    reader: fx.reader,
+    deps: fx.deps,
+    processTable: fx.processTable,
+  };
+  if (ticket !== undefined) options.ticket = ticket;
+  return listRuns(options);
+};
 
 const byTicket = async (fx: StatusFixture) => Object.fromEntries((await list(fx)).map((row) => [row.ticket, row]));
 
@@ -64,6 +71,13 @@ describe('listRuns: active and recent runs', () => {
         elapsed_ms: 86_400_000,
         stale: false,
       },
+    ]);
+    const common = ['run_id', 'ticket', 'repo', 'flow', 'status', 'current_step'];
+    const tail = ['last_event_at', 'elapsed_ms', 'stale'];
+    expect(rows.map((row) => Object.keys(row))).toEqual([
+      [...common, ...tail],
+      [...common, 'cost_usd', 'cost_source', ...tail],
+      [...common, 'cost_usd', 'cost_source', ...tail],
     ]);
   });
 

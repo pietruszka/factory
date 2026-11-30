@@ -27,4 +27,27 @@ describe('a second active run for the same ticket and repo is refused', () => {
     expect(started).toEqual({ run_id: 'run-2' });
     expect(state.rows('SELECT run_id FROM runs ORDER BY run_id')).toEqual([{ run_id: 'run-1' }, { run_id: 'run-2' }]);
   });
+
+  test('startRun omits cap_usd_effective when the input sets none', () => {
+    const state = runStateFixture();
+    state.arrange('passed');
+
+    startRun(state.context, runInput({ run_id: 'run-2', base_commit: state.fx.repo.baseCommit }));
+
+    expect(state.rows('SELECT cap_usd_effective, status FROM runs WHERE run_id = ?', 'run-2')).toEqual([
+      { cap_usd_effective: null, status: 'preflight' },
+    ]);
+
+    const capped = runStateFixture();
+    capped.arrange('passed');
+
+    startRun(
+      capped.context,
+      runInput({ run_id: 'run-2', base_commit: capped.fx.repo.baseCommit, cap_usd_effective: 3 }),
+    );
+
+    expect(capped.rows('SELECT cap_usd_effective, status FROM runs WHERE run_id = ?', 'run-2')).toEqual([
+      { cap_usd_effective: 3, status: 'preflight' },
+    ]);
+  });
 });

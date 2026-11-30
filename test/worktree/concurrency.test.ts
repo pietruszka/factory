@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { createWorktree } from '../../src/worktree/create.js';
+import { createWorktree, type CreateWorktreeOptions } from '../../src/worktree/create.js';
 import { assertCanStart } from '../../src/worktree/start.js';
 import { cleanupEventLogTest } from '../support/event-log.js';
 import { expectRefusal, listedWorktrees, worktreeFixture, type WorktreeFixture } from '../support/worktree-fixture.js';
@@ -17,7 +17,9 @@ function twoRuns(first: readonly string[] | undefined): WorktreeFixture {
 }
 
 function startOptions(fx: WorktreeFixture, runId: string, ticket: string, allowedPaths?: readonly string[]) {
-  return fx.options({ runId, ticket, ...(allowedPaths === undefined ? {} : { allowedPaths }) });
+  const options: Partial<Pick<CreateWorktreeOptions, 'runId' | 'ticket' | 'allowedPaths'>> = { runId, ticket };
+  if (allowedPaths !== undefined) options.allowedPaths = allowedPaths;
+  return fx.options(options);
 }
 
 describe('how many runs may be active', () => {

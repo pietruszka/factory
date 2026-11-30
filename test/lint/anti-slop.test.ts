@@ -93,6 +93,22 @@ const MAP_THEN_FILTER = [
   '',
 ].join('\n');
 
+const SPREAD = [
+  'declare const retries: number | undefined;',
+  'const options = { ...(retries === undefined ? {} : { retries }) };',
+  '',
+].join('\n');
+
+const NAMED_OPTIONS = [
+  'declare const retries: number | undefined;',
+  'type Options = { retries?: number };',
+  'const options: Options = {};',
+  'if (retries !== undefined) {',
+  '  options.retries = retries;',
+  '}',
+  '',
+].join('\n');
+
 const OFF_PATTERNS = [
   'const input: unknown = "ok";',
   'if (typeof input === "string") {',
@@ -103,7 +119,6 @@ const OFF_PATTERNS = [
   '}',
   'type Metadata = Record<string, unknown>;',
   'const CONFIG_SHAPE: Metadata = { id: "1" };',
-  'const row = { id: "1", ...(input === "ok" ? {} : {}) };',
   'const first = 1;',
   'const second = 2;',
   '',
@@ -111,6 +126,7 @@ const OFF_PATTERNS = [
 
 const CURATED = [
   'quality/no-chained-type-assertions',
+  'quality/no-conditional-empty-object-spread',
   'quality/no-widen-then-assert',
   'quality/no-object-parameters',
   'quality/no-reflect-apply',
@@ -132,7 +148,6 @@ const OFF_RULES = [
   'no-unsafe-dictionary-type',
   'no-known-value-widening',
   'no-shape-in-symbol-names',
-  'no-conditional-empty-object-spread',
   'require-readable-spacing',
   'no-manual-effect-error-tag',
   'no-manual-tag-comparison',
@@ -231,6 +246,25 @@ describe('anti-slop lint rules', () => {
   );
 
   test(
+    'flags a conditional empty-object spread',
+    () => {
+      expectHit(lint({ 'src/x.ts': SPREAD }), 'src/x.ts', 'quality(no-conditional-empty-object-spread)');
+    },
+    SLOW,
+  );
+
+  test(
+    'accepts a named optional type filled by if',
+    () => {
+      const reported = codes(lint({ 'src/x.ts': NAMED_OPTIONS }));
+
+      expect(reported).not.toContain('quality(no-conditional-empty-object-spread)');
+      expect(reported).not.toContain('quality(no-known-value-widening)');
+    },
+    SLOW,
+  );
+
+  test(
     'does not report the rules that stay off',
     () => {
       const reported = codes(lint({ 'src/x.ts': OFF_PATTERNS })).filter((code) => OFF_RULES.some((rule) => code.includes(rule)));
@@ -300,7 +334,6 @@ describe('anti-slop lint rules', () => {
       ['no-unsafe-dictionary-type', boundary],
       ['no-known-value-widening', boundary],
       ['no-shape-in-symbol-names', 'keep off'],
-      ['no-conditional-empty-object-spread', 'enable after conditional-spread rewrite'],
       ['require-readable-spacing', 'keep off'],
     ];
     const labels = ['enable now', 'enable after ', 'keep off'];
@@ -313,5 +346,9 @@ describe('anti-slop lint rules', () => {
         expect(rows[0], `${rule} is not ${other}`).not.toContain(other);
       }
     }
+    const spreadRows = lintDocs
+      .split('\n')
+      .filter((line) => line.startsWith('|') && line.includes('`no-conditional-empty-object-spread`'));
+    expect(spreadRows).toEqual([]);
   });
 });

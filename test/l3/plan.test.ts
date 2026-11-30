@@ -469,6 +469,7 @@ describe('factory plan content', () => {
       { valid: false, approvable: false, error: missing, questions: [] },
       { valid: false, approvable: false, error: missing, questions: [] },
     ]);
+    expect(Object.keys(planEvents()[0] ?? {})).toEqual(['valid', 'approvable', 'error', 'questions']);
     expect(runStops()).toEqual([{ status: 'needs_human', payload: { next: missing } }]);
     expect(usageRows()).toEqual([
       { step: 'plan', cost_usd: 1, usage_source: 'reported' },

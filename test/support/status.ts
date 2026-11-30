@@ -214,9 +214,12 @@ export function statusCli(
   args: string[],
   overrides: { os?: NodeJS.Platform } = {},
 ): Promise<CliRun> {
+  type OsField = { os: NodeJS.Platform };
+  const osField: Partial<OsField> = {};
+  if (overrides.os !== undefined) osField.os = overrides.os;
   return runCapture(['status', ...args], {
     cwd: fx.sb.tmp,
-    ...(overrides.os !== undefined ? { os: overrides.os } : {}),
+    ...osField,
     commands: { status: createStatusCommand({ deps: fx.deps, processTable: fx.processTable }) },
   });
 }

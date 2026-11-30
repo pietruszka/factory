@@ -15,7 +15,9 @@ const MINUTE = 60_000;
 const OK: CommandResult = { exitCode: 0 };
 const failure = (step: string, errorCode?: string): CommandResult => {
   const signature: FailureSignature = { status: 'needs_human', exitReason: 'exit_nonzero', step };
-  return { exitCode: 1, signature, ...(errorCode === undefined ? {} : { errorCode }) };
+  const result: CommandResult = { exitCode: 1, signature };
+  if (errorCode !== undefined) result.errorCode = errorCode;
+  return result;
 };
 
 /** Lets pending promise callbacks and timers registered by the code under test run. */

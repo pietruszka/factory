@@ -70,6 +70,7 @@ describe('acli ticket source: mapping', () => {
       labels: ['example-label'],
       links: ['FE-456'],
     });
+    expect(Object.keys(ticket)).toEqual(['key', 'summary', 'description', 'acceptanceCriteria', 'status', 'labels', 'links']);
     expect(calls).toEqual([
       ['acli', AUTH_ARGS],
       ['acli', VIEW_ARGS],

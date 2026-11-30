@@ -79,15 +79,16 @@ function mapTicket(key: string, stdout: string): Ticket {
     }
     return linkedKeys;
   });
-  return {
+  const ticket: Ticket = {
     key,
     summary,
     description: text,
     acceptanceCriteria: acceptanceCriteriaOf(text),
     status: statusName,
-    ...(labels ? { labels } : {}),
-    ...(links ? { links } : {}),
   };
+  if (labels) ticket.labels = labels;
+  if (links) ticket.links = links;
+  return ticket;
 }
 
 function notInstalled(): FactoryError {

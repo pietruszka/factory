@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createCursorAgentRuntime, parseCursorAgentStepResult } from '../../src/adapters/cursor-agent.js';
 import { createOpenCodeRuntime, parseOpenCodeStepResult } from '../../src/adapters/opencode.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
+import type { StepResult as ParsedStepResult } from '../../src/adapters/step-result.js';
 import { createFakeSpawner, type Spawner } from '../../src/ports/spawner.js';
 import { toRuntimeStepResult } from '../../src/worker-runtime/map-result.js';
 import type { AdapterRuntimeOptions, WorkerRuntime } from '../../src/worker-runtime/types.js';
@@ -109,6 +110,53 @@ describe('the Cursor agent and OpenCode runtimes', () => {
       durationMs: 90,
       processes,
     });
+  });
+
+  test('toRuntimeStepResult omits absent optional keys and keeps their order', () => {
+    const RAW = { stdout: '', stderr: '', exitCode: 0, timedOut: false, cliVersion: '1.0.0' };
+    const BASE = { text: 'ok', cliVersion: '1.0.0', raw: RAW };
+    const EXTRA = { durationMs: 5, processes: [] };
+    const plainKeys = ['exitReason', 'rawText', 'durationMs', 'processes'];
+
+    const absent: ParsedStepResult = { ...BASE, status: 'ok', cost: 'cost_missing' };
+    expect(toRuntimeStepResult(absent, EXTRA)).toStrictEqual({
+      exitReason: 'ok',
+      rawText: 'ok',
+      durationMs: 5,
+      processes: [],
+    });
+    expect(Object.keys(toRuntimeStepResult(absent, EXTRA))).toEqual(plainKeys);
+
+    const estimated: ParsedStepResult = { ...BASE, status: 'ok', cost: 4, estimated: true };
+    expect(Object.keys(toRuntimeStepResult(estimated, EXTRA))).toEqual(plainKeys);
+
+    const full: ParsedStepResult = {
+      ...BASE,
+      status: 'malformed',
+      cost: 4,
+      sessionId: 'session-example-1',
+      usage: { inputTokens: 1, outputTokens: 2 },
+    };
+    expect(toRuntimeStepResult(full, EXTRA)).toStrictEqual({
+      exitReason: 'malformed',
+      rawText: 'ok',
+      parseError: 'the CLI output was not a valid result',
+      sessionId: 'session-example-1',
+      usage: { inputTokens: 1, outputTokens: 2 },
+      costUsd: 4,
+      durationMs: 5,
+      processes: [],
+    });
+    expect(Object.keys(toRuntimeStepResult(full, EXTRA))).toEqual([
+      'exitReason',
+      'rawText',
+      'parseError',
+      'sessionId',
+      'usage',
+      'costUsd',
+      'durationMs',
+      'processes',
+    ]);
   });
 
   test.each([

@@ -59,6 +59,8 @@ describe('runPlan writes the plan and stops for approval', () => {
     expect(state.rows("SELECT payload_json FROM events WHERE type = 'plan_contract'").map((row) => JSON.parse(String(row.payload_json)))).toEqual([
       { valid: true, approvable: true, questions: [] },
     ]);
+    const stored = state.rows("SELECT payload_json FROM events WHERE type = 'plan_contract'")[0]?.payload_json;
+    expect(Object.keys(JSON.parse(String(stored)))).toEqual(['valid', 'approvable', 'questions']);
   });
 
   test('a planner that changes another worktree file is a breach and that file is restored', async () => {

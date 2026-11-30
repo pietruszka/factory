@@ -7,7 +7,7 @@ import type { CodeHost, CodeHostCall, PullRequest } from '../../src/ports/code-h
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { applyRetention, type RetentionResult } from '../../src/retention/clean.js';
 import { createRunFolder } from '../../src/run-folder/create.js';
-import { createWorktree, type WorktreeMode } from '../../src/worktree/create.js';
+import { createWorktree, type CreateWorktreeOptions, type WorktreeMode } from '../../src/worktree/create.js';
 import { runCapture, type CliRun } from './cli-harness.js';
 import { createFakeDeps } from './fake-deps.js';
 import { pointEnvAt } from './status.js';
@@ -102,8 +102,8 @@ export function scriptedCodeHost(): ScriptedCodeHost {
         title: 'Example change',
         url: `https://example.invalid/pull/${number}`,
         headBranch: 'example-branch',
-        ...(mergedAt === undefined ? {} : { mergedAt }),
       };
+      if (mergedAt !== undefined) pullRequest.mergedAt = mergedAt;
       return pullRequest;
     },
   };
@@ -135,12 +135,13 @@ export function retentionFixture(): RetentionFixture {
     const now = base.deps.now();
     const { runId, ticket } = options;
     // Created as `passed` so the two-active-runs limit never blocks a worktree; the real status is set afterwards.
-    base.addRun({
+    const run: Partial<Pick<RunInput, 'run_id' | 'ticket' | 'status' | 'ended_at'>> = {
       run_id: runId,
       ticket,
       status: 'passed',
-      ...(options.endedAgoMs === undefined ? {} : { ended_at: iso(now - options.endedAgoMs) }),
-    });
+    };
+    if (options.endedAgoMs !== undefined) run.ended_at = iso(now - options.endedAgoMs);
+    base.addRun(run);
 
     const runFolder = createRunFolder({ env: base.sb.env, repo: 'example-frontend', ticket });
     for (const name of [...OLD_ARTIFACTS, ...KEPT_FILES]) {
@@ -150,15 +151,14 @@ export function retentionFixture(): RetentionFixture {
 
     let worktree = base.expectedPath(ticket);
     if (options.worktree !== false) {
-      worktree = createWorktree(
-        base.options({
-          runId,
-          ticket,
-          // Disjoint paths, so several runs can hold a worktree while their status says they are still active.
-          allowedPaths: [`area-${ticket}/**`],
-          ...(options.mode === undefined ? {} : { mode: options.mode }),
-        }),
-      ).path;
+      const worktreeOptions: Partial<Pick<CreateWorktreeOptions, 'runId' | 'ticket' | 'allowedPaths' | 'mode'>> = {
+        runId,
+        ticket,
+        // Disjoint paths, so several runs can hold a worktree while their status says they are still active.
+        allowedPaths: [`area-${ticket}/**`],
+      };
+      if (options.mode !== undefined) worktreeOptions.mode = options.mode;
+      worktree = createWorktree(base.options(worktreeOptions)).path;
       writeFileSync(join(worktree, 'blob.bin'), content);
     }
 

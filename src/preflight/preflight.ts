@@ -77,11 +77,14 @@ function assertOutsideProtectedFolder(path: string, options: PreflightOptions, c
 function record(run: NonNullable<PreflightOptions['run']>, passed: string[], failure: unknown, stopsAs?: RunStatus): void {
   const { context, runId } = run;
   const failed = failure instanceof FactoryError ? { code: failure.code, where: failure.where } : undefined;
+  type PreflightEventPayload = { ok: boolean; checks: string[]; failed?: { code: string; where: string } };
+  const payload: PreflightEventPayload = { ok: failure === undefined, checks: passed };
+  if (failed !== undefined) payload.failed = failed;
   context.log.appendEvent({
     run_id: runId,
     type: EVENT_TYPE,
     status: failure === undefined ? 'ok' : 'failed',
-    payload: { ok: failure === undefined, checks: passed, ...(failed === undefined ? {} : { failed }) },
+    payload,
   });
   if (stopsAs !== undefined && readRun(context, runId).status === 'preflight') {
     transition(context, runId, stopsAs);
@@ -110,11 +113,14 @@ export async function preflight(options: PreflightOptions): Promise<PreflightRes
     {
       name: 'config',
       run: () => {
-        loaded = loadConfig({
-          env: options.env,
-          repoPath: options.repoPath,
-          ...(options.originUrl === undefined ? {} : { originUrl: options.originUrl }),
-        });
+        type ConfigLoad = {
+          env: PreflightOptions['env'];
+          repoPath: PreflightOptions['repoPath'];
+          originUrl?: PreflightOptions['originUrl'];
+        };
+        const configInput: ConfigLoad = { env: options.env, repoPath: options.repoPath };
+        if (options.originUrl !== undefined) configInput.originUrl = options.originUrl;
+        loaded = loadConfig(configInput);
       },
     },
     {

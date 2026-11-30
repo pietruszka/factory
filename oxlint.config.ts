@@ -78,6 +78,7 @@ export default defineConfig({
     'oxc/no-accumulating-spread': 'error',
     'quality/no-array-filter-map': 'error',
     'quality/no-chained-type-assertions': 'error',
+    'quality/no-conditional-empty-object-spread': 'error',
     'quality/no-object-parameters': 'error',
     'quality/no-reduce-accumulator-copy': 'error',
     'quality/no-reflect-apply': 'error',

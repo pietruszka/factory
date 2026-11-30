@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { DISK_WARNING_BYTES, diskWarning, measureDiskUse } from '../../src/retention/disk-usage.js';
+import { DISK_WARNING_BYTES, diskReport, diskWarning, measureDiskUse } from '../../src/retention/disk-usage.js';
 import { eventLogSandbox } from '../support/event-log.js';
 import { FILE_BYTES, GIB, RUN_FOLDER_BYTES, retentionFixture } from '../support/retention.js';
 import { cleanupStatusTest } from '../support/status.js';
@@ -20,6 +20,23 @@ describe('disk warning threshold', () => {
     expect(diskWarning(10 * GIB)).toBeUndefined();
     expect(diskWarning(10 * GIB + 1)).toMatch(/10 GiB/);
     expect(diskWarning(50 * GIB)).toMatch(/10 GiB/);
+  });
+});
+
+describe('diskReport', () => {
+  test('diskReport leaves warning off at 4 bytes and appends it after total', () => {
+    const small = diskReport({ worktrees: 1, runs: 2, db: 3, total: 4 });
+
+    expect(small).toStrictEqual({ worktrees: 1, runs: 2, db: 3, total: 4 });
+    expect(Object.keys(small)).toEqual(['worktrees', 'runs', 'db', 'total']);
+    expect(Object.hasOwn(small, 'warning')).toBe(false);
+
+    const big = diskReport({ worktrees: 1, runs: 2, db: 3, total: DISK_WARNING_BYTES + 1 });
+
+    expect(Object.keys(big)).toEqual(['worktrees', 'runs', 'db', 'total', 'warning']);
+    expect(big.warning).toBe(
+      'The factory home uses 10.0 GiB, above the 10 GiB soft limit. Nothing is refused; run `factory clean` to apply the retention policy.',
+    );
   });
 });
 

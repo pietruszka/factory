@@ -164,6 +164,8 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
     const runId = String(run.run_id);
     const lastEventAt = String(run.last_event_at);
     const isActive = active.includes(run);
+    const notes: Pick<StatusRow, 'rule' | 'next'> =
+      ticket === undefined ? {} : routeNotes(reader, runId, String(run.status));
     rows.push({
       run_id: runId,
       ticket: String(run.ticket),
@@ -172,7 +174,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
       status: String(run.status),
       current_step: currentStep(steps.get(runId) ?? []),
       ...cost(costs.get(runId)),
-      ...(ticket === undefined ? {} : routeNotes(reader, runId, String(run.status))),
+      ...notes,
       last_event_at: lastEventAt,
       elapsed_ms: now - Date.parse(lastEventAt),
       stale: isActive && !(await hasLiveProcess(processTable, processes.get(runId) ?? [])),
