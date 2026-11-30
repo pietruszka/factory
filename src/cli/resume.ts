@@ -84,7 +84,7 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
         const processTable = options.processTable ?? createPosixProcessTable();
         const spawner = options.spawner ?? createPosixSpawner({ processTable, deps });
         const config = loadConfig({ env, repoPath: checkout }).config;
-        const outcome = await resumeRun({
+        const resumeOptions: ResumeRunOptions = {
           env,
           deps,
           log,
@@ -100,13 +100,14 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
             minutes: flowCaps(config.caps, run.flow).minutes,
             expectedUsage: [],
           },
-          ...(from === undefined ? {} : { from }),
-          ...(capIncrementUsd === undefined ? {} : { capIncrementUsd }),
-        });
+        };
+        if (from !== undefined) resumeOptions.from = from;
+        if (capIncrementUsd !== undefined) resumeOptions.capIncrementUsd = capIncrementUsd;
+        const outcome = await resumeRun(resumeOptions);
 
         const worktree = worktreePath(env, repo, ticket);
         const runFolder = runFolderPath(env, repo, ticket);
-        return {
+        const commandResult = {
           message: [
             `Resumed ${ticket} (run ${outcome.runId}) from ${outcome.previousStatus}; it is now ${outcome.status}.`,
             `Started ${outcome.ran.length} step(s) and skipped ${outcome.skipped.length} that were already done.`,
@@ -124,8 +125,9 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
             worktree,
             run_folder: runFolder,
           },
-          ...(outcome.status === 'passed' ? {} : { nextCommand: `factory resume ${ticket}` }),
         };
+        if (outcome.status !== 'passed') return { ...commandResult, nextCommand: `factory resume ${ticket}` };
+        return commandResult;
       } finally {
         log.close();
         reader.close();

@@ -174,13 +174,14 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
             const status = result.decision;
             transition(context, runId, status);
             log.appendEvent({ run_id: runId, type: 'run_stop', status, payload: { next: result.next } });
-            const stop = {
+            type RouteStop = { code: string; message: string; where: string; next: string; nextCommand?: string };
+            const stop: RouteStop = {
               code: status === 'refused' ? 'route_refused' : 'route_questions',
               message: result.reason,
               where: 'routing',
               next: result.next,
-              ...(result.rule === 'risk_tiers_missing' ? { nextCommand: FACTORY_INIT_COMMAND } : {}),
             };
+            if (result.rule === 'risk_tiers_missing') stop.nextCommand = FACTORY_INIT_COMMAND;
             throw status === 'refused' ? refused(stop) : new FactoryError({ ...stop, exitCode: EXIT_CODES.needsAttention });
           }
           createWorktree({ env, deps, log, reader, runId, repo, ticket, repoPath: checkout, baseCommit });
@@ -224,7 +225,7 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
             });
           }
           const questions = outcome.questions ?? [];
-          return {
+          const commandResult = {
             message: `Planned ${ticket} (run ${runId}); it is awaiting_approval${
               questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`
             }`,
@@ -237,8 +238,9 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
               approvable: questions.length === 0,
               open_questions: questions,
             },
-            ...(outcome.nextCommand === undefined ? {} : { nextCommand: outcome.nextCommand }),
           };
+          if (outcome.nextCommand !== undefined) return { ...commandResult, nextCommand: outcome.nextCommand };
+          return commandResult;
         } finally {
           reader.close();
         }

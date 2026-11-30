@@ -8,7 +8,7 @@ import { writeSecureFile } from '../run-folder/files.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { readRun, type RunStateContext, type RunStatus } from './context.js';
-import { runSteps } from './step-runner.js';
+import { runSteps, type RunStepsOptions } from './step-runner.js';
 import { transition } from './transition.js';
 
 interface FlowStep {
@@ -68,8 +68,8 @@ export interface PlanResult {
 export async function runPlan(options: PlanOptions): Promise<PlanResult> {
   const { runId, worktree, runtime, model, writeScope, packPath, criteria, protectedGlobs, ...context } = options;
   const { phase, steps, output, stopAt } = FLOW_A_PLANNING;
-  const attempt = (prompt: string, rerun?: readonly string[]) =>
-    runSteps({
+  const attempt = (prompt: string, rerun?: readonly string[]) => {
+    const stepOptions: RunStepsOptions = {
       ...context,
       runtime,
       runId,
@@ -77,8 +77,10 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
       cwd: worktree,
       writeScope,
       steps: steps.map((step) => ({ ...step, prompt, model, readOnly: false })),
-      ...(rerun === undefined ? {} : { rerun }),
-    });
+    };
+    if (rerun !== undefined) stepOptions.rerun = rerun;
+    return runSteps(stepOptions);
+  };
   const scratch = join(worktree, output);
   let outcome = await attempt(plannerPrompt(packPath));
   let verdict: ReturnType<typeof validatePlan>;
@@ -91,13 +93,16 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
       return { status: 'needs_human' };
     }
     verdict = validatePlan({ markdown: readFileSync(scratch, 'utf8'), criteria, protectedGlobs });
+    type ContractError = { error: string };
+    const errorField: Partial<ContractError> = {};
+    if (!verdict.ok) errorField.error = verdict.error;
     context.log.appendEvent({
       run_id: runId,
       type: 'plan_contract',
       payload: {
         valid: verdict.ok,
         approvable: verdict.approvable,
-        ...(verdict.ok ? {} : { error: verdict.error }),
+        ...errorField,
         questions: [...verdict.questions],
       },
     });

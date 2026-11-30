@@ -72,6 +72,31 @@ describe('a finished step is checkpointed before the next step starts', () => {
   });
 });
 
+describe('the step request keeps its key order', () => {
+  test('the first request omits resumeSessionId and outputSchema and keeps the later keys after them', async () => {
+    const base = ['runId', 'stepId', 'attempt', 'role', 'model', 'prompt', 'cwd', 'readOnly'];
+    const plain = building('session-id');
+
+    await runSteps(plain.options([stepSpec('implement')]));
+
+    const first = plain.worker.requests[0] ?? {};
+    expect(Object.keys(first)).toEqual([...base, 'timeoutMs', 'env']);
+    expect(Object.hasOwn(first, 'resumeSessionId')).toBe(false);
+    expect(Object.hasOwn(first, 'outputSchema')).toBe(false);
+
+    const retried = building('malformed-twice-session');
+
+    await runSteps(retried.options([stepSpec('implement', { outputSchema: { type: 'object' } })]));
+
+    const [one, two] = retried.worker.requests;
+    expect(Object.keys(one ?? {})).toEqual([...base, 'outputSchema', 'timeoutMs', 'env']);
+    expect(one?.outputSchema).toEqual({ type: 'object' });
+    expect(Object.hasOwn(one ?? {}, 'resumeSessionId')).toBe(false);
+    expect(Object.keys(two ?? {})).toEqual([...base, 'resumeSessionId', 'outputSchema', 'timeoutMs', 'env']);
+    expect(two?.resumeSessionId).toBe('session-example-1');
+  });
+});
+
 describe('every retry or loop has a hard limit: structured output and workers', () => {
   test('malformed structured output is retried exactly once, then the step is schema_invalid and the run becomes needs_human', async () => {
     const { state, worker, options } = building('malformed-twice');

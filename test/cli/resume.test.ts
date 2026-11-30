@@ -131,6 +131,32 @@ describe('factory resume FE-123', () => {
   });
 });
 
+describe('factory resume next_command', () => {
+  test('a passed resume omits nextCommand and a resume that does not pass sets it', async () => {
+    const passed = setup();
+    stoppedRun(passed, {
+      left: 'building',
+      stop: 'killed',
+      steps: [
+        { step: 'prepare', status: 'done' },
+        { step: 'implement', status: 'failed' },
+      ],
+    });
+
+    const done = await resumeCli(passed, ['FE-123', '--json'], passed.scenarioRuntime('session-id'));
+
+    expect(done.exitCode, done.stderr).toBe(0);
+    expect(parseEnvelope(done).next_command).toBeNull();
+
+    const stopped = setup({ run: { cap_usd_effective: 5 } });
+    stoppedRun(stopped, { left: 'building', stop: 'killed', steps: [{ step: 'prepare', status: 'done' }] });
+
+    const failed = await resumeCli(stopped, ['FE-123', '--json'], stopped.scenarioRuntime('fail'));
+
+    expect(parseEnvelope(failed).next_command).toBe('factory resume FE-123');
+  });
+});
+
 describe('factory resume refusals', () => {
   test('a missing ticket is refused with exit 2 and a message about the ticket', async () => {
     const state = setup();

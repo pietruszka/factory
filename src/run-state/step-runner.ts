@@ -114,6 +114,9 @@ async function startAttempt(
     input_hash: inputHash(spec, prompt),
     started_at: isoNow(options),
   });
+  const optionalRequest: Partial<Pick<StepRequest, 'resumeSessionId' | 'outputSchema'>> = {};
+  if (resumeSessionId !== undefined) optionalRequest.resumeSessionId = resumeSessionId;
+  if (spec.outputSchema !== undefined) optionalRequest.outputSchema = spec.outputSchema;
   const request: StepRequest = {
     runId,
     stepId: spec.stepId,
@@ -123,8 +126,7 @@ async function startAttempt(
     prompt,
     cwd,
     readOnly: spec.readOnly ?? false,
-    ...(resumeSessionId === undefined ? {} : { resumeSessionId }),
-    ...(spec.outputSchema === undefined ? {} : { outputSchema: spec.outputSchema }),
+    ...optionalRequest,
     timeoutMs: stepTimeout(options, spec),
     env: {},
   };
@@ -147,13 +149,16 @@ async function startAttempt(
 
 /** The finished step is written before anything else happens. */
 function checkpoint(options: RunStepsOptions, stepId: string, attempt: number, result: AttemptResult, exitReason: string): void {
+  type SessionColumn = { cli_session_id: string };
+  const session: Partial<SessionColumn> = {};
+  if (result.sessionId !== undefined) session.cli_session_id = result.sessionId;
   options.log.upsertStep({
     run_id: options.runId,
     step: stepId,
     attempt,
     status: exitReason === 'ok' ? 'done' : 'failed',
     exit_reason: exitReason,
-    ...(result.sessionId === undefined ? {} : { cli_session_id: result.sessionId }),
+    ...session,
     ended_at: isoNow(options),
   });
 }

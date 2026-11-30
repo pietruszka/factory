@@ -46,18 +46,26 @@ function inferRepoInput(env: NodeJS.ProcessEnv, checkout: string, origin: string
   const [, ...branchParts] = (head.ok ? head.stdout : '').split('/');
   const scripts = readScripts(checkout);
   const gate = (script: string): string => `${name} run ${script}`;
+  type StarterGates = {
+    lint: string;
+    typecheck: string;
+    test: string;
+    build?: string;
+    e2e?: string;
+  };
+  const gates: StarterGates = {
+    lint: gate('lint'),
+    typecheck: gate('typecheck'),
+    test: gate('test'),
+  };
+  if (scripts.has('build')) gates.build = gate('build');
+  if (scripts.has('e2e')) gates.e2e = gate('e2e');
   return {
     match: origin === undefined ? { path: checkout } : { origin },
     base_branch: branchParts.join('/') || 'main',
     package_manager: name,
     install,
-    gates: {
-      lint: gate('lint'),
-      typecheck: gate('typecheck'),
-      test: gate('test'),
-      ...(scripts.has('build') ? { build: gate('build') } : {}),
-      ...(scripts.has('e2e') ? { e2e: gate('e2e') } : {}),
-    },
+    gates,
   };
 }
 

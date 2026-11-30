@@ -6,13 +6,15 @@ export function toRuntimeStepResult(
   parsed: ParserStepResult,
   extra: { durationMs: number; processes: readonly StepProcess[] },
 ): StepResult {
+  const fields: Partial<Pick<StepResult, 'parseError' | 'sessionId' | 'usage' | 'costUsd'>> = {};
+  if (parsed.status === 'malformed') fields.parseError = 'the CLI output was not a valid result';
+  if (parsed.sessionId !== undefined) fields.sessionId = parsed.sessionId;
+  if (parsed.usage !== undefined) fields.usage = parsed.usage;
+  if (typeof parsed.cost === 'number' && parsed.estimated !== true) fields.costUsd = parsed.cost;
   return {
     exitReason: parsed.status,
     rawText: parsed.text,
-    ...(parsed.status === 'malformed' ? { parseError: 'the CLI output was not a valid result' } : {}),
-    ...(parsed.sessionId === undefined ? {} : { sessionId: parsed.sessionId }),
-    ...(parsed.usage === undefined ? {} : { usage: parsed.usage }),
-    ...(typeof parsed.cost === 'number' && parsed.estimated !== true ? { costUsd: parsed.cost } : {}),
+    ...fields,
     durationMs: extra.durationMs,
     processes: extra.processes,
   };

@@ -39,6 +39,20 @@ describe('runGit profiles', () => {
     expect(runGit(env, repo, ['config', '--get', 'user.name'], { profile: 'isolated' }).ok).toBe(false);
   });
 
+  test('isolated extraEnv GIT_CONFIG_GLOBAL overrides /dev/null', () => {
+    const home = makeTempHome();
+    writeGlobalConfig(home, `[user]\n\tname = ${USER_NAME}\n`);
+    const repo = initRepo(home);
+    const env = { PATH: process.env.PATH, HOME: home };
+
+    expect(
+      runGit(env, repo, ['config', '--get', 'user.name'], {
+        profile: 'isolated',
+        extraEnv: { GIT_CONFIG_GLOBAL: join(home, '.gitconfig') },
+      }),
+    ).toEqual({ ok: true, stdout: USER_NAME, stderr: '' });
+  });
+
   test('isolated does not run a post-checkout hook from the global hooks path', () => {
     const home = makeTempHome();
     const hooks = join(home, 'hooks');

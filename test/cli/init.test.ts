@@ -239,6 +239,28 @@ describe('factory init', () => {
     expect(yarnText).toContain('shortcut: Yarn Berry wants --immutable; upgrade when the schema splits yarn versions.');
   });
 
+  test('gates keep lint, typecheck, test, then build, then e2e', async () => {
+    const box = setup({
+      label: 'gates',
+      files: {
+        'package-lock.json': '{}\n',
+        'package.json': packageJson({ lint: 'x', typecheck: 'x', test: 'x', build: 'x', e2e: 'x' }),
+      },
+    });
+
+    expect((await runInit(box)).exitCode).toBe(0);
+
+    const gates = parse(read(join(box.reposDir, 'example-frontend.yaml'))).gates;
+    expect(gates).toEqual({
+      lint: 'npm run lint',
+      typecheck: 'npm run typecheck',
+      test: 'npm run test',
+      build: 'npm run build',
+      e2e: 'npm run e2e',
+    });
+    expect(Object.keys(gates)).toEqual(['lint', 'typecheck', 'test', 'build', 'e2e']);
+  });
+
   test('does not overwrite an existing file', async () => {
     const repoFile = (box: Box, name = 'example-frontend.yaml') => join(box.reposDir, name);
 

@@ -6,7 +6,7 @@ import { resolveFactoryPaths } from '../platform/paths.js';
 import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
 import { diskReport, measureDiskUse, renderDisk, type MeasureDisk } from '../retention/disk-usage.js';
 import { isSlug } from '../run-folder/path.js';
-import { listRuns, type StatusRow } from '../status/list-runs.js';
+import { listRuns, type ListRunsOptions, type StatusRow } from '../status/list-runs.js';
 import { refused } from '../platform/errors.js';
 import type { CommandDef } from './router.js';
 
@@ -93,12 +93,13 @@ export function createStatusCommand(options: Partial<StatusCommandOptions> = {})
 async function readRows(options: Partial<StatusCommandOptions>, ticket: string | undefined): Promise<StatusRow[]> {
   const reader = openEventLogReadOnly({ env: process.env });
   try {
-    return await listRuns({
+    const listOptions: ListRunsOptions = {
       reader,
       deps: options.deps ?? createSystemDeps(),
       processTable: options.processTable ?? createPosixProcessTable(),
-      ...(ticket === undefined ? {} : { ticket }),
-    });
+    };
+    if (ticket !== undefined) listOptions.ticket = ticket;
+    return await listRuns(listOptions);
   } finally {
     reader.close();
   }

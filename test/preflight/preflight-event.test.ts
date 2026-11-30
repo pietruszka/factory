@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DEFAULT_MODELS } from '../../src/config/models.js';
-import { preflight } from '../../src/preflight/preflight.js';
+import { preflight, type PreflightOptions } from '../../src/preflight/preflight.js';
 import { cleanupEventLogTest } from '../support/event-log.js';
 import {
   agentAndSpend,
@@ -77,10 +77,11 @@ describe('the preflight result as an event', () => {
 
     for (const { code, fixture, override } of cases) {
       const fx = fixture();
-      const options = fx.options({
-        ...override,
-        ...(code === 'protected_folder' ? { worktreePath: join(fx.sb.tmp, 'Downloads', 'example-frontend') } : {}),
-      });
+      const extra: Partial<Pick<PreflightOptions, 'worktreePath'>> = {};
+      if (code === 'protected_folder') {
+        extra.worktreePath = join(fx.sb.tmp, 'Downloads', 'example-frontend');
+      }
+      const options = fx.options({ ...override, ...extra });
 
       const error = await refusalOf(preflight(options));
 
@@ -89,6 +90,27 @@ describe('the preflight result as an event', () => {
       expect(fx.events('preflight'), code).toHaveLength(1);
       expect(agentAndSpend(fx), code).toEqual(NOTHING_STARTED);
     }
+  });
+
+  test('a passing preflight payload omits failed and a config_drift payload puts failed last', async () => {
+    const passing = preflightFixture();
+
+    await preflight(passing.options());
+
+    const payload = JSON.parse(String(passing.events('preflight')[0]?.payload_json));
+    expect(payload).toStrictEqual({ ok: true, checks: ['toolchain', 'config', 'config_drift', 'models'] });
+    expect(Object.keys(payload)).toEqual(['ok', 'checks']);
+    expect(Object.hasOwn(payload, 'failed')).toBe(false);
+
+    const drift = preflightFixture({ install: 'npm run setup' });
+
+    const error = await refusalOf(preflight(drift.options()));
+
+    const failedPayload = JSON.parse(String(drift.events('preflight')[0]?.payload_json));
+    expect(Object.keys(failedPayload)).toEqual(['ok', 'checks', 'failed']);
+    expect(failedPayload.ok).toBe(false);
+    expect(failedPayload.checks).toEqual(['toolchain', 'config']);
+    expect(failedPayload.failed).toStrictEqual({ code: 'config_drift', where: error.where });
   });
 
   test('without a run, a passing preflight writes no event and leaves the stored status alone', async () => {

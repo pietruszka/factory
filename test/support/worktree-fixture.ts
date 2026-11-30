@@ -88,15 +88,22 @@ export function worktreeFixture(opts: { configMode?: WorktreeMode; run?: Partial
     }),
     addRun,
     recordCreated: (runId, allowedPaths) => {
+      type WorktreeCreated = {
+        path: string;
+        base_commit: string;
+        mode: 'linked';
+        allowed_paths?: readonly string[];
+      };
+      const payload: WorktreeCreated = {
+        path: join(worktreesRoot, 'example-frontend', runId),
+        base_commit: repo.baseCommit,
+        mode: 'linked',
+      };
+      if (allowedPaths !== undefined) payload.allowed_paths = allowedPaths;
       log.appendEvent({
         run_id: runId,
         type: 'worktree_created',
-        payload: {
-          path: join(worktreesRoot, 'example-frontend', runId),
-          base_commit: repo.baseCommit,
-          mode: 'linked',
-          ...(allowedPaths === undefined ? {} : { allowed_paths: allowedPaths }),
-        },
+        payload,
       });
     },
   };

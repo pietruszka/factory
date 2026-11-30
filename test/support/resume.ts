@@ -48,16 +48,27 @@ export function stoppedRun(state: RunStateFixture, options: StoppedRunOptions): 
   putFile(state.runFolder, 'plan.md', '# Plan\n\nA stub plan.\n');
   injectApproval(state);
   for (const seeded of options.steps ?? []) {
-    state.fx.log.upsertStep({
+    type SeededCheckpoint = {
+      run_id: string;
+      step: string;
+      attempt: number;
+      role: string;
+      model: string;
+      status: SeededStep['status'];
+      exit_reason?: 'killed';
+      cli_session_id?: string;
+    };
+    const checkpoint: SeededCheckpoint = {
       run_id: 'run-1',
       step: seeded.step,
       attempt: seeded.attempt ?? 1,
       role: 'implementer',
       model: 'example-model',
       status: seeded.status,
-      ...(seeded.status === 'failed' ? { exit_reason: 'killed' } : {}),
-      ...(seeded.sessionId === undefined ? {} : { cli_session_id: seeded.sessionId }),
-    });
+    };
+    if (seeded.status === 'failed') checkpoint.exit_reason = 'killed';
+    if (seeded.sessionId !== undefined) checkpoint.cli_session_id = seeded.sessionId;
+    state.fx.log.upsertStep(checkpoint);
   }
   if (options.stop !== undefined) {
     if (options.stop === 'passed' || options.stop === 'refused' || options.stop === 'breach') {

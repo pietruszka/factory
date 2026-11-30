@@ -71,7 +71,9 @@ export function diskWarning(totalBytes: number): string | undefined {
 /** The measured areas and, when the total is above 10 GiB, a warning. */
 export function diskReport(use: DiskUse): DiskReport {
   const warning = diskWarning(use.total);
-  return { worktrees: use.worktrees, runs: use.runs, db: use.db, total: use.total, ...(warning === undefined ? {} : { warning }) };
+  const report: DiskReport = { worktrees: use.worktrees, runs: use.runs, db: use.db, total: use.total };
+  if (warning !== undefined) report.warning = warning;
+  return report;
 }
 
 /** Text lines for a report: one line of areas, and the warning line when there is one. */

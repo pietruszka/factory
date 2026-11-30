@@ -96,11 +96,13 @@ export function createFakeWorkerRuntime(options: FakeWorkerOptions): WorkerRunti
             : JSON.stringify(scenario.final.json);
       const toResult = (output: StepOutput): StepResult => {
         const envelope = readEnvelope(output.stdout);
+        const fields: Partial<Pick<StepResult, 'sessionId' | 'usage' | 'costUsd'>> = {};
+        if (envelope.sessionId !== undefined) fields.sessionId = envelope.sessionId;
+        if (envelope.usage !== undefined) fields.usage = envelope.usage;
+        if (envelope.costUsd !== undefined) fields.costUsd = envelope.costUsd;
         const base = {
           rawText: envelope.text ?? '',
-          ...(envelope.sessionId === undefined ? {} : { sessionId: envelope.sessionId }),
-          ...(envelope.usage === undefined ? {} : { usage: envelope.usage }),
-          ...(envelope.costUsd === undefined ? {} : { costUsd: envelope.costUsd }),
+          ...fields,
           durationMs: output.durationMs,
           processes: output.processes,
         };
