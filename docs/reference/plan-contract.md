@@ -26,7 +26,7 @@ The prompt names the context pack by its absolute path and does not copy it into
 
 Any other key, including `ticket`, is refused. An `ac_checks` entry for a criterion that does not exist is ignored. `validatePlan` is pure and returns the first error only, for example `plan.md front matter is missing allowed_paths.`
 
-A question with `blocking: true` means the plan cannot be approved: the run stops at `awaiting_approval`, `factory plan` exits 0 with `approvable: false` and no `next_command`, and `factory status <ticket>` says so.
+A question with `blocking: true` means the plan cannot be approved: the run stops at `awaiting_approval`, `factory plan` exits 0 with `approvable: false` and no `next_command`, and `factory status <ticket>` says so. `factory approve` checks the plan again with `validatePlan`, using `criteria` and `protected_globs` from `context/pack.json`, and the approval rule is on [Run folder](/reference/run-folder#approval-integrity).
 
 ## Retry and failure
 

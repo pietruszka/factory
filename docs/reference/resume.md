@@ -76,8 +76,13 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `cap_invalid` | 2 | `--cap` is not a plus sign and a dollar amount |
 | `cap_reached` | 2 | The spend already reaches the dollar cap |
 | `worktree_missing` | 2 | The run's worktree is gone |
-| `approval_missing` | 2 | The run has not reached building and has no approval |
+| `approval_missing` | 2 | The run has not reached building, has no `approvals` row and no readable `plan.approved` |
+| `plan_changed_since_approval` | 2 | The run has not reached building and its approval does not match the current `plan.md` |
+
+## Aliases
+
+`factory resume <ticket> --approve [--client <name>]` and `factory resume <ticket> --changes "<text>"` call the same code as [`factory approve` and `factory revise`](/reference/cli). They do not combine with `--from` or `--cap`. Message, `data`, rows and files are the same; only the envelope `command` is `resume`.
 
 ## Not covered
 
-`factory run`, `plan`, `approve`, `status` and `outcome`; the inspector; resuming a live Cursor, OpenCode or Copilot session (P-22); a wall-clock extension; the SIGTERM hole above; stopping stale runs inside `markStaleRuns`.
+`factory run`, `plan`, `status` and `outcome`; the inspector; resuming a live Cursor, OpenCode or Copilot session (P-22); a wall-clock extension; the SIGTERM hole above; stopping stale runs inside `markStaleRuns`.

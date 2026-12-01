@@ -91,7 +91,14 @@ Optional, listed when present and never required in this ticket: `ticket.json`, 
 
 `writeProgress` (`src/run-folder/progress.ts`) writes a section to the end of `plan.md`, between the markers `<!-- factory:progress:begin -->` and `<!-- factory:progress:end -->`. It lists the current step, the done steps and the last result, and is rewritten each time [`factory resume`](/reference/resume) starts and a step finishes. The rest of the file is left as it was; a missing `plan.md` is created holding only the section.
 
-The progress section is not part of what a person approves. `approvedContent(markdown)` is the file with that section removed, and `approvalHash(markdown)` is the sha256 (hex) of that text. Rewriting the progress never changes the hash; any other edit to `plan.md` does. `factory approve` is a later ticket and does not exist yet.
+The progress section is not part of what a person approves. `approvedContent(markdown)` is the file with that section removed, and `approvalHash(markdown)` is the sha256 (hex) of that text. Rewriting the progress never changes the hash; any other edit to `plan.md` does.
+
+## Approval integrity
+
+- `factory approve` appends an `approvals` row and writes `plan.approved` (`hash`, `approver`, `client`, `approved_at`). The approver is `user` and the client `cli`, or the name given with `--client`. It does not build. The next command is `factory run <ticket>`.
+- An approval is current when the `hash` in `plan.approved` equals `approvalHash` of `plan.md` and an `approvals` row of the run has that hash. A progress-section edit stays current. Any other edit, or a missing file, does not.
+- `factory revise` removes `plan.approved` and leaves the row. A revise that writes identical bytes still needs a new `factory approve`.
+- `resume` and the stub build call `assertApprovalCurrent` before building. No approval is `approval_missing`; a plan that does not match is `plan_changed_since_approval`.
 
 ## Permissions
 

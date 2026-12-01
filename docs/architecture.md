@@ -70,7 +70,7 @@ These are absent. Do not document them as if they existed. [End-to-end flow](/fl
 - Issue templates
 - A GitHub repository description, homepage, or topics
 - A published package on npm
-- Flow A/E/F/H run commands (`factory plan`, `factory run`, `factory approve`, …) — not in M1
+- Flow A/E/F/H run commands (`factory run`, `factory outcome`, …) — not in M1; `factory plan`, `factory approve` and `factory revise` are in
 
 `README.md` is the GitHub project landing page. It links into `docs/` and does not repeat these pages. The canonical copy of the longer guide is this site.
 

@@ -1,13 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 import { openEventLog, openEventLogReadOnly } from '../event-log/open.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
-import { writeSecureFile } from '../run-folder/files.js';
-import { approvalHash } from '../run-folder/progress.js';
 import { isSlug, runFolderPath } from '../run-folder/path.js';
+import { recordApproval } from '../run-state/approval.js';
 import { findOpenRun } from '../run-state/find-run.js';
 import { refused } from '../platform/errors.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
@@ -85,28 +84,26 @@ export const devApproveCommand: CommandDef = {
           next: 'Plan the run first, then run dev-approve again.',
         });
       }
-      const planHash = approvalHash(readFileSync(planPath, 'utf8'));
 
       const deps = createSystemDeps();
-      const approvedAt = deps.toIso(deps.now());
       const log = openEventLog({ env, deps, factoryVersion: packageVersion });
+      let planHash: string;
       try {
-        log.appendApproval({
-          run_id: runId,
-          plan_hash: planHash,
-          hash_algo: 'sha256',
+        // Also writes the run folder's plan.approved, which a flow-A run needs before it can pass.
+        planHash = recordApproval({
+          env,
+          deps,
+          log,
+          repo,
+          ticket,
+          runId,
+          markdown: readFileSync(planPath, 'utf8'),
           approver: APPROVER,
           client: CLIENT,
-          approved_at: approvedAt,
-        });
+        }).planHash;
       } finally {
         log.close();
       }
-      // The run folder's record of the approval, which a flow-A run needs before it can pass.
-      writeSecureFile(
-        join(dirname(planPath), 'plan.approved'),
-        `hash: ${planHash}\napprover: ${APPROVER}\nclient: ${CLIENT}\napproved_at: ${approvedAt}\n`,
-      );
       return {
         message: `Approved ${ticket} (run ${runId}) with plan hash ${planHash}. Approver ${APPROVER}, client ${CLIENT}.`,
         data: { run_id: runId, ticket, repo, plan_hash: planHash, hash_algo: 'sha256', approver: APPROVER, client: CLIENT },

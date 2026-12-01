@@ -1,7 +1,8 @@
+import { unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { CostOptions } from '../cost/types.js';
-import { plannerPrompt, plannerRetryPrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
+import { plannerPrompt, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
 import { runFolderPath } from '../run-folder/path.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -36,6 +37,11 @@ const FLOW_A_PLANNING: PlanningFlowDefinition = {
 const BLOCKING_NEXT = 'This plan has blocking questions, so it cannot be approved yet.';
 const SYMLINK_ERROR = 'plan.md in the worktree is a symlink.';
 
+interface PlanRevise {
+  changes: string;
+  markdown: string;
+}
+
 export interface PlanOptions extends RunStateContext {
   runtime: WorkerRuntime;
   runId: string;
@@ -48,6 +54,8 @@ export interface PlanOptions extends RunStateContext {
   criteria: readonly PlanCriterion[];
   protectedGlobs: readonly string[];
   cost: CostOptions;
+  /** Revise this plan instead of writing a first one. */
+  revise?: PlanRevise;
 }
 
 export interface PlanResult {
@@ -65,10 +73,12 @@ export interface PlanResult {
  * is checked with `validatePlan`; one invalid plan is sent back once. Only a valid plan is copied into the run
  * folder, from those same bytes, and the run stops at `awaiting_approval`. The worktree path is put back to its
  * pre-step bytes on every exit, or removed when it did not exist. A second invalid plan, a symlink, or a missing
- * `plan.md` ends the run as `needs_human`; any earlier stop (including `breach`) copies nothing.
+ * `plan.md` ends the run as `needs_human`; any earlier stop (including `breach`) copies nothing. With `revise`,
+ * the current plan is written after the snapshot, the first prompt is `plannerRevisePrompt`, and the first
+ * attempt passes `rerun: ['plan']` because the plan step is already done.
  */
 export async function runPlan(options: PlanOptions): Promise<PlanResult> {
-  const { runId, worktree, runtime, model, writeScope, packPath, criteria, protectedGlobs, ...context } = options;
+  const { runId, worktree, runtime, model, writeScope, packPath, criteria, protectedGlobs, revise, ...context } = options;
   const { phase, steps, output, stopAt } = FLOW_A_PLANNING;
   const attempt = (prompt: string, rerun?: readonly string[]) => {
     const stepOptions: RunStepsOptions = {
@@ -86,7 +96,14 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
   const scratch = join(worktree, output);
   const prior = snapshotPlanFile({ path: scratch });
   try {
-    let outcome = await attempt(plannerPrompt(packPath));
+    if (revise !== undefined) {
+      if (prior.kind === 'link') unlinkSync(scratch);
+      writeFileSync(scratch, revise.markdown);
+    }
+    let outcome = await attempt(
+      revise === undefined ? plannerPrompt(packPath) : plannerRevisePrompt(packPath, revise.changes),
+      revise === undefined ? undefined : ['plan'],
+    );
     let verdict: ReturnType<typeof validatePlan>;
     let markdown: string;
     for (let retried = false; ; retried = true) {

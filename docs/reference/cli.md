@@ -20,10 +20,12 @@ factory <command> [arguments] [--json]
 | `init` | Writes a starter `config.yaml` and a starter repo config for the current checkout, never over an existing file. See [factory init](#factory-init). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
 | `plan <ticket>` | Classifies the ticket, then for flow A at T0 or T1 runs preflight, reads the ticket into a snapshot, makes the worktree and runs the plan step, and stops at `awaiting_approval`. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
-| `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>` and `--cap +$N`. See [factory resume](/reference/resume). | yes |
+| `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
+| `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
+| `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>` and `--cap +$N`; `--approve` and `--changes` are aliases of `approve` and `revise`. See [factory resume](/reference/resume). | yes |
 | `status [ticket]` | Lists the active and the 10 most recent runs, or only the runs of one ticket, without writing anything. See [factory status](/reference/status). | no |
 | `dev-init [path]` | Dev only. With a path, creates a throwaway factory home (marker and starter `config.yaml`). With `--sample <tag>`, unpacks the checked-in to-do sample under an existing throwaway home and writes a path-matched repo config. Path and `--sample` together are refused. Installs nothing. See [Sandbox and dev-init](/reference/sandbox). | no |
-| `dev-approve <ticket>` | Dev only. Records an approval of the current `plan.md` for a fake-worker run of the sandbox in a throwaway factory home. Not `factory approve`. See [Agent runbook](/agent-runbook). | no |
+| `dev-approve <ticket>` | Dev only. Records an approval of the current `plan.md` for a fake-worker run of the sandbox in a throwaway factory home. Dev only: `factory approve` is the product command. `dev-approve` stays the throwaway sandbox command (approver `agent-debug`, client `dev-harness`) and records through the same `recordApproval`. See [Agent runbook](/agent-runbook). | no |
 | `help` | Lists the commands. | no |
 
 `help`, `version`, `status`, `clean`, `dev-init` and `dev-approve` answer at once: they skip the git check. Every other command checks git once before it runs. All commands check Node first.
@@ -155,6 +157,10 @@ factory resume FE-123 --cap "+$2"
 | --- | --- |
 | `--from <step>` | Run that step and every later step again; earlier done checkpoints are kept. Takes a step id, a phase name, or the short names `plan`, `build`, `gate`, `verify` and `review`. A step in a phase the run already left is refused. |
 | `--cap +$N` | Add N dollars (`+$2`, `+$0.50`) to the run's dollar cap. Quote it, because `$` is special in a shell. Nothing raises the cap automatically. It adds dollars only: it does not extend the wall-clock cap. |
+| `--approve` | The same as `factory approve <ticket>`, with the same message and `data`. `--client <name>` goes with it and with nothing else. |
+| `--changes "<text>"` | The same as `factory revise <ticket> --changes "<text>"`. |
+
+`--approve` or `--changes` with `--from` or `--cap`, `--approve` with `--changes`, and `--client` without `--approve` are refused as `invalid_usage`. Only the envelope `command` differs from the command they alias.
 
 On success `next_command` is `factory resume FE-123` unless the run is now `passed`. Details, the order of work and the limits: [factory resume](/reference/resume).
 
@@ -229,22 +235,22 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `unknown_command` | 2 | The command is not in the table | run `factory help` |
 | `unknown_flag` | 2 | A flag the command does not accept | run `factory help` |
 | `invalid_usage` | 2 | Another argument problem, for example a stray argument or a second ticket for `status` | run `factory help` |
-| `ticket_invalid` | 2 | `kill`, `plan`, `resume` or `status` got a ticket that is not a slug, or the `acli` read got a key that is not a Jira key | pass a ticket key such as `FE-123` |
-| `checkout_invalid` | 2 | `kill`, `plan` or `resume` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
+| `ticket_invalid` | 2 | `kill`, `plan`, `approve`, `revise`, `resume` or `status` got a ticket that is not a slug, or the `acli` read got a key that is not a Jira key | pass a ticket key such as `FE-123` |
+| `checkout_invalid` | 2 | `kill`, `plan`, `approve`, `revise` or `resume` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
 | `ticket_source_missing` | 2 | `plan` could not start `acli`; nothing was started | install acli, then run `factory plan` again |
 | `ticket_source_unauthenticated` | 2 | `acli` is not signed in to Jira; nothing was started | run `acli jira auth login` yourself, then run `factory plan` again |
 | `ticket_not_found` | 2 | `acli` could not show the ticket; nothing was started | check the key and your access, then run `factory plan <ticket>` again |
 | `ticket_unreadable` | 2 | The `acli` response was not a ticket factory can map; nothing was started | check that `acli` can show the ticket, then run `factory plan <ticket>` again |
 | `route_refused` | 2 | `plan` refused the route: `risk_tiers` is empty or missing, tier T2, or a flow M2 does not run; no worktree was made | the line in `next`; for `risk_tiers`, run `factory init` |
 | `route_questions` | 1 | `plan` found empty acceptance criteria; the message holds three questions | answer them on the ticket, then plan again |
-| `plan_invalid` | 1 | `plan.md` failed the plan contract twice; the message names the key, path or criterion | read the error, then run `factory plan <ticket>` again |
+| `plan_invalid` | 1 | `plan.md` failed the plan contract twice; the message names the key, path or criterion. `factory approve` refuses an invalid plan with the same code and exit 2 | read the error, then run `factory plan <ticket>` (or `factory revise <ticket>`) again |
 | `plan_stopped` | 1 | The plan step stopped before approval | `factory status <ticket>` |
 | `plan_breach` | 3 | The plan step stopped as `breach` | `factory status <ticket>` |
 | `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | run `factory init` |
 | `config_missing` | 2 | `<home>/config.yaml` does not exist | run `factory init` |
 | `model_missing` | 2 | `plan` found no planner model in the config | run `factory init` |
 | `init_present` | 2 | `init` wrote nothing because the files are already there | edit the existing files; `init` never overwrites |
-| `run_not_found` | 2 | No running or stopped run for that repo and ticket; nothing was signalled | check the ticket and the checkout |
+| `run_not_found` | 2 | No running or stopped run for that repo and ticket (`approve` and `revise` too); nothing was signalled or written | check the ticket and the checkout |
 | `run_not_resumable` | 2 | `resume` on a run that is `passed`, `refused` or `breach`; nothing was started | start a new run for the ticket |
 | `step_unknown` | 2 | `resume --from` names a step the pipeline does not have | pass one of the listed steps |
 | `from_behind` | 2 | `resume --from` names a step in a phase the run already left | pass a step of the current or a later phase |
@@ -252,6 +258,14 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `cap_reached` | 2 | `resume` on a run whose spend already reaches its dollar cap; the message names the amount spent | pass `--cap "+$N"` |
 | `worktree_missing` | 2 | `resume` found no worktree for the run; none is created | restore the worktree or start a new run |
 | `approval_missing` | 2 | `resume` of a run that has not reached building and has no recorded approval | record an approval first |
+| `plan_changed_since_approval` | 2 | `resume` of a run that has not reached building, whose `plan.approved` or `approvals` row does not match the current `plan.md` | `factory approve <ticket>` |
+| `not_awaiting_approval` | 2 | `approve` or `revise` on a run that is not `awaiting_approval`; nothing was written | `factory status <ticket>` |
+| `plan_missing` | 2 | `approve` or `revise` found no run-folder `plan.md` | `factory plan <ticket>` |
+| `pack_missing` | 2 | `approve` or `revise` found no readable `context/pack.json` | `factory plan <ticket>` |
+| `plan_not_approvable` | 2 | `approve` on a plan with a blocking question; the message lists the questions | `factory revise <ticket> --changes "..."` |
+| `client_invalid` | 2 | `approve --client` is not 1 to 32 characters of letters, digits, `.`, `_` or `-`, starting with a letter or digit | pass for example `--client opencode` |
+| `changes_missing` | 2 | `revise` got no `--changes` text, or only blanks | pass `--changes "..."` |
+| `revision_limit` | 1 | `revise` on a run that already used its 2 revisions; the run is now `needs_human` | `factory status <ticket>` |
 | `illegal_transition` | 2 | `kill` on a run that is stopped for another reason, or final; nothing was signalled | see [Run state](/reference/run-state) |
 | `node_too_old` | 2 | Node.js older than 22.13 | install Node.js 22.13 or newer |
 | `git_missing` | 2 | `git --version` could not be run | install git 2.40 or newer |

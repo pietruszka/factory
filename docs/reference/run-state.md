@@ -23,7 +23,7 @@ A run ends when it is `passed` or in a stop status. It is never left in a phase 
 
 | From | To |
 | --- | --- |
-| A phase | The next phase in the order above, or any stop status. |
+| A phase | The next phase in the order above, or any stop status. `awaiting_approval` may also move back to `planning` (a revision); `building` may not. |
 | `opening_pr` | `passed`, but only when `canPassFromReport` is true (below). |
 | A stop status other than `refused` and `breach` | The phase the run left (library continue). |
 | `passed`, `refused`, `breach` | Nothing. These are not resumable. |
@@ -75,11 +75,11 @@ The `preflight` library in [Preflight](/reference/preflight) checks a run in `pr
 
 ## Stub pipeline
 
-`runStubPlan` and `runStubBuild` in `src/run-state/stub-pipeline.ts` exist for tests. They drive one run with a fake worker: `preflight` to `routing` to `planning` with a stub plan step, then `awaiting_approval`. After an approval was recorded by the test (`runStubBuild` refuses with `approval_missing` without one), one stub build step runs, the later phases are entered without work, a stub diff and the report are written, and the run becomes `passed` when `canPassFromReport` allows it, or `needs_human` when it does not. A build step that fails or times out ends the run in the matching stop status.
+`runStubPlan` and `runStubBuild` in `src/run-state/stub-pipeline.ts` exist for tests. They drive one run with a fake worker: `preflight` to `routing` to `planning` with a stub plan step, then `awaiting_approval`. After an approval was recorded by the test (`runStubBuild` calls `assertApprovalCurrent`: `approval_missing` without one, `plan_changed_since_approval` when `plan.md` changed after it), one stub build step runs, the later phases are entered without work, a stub diff and the report are written, and the run becomes `passed` when `canPassFromReport` allows it, or `needs_human` when it does not. A build step that fails or times out ends the run in the matching stop status.
 
 ## Plan step
 
-`runPlan` in `src/run-state/plan.ts` runs the Flow A planning step for a run that is already in `routing`. It runs the one `planner` step through `runSteps` with the required `writeScope` and `cost`, so the worker may change worktree `plan.md` and nothing else. The prompt comes from `plannerPrompt` and names the context pack. After a clean step, `validatePlan` checks `plan.md`; one invalid plan is retried with a second `runSteps` call, and a second one ends the run `needs_human` and returns `{ status, error }`. Only a valid plan is copied into the run folder, from the bytes just validated. `runPlan` restores the worktree path to its pre-step bytes, or removes it when it did not exist, on every exit: a valid plan, a second invalid plan, a symlink, a breach, or any other early stop. A valid plan moves the run to `awaiting_approval` and returns `{ status, next, nextCommand }` with `factory approve <ticket>`, or no `nextCommand` and the blocking `questions`. See [Plan contract](/reference/plan-contract). A missing worktree `plan.md` ends the run as `needs_human`. Any earlier stop, including `breach`, returns only `{ status }` and copies nothing. The stub pipeline above is unchanged.
+`runPlan` in `src/run-state/plan.ts` runs the Flow A planning step for a run that is already in `routing`. It runs the one `planner` step through `runSteps` with the required `writeScope` and `cost`, so the worker may change worktree `plan.md` and nothing else. The prompt comes from `plannerPrompt` and names the context pack. After a clean step, `validatePlan` checks `plan.md`; one invalid plan is retried with a second `runSteps` call, and a second one ends the run `needs_human` and returns `{ status, error }`. Only a valid plan is copied into the run folder, from the bytes just validated. `runPlan` restores the worktree path to its pre-step bytes, or removes it when it did not exist, on every exit: a valid plan, a second invalid plan, a symlink, a breach, or any other early stop. A valid plan moves the run to `awaiting_approval` and returns `{ status, next, nextCommand }` with `factory approve <ticket>`, or no `nextCommand` and the blocking `questions`. `factory revise` calls `runPlan` again with `revise`: the current plan is written to the worktree after the snapshot and the first attempt passes `rerun: ['plan']`. See [Plan contract](/reference/plan-contract). A missing worktree `plan.md` ends the run as `needs_human`. Any earlier stop, including `breach`, returns only `{ status }` and copies nothing. The stub pipeline above is unchanged.
 
 ## Retention
 
@@ -87,5 +87,5 @@ The `preflight` library in [Preflight](/reference/preflight) checks a run in `pr
 
 ## Deferred
 
-- The `factory` commands `run`, `approve` and `outcome` (`plan` is in [the CLI page](/reference/cli#factory-plan-ticket), `kill` in [factory kill](/reference/kill), `resume` in [factory resume](/reference/resume), `status` in [factory status](/reference/status)). `factory plan` does the ticket intake and moves the run to `routing` as flow A; a flow classifier, real gates, verifiers, reviewer and opening a draft pull request stay deferred.
+- The `factory` commands `run` and `outcome` (`plan` is in [the CLI page](/reference/cli#factory-plan-ticket), `kill` in [factory kill](/reference/kill), `resume` in [factory resume](/reference/resume), `status` in [factory status](/reference/status)). `factory plan` does the ticket intake and moves the run to `routing` as flow A; a flow classifier, real gates, verifiers, reviewer and opening a draft pull request stay deferred.
 - A later build path will call the existing `assertTicketUnchanged` with the stored `ticket.json` snapshot; `factory plan` and `runStubBuild` do not call it.

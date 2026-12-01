@@ -1,0 +1,1 @@
+{"edits":[{"path":"plan.md","content":"---\nallowed_paths:\n  - src/todos.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: \"test/example.test.ts::example criterion\"\n  - ac: 2\n    test: \"test/example.test.ts::another criterion\"\nopen_questions: []\n---\n\n# Plan\n\nRevised plan.\n"}],"costUsd":1}

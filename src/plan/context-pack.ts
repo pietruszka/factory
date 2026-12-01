@@ -1,10 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 
 import type { Config } from '../config/schema.js';
 import type { Ticket } from '../ports/ticket-source.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { runFolderPath } from '../run-folder/path.js';
-import { splitCriteria } from './contract.js';
+import { splitCriteria, type PlanCriterion } from './contract.js';
 
 interface ContextPackOptions {
   env: NodeJS.ProcessEnv;
@@ -46,4 +48,32 @@ export function writeContextPack(options: ContextPackOptions) {
   const path = join(runFolderPath(options.env, options.repo, options.ticket), 'context', 'pack.json');
   writeSecureFile(path, `${JSON.stringify(pack, null, 2)}\n`);
   return { path, criteria };
+}
+
+const contextPackSchema = z.object({
+  criteria: z.array(z.object({ ac: z.number().int(), text: z.string() })),
+  protected_globs: z.array(z.string()),
+});
+
+interface ReadContextPackOptions {
+  env: NodeJS.ProcessEnv;
+  repo: string;
+  ticket: string;
+}
+
+/** The pack's path, criteria and protected globs, or undefined when the file is missing, unreadable or not a pack. */
+export function readContextPack({
+  env,
+  repo,
+  ticket,
+}: ReadContextPackOptions): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[] } | undefined {
+  const path = join(runFolderPath(env, repo, ticket), 'context', 'pack.json');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return undefined;
+  }
+  const result = contextPackSchema.safeParse(raw);
+  return result.success ? { path, criteria: result.data.criteria, protectedGlobs: result.data.protected_globs } : undefined;
 }

@@ -1,22 +1,15 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-
-import { createCursorAgentRuntime } from '../adapters/cursor-agent.js';
-import { FACTORY_INIT_COMMAND, MODEL_MISSING_NEXT } from '../config/init-next.js';
+import { FACTORY_INIT_COMMAND } from '../config/init-next.js';
 import { loadConfig } from '../config/load.js';
-import { flowCaps } from '../cost/caps.js';
-import type { Config } from '../config/schema.js';
 import { openEventLog, openEventLogReadOnly, type EventLog } from '../event-log/open.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
-import { resolveFactoryPaths } from '../platform/paths.js';
 import { preflight } from '../preflight/preflight.js';
 import { loadModelCatalogFromCli, type ModelCatalogLoader } from '../preflight/models.js';
 import { writeContextPack } from '../plan/context-pack.js';
 import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
-import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
+import type { ProcessTable } from '../ports/process-table.js';
 import { runCommand, type RunCommand } from '../ports/run-command.js';
-import { createPosixSpawner, type Spawner } from '../ports/spawner.js';
+import type { Spawner } from '../ports/spawner.js';
 import type { TicketSource } from '../ports/ticket-source.js';
 import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
@@ -34,6 +27,7 @@ import type { WriteScopeOptions } from '../write-scope/types.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import { EXIT_CODES } from './exit-codes.js';
 import type { CommandDef } from './router.js';
+import { plannerBindings, plannerModel } from './planner-setup.js';
 import { runGitVersion, type EnvironmentProbe } from './version-check.js';
 
 export interface PlanCommandOptions {
@@ -48,14 +42,6 @@ export interface PlanCommandOptions {
   probe?: EnvironmentProbe;
   loadCatalog?: ModelCatalogLoader;
   writeScope?: WriteScopeOptions;
-}
-
-/** Write scope from the loaded config, with its scratch folder inside the factory home. */
-function defaultWriteScope(env: NodeJS.ProcessEnv, config: Config): WriteScopeOptions {
-  const tempDir = join(resolveFactoryPaths(env).home, 'tmp');
-  mkdirSync(tempDir, { recursive: true });
-  const { protected_globs, role_write_globs, snapshot_ignore } = config;
-  return { config: { protected_globs, role_write_globs, snapshot_ignore }, tempDir };
 }
 
 /** `factory plan <ticket>`: preflight, intake and the plan step, then wait for approval. */
@@ -79,16 +65,7 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
       const repo = repoNameOf(env, checkout);
       const loaded = loadConfig({ env, repoPath: checkout });
       const config = loaded.config;
-      const model = options.model ?? config.models.planner?.model;
-      if (model === undefined) {
-        throw refused({
-          code: 'model_missing',
-          message: 'No planner model is configured.',
-          where: 'models.planner',
-          next: MODEL_MISSING_NEXT,
-          nextCommand: FACTORY_INIT_COMMAND,
-        });
-      }
+      const model = plannerModel({ config, model: options.model });
       const head = runGit(env, checkout, ['rev-parse', 'HEAD'], { profile: 'user' });
       if (!head.ok) {
         throw refused({
@@ -186,23 +163,26 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
           }
           createWorktree({ env, deps, log, reader, runId, repo, ticket, repoPath: checkout, baseCommit });
 
-          const processTable = createPosixProcessTable();
-          const spawner = createPosixSpawner({ processTable, deps });
-          const runtime =
-            options.runtime?.({ deps, log, spawner, processTable }) ??
-            createCursorAgentRuntime({ spawner, processTable, deps, eventLog: log });
-          const writeScope = options.writeScope ?? defaultWriteScope(env, config);
+          const bindings = plannerBindings({
+            env,
+            deps,
+            config,
+            flow: result.flow,
+            log,
+            runtime: options.runtime,
+            writeScope: options.writeScope,
+          });
           const outcome = await runPlan({
             ...context,
-            runtime,
+            runtime: bindings.runtime,
             runId,
             worktree: worktreePath(env, repo, ticket),
             model,
-            writeScope,
+            writeScope: bindings.writeScope,
             packPath: pack.path,
             criteria: pack.criteria,
             protectedGlobs: config.protected_globs,
-            cost: { rateTable: config.rate_table, minutes: flowCaps(config.caps, result.flow).minutes, expectedUsage: [] },
+            cost: bindings.cost,
           });
 
           if (outcome.error !== undefined) {

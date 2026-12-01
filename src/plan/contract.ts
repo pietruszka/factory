@@ -200,6 +200,16 @@ export function plannerPrompt(packPath: string): string {
   ].join('\n');
 }
 
+export function plannerRevisePrompt(packPath: string, changes: string): string {
+  return [
+    plannerPrompt(packPath),
+    '',
+    'The current plan.md is already in the worktree. Revise it in place. Apply these changes and no others:',
+    changes,
+    'Change no other file.',
+  ].join('\n');
+}
+
 export function plannerRetryPrompt(packPath: string, error: string): string {
   return `${plannerPrompt(packPath)}\n\nThe previous plan.md was rejected: ${error}\nWrite plan.md again and fix that. Change no other file.`;
 }

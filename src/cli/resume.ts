@@ -15,7 +15,9 @@ import { STUB_BUILD_STEP } from '../run-state/stub-pipeline.js';
 import { worktreePath } from '../worktree/path.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
+import { runApprove } from './approve.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
+import { runRevise } from './revise.js';
 import type { CommandDef } from './router.js';
 
 /** What a test (or a later caller) can inject into the command; the rest comes from the real system. */
@@ -50,13 +52,19 @@ function parseCap(value: string): number {
   return Number(amount);
 }
 
-/** `factory resume <ticket> [--from <step>] [--cap +$N]`: a thin wrapper around `resumeRun`. */
+/**
+ * `factory resume <ticket> [--from <step>] [--cap +$N]`: a thin wrapper around `resumeRun`. `--approve` and
+ * `--changes` are aliases of `factory approve` and `factory revise`.
+ */
 export function createResumeCommand(options: Partial<ResumeCommandOptions> = {}): CommandDef {
   return {
     description: 'Continue a stopped run of a ticket from its checkpoint.',
     options: {
       from: { type: 'string' },
       cap: { type: 'string' },
+      approve: { type: 'boolean' },
+      changes: { type: 'string' },
+      client: { type: 'string' },
     },
     positionals: ['ticket'],
     run: async ({ positionals, values, cwd, packageVersion }) => {
@@ -67,6 +75,29 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
           message: `The ticket "${ticket}" is not a valid ticket key. Use letters, digits, ".", "_" or "-" only.`,
           where: 'ticket',
           next: 'Pass the ticket key, for example `factory resume FE-123`.',
+        });
+      }
+      const changes = jsonText.safeParse(values.changes).data;
+      const client = jsonText.safeParse(values.client).data;
+      const clash = (message: string) =>
+        refused({ code: 'invalid_usage', message, where: 'resume', next: 'run `factory help`', nextCommand: 'factory help' });
+      const alias = values.approve === true || changes !== undefined;
+      if (alias && (values.from !== undefined || values.cap !== undefined)) {
+        throw clash('factory resume does not combine --approve or --changes with --from or --cap.');
+      }
+      if (values.approve === true && changes !== undefined) throw clash('factory resume takes only one of --approve and --changes.');
+      if (client !== undefined && values.approve !== true) throw clash('factory resume accepts --client only with --approve.');
+      if (values.approve === true) return runApprove({ ticket, cwd, packageVersion, client, deps: options.deps });
+      if (changes !== undefined) {
+        const { runtime } = options;
+        return runRevise({
+          ticket,
+          cwd,
+          packageVersion,
+          changes,
+          deps: options.deps,
+          runtime: runtime && (() => runtime),
+          cost: options.cost,
         });
       }
       const from = jsonText.safeParse(values.from).data;
