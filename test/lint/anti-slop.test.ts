@@ -145,12 +145,21 @@ const SCHEMA_ROW = [
   '',
 ].join('\n');
 
+const TYPEOF_AND_UNKNOWN = 'export function read(input: unknown): string { return typeof input === "string" ? input : ""; }\n';
+const CLEAN_READ = 'export function read(input: string): string { return input; }\n';
+const TYPE_GUARD = 'export function isName(input: unknown): input is string { return typeof input === "string"; }\n';
+
+// A typeof existence probe on a declared binding, a parameter named `cause`, and a type-predicate subject.
+const EXEMPT = [
+  'declare const maybe: string;',
+  'export const absent = typeof maybe === "undefined";',
+  'export function describe(cause: unknown): string { return String(cause); }',
+  'export function isName(input: unknown): input is string { return input === "name"; }',
+  '',
+].join('\n');
+
 const OFF_PATTERNS = [
-  'declare const input: unknown;',
-  'if (typeof input === "string") {',
-  '  const label = input;',
-  '}',
-  'function handle(value: unknown) {',
+  'function handle(value: string) {',
   '  return value;',
   '}',
   'const CONFIG_SHAPE = { id: "1" };',
@@ -177,11 +186,11 @@ const CURATED = [
   'local/use-deps',
   'local/no-home-paths',
   'local/require-safety-comment',
+  'local/no-runtime-typeof',
+  'local/no-unknown-parameters',
 ];
 
 const OFF_RULES = [
-  'no-runtime-typeof',
-  'no-unknown-parameters',
   'no-shape-in-symbol-names',
   'require-readable-spacing',
   'no-manual-effect-error-tag',
@@ -356,6 +365,63 @@ describe('anti-slop lint rules', () => {
   );
 
   test(
+    'flags a typeof and an unknown parameter in src',
+    () => {
+      const run = lint({ 'src/x.ts': TYPEOF_AND_UNKNOWN });
+
+      expectHit(run, 'src/x.ts', 'local(no-runtime-typeof)');
+      expectHit(run, 'src/x.ts', 'local(no-unknown-parameters)');
+    },
+    SLOW,
+  );
+
+  test(
+    'accepts a string parameter in src',
+    () => {
+      const reported = codes(lint({ 'src/x.ts': CLEAN_READ }));
+
+      expect(reported).not.toContain('local(no-runtime-typeof)');
+      expect(reported).not.toContain('local(no-unknown-parameters)');
+    },
+    SLOW,
+  );
+
+  test(
+    'does not report typeof or unknown parameters under test or scripts',
+    () => {
+      for (const path of ['test/x.ts', 'scripts/x.ts']) {
+        const reported = codes(lint({ [path]: TYPEOF_AND_UNKNOWN }));
+
+        expect(reported, path).not.toContain('local(no-runtime-typeof)');
+        expect(reported, path).not.toContain('local(no-unknown-parameters)');
+      }
+    },
+    SLOW,
+  );
+
+  test(
+    'flags a typeof inside a type guard in src',
+    () => {
+      const run = lint({ 'src/x.ts': TYPE_GUARD });
+
+      expectHit(run, 'src/x.ts', 'local(no-runtime-typeof)');
+      expect(codes(run)).not.toContain('local(no-unknown-parameters)');
+    },
+    SLOW,
+  );
+
+  test(
+    'keeps the three exemptions',
+    () => {
+      const reported = codes(lint({ 'src/x.ts': EXEMPT }));
+
+      expect(reported).not.toContain('local(no-runtime-typeof)');
+      expect(reported).not.toContain('local(no-unknown-parameters)');
+    },
+    SLOW,
+  );
+
+  test(
     'does not report the rules that stay off',
     () => {
       const reported = codes(lint({ 'src/x.ts': OFF_PATTERNS })).filter((code) => OFF_RULES.some((rule) => code.includes(rule)));
@@ -416,10 +482,7 @@ describe('anti-slop lint rules', () => {
       }
     }
 
-    const boundary = 'enable after schema-first boundary parsing';
     const decisions: Array<[string, string]> = [
-      ['no-runtime-typeof', boundary],
-      ['no-unknown-parameters', boundary],
       ['no-shape-in-symbol-names', 'keep off'],
       ['require-readable-spacing', 'keep off'],
     ];
@@ -437,23 +500,15 @@ describe('anti-slop lint rules', () => {
       .split('\n')
       .filter((line) => line.startsWith('|') && line.includes('`no-conditional-empty-object-spread`'));
     expect(spreadRows).toEqual([]);
-    // [rule, text every cited line must contain]
-    const cited: Array<[string, string]> = [
-      ['no-runtime-typeof', 'typeof'],
-      ['no-unknown-parameters', 'unknown'],
+    const enabled = [
+      'no-unknown-returns',
+      'no-unknown-type-aliases',
+      'no-unsafe-dictionary-type',
+      'no-known-value-widening',
+      'no-runtime-typeof',
+      'no-unknown-parameters',
     ];
-    for (const [rule, construct] of cited) {
-      const row = lintDocs.split('\n').find((line) => line.startsWith('|') && line.includes(`\`${rule}\``)) ?? '';
-      const locations = [...row.matchAll(/`(src\/[^`:]+):(\d+)`/g)];
-
-      expect(locations.length, `${rule} cites locations`).toBeGreaterThan(0);
-      for (const [, file, line] of locations) {
-        const text = readFileSync(join(repoRoot, file ?? ''), 'utf8').split('\n')[Number(line) - 1] ?? '';
-
-        expect(text, `${file}:${line} for ${rule}`).toContain(construct);
-      }
-    }
-    for (const rule of ['no-unknown-returns', 'no-unknown-type-aliases', 'no-unsafe-dictionary-type', 'no-known-value-widening']) {
+    for (const rule of enabled) {
       const enabledRows = lintDocs.split('\n').filter((line) => line.startsWith('|') && line.includes(`\`${rule}\``));
       expect(enabledRows, `${rule} is enabled, so it has no table row`).toEqual([]);
     }

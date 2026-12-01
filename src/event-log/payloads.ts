@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { WORKTREE_MODES } from '../config/schema.js';
 import { FactoryError } from '../platform/errors.js';
+import { jsonText } from '../platform/json.js';
 import { FLOW_IDS, TIER_IDS } from '../router/route.js';
 import { RUN_STATUSES } from './schema.js';
 
@@ -122,12 +123,13 @@ export function readPayload<T extends KnownEventType>(
   type: T,
 ): EventPayload<T> {
   const raw = row.payload_json;
+  const text = jsonText.safeParse(raw);
   let parsed: unknown;
   if (raw === null || raw === undefined) {
     parsed = undefined;
-  } else if (typeof raw === 'string') {
+  } else if (text.success) {
     try {
-      parsed = JSON.parse(raw);
+      parsed = JSON.parse(text.data);
     } catch {
       throw payloadInvalid(type, 'is not valid JSON');
     }

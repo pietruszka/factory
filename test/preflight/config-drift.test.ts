@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vitest';
@@ -44,6 +44,20 @@ describe('a config that no longer matches the repo', () => {
     expect(error.message).toContain(
       'Config drift in install: "npm run length" runs script "length", which is not in the scripts of ',
     );
+  });
+
+  test('a package.json whose text is null gives the same config_drift as a missing one', async () => {
+    const fx = preflightFixture();
+    const packageJson = join(fx.repoPath, 'package.json');
+
+    writeFileSync(packageJson, 'null');
+    const withNull = await refusalOf(preflight(fx.dryOptions()));
+    rmSync(packageJson);
+    const missing = await refusalOf(preflight(fx.dryOptions()));
+
+    expect(withNull).toMatchObject(refusal('config_drift'));
+    expect(withNull.message).toContain('does not exist or cannot be read');
+    expect(withNull.message).toBe(missing.message);
   });
 
   test('when the configured package manager does not match the repo lockfile, preflight fails with config_drift and names package_manager', async () => {

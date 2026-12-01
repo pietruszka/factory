@@ -2,6 +2,7 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
 import { refused } from '../platform/errors.js';
+import { jsonText } from '../platform/json.js';
 import { allowedPathsOverlap } from './overlap.js';
 
 /** At most this many runs may be active at once (ADR-007). */
@@ -36,7 +37,7 @@ function activeRuns(reader: EventLogReadOnly, runId: string): ActiveRun[] {
   );
   return rows.map((row) => {
     const allowed =
-      typeof row.payload_json === 'string' ? readPayload(row, 'worktree_created').allowed_paths : undefined;
+      jsonText.safeParse(row.payload_json).success ? readPayload(row, 'worktree_created').allowed_paths : undefined;
     return { runId: String(row.run_id), allowedPaths: allowed };
   });
 }

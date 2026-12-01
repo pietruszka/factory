@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { estimateCost } from '../cost/price-table.js';
-import { isJsonRecord } from '../platform/json.js';
+import { isJsonRecord, isJsonValue, jsonInt, jsonText, type JsonValue } from '../platform/json.js';
 
 export const RawStepInputSchema = z.object({
   stdout: z.string(),
@@ -27,19 +27,21 @@ const StepResultSchema = z.strictObject({
 export type StepResult = z.infer<typeof StepResultSchema>;
 export type StepResultStatus = StepResult['status'];
 
-function coerceString(value: unknown): string {
-  return typeof value === 'string' ? value : '';
+function coerceString(value: JsonValue | undefined): string {
+  const parsed = jsonText.safeParse(value);
+  return parsed.success ? parsed.data : '';
 }
 
-function coerceExitCode(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) ? value : null;
+function coerceExitCode(value: JsonValue | undefined): number | null {
+  const parsed = jsonInt.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
-function coerceTimedOut(value: unknown): boolean {
+function coerceTimedOut(value: JsonValue | undefined): boolean {
   return value === true;
 }
 
-export function coerceRawStepInput(input: unknown): RawStepInput {
+export function coerceRawStepInput(input: JsonValue): RawStepInput {
   if (isJsonRecord(input)) {
     return {
       stdout: coerceString(input.stdout),
@@ -82,7 +84,7 @@ interface FinalizeCandidate {
 }
 
 export function withEstimatedCost(candidate: FinalizeCandidate, modelId?: string): FinalizeCandidate {
-  if (!modelId || candidate.cost !== 'cost_missing' || candidate.usage === undefined) {
+  if (!modelId || candidate.cost !== 'cost_missing' || candidate.usage === undefined || !isJsonValue(candidate.usage)) {
     return candidate;
   }
   const estimate = estimateCost(candidate.usage, modelId);

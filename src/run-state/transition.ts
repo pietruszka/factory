@@ -1,6 +1,7 @@
 import { readPayload } from '../event-log/payloads.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
 import { FactoryError } from '../platform/errors.js';
+import { jsonText } from '../platform/json.js';
 import { runFolderPath } from '../run-folder/path.js';
 import { canPassFromReport } from '../run-folder/report.js';
 import { isoNow, readRun, type RunStateContext, type RunStatus } from './context.js';
@@ -51,7 +52,7 @@ function phaseLeft(context: RunStateContext, runId: string, status: RunStatus): 
     runId,
     EVENT_TYPE,
   )[0];
-  if (last?.status !== status || typeof last.payload_json !== 'string') {
+  if (last?.status !== status || !jsonText.safeParse(last.payload_json).success) {
     return undefined;
   }
   const from = readPayload(last, 'run_status').from;

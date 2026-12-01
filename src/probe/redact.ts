@@ -1,28 +1,30 @@
 import { basename } from 'node:path';
 
-import { isRedactedLeaf, redactText, type Redacted } from '../redaction/redact.js';
+import { isJsonRecord, jsonText } from '../platform/json.js';
+import { redactText, type Redacted } from '../redaction/redact.js';
 
 const MIN_REDACTION_LENGTH = 6;
 const SECRET_NAME_PATTERN = /(KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)/i;
 const GIT_CONFIG_KEY_INDEX_PATTERN = /_KEY_\d+$/i;
 
-function redactRecursively(value: unknown, secrets: readonly string[]): Redacted {
-  if (typeof value === 'string') {
-    return redactText(value, secrets);
+function redactRecursively(value: Redacted, secrets: readonly string[]): Redacted {
+  const text = jsonText.safeParse(value);
+  if (text.success) {
+    return redactText(text.data, secrets);
   }
 
   if (Array.isArray(value)) {
     return value.map((entry) => redactRecursively(entry, secrets));
   }
 
-  if (value && typeof value === 'object') {
+  if (isJsonRecord(value)) {
     const entries = Object.entries(value);
     return Object.fromEntries(
       entries.map(([key, currentValue]) => [key, redactRecursively(currentValue, secrets)]),
     );
   }
 
-  return isRedactedLeaf(value) ? value : undefined;
+  return value;
 }
 
 export interface RedactionInput {
@@ -102,7 +104,7 @@ export function buildRedactionValues(input: RedactionInput): RedactionBuildResul
   };
 }
 
-export function redactProbeValue<T>(value: T, secrets: readonly string[]): T {
+export function redactProbeValue<T extends Redacted>(value: T, secrets: readonly string[]): T {
   // SAFETY: redaction only rewrites string leaves, so the result has the same shape as value.
   return redactRecursively(value, secrets) as T;
 }

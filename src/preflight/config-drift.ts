@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import type { Config } from '../config/schema.js';
 import { FactoryError } from '../platform/errors.js';
-import type { JsonRecord, JsonValue } from '../platform/json.js';
+import { isJsonRecord, jsonText, type JsonRecord } from '../platform/json.js';
 
 type PackageManager = Config['package_manager'];
 
@@ -46,9 +46,9 @@ function drift(key: string, problem: string, fix: string, where: string): Factor
 function readScripts(packageJson: string): JsonRecord | undefined {
   if (!existsSync(packageJson)) return undefined;
   try {
-    // SAFETY: only the optional scripts field is read as JsonValue, and the typeof and null checks on the next line narrow it before use.
-    const scripts = (JSON.parse(readFileSync(packageJson, 'utf8')) as { scripts?: JsonValue }).scripts;
-    return typeof scripts === 'object' && scripts !== null && !Array.isArray(scripts) ? scripts : {};
+    const parsed: unknown = JSON.parse(readFileSync(packageJson, 'utf8'));
+    if (parsed === null) return undefined; // `null.scripts` threw before; the catch gave undefined
+    return isJsonRecord(parsed) && isJsonRecord(parsed.scripts) ? parsed.scripts : {};
   } catch {
     return undefined;
   }
@@ -128,7 +128,8 @@ export function checkConfigDrift({ config, repoPath, repoConfigFile }: ConfigDri
     ...(['lint', 'typecheck', 'test', 'build', 'e2e'] as const).flatMap(
       (gate): Array<[string, string]> => {
         const command = config.gates[gate];
-        return typeof command === 'string' ? [[`gates.${gate}`, command]] : [];
+        const parsed = jsonText.safeParse(command);
+        return parsed.success ? [[`gates.${gate}`, parsed.data]] : [];
       },
     ),
   ];

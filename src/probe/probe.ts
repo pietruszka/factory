@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { isJsonRecord, isJsonValue, jsonFinite, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
 import { resolveFactoryHome } from '../dev/home.js';
 import { runAsMain } from '../dev/run-as-main.js';
 import { assertLive, Budget, BudgetExceeded } from '../dev/live-guard.js';
@@ -26,7 +27,7 @@ export interface RunProbeOptions {
   out?: Pick<NodeJS.WriteStream, 'write'>;
 }
 
-export interface ProbeFixture {
+export type ProbeFixture = {
   cli: ProbeCliName;
   prompt: string;
   args: string[];
@@ -34,7 +35,7 @@ export interface ProbeFixture {
   stderr: string;
   exitCode: number | null;
   durationMs: number;
-  usage?: unknown;
+  usage?: JsonRecord;
   cliVersion: string;
   cliVersionSource?: 'version_flag' | 'backfilled';
   cliVersionEvidence?: string;
@@ -45,7 +46,7 @@ export interface ProbeFixture {
   /** True when the reported cost reaches or exceeds the per-CLI budget cap. */
   budgetExceeded: boolean;
   error?: string;
-}
+};
 
 export interface ProbeRunSummary {
   factoryHome: string;
@@ -88,11 +89,11 @@ function parseJsonObjects(output: string): unknown[] {
 }
 
 function findFirst<T>(
-  value: unknown,
+  value: JsonValue,
   keyPattern: RegExp,
-  pick: (entry: unknown) => T | undefined,
+  pick: (entry: JsonValue) => T | undefined,
 ): T | undefined {
-  if (!value || typeof value !== 'object') {
+  if (value === null || (!Array.isArray(value) && !isJsonRecord(value))) {
     return undefined;
   }
 
@@ -121,21 +122,18 @@ function findFirst<T>(
   return undefined;
 }
 
-function findUsage(value: unknown) {
-  return findFirst(value, /^(usage|tokens)$/i, (entry) => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      return undefined;
-    }
-    return entry;
-  });
+function findUsage(value: JsonValue) {
+  return findFirst(value, /^(usage|tokens)$/i, (entry) => (isJsonRecord(entry) ? entry : undefined));
 }
 
-function toFiniteNumber(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value;
+function toFiniteNumber(value: JsonValue): number | undefined {
+  const num = jsonFinite.safeParse(value);
+  if (num.success) {
+    return num.data;
   }
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value);
+  const text = jsonText.safeParse(value);
+  if (text.success && text.data.trim()) {
+    const parsed = Number(text.data);
     if (Number.isFinite(parsed)) {
       return parsed;
     }
@@ -148,8 +146,8 @@ interface CostSum {
   found: boolean;
 }
 
-function sumCost(value: unknown): CostSum {
-  if (!value || typeof value !== 'object') {
+function sumCost(value: JsonValue): CostSum {
+  if (value === null || (!Array.isArray(value) && !isJsonRecord(value))) {
     return { total: 0, found: false };
   }
 
@@ -183,25 +181,28 @@ function sumCost(value: unknown): CostSum {
   return { total, found };
 }
 
-function findIsError(value: unknown): boolean {
+function findIsError(value: JsonValue): boolean {
   const found = findFirst(value, /is_error/i, (entry) => (entry === true ? true : undefined));
   return found === true;
 }
 
 interface UsageAndCost {
-  usage?: unknown;
+  usage?: JsonRecord;
   cost?: number;
   isError: boolean;
 }
 
 function extractUsageAndCost(stdout: string, stderr: string): UsageAndCost {
   const candidates = [...parseJsonObjects(stdout), ...parseJsonObjects(stderr)];
-  let usage: unknown;
+  let usage: JsonRecord | undefined;
   let totalCost = 0;
   let hasCost = false;
   let isError = false;
 
   for (const candidate of candidates) {
+    if (!isJsonValue(candidate)) {
+      continue;
+    }
     if (usage === undefined) {
       usage = findUsage(candidate);
     }

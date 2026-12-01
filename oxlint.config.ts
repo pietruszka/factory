@@ -120,6 +120,8 @@ export default defineConfig({
         'quality/no-unknown-returns': 'error',
         'quality/no-unsafe-dictionary-type': 'error',
         'quality/no-known-value-widening': 'error',
+        'local/no-runtime-typeof': 'error',
+        'local/no-unknown-parameters': 'error',
       },
     },
     { files: ['test/**/*.ts'], rules: { 'quality/no-chained-type-assertions': 'off' } },

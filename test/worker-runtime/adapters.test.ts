@@ -286,6 +286,24 @@ describe('the Cursor agent and OpenCode runtimes', () => {
   });
 });
 
+describe('the step result parsers on odd shapes', () => {
+  const RAW = { stderr: '', exitCode: 0, timedOut: false, cliVersion: 'v' };
+
+  test('a Cursor agent result whose result is not text keeps the stdout as text', () => {
+    const stdout = '{"type":"result","result":1}';
+
+    expect(parseCursorAgentStepResult({ ...RAW, stdout })).toMatchObject({ status: 'ok', text: stdout, cliVersion: 'v' });
+  });
+
+  test('an OpenCode stdout that is a JSON array is malformed and its text is the stderr', () => {
+    expect(parseOpenCodeStepResult({ ...RAW, stdout: '[]\n', stderr: 'err' })).toMatchObject({ status: 'malformed', text: 'err' });
+  });
+
+  test('an OpenCode step_finish whose part is an array is ok', () => {
+    expect(parseOpenCodeStepResult({ ...RAW, stdout: '{"type":"step_finish","part":[]}\n' }).status).toBe('ok');
+  });
+});
+
 describe('coerceRawStepInput', () => {
   const EMPTY = { stdout: '', stderr: '', exitCode: null, timedOut: false, cliVersion: '' };
 
@@ -297,6 +315,13 @@ describe('coerceRawStepInput', () => {
       timedOut: true,
       cliVersion: 'v',
     });
+  });
+
+  test('keeps an exit code above 2**53 and drops one that is not an integer', () => {
+    const input = { stdout: '', stderr: '', timedOut: false, cliVersion: '' };
+
+    expect(coerceRawStepInput({ ...input, exitCode: 1e300 }).exitCode).toBe(1e300);
+    expect(coerceRawStepInput({ ...input, exitCode: 1.5 }).exitCode).toBeNull();
   });
 
   test('turns null and an array into the empty input', () => {

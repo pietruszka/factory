@@ -74,7 +74,7 @@ function assertOutsideProtectedFolder(path: string, options: PreflightOptions, c
 }
 
 /** Appends the result to the run, then moves it to the status the failed check stops it in. */
-function record(run: NonNullable<PreflightOptions['run']>, passed: string[], failure: unknown, stopsAs?: RunStatus): void {
+function record(run: NonNullable<PreflightOptions['run']>, passed: string[], failure: FactoryError | { other: true } | undefined, stopsAs?: RunStatus): void {
   const { context, runId } = run;
   const failed = failure instanceof FactoryError ? { code: failure.code, where: failure.where } : undefined;
   type PreflightEventPayload = { ok: boolean; checks: string[]; failed?: { code: string; where: string } };
@@ -155,7 +155,7 @@ export async function preflight(options: PreflightOptions): Promise<PreflightRes
     try {
       await check.run();
     } catch (error) {
-      if (options.run !== undefined) record(options.run, passed, error, check.stopsAs);
+      if (options.run !== undefined) record(options.run, passed, error instanceof FactoryError ? error : { other: true }, check.stopsAs);
       throw error;
     }
     passed.push(check.name);

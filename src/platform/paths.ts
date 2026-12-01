@@ -1,6 +1,7 @@
 import { join, resolve, isAbsolute } from 'node:path';
 
 import { FactoryError } from './errors.js';
+import { jsonText } from './json.js';
 import {
   isWithinOrSamePath,
   privateSiblingOf,
@@ -50,7 +51,8 @@ function expandTilde(value: string, userHome: string): string {
 function recordedRealHome(opts: PathOptions): string | undefined {
   // SAFETY: globalThis has no symbol index signature, and the cast only reads one recorded value, which the typeof string check below validates.
   const realHome = opts.realHome ?? (globalThis as Record<symbol, string | undefined>)[REAL_HOME_KEY];
-  return typeof realHome === 'string' ? realHome : undefined;
+  const parsed = jsonText.safeParse(realHome);
+  return parsed.success ? parsed.data : undefined;
 }
 
 function realHomeInTest(message: string, where: string, next: string): FactoryError {

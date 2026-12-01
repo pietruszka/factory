@@ -312,6 +312,15 @@ describe('well-formed events', () => {
     ]);
   });
 
+  test('an event whose payload is NaN is stored as the text null', () => {
+    const { sb, log } = setup();
+
+    log.appendEvent({ run_id: 'run-1', type: 'note', payload: NaN });
+
+    const raw = openRaw(sb.dbPath, { readOnly: true });
+    expect(raw.prepare('SELECT payload_json FROM events').all()).toEqual([{ payload_json: 'null' }]);
+  });
+
   test('an event without started_at gets the clock time as ISO text', () => {
     const { sb, log } = setup();
 

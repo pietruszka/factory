@@ -15,4 +15,9 @@ describe('isJsonRecord', () => {
   test('keeps accepting a class instance, as the guards it replaces did', () => {
     expect(isJsonRecord(new Map())).toBe(true);
   });
+
+  test('accepts a String wrapper and a Date', () => {
+    expect(isJsonRecord(new String('s'))).toBe(true);
+    expect(isJsonRecord(new Date(0))).toBe(true);
+  });
 });

@@ -37,7 +37,7 @@ export interface RunCliOptions extends CliIo {
   cwd?: string;
 }
 
-const failure = (command: string, error: unknown): CliOutput => {
+const failure = (command: string, error: Error): CliOutput => {
   if (error instanceof FactoryError) {
     const { code, message, where, next, nextCommand, exitCode } = error;
     return {
@@ -50,7 +50,7 @@ const failure = (command: string, error: unknown): CliOutput => {
       next_command: nextCommand ?? null,
     };
   }
-  const message = `Internal error: ${error instanceof Error ? error.message : String(error)}`;
+  const message = `Internal error: ${error.message}`;
   return {
     schema_version: 1,
     command,
@@ -97,7 +97,7 @@ export async function runCli(opts: RunCliOptions): Promise<number> {
       json,
     );
   } catch (error) {
-    const code = printOutput(failure(command, error), opts, json);
+    const code = printOutput(failure(command, error instanceof Error ? error : new Error(String(error))), opts, json);
     // A missing command also shows the usage text, as a person would expect.
     if (error instanceof FactoryError && error.code === 'no_command') {
       opts.stderr(`\n${renderHelp(commands)}\n`);
@@ -137,7 +137,7 @@ export async function runMain(opts: RunMainOptions): Promise<number | undefined>
     if (!opts.isEntryPoint()) return undefined;
     return await runCli({ ...opts, packageVersion: opts.loadPackageVersion() });
   } catch (error) {
-    return printOutput(failure('', error), opts, wantsJson(opts.argv));
+    return printOutput(failure('', error instanceof Error ? error : new Error(String(error))), opts, wantsJson(opts.argv));
   }
 }
 

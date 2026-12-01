@@ -206,6 +206,17 @@ describe('acli ticket source: refusals', () => {
     expect(fields(error)).toEqual(unreadable);
   });
 
+  test('view JSON whose description is a number is ticket_unreadable', async () => {
+    const { run } = scriptedRun([
+      { stdout: '', exitCode: 0 },
+      { stdout: '{"key":"FE-123","fields":{"summary":"S","status":{"name":"To Do"},"description":1}}', exitCode: 0 },
+    ]);
+
+    const error = await refusal(createAcliTicketSource({ run }).fetchTicket('FE-123'));
+
+    expect(fields(error)).toEqual(unreadable);
+  });
+
   test.each([
     ['-h', 'The ticket "-h" is not a Jira work item key.'],
     ['FE-123 --web', 'The ticket "FE-123 --web" is not a Jira work item key.'],
