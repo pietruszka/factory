@@ -30,7 +30,7 @@ A question with `blocking: true` means the plan cannot be approved: the run stop
 
 ## Retry and failure
 
-An invalid `plan.md` is sent back once with the error in the prompt. A second invalid plan ends the run `needs_human`, exits 1 as `plan_invalid`, and leaves the bad plan in the worktree. Only a valid plan is copied into the run folder. Each check writes a `plan_contract` event.
+An invalid `plan.md` is sent back once with the error in the prompt. A second invalid plan ends the run `needs_human`, exits 1 as `plan_invalid`, and the worktree `plan.md` is restored to its pre-step bytes, or removed when it was not there. Only a valid plan is copied into the run folder, from the same bytes that were validated. A symlink at the worktree path is not followed; the run ends `needs_human` with `plan.md in the worktree is a symlink.` Each check writes a `plan_contract` event.
 
 ## Protected globs
 
