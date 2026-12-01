@@ -2,6 +2,7 @@ import { parseArgs, type ParseArgsConfig } from 'node:util';
 
 import { FactoryError } from '../platform/errors.js';
 import { EXIT_CODES } from './exit-codes.js';
+import { approveCommand } from './approve.js';
 import { cleanCommand } from './clean.js';
 import { devApproveCommand } from './dev-approve.js';
 import { devInitCommand } from './dev-init.js';
@@ -9,6 +10,7 @@ import { initCommand } from './init.js';
 import { killCommand } from './kill.js';
 import { planCommand } from './plan.js';
 import { resumeCommand } from './resume.js';
+import { reviseCommand } from './revise.js';
 import { statusCommand } from './status.js';
 
 type ParsedValues = ReturnType<typeof parseArgs>['values'];
@@ -94,6 +96,8 @@ export const defaultCommands: CommandTable = {
   init: initCommand,
   kill: killCommand,
   plan: planCommand,
+  approve: approveCommand,
+  revise: reviseCommand,
   resume: resumeCommand,
   status: statusCommand,
   help: {

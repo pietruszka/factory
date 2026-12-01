@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { FactoryError } from '../platform/errors.js';
+import { assertApprovalCurrent } from './approval.js';
 import { runFolderPath } from '../run-folder/path.js';
 import { writeEvidenceDiff } from '../run-folder/evidence.js';
 import { writeSecureFile } from '../run-folder/files.js';
@@ -57,19 +58,6 @@ export async function runStubPlan(options: StubPipelineOptions): Promise<RunStat
   return 'awaiting_approval';
 }
 
-/** Refuses a run that has no recorded approval, as `approval_missing`. */
-export function assertApproved(context: RunStateContext, runId: string): void {
-  if (context.reader.query('SELECT id FROM approvals WHERE run_id = ? LIMIT 1', runId).length === 0) {
-    throw new FactoryError({
-      code: 'approval_missing',
-      message: `Run ${runId} has no recorded approval, so it cannot start building.`,
-      where: `approvals (${runId})`,
-      next: 'Record an approval for the run, then build again.',
-      exitCode: 2,
-    });
-  }
-}
-
 /**
  * After an approval was injected: one stub build step, the later phases entered without work, the stub
  * evidence and the report, then `passed` when `canPassFromReport` allows it. A build step that does not
@@ -77,7 +65,8 @@ export function assertApproved(context: RunStateContext, runId: string): void {
  */
 export async function runStubBuild(options: StubPipelineOptions): Promise<RunStatus> {
   const { runId, worktree, runtime, ...context } = options;
-  assertApproved(context, runId);
+  const run = readRun(context, runId);
+  assertApprovalCurrent({ env: context.env, reader: context.reader, repo: run.repo, ticket: run.ticket, runId });
   const outcome = await runSteps({ ...context, runtime, runId, phase: 'building', cwd: worktree, steps: [STUB_BUILD_STEP] });
   if (outcome.status !== 'building') {
     return outcome.status;

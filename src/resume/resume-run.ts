@@ -12,7 +12,8 @@ import type { Spawner } from '../ports/spawner.js';
 import { writeProgress } from '../run-folder/progress.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import { findLatestRun } from '../run-state/find-run.js';
-import { assertApproved, finishStubRun } from '../run-state/stub-pipeline.js';
+import { assertApprovalCurrent } from '../run-state/approval.js';
+import { finishStubRun } from '../run-state/stub-pipeline.js';
 import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, phaseToResume, transition } from '../run-state/transition.js';
 import { runGit } from '../worktree/git.js';
@@ -222,7 +223,7 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
       next: `Pass a step of ${startPhase} or a later phase.`,
     });
   }
-  if (phaseIndex(startPhase) < phaseIndex('building')) assertApproved(context, runId);
+  if (phaseIndex(startPhase) < phaseIndex('building')) assertApprovalCurrent({ env: context.env, reader: context.reader, repo, ticket, runId });
   const newCap = capAfter(options, runId);
   const worktree = worktreeHead(context.env, repo, ticket);
 

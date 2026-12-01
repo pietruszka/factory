@@ -73,7 +73,8 @@ function legalTargets(from: RunStatus, left: RunStatus | undefined): readonly Ru
   if (isPhase(from)) {
     // SAFETY: the isPhase(from) check above proved from is one of PHASES.
     const next = PHASES[PHASES.indexOf(from as (typeof PHASES)[number]) + 1] ?? 'passed';
-    return [next, ...STOP_STATUSES];
+    // A revision sends an awaiting plan back to planning; building cannot go back.
+    return from === 'awaiting_approval' ? ['planning', next, ...STOP_STATUSES] : [next, ...STOP_STATUSES];
   }
   if (isFinal(from)) {
     return [];
