@@ -1,3 +1,5 @@
+import type { SQLOutputValue } from 'node:sqlite';
+
 import { z } from 'zod';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
@@ -67,7 +69,7 @@ export interface ListRunsOptions {
   ticket?: string;
 }
 
-type Row = Record<string, unknown>;
+type Row = Record<string, SQLOutputValue>;
 
 const sqlList = (values: readonly string[]): string => values.map((value) => `'${value}'`).join(', ');
 const PHASES_SQL = sqlList(PHASES);

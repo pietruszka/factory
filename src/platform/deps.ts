@@ -4,10 +4,12 @@ import { randomUUID } from 'node:crypto';
  * Clock, timers, ids and randomness behind one interface (P-14). Code outside
  * `src/platform/deps.ts` takes a `Deps` instead of touching the globals, so tests can drive time and ids.
  */
+type TimerHandle = NodeJS.Timeout | number;
+
 export interface Deps {
   now(): number;
   sleep(ms: number): Promise<void>;
-  setTimer(fn: () => void, ms: number): unknown;
+  setTimer(fn: () => void, ms: number): TimerHandle;
   clearTimer(handle: unknown): void;
   newId(prefix: string): string;
   random(): number;

@@ -51,7 +51,11 @@ export interface ResumeRunOutcome {
 }
 
 /** Short names for `--from`, besides step ids and phase names. */
-const SHORT_NAMES: Readonly<Record<string, RunStatus>> = {
+interface ShortName {
+  readonly [name: string]: RunStatus;
+}
+
+const SHORT_NAMES: ShortName = {
   plan: 'planning',
   build: 'building',
   gate: 'gating',
@@ -129,7 +133,7 @@ function capAfter(options: ResumeRunOptions, runId: string): number | undefined 
 }
 
 /** The HEAD of the existing worktree. Refuses a worktree that is gone: resume never creates one. */
-function worktreeHead(env: NodeJS.ProcessEnv, repo: string, ticket: string): { path: string; head: string } {
+function worktreeHead(env: NodeJS.ProcessEnv, repo: string, ticket: string) {
   const path = worktreePath(env, repo, ticket);
   const head = existsSync(path) ? runGit(env, path, ['rev-parse', 'HEAD'], { profile: 'user' }) : undefined;
   if (!head?.ok || head.stdout === '') {

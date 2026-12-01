@@ -49,7 +49,11 @@ export interface RunStepsOutcome {
 const DEFAULT_TIMEOUT_MS = 60_000;
 
 /** The run status for a step that ended with this exit reason. Anything else needs a human. */
-const STOP_FOR_EXIT_REASON: Readonly<Record<string, RunStatus>> = {
+interface StopForExit {
+  readonly [reason: string]: RunStatus;
+}
+
+const STOP_FOR_EXIT_REASON: StopForExit = {
   timeout: 'timeout',
   budget: 'budget',
   killed: 'killed',

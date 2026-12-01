@@ -3,6 +3,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import type { Config } from '../config/schema.js';
 import { FactoryError } from '../platform/errors.js';
+import type { JsonRecord, JsonValue } from '../platform/json.js';
 
 type PackageManager = Config['package_manager'];
 
@@ -42,15 +43,12 @@ function drift(key: string, problem: string, fix: string, where: string): Factor
 }
 
 /** The `scripts` of a package.json, or undefined when the file is missing or unreadable. */
-function readScripts(packageJson: string): Record<string, unknown> | undefined {
+function readScripts(packageJson: string): JsonRecord | undefined {
   if (!existsSync(packageJson)) return undefined;
   try {
-    // SAFETY: only the optional scripts field is read as unknown, and the typeof and null checks on the next line narrow it before use.
-    const scripts = (JSON.parse(readFileSync(packageJson, 'utf8')) as { scripts?: unknown }).scripts;
-    // SAFETY: the typeof, non-null and Array.isArray checks on this line leave a JSON object, whose keys are read as strings.
-    return typeof scripts === 'object' && scripts !== null && !Array.isArray(scripts)
-      ? (scripts as Record<string, unknown>)
-      : {};
+    // SAFETY: only the optional scripts field is read as JsonValue, and the typeof and null checks on the next line narrow it before use.
+    const scripts = (JSON.parse(readFileSync(packageJson, 'utf8')) as { scripts?: JsonValue }).scripts;
+    return typeof scripts === 'object' && scripts !== null && !Array.isArray(scripts) ? scripts : {};
   } catch {
     return undefined;
   }
@@ -74,7 +72,7 @@ function scriptOf(tokens: string[], manager: string): string | null {
 function commandProblem(
   command: string,
   manager: PackageManager,
-  scripts: Record<string, unknown> | undefined,
+  scripts: JsonRecord | undefined,
   scriptsFile: string,
   cwd: string,
   repoPath: string,

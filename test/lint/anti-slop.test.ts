@@ -109,16 +109,51 @@ const NAMED_OPTIONS = [
   '',
 ].join('\n');
 
+const ALIAS = 'type Payload = unknown;\n';
+
+const UNKNOWN_RETURN = 'export function read(raw: string): unknown { return JSON.parse(raw); }\n';
+
+const PARSED_RETURN = [
+  'import { z } from "zod";',
+  'const Payload = z.object({ ok: z.literal(true) });',
+  'export function read(raw: string) {',
+  '  return Payload.parse(JSON.parse(raw));',
+  '}',
+  '',
+].join('\n');
+
+const WIDENED = [
+  'type Price = { usd: number };',
+  'const price: Price = { usd: 1 };',
+  'const table: Record<string, Price> = { a: price };',
+  '',
+].join('\n');
+
+const SATISFIES = [
+  'type Price = { usd: number };',
+  'const price: Price = { usd: 1 };',
+  'const table = { a: price } satisfies Record<string, Price>;',
+  '',
+].join('\n');
+
+const OPEN_ROW = 'type Row = Record<string, unknown>;\n';
+
+const SCHEMA_ROW = [
+  'import { z } from "zod";',
+  'const RowSchema = z.object({ id: z.string() });',
+  'type Row = z.infer<typeof RowSchema>;',
+  '',
+].join('\n');
+
 const OFF_PATTERNS = [
-  'const input: unknown = "ok";',
+  'declare const input: unknown;',
   'if (typeof input === "string") {',
   '  const label = input;',
   '}',
-  'function handle(value: unknown): unknown {',
+  'function handle(value: unknown) {',
   '  return value;',
   '}',
-  'type Metadata = Record<string, unknown>;',
-  'const CONFIG_SHAPE: Metadata = { id: "1" };',
+  'const CONFIG_SHAPE = { id: "1" };',
   'const first = 1;',
   'const second = 2;',
   '',
@@ -127,6 +162,10 @@ const OFF_PATTERNS = [
 const CURATED = [
   'quality/no-chained-type-assertions',
   'quality/no-conditional-empty-object-spread',
+  'quality/no-unknown-type-aliases',
+  'quality/no-unknown-returns',
+  'quality/no-unsafe-dictionary-type',
+  'quality/no-known-value-widening',
   'quality/no-widen-then-assert',
   'quality/no-object-parameters',
   'quality/no-reflect-apply',
@@ -143,10 +182,6 @@ const CURATED = [
 const OFF_RULES = [
   'no-runtime-typeof',
   'no-unknown-parameters',
-  'no-unknown-returns',
-  'no-unknown-type-aliases',
-  'no-unsafe-dictionary-type',
-  'no-known-value-widening',
   'no-shape-in-symbol-names',
   'require-readable-spacing',
   'no-manual-effect-error-tag',
@@ -265,6 +300,62 @@ describe('anti-slop lint rules', () => {
   );
 
   test(
+    'flags an unknown type alias in src and not under test',
+    () => {
+      expectHit(lint({ 'src/x.ts': ALIAS }), 'src/x.ts', 'quality(no-unknown-type-aliases)');
+      expect(codes(lint({ 'test/x.ts': ALIAS }))).not.toContain('quality(no-unknown-type-aliases)');
+    },
+    SLOW,
+  );
+
+  test(
+    'flags an unknown return in src and accepts a named schema parse',
+    () => {
+      expectHit(lint({ 'src/x.ts': UNKNOWN_RETURN }), 'src/x.ts', 'quality(no-unknown-returns)');
+      expect(codes(lint({ 'src/x.ts': PARSED_RETURN }))).not.toContain('quality(no-unknown-returns)');
+    },
+    SLOW,
+  );
+
+  test(
+    'flags a widened record and accepts satisfies',
+    () => {
+      expectHit(lint({ 'src/x.ts': WIDENED }), 'src/x.ts', 'quality(no-known-value-widening)');
+      expect(codes(lint({ 'src/x.ts': SATISFIES }))).not.toContain('quality(no-known-value-widening)');
+    },
+    SLOW,
+  );
+
+  test(
+    'flags an open dictionary of unknown and accepts a schema type',
+    () => {
+      expectHit(lint({ 'src/x.ts': OPEN_ROW }), 'src/x.ts', 'quality(no-unsafe-dictionary-type)');
+      expect(codes(lint({ 'src/x.ts': SCHEMA_ROW }))).not.toContain('quality(no-unsafe-dictionary-type)');
+    },
+    SLOW,
+  );
+
+  test(
+    'does not report the four boundary rules under test or scripts',
+    () => {
+      const source = [ALIAS, UNKNOWN_RETURN, WIDENED, OPEN_ROW].join('');
+      const FOUR = [
+        'quality(no-unknown-type-aliases)',
+        'quality(no-unknown-returns)',
+        'quality(no-known-value-widening)',
+        'quality(no-unsafe-dictionary-type)',
+      ];
+
+      for (const path of ['test/x.ts', 'scripts/x.ts']) {
+        const reported = codes(lint({ [path]: source })).filter((code) => FOUR.includes(code));
+
+        expect(reported, path).toEqual([]);
+      }
+    },
+    SLOW,
+  );
+
+  test(
     'does not report the rules that stay off',
     () => {
       const reported = codes(lint({ 'src/x.ts': OFF_PATTERNS })).filter((code) => OFF_RULES.some((rule) => code.includes(rule)));
@@ -329,10 +420,6 @@ describe('anti-slop lint rules', () => {
     const decisions: Array<[string, string]> = [
       ['no-runtime-typeof', boundary],
       ['no-unknown-parameters', boundary],
-      ['no-unknown-returns', boundary],
-      ['no-unknown-type-aliases', boundary],
-      ['no-unsafe-dictionary-type', boundary],
-      ['no-known-value-widening', boundary],
       ['no-shape-in-symbol-names', 'keep off'],
       ['require-readable-spacing', 'keep off'],
     ];
@@ -350,5 +437,25 @@ describe('anti-slop lint rules', () => {
       .split('\n')
       .filter((line) => line.startsWith('|') && line.includes('`no-conditional-empty-object-spread`'));
     expect(spreadRows).toEqual([]);
+    // [rule, text every cited line must contain]
+    const cited: Array<[string, string]> = [
+      ['no-runtime-typeof', 'typeof'],
+      ['no-unknown-parameters', 'unknown'],
+    ];
+    for (const [rule, construct] of cited) {
+      const row = lintDocs.split('\n').find((line) => line.startsWith('|') && line.includes(`\`${rule}\``)) ?? '';
+      const locations = [...row.matchAll(/`(src\/[^`:]+):(\d+)`/g)];
+
+      expect(locations.length, `${rule} cites locations`).toBeGreaterThan(0);
+      for (const [, file, line] of locations) {
+        const text = readFileSync(join(repoRoot, file ?? ''), 'utf8').split('\n')[Number(line) - 1] ?? '';
+
+        expect(text, `${file}:${line} for ${rule}`).toContain(construct);
+      }
+    }
+    for (const rule of ['no-unknown-returns', 'no-unknown-type-aliases', 'no-unsafe-dictionary-type', 'no-known-value-widening']) {
+      const enabledRows = lintDocs.split('\n').filter((line) => line.startsWith('|') && line.includes(`\`${rule}\``));
+      expect(enabledRows, `${rule} is enabled, so it has no table row`).toEqual([]);
+    }
   });
 });

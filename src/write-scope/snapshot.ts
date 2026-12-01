@@ -25,7 +25,11 @@ export interface ScopeChange {
   kind: 'added' | 'modified' | 'deleted';
 }
 
-const KINDS: Readonly<Record<string, ScopeChange['kind']>> = { A: 'added', D: 'deleted' };
+interface KindMap {
+  readonly [status: string]: ScopeChange['kind'];
+}
+
+const KINDS: KindMap = { A: 'added', D: 'deleted' };
 
 /** Git's glob pathspec that leaves out everything matching a `snapshot_ignore` glob. */
 function ignorePathspec(glob: string): string {

@@ -18,7 +18,9 @@ import { runAsMain } from '../dev/run-as-main.js';
 import { FactoryError } from '../platform/errors.js';
 
 export type HomeModelsConfig = ModelsSection;
-export type ModelCatalogByCli = Record<string, string[]>;
+export interface ModelCatalogByCli {
+  [cli: string]: string[];
+}
 
 export type ModelsPreflightErrorCode =
   | 'missing_role'

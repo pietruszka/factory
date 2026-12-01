@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
+import type { JsonRecord } from '../platform/json.js';
 import { redactValue } from '../redaction/redact.js';
 import { EVENT_PAYLOAD_SCHEMAS, isKnownEventType } from './payloads.js';
 import {
@@ -56,8 +57,6 @@ export interface WriterContext {
   secrets: readonly string[];
 }
 
-type Row = Record<string, unknown>;
-
 const NON_RESUMABLE_SQL = NON_RESUMABLE_RUN_STATUSES.map((status) => `'${status}'`).join(', ');
 
 function invalid(code: string, table: string, field: string, message: string): FactoryError {
@@ -85,9 +84,9 @@ function parseRow<S extends z.ZodType>(schema: S, input: unknown, table: string,
 }
 
 /** Sets the fields that are `undefined` in `input` from `defaults`, which are computed only when needed. */
-function withDefaults(input: unknown, defaults: Record<string, () => string>): unknown {
+function withDefaults(input: unknown, defaults: Record<string, () => string>): JsonRecord {
   // SAFETY: callers pass a row object or null, spreading null adds nothing, and parseRow validates every field after the defaults are filled.
-  const filled: Row = { ...(input as Row | null) };
+  const filled: JsonRecord = { ...(input as JsonRecord | null) };
   for (const [field, make] of Object.entries(defaults)) {
     if (filled[field] === undefined) {
       filled[field] = make();
@@ -105,7 +104,7 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
 
   /** Every string in the row, and in a JSON column's value, is redacted before it reaches SQL. */
   // SAFETY: redactValue only replaces string leaves, so the result keeps the shape of row and is still a T.
-  const redactRow = <T extends Row>(row: T): T => redactValue(row, secrets) as T;
+  const redactRow = <T>(row: T): T => redactValue(row, secrets) as T;
 
   /** JSON text of `value` after redaction. Normalises through JSON first, so toJSON and Date behave. */
   const redactedJson = (value: unknown, code: string, table: string, field: string): string => {
@@ -151,7 +150,7 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
   };
 
   /** The run_already_active error when `error` is the one-active-run index refusing a write; else `error`. */
-  const activeRunConflictOr = (error: unknown, repo: string, ticket: string, ownRunId: string): unknown => {
+  const activeRunConflictOr = (error: unknown, repo: string, ticket: string, ownRunId: string) => {
     const message = error instanceof Error ? error.message : '';
     return /UNIQUE constraint failed: runs\.repo/.test(message)
       ? (activeRunConflict(repo, ticket, ownRunId) ?? error)

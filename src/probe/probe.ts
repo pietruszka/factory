@@ -87,11 +87,11 @@ function parseJsonObjects(output: string): unknown[] {
   return parsed;
 }
 
-function findFirst(
+function findFirst<T>(
   value: unknown,
   keyPattern: RegExp,
-  pick: (entry: unknown) => unknown,
-): unknown {
+  pick: (entry: unknown) => T | undefined,
+): T | undefined {
   if (!value || typeof value !== 'object') {
     return undefined;
   }
@@ -121,7 +121,7 @@ function findFirst(
   return undefined;
 }
 
-function findUsage(value: unknown): unknown {
+function findUsage(value: unknown) {
   return findFirst(value, /^(usage|tokens)$/i, (entry) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       return undefined;
@@ -143,7 +143,12 @@ function toFiniteNumber(value: unknown): number | undefined {
   return undefined;
 }
 
-function sumCost(value: unknown): { total: number; found: boolean } {
+interface CostSum {
+  total: number;
+  found: boolean;
+}
+
+function sumCost(value: unknown): CostSum {
   if (!value || typeof value !== 'object') {
     return { total: 0, found: false };
   }
@@ -183,10 +188,13 @@ function findIsError(value: unknown): boolean {
   return found === true;
 }
 
-function extractUsageAndCost(
-  stdout: string,
-  stderr: string,
-): { usage?: unknown; cost?: number; isError: boolean } {
+interface UsageAndCost {
+  usage?: unknown;
+  cost?: number;
+  isError: boolean;
+}
+
+function extractUsageAndCost(stdout: string, stderr: string): UsageAndCost {
   const candidates = [...parseJsonObjects(stdout), ...parseJsonObjects(stderr)];
   let usage: unknown;
   let totalCost = 0;
@@ -210,10 +218,14 @@ function extractUsageAndCost(
   };
 }
 
-function getAgentEmail(
-  env: NodeJS.ProcessEnv,
-  cwd: string,
-): { email?: string; firstName?: string; lastName?: string; error?: string } {
+interface AgentAccount {
+  email?: string;
+  firstName?: string;
+  lastName?: string;
+  error?: string;
+}
+
+function getAgentEmail(env: NodeJS.ProcessEnv, cwd: string): AgentAccount {
   const status = spawnSync('agent', ['status', '--format', 'json'], {
     cwd,
     env,

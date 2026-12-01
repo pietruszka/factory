@@ -44,8 +44,12 @@ export function redactText(text: string, secrets: readonly string[]): string {
   return exact.replace(PEM_PRIVATE_KEY_PATTERN, REDACTED).replace(TOKEN_PATTERN, REDACTED);
 }
 
+export type Redacted = null | boolean | number | string | bigint | symbol | undefined | ((...args: never[]) => void) | Redacted[] | { [key: string]: Redacted };
+
+export const isRedactedLeaf = (value: unknown): value is Redacted => typeof value !== 'object' || value === null;
+
 /** Returns a copy of `value` with every string, and every object key, redacted. Other values are kept. */
-export function redactValue(value: unknown, secrets: readonly string[]): unknown {
+export function redactValue(value: unknown, secrets: readonly string[]): Redacted {
   if (typeof value === 'string') {
     return redactText(value, secrets);
   }
@@ -57,5 +61,5 @@ export function redactValue(value: unknown, secrets: readonly string[]): unknown
       Object.entries(value).map(([key, entry]) => [redactText(key, secrets), redactValue(entry, secrets)]),
     );
   }
-  return value;
+  return isRedactedLeaf(value) ? value : undefined;
 }

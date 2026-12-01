@@ -79,7 +79,17 @@ function extractPaths(text: string): string[] {
   return [...new Set(found)];
 }
 
-function classify(ticket: Ticket, text: string): { flow: FlowId; rule: string } {
+interface Classified {
+  flow: FlowId;
+  rule: string;
+}
+
+interface Tiered {
+  tier: TierId;
+  suffix: string;
+}
+
+function classify(ticket: Ticket, text: string): Classified {
   const label = (ticket.labels ?? []).map((candidate) => candidate.trim().toLowerCase()).find((l) => LABEL_FLOWS.has(l));
   if (label !== undefined) {
     return { flow: LABEL_FLOWS.get(label) ?? 'A', rule: `label:${label}` };
@@ -90,7 +100,7 @@ function classify(ticket: Ticket, text: string): { flow: FlowId; rule: string } 
 }
 
 /** Highest tier wins (T2 > T1 > T0). A path no list matches, and no path at all, is T2. */
-function tierOf(paths: readonly string[], tiers: Record<TierId, readonly string[]>): { tier: TierId; suffix: string } {
+function tierOf(paths: readonly string[], tiers: Record<TierId, readonly string[]>): Tiered {
   const matched = paths.map((path) => (['T2', 'T1', 'T0'] as const).find((id) => matchesAnyGlob(path, tiers[id])));
   if (matched.includes('T2')) return { tier: 'T2', suffix: 'T2' };
   if (matched.length === 0 || matched.includes(undefined)) return { tier: 'T2', suffix: 'unmatched' };

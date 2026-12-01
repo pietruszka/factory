@@ -1,5 +1,6 @@
 import { parse } from 'yaml';
 
+import { isJsonRecord, type JsonRecord } from '../platform/json.js';
 import { matchesAnyGlob } from '../write-scope/glob.js';
 
 export interface PlanCriterion {
@@ -46,10 +47,8 @@ export function splitCriteria(acceptanceCriteria: string): PlanCriterion[] {
   return criteria;
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value !== '';
-const unknownKey = (value: Record<string, unknown>, allowed: readonly string[]) =>
+const unknownKey = (value: JsonRecord, allowed: readonly string[]) =>
   Object.keys(value).find((key) => !allowed.includes(key));
 
 /** The front matter of `markdown` as a contract, or the first error (rows 1 to 16 of the contract). */
@@ -68,7 +67,7 @@ function readContract(markdown: string): PlanContract | string {
   } catch {
     return 'plan.md front matter is not valid YAML.';
   }
-  if (!isObject(front)) {
+  if (!isJsonRecord(front)) {
     return 'plan.md front matter is not valid YAML.';
   }
   const extra = unknownKey(front, KEYS);
@@ -91,7 +90,7 @@ function readContract(markdown: string): PlanContract | string {
   }
   const checks: PlanContract['ac_checks'] = [];
   for (const [index, raw] of ac_checks.entries()) {
-    const entry = isObject(raw) ? raw : {};
+    const entry = isJsonRecord(raw) ? raw : {};
     const { ac } = entry;
     if (typeof ac !== 'number' || !Number.isInteger(ac) || ac < 1) {
       return `plan.md ac_checks entry ${index + 1} must name a criterion.`;
@@ -121,7 +120,7 @@ function readContract(markdown: string): PlanContract | string {
   }
   const questions: PlanContract['open_questions'] = [];
   for (const [index, raw] of open_questions.entries()) {
-    const entry = isObject(raw) ? raw : {};
+    const entry = isJsonRecord(raw) ? raw : {};
     const n = index + 1;
     if (!nonEmpty(entry.question)) {
       return `plan.md open_questions entry ${n} must have a question.`;

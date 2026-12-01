@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createCursorAgentRuntime, parseCursorAgentStepResult } from '../../src/adapters/cursor-agent.js';
 import { createOpenCodeRuntime, parseOpenCodeStepResult } from '../../src/adapters/opencode.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
-import type { StepResult as ParsedStepResult } from '../../src/adapters/step-result.js';
+import { coerceRawStepInput, type StepResult as ParsedStepResult } from '../../src/adapters/step-result.js';
 import { createFakeSpawner, type Spawner } from '../../src/ports/spawner.js';
 import { toRuntimeStepResult } from '../../src/worker-runtime/map-result.js';
 import type { AdapterRuntimeOptions, WorkerRuntime } from '../../src/worker-runtime/types.js';
@@ -283,5 +283,24 @@ describe('the Cursor agent and OpenCode runtimes', () => {
       { type: 'started', pid: 1000, command: expect.stringMatching(/^agent -p /) as unknown },
       { type: 'output', text: 'PROBE_OK' },
     ]);
+  });
+});
+
+describe('coerceRawStepInput', () => {
+  const EMPTY = { stdout: '', stderr: '', exitCode: null, timedOut: false, cliVersion: '' };
+
+  test('keeps the five fields of an object and blanks a field of the wrong type', () => {
+    expect(coerceRawStepInput({ stdout: 'out', stderr: 1, exitCode: 3, timedOut: true, cliVersion: 'v' })).toStrictEqual({
+      stdout: 'out',
+      stderr: '',
+      exitCode: 3,
+      timedOut: true,
+      cliVersion: 'v',
+    });
+  });
+
+  test('turns null and an array into the empty input', () => {
+    expect(coerceRawStepInput(null)).toStrictEqual(EMPTY);
+    expect(coerceRawStepInput([])).toStrictEqual(EMPTY);
   });
 });

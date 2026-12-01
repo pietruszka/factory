@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import type { SQLOutputValue } from 'node:sqlite';
 
 import { MODEL_ROLES } from '../config/models.js';
 import { formatUsd } from '../cost/format.js';
@@ -40,7 +41,7 @@ const OPTIONAL_FOLDERS = ['context', 'evidence/gates', 'verify', 'prompts'];
 const COST_LABELS = ['reported', 'estimated', 'unlabelled'] as const;
 const REQUIRED_LINE = /^- `([^`]+)` \(required\): (present|missing)$/;
 
-type Row = Record<string, unknown>;
+type Row = Record<string, SQLOutputValue>;
 
 function isFile(path: string): boolean {
   try {

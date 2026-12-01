@@ -1,3 +1,4 @@
+import { isJsonRecord } from '../platform/json.js';
 import { createCliRuntime } from '../worker-runtime/cli-runtime.js';
 import type { AdapterRuntimeOptions, StepRequest, WorkerRuntime } from '../worker-runtime/types.js';
 import {
@@ -22,6 +23,13 @@ interface OpenCodeEvent {
   };
 }
 
+interface OpenCodeUsage {
+  input: number;
+  output: number;
+  reasoning: number;
+  cache: { read: number; write: number };
+}
+
 interface OpenCodeTokenTotals {
   input: number;
   output: number;
@@ -36,7 +44,7 @@ function toFiniteNumber(value: unknown): number | undefined {
 }
 
 function readStepTokens(tokens: unknown): OpenCodeTokenTotals {
-  if (!tokens || typeof tokens !== 'object' || Array.isArray(tokens)) {
+  if (!isJsonRecord(tokens)) {
     return {
       input: 0,
       output: 0,
@@ -47,11 +55,8 @@ function readStepTokens(tokens: unknown): OpenCodeTokenTotals {
     };
   }
 
-  // SAFETY: the guard above returned for null, non-object and array values, so tokens is a plain object readable as a string-keyed record.
-  const tokenRecord = tokens as Record<string, unknown>;
-  // SAFETY: the truthy and typeof 'object' test leaves a non-null object that may be an array, and reading string keys from it is safe because an array yields undefined for them, which toFiniteNumber returns as undefined and the code below defaults to 0.
-  const cache =
-    tokenRecord.cache && typeof tokenRecord.cache === 'object' ? (tokenRecord.cache as Record<string, unknown>) : {};
+  const tokenRecord = tokens;
+  const cache = isJsonRecord(tokenRecord.cache) ? tokenRecord.cache : {};
 
   const inputValue = toFiniteNumber(tokenRecord.input);
   const outputValue = toFiniteNumber(tokenRecord.output);
@@ -98,7 +103,7 @@ export function parseOpenCodeStepResult(input: unknown, modelId?: string): StepR
   const raw = parsedRaw.data;
   const baseStatus = statusFromExit(raw);
   let status: StepResult['status'] = baseStatus;
-  let usage: unknown;
+  let usage: OpenCodeUsage | undefined;
   // Text is tracked per step: multi-step runs (e.g. cursor-acp/ tool calls) emit tool-call JSON as
   // text in earlier steps, so the result text is the last step that produced any text.
   let text = '';
