@@ -10,7 +10,7 @@ The core reaches outside systems only through ports: small interfaces in `src/po
 | Port | What it is for | Fake | Real implementation |
 | --- | --- | --- | --- |
 | `TicketSource` | Read a ticket: `fetchTicket(key)`. No write method. | `createRecordingTicketSource` | `createAcliTicketSource` |
-| `CodeHost` | `fetchPullRequest`, `push`, `openDraftPr`. | `createRecordingCodeHost` | Not yet (see Deferred) |
+| `CodeHost` | `fetchPullRequest`, `push`, `openDraftPr`. | `createRecordingCodeHost` | `createGhCodeHost` (read only) |
 | `Spawner` | Start a child in its own process group; kill that tree. | `createFakeSpawner` | `createPosixSpawner` |
 | `ProcessTable` | Record `{ pid, command, startedAt }`; say whether a pid still runs its command. | `createFakeProcessTable` | `createPosixProcessTable` |
 | `Platform` | OS name, clipboard, keychain. | `createFakePlatform` | `createPlatform` → `createMacosPlatform` or `createLinuxPlatform` |
@@ -39,6 +39,30 @@ await host.push({ repo: 'example-org/example-frontend', branch: 'feat/FE-123-exa
 ## Ticket source
 
 `createAcliTicketSource({ run? })` reads a ticket with two fixed `acli` calls and no shell: `acli jira auth status`, then `acli jira workitem view <key> --json --fields <list>`. The key must look like a Jira key (`FE-123`) or the read is refused as `ticket_invalid` before anything starts. It has no write call, never runs `acli jira auth login` and never reads a token. Errors are chosen by exit code only; see [The factory command](/reference/cli#error-codes). `run` defaults to the real runner; tests inject a fake one, so nothing in `npm test` starts `acli`.
+
+## Code host
+
+`createGhCodeHost({ run? })` reads one pull request with a fixed `gh` call and no shell: `gh pr view <number> --repo <repo> --json number,title,url,headRefName,mergedAt`. `repo` must already be `owner/name` or `host/owner/name`. A bare name, a flag-like name, or a git URL is refused before `gh` starts. [`factory clean`](/reference/clean) passes the worktree origin when it has one (`github.com/owner/name` after the usual origin normalisation), and the bare repo name when it does not.
+
+The result carries `number`, `title`, `url`, `headBranch` and `mergedAt`. `mergedAt` is the merge time, or null when the pull request is not merged. The number in the response has to be the number that was asked for; anything else is `pull_request_unreadable` and the merge time is not used.
+
+`push` and `openDraftPr` throw `code_host_write_unsupported` (exit 2) and do not start `gh`. Comment, merge and approve are not on this adapter. A later change can add those writes on the same `run`.
+
+`run` defaults to the real runner. Tests inject one, so nothing in `npm test` starts `gh`. The recording fake is unchanged: a write that is not on its allow-list still throws `write_not_allowed`.
+
+A missing `gh`, an auth failure, an unknown pull request and any other failed read are different errors. The choice is Node's `error.code` and gh's exit status:
+
+| What happened | How it is told | Code |
+| --- | --- | --- |
+| `gh` is not installed | `error.code` is `ENOENT` | `code_host_missing` |
+| `gh` could not start for another reason | another `error.code`, such as `EACCES` | `code_host_spawn_failed` |
+| `gh` is not signed in | exit 4 | `code_host_unauthenticated` |
+| the pull request cannot be read | exit 1 | `pull_request_not_found` |
+| `gh` failed some other way | any other non-zero exit | `code_host_failed` |
+| the response is not that pull request | exit 0, JSON that does not match | `pull_request_unreadable` |
+| the pull request is not merged | exit 0, `mergedAt` null | no error; the caller leaves the worktree |
+
+Exit 1 is gh's generic failure, so an unknown pull request and some other failures share `pull_request_not_found`. `factory clean` lists a failed read as skipped, does not read a file's modification time, and still exits 0. The exit column below is the error's own code.
 
 ## Spawner and ProcessTable
 
@@ -103,7 +127,16 @@ Local `git` is allowed. So are the spawn sites that existed before this ticket: 
 | `write_not_allowed` | 2 | A recording fake got a write that is not on its allow-list. |
 | `spawn_failed` | 2 | The POSIX spawner could not start the command. |
 | `clipboard_failed` | 2 | A clipboard tool exited with an error. |
+| `code_host_missing` | 2 | `gh` could not be started (`ENOENT`). |
+| `code_host_spawn_failed` | 2 | `gh` could not be started, and `error.code` was not `ENOENT`. |
+| `code_host_unauthenticated` | 2 | `gh` exited 4 (not signed in). |
+| `pull_request_not_found` | 2 | `gh` exited 1 while reading a pull request. |
+| `code_host_failed` | 2 | `gh` exited with some other non-zero status. |
+| `pull_request_unreadable` | 2 | `gh` exited 0 and the JSON was not that pull request. |
+| `code_host_repo_invalid` | 2 | The repository was not `owner/name` or `host/owner/name`. `gh` was not started. |
+| `pull_request_invalid` | 2 | The pull request number was not an integer of 1 or more. `gh` was not started. |
+| `code_host_write_unsupported` | 2 | `push` or `openDraftPr` on the gh adapter. `gh` was not started. |
 
 ## Deferred
 
-Not in this ticket (the worker runtime is [FAC-19](/reference/worker-runtime)): the live `gh` adapter (it comes with draft pull requests), the `factory kill` command and run state wiring, the screenshot, pixel-diff and region-judge ports, and moving git, install, preflight, probe and version-check onto `Spawner`. File `chmod` also stays outside `Platform`.
+The read side of the gh adapter is in [Code host](#code-host). Still deferred: gh writes (push, open, comment, merge, approve — they come with draft pull requests), the screenshot, pixel-diff and region-judge ports, and moving git, install, preflight, probe and version-check onto `Spawner`. File `chmod` also stays outside `Platform`.
