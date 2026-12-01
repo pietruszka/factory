@@ -464,7 +464,7 @@ describe('factory plan content', () => {
       { attempt: 2, status: 'done', exit_reason: 'ok' },
     ]);
     expect(existsSync(join(run.runFolder, 'plan.md'))).toBe(false);
-    expect(existsSync(join(run.worktree, 'plan.md'))).toBe(true);
+    expect(existsSync(join(run.worktree, 'plan.md'))).toBe(false);
     expect(planEvents()).toEqual([
       { valid: false, approvable: false, error: missing, questions: [] },
       { valid: false, approvable: false, error: missing, questions: [] },
