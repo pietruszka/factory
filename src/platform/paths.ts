@@ -49,7 +49,7 @@ function expandTilde(value: string, userHome: string): string {
 
 function recordedRealHome(opts: PathOptions): string | undefined {
   // SAFETY: globalThis has no symbol index signature, and the cast only reads one recorded value, which the typeof string check below validates.
-  const realHome = opts.realHome ?? (globalThis as Record<symbol, unknown>)[REAL_HOME_KEY];
+  const realHome = opts.realHome ?? (globalThis as Record<symbol, string | undefined>)[REAL_HOME_KEY];
   return typeof realHome === 'string' ? realHome : undefined;
 }
 

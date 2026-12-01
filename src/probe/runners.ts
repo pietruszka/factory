@@ -147,10 +147,12 @@ function validateHelpFlags(spec: ProbeRunnerSpec, env: NodeJS.ProcessEnv): strin
   return undefined;
 }
 
-export function readProbeCliVersion(
-  spec: ProbeRunnerSpec,
-  env: NodeJS.ProcessEnv,
-): { cliVersion: string; error?: string } {
+interface ProbeCliVersion {
+  cliVersion: string;
+  error?: string;
+}
+
+export function readProbeCliVersion(spec: ProbeRunnerSpec, env: NodeJS.ProcessEnv): ProbeCliVersion {
   mkdirSync(spec.cwd, { recursive: true });
   const check = spawnSync(spec.command, spec.versionArgs, {
     cwd: spec.cwd,

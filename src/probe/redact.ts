@@ -1,12 +1,12 @@
 import { basename } from 'node:path';
 
-import { redactText } from '../redaction/redact.js';
+import { isRedactedLeaf, redactText, type Redacted } from '../redaction/redact.js';
 
 const MIN_REDACTION_LENGTH = 6;
 const SECRET_NAME_PATTERN = /(KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)/i;
 const GIT_CONFIG_KEY_INDEX_PATTERN = /_KEY_\d+$/i;
 
-function redactRecursively(value: unknown, secrets: readonly string[]): unknown {
+function redactRecursively(value: unknown, secrets: readonly string[]): Redacted {
   if (typeof value === 'string') {
     return redactText(value, secrets);
   }
@@ -22,7 +22,7 @@ function redactRecursively(value: unknown, secrets: readonly string[]): unknown 
     );
   }
 
-  return value;
+  return isRedactedLeaf(value) ? value : undefined;
 }
 
 export interface RedactionInput {

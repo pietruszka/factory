@@ -109,6 +109,11 @@ const signalIgnoringGone = (pid: number, signal: 'SIGTERM' | 'SIGKILL'): void =>
   }
 };
 
+interface Chunks {
+  stdout: string[];
+  stderr: string[];
+}
+
 /**
  * POSIX Spawner. Each child leads its own process group. `killTree` sends SIGKILL and `termTree`
  * SIGTERM to the descendants first, then the parent, and only when the pid still runs the recorded command.
@@ -141,7 +146,7 @@ export function createPosixSpawner(options: {
           detached: true,
           stdio: ['ignore', 'pipe', 'pipe'],
         });
-        const chunks: { stdout: string[]; stderr: string[] } = { stdout: [], stderr: [] };
+        const chunks: Chunks = { stdout: [], stderr: [] };
         child.stdout.setEncoding('utf8').on('data', (text: string) => chunks.stdout.push(text));
         child.stderr.setEncoding('utf8').on('data', (text: string) => chunks.stderr.push(text));
         const output = new Promise<{ stdout: string; stderr: string }>((done) =>

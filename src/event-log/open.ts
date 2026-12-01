@@ -1,6 +1,6 @@
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import type { DatabaseSync as Database } from 'node:sqlite';
+import type { DatabaseSync as Database, SQLOutputValue } from 'node:sqlite';
 
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
@@ -62,7 +62,7 @@ export interface EventLogReadOnly {
    * Diagnostic and inspector read: runs one SQL statement on the read-only connection and returns
    * its rows. A statement that writes throws.
    */
-  query(sql: string, ...params: Array<string | number | null>): Array<Record<string, unknown>>;
+  query(sql: string, ...params: Array<string | number | null>): Array<Record<string, SQLOutputValue>>;
   /** Closes the database. Closing twice is fine. */
   close(): void;
 }
@@ -81,7 +81,7 @@ function schemaNewer(path: string, version: number): FactoryError {
 }
 
 /** Turns a SQLite error into a FactoryError. FactoryErrors pass through. */
-function asFactoryError(error: unknown, path: string): unknown {
+function asFactoryError(error: unknown, path: string): FactoryError {
   if (error instanceof FactoryError) {
     return error;
   }
@@ -230,7 +230,7 @@ function withSecuredWrites(writers: EventLogWriters, dbPath: string): EventLogWr
 }
 
 
-function readPragma(db: Database, name: string, column = name): unknown {
+function readPragma(db: Database, name: string, column = name): SQLOutputValue | undefined {
   return db.prepare(`PRAGMA ${name}`).get()?.[column];
 }
 

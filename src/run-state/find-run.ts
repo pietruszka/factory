@@ -1,3 +1,5 @@
+import type { SQLOutputValue } from 'node:sqlite';
+
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
 import type { RunStatus } from './context.js';
@@ -11,7 +13,7 @@ export interface FoundRun {
 const FINALS_SQL = NON_RESUMABLE_RUN_STATUSES.map((status) => `'${status}'`).join(', ');
 
 // SAFETY: run statuses are only written through transition with a RunStatus, so the stored column is one of that union.
-const toFound = (row: Record<string, unknown> | undefined): FoundRun | undefined =>
+const toFound = (row: Record<string, SQLOutputValue> | undefined): FoundRun | undefined =>
   row === undefined ? undefined : { runId: String(row.run_id), status: row.status as RunStatus, flow: String(row.flow) };
 
 /** The unique run of `repo` and `ticket` that is not final. An already `killed` run counts. */

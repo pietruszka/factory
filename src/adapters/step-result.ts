@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { estimateCost } from '../cost/price-table.js';
+import { isJsonRecord } from '../platform/json.js';
 
 export const RawStepInputSchema = z.object({
   stdout: z.string(),
@@ -39,15 +40,13 @@ function coerceTimedOut(value: unknown): boolean {
 }
 
 export function coerceRawStepInput(input: unknown): RawStepInput {
-  if (input && typeof input === 'object' && !Array.isArray(input)) {
-    // SAFETY: the enclosing if proved input is a non-null, non-array object, so it is a string-keyed record.
-    const raw = input as Record<string, unknown>;
+  if (isJsonRecord(input)) {
     return {
-      stdout: coerceString(raw.stdout),
-      stderr: coerceString(raw.stderr),
-      exitCode: coerceExitCode(raw.exitCode),
-      timedOut: coerceTimedOut(raw.timedOut),
-      cliVersion: coerceString(raw.cliVersion),
+      stdout: coerceString(input.stdout),
+      stderr: coerceString(input.stderr),
+      exitCode: coerceExitCode(input.exitCode),
+      timedOut: coerceTimedOut(input.timedOut),
+      cliVersion: coerceString(input.cliVersion),
     };
   }
 

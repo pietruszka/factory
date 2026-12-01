@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { estimateCost, PRICE_TABLE } from '../../src/cost/price-table.js';
+import { estimateCost, normalizeUsageTokens, PRICE_TABLE } from '../../src/cost/price-table.js';
 
 describe('estimateCost', () => {
   test('returns unknown when the model price is not known', () => {
@@ -46,5 +46,30 @@ describe('estimateCost', () => {
       kind: 'unknown',
       model: 'claude-opus-5-5-high',
     });
+  });
+});
+
+describe('normalizeUsageTokens', () => {
+  test('reads flat and nested cache token fields', () => {
+    expect(normalizeUsageTokens({ input: 1, output: 2, cache: { read: 3, write: 4 } })).toStrictEqual({
+      inputTokens: 1,
+      outputTokens: 2,
+      cacheReadTokens: 3,
+      cacheWriteTokens: 4,
+    });
+  });
+
+  test('ignores a cache value that is an array or a string', () => {
+    const zeroCache = { inputTokens: 1, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+
+    expect(normalizeUsageTokens({ input: 1, cache: [5] })).toStrictEqual(zeroCache);
+    expect(normalizeUsageTokens({ input: 1, cache: 'x' })).toStrictEqual(zeroCache);
+  });
+
+  test('returns null for a value that is not a usage object', () => {
+    expect(normalizeUsageTokens(null)).toBeNull();
+    expect(normalizeUsageTokens([])).toBeNull();
+    expect(normalizeUsageTokens('x')).toBeNull();
+    expect(normalizeUsageTokens({ other: 1 })).toBeNull();
   });
 });

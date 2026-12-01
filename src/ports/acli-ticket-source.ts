@@ -1,4 +1,5 @@
 import { FactoryError, refused } from '../platform/errors.js';
+import { isJsonRecord } from '../platform/json.js';
 import { runCommand, type RunCommand } from './run-command.js';
 import type { Ticket, TicketSource } from './ticket-source.js';
 
@@ -6,18 +7,11 @@ const KEY = /^[A-Z][A-Z0-9_]+-\d+$/; // shortcut: one-letter project keys are re
 const FIELDS = 'key,summary,status,description,labels,issuelinks';
 const NOT_STARTED = 127;
 
-type Json = Record<string, unknown>;
-
-function isObject(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function nodeText(node: unknown): string {
-  if (!isObject(node)) {
+  if (!isJsonRecord(node)) {
     return '';
   }
-  // SAFETY: Array.isArray confirmed node.content is an array; its items stay unknown and nodeText checks each one.
-  const children = Array.isArray(node.content) ? (node.content as unknown[]) : [];
+  const children = Array.isArray(node.content) ? node.content : [];
   const inline = () => children.map(nodeText).join('');
   switch (node.type) {
     case 'text':
@@ -25,7 +19,7 @@ function nodeText(node: unknown): string {
     case 'hardBreak':
       return '\n';
     case 'heading': {
-      const level = isObject(node.attrs) ? node.attrs.level : undefined;
+      const level = isJsonRecord(node.attrs) ? node.attrs.level : undefined;
       const k = typeof level === 'number' && level >= 1 && level <= 6 ? level : 1;
       return `${'#'.repeat(k)} ${inline()}`;
     }
@@ -53,15 +47,15 @@ function acceptanceCriteriaOf(description: string): string {
 /** Maps acli's view JSON onto a Ticket. Throws on any shape it does not accept. */
 function mapTicket(key: string, stdout: string): Ticket {
   const root: unknown = JSON.parse(stdout);
-  if (!isObject(root) || !isObject(root.fields) || (typeof root.key === 'string' && root.key !== key)) {
+  if (!isJsonRecord(root) || !isJsonRecord(root.fields) || (typeof root.key === 'string' && root.key !== key)) {
     throw new Error('shape');
   }
   const { summary, status, description, labels, issuelinks } = root.fields;
-  const statusName = isObject(status) ? status.name : status;
+  const statusName = isJsonRecord(status) ? status.name : status;
   if (typeof summary !== 'string' || typeof statusName !== 'string' || statusName === '') {
     throw new Error('shape');
   }
-  if (description !== null && description !== undefined && typeof description !== 'string' && !isObject(description)) {
+  if (description !== null && description !== undefined && typeof description !== 'string' && !isJsonRecord(description)) {
     throw new Error('shape');
   }
   const text = description === null || description === undefined ? '' : typeof description === 'string' ? description : nodeText(description);
@@ -73,8 +67,8 @@ function mapTicket(key: string, stdout: string): Ticket {
   }
   const links = issuelinks?.flatMap((link) => {
     const linkedKeys: string[] = [];
-    for (const issue of [isObject(link) ? link.outwardIssue : undefined, isObject(link) ? link.inwardIssue : undefined]) {
-      const linked = isObject(issue) ? issue.key : undefined;
+    for (const issue of [isJsonRecord(link) ? link.outwardIssue : undefined, isJsonRecord(link) ? link.inwardIssue : undefined]) {
+      const linked = isJsonRecord(issue) ? issue.key : undefined;
       if (typeof linked === 'string') linkedKeys.push(linked);
     }
     return linkedKeys;

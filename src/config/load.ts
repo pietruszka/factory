@@ -38,7 +38,11 @@ export interface LoadedConfig {
   files: { global: string; repo: string };
 }
 
-type Plain = Record<string, unknown>;
+type PlainValue = undefined | null | boolean | number | string | PlainValue[] | { [key: string]: PlainValue };
+
+interface Plain {
+  [key: string]: PlainValue;
+}
 
 /** Values used when neither file sets a key (FR-9 caps, estimates). */
 const DEFAULTS = {
@@ -99,7 +103,7 @@ function parseFile(file: string): ParsedFile {
 }
 
 /** Zod's first issue as a key path, a message and the YAML line of that key. */
-function describeIssue(issue: z.core.$ZodIssue): { path: Array<string | number>; message: string } {
+function describeIssue(issue: z.core.$ZodIssue) {
   const path = issue.path.map((part) => (typeof part === 'symbol' ? String(part) : part));
   if (issue.code === 'unrecognized_keys') {
     const key = issue.keys[0] ?? '';
@@ -131,7 +135,7 @@ function validate<T>(schema: z.ZodType, parsed: ParsedFile, input: unknown): T {
   );
 }
 
-function readGlobal(env: NodeJS.ProcessEnv): { parsed: ParsedFile; config: PartialConfig } {
+function readGlobal(env: NodeJS.ProcessEnv) {
   const { configPath } = resolveFactoryPaths(env);
   if (!existsSync(configPath)) {
     throw new FactoryError({

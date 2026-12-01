@@ -1,4 +1,6 @@
-export interface ModelPrice {
+import { isJsonRecord } from '../platform/json.js';
+
+interface ModelPrice {
   inputPer1M: number | null;
   outputPer1M: number | null;
   cacheReadPer1M: number | null;
@@ -30,7 +32,11 @@ export type CostEstimate =
     };
 
 // Sources captured from Cursor public docs with curl on 2026-11-21.
-export const PRICE_TABLE: Record<string, ModelPrice> = {
+interface PriceByModel {
+  readonly [model: string]: ModelPrice;
+}
+
+export const PRICE_TABLE: PriceByModel = {
   'gpt-5.3-codex-high': {
     inputPer1M: null,
     outputPer1M: null,
@@ -56,14 +62,12 @@ function toFiniteNumber(value: unknown): number | undefined {
 }
 
 export function normalizeUsageTokens(usage: unknown): NormalizedUsageTokens | null {
-  if (!usage || typeof usage !== 'object' || Array.isArray(usage)) {
+  if (!isJsonRecord(usage)) {
     return null;
   }
 
-  // SAFETY: the guard above returned for null, non-object and array values, so usage is a plain object readable as a string-keyed record.
-  const record = usage as Record<string, unknown>;
-  // SAFETY: the truthy and typeof 'object' test leaves a non-null object that may be an array, and reading string keys from it is safe because an array yields undefined for them, which toFiniteNumber returns as undefined and the code below defaults to 0.
-  const cache = record.cache && typeof record.cache === 'object' ? (record.cache as Record<string, unknown>) : {};
+  const record = usage;
+  const cache = isJsonRecord(record.cache) ? record.cache : {};
 
   const inputTokensValue = toFiniteNumber(record.inputTokens) ?? toFiniteNumber(record.input);
   const outputTokensValue = toFiniteNumber(record.outputTokens) ?? toFiniteNumber(record.output);

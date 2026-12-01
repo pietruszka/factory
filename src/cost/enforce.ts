@@ -6,6 +6,13 @@ import type { CostOptions } from './types.js';
 
 const STOP_EVENT = 'run_stop';
 
+type StopValue = null | boolean | number | string | readonly StopValue[] | { [key: string]: StopValue };
+
+interface StopPayload {
+  next: string;
+  [key: string]: StopValue;
+}
+
 export interface UsageStep {
   runId: string;
   stepId: string;
@@ -15,7 +22,7 @@ export interface UsageStep {
 }
 
 /** Writes why a run stopped and what to do next. The run report prints `next` under `## Next action`. */
-function recordStop(context: RunStateContext, runId: string, status: RunStatus, payload: { next: string } & Record<string, unknown>): void {
+function recordStop(context: RunStateContext, runId: string, status: RunStatus, payload: StopPayload): void {
   context.log.appendEvent({ run_id: runId, type: STOP_EVENT, status, payload });
 }
 

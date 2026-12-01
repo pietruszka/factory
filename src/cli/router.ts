@@ -46,7 +46,9 @@ export interface CommandDef {
   run: (ctx: CommandContext) => CommandResult | Promise<CommandResult>;
 }
 
-export type CommandTable = Record<string, CommandDef>;
+export interface CommandTable {
+  [name: string]: CommandDef;
+}
 
 export interface ParsedInvocation {
   /** Empty string when no command was given. */

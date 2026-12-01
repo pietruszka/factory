@@ -6,7 +6,11 @@ import type { WriteScopeConfig } from './types.js';
  * What each role may change in the worktree when the config has no override. `verifier` is a write-scope
  * role but not a model slot. A role that is not listed (including a name nobody has heard of) writes nothing.
  */
-const DEFAULT_WRITE_GLOBS: Readonly<Record<string, readonly string[]>> = {
+interface WriteGlobs {
+  readonly [role: string]: readonly string[];
+}
+
+const DEFAULT_WRITE_GLOBS: WriteGlobs = {
   planner: ['plan.md'],
   builder: ['**'],
   reviewer: [],
