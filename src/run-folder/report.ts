@@ -7,6 +7,7 @@ import { formatUsd } from '../cost/format.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
+import { jsonText } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { existingRunFolder, writeSecureFile } from './files.js';
@@ -73,8 +74,8 @@ function listFiles(root: string, folder: string): string[] {
   }
 }
 
-function asText(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
+function asText(value: SQLOutputValue | undefined): string | undefined {
+  return jsonText.safeParse(value).data;
 }
 
 function worktreeRefusal(worktreePath: string, cacheRoot: string): FactoryError {
@@ -155,7 +156,7 @@ function nextActionLines(log: EventLogReadOnly, runId: string): string[] {
      WHERE e.run_id = ? AND e.type = 'run_stop' AND e.status = r.status ORDER BY e.id DESC LIMIT 1`,
     runId,
   )[0];
-  const next = typeof row?.payload_json === 'string' ? readPayload(row, 'run_stop').next : undefined;
+  const next = row !== undefined && jsonText.safeParse(row.payload_json).success ? readPayload(row, 'run_stop').next : undefined;
   return next === undefined ? [] : ['## Next action', '', next, ''];
 }
 

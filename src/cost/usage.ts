@@ -1,3 +1,4 @@
+import { isJsonValue, jsonFinite } from '../platform/json.js';
 import type { StepResult } from '../worker-runtime/types.js';
 import { estimateCost, normalizeUsageTokens } from './price-table.js';
 import type { CostOptions, UsageField, UsageSource } from './types.js';
@@ -23,8 +24,10 @@ export type UsageOutcome =
  * with the config `rate_table` and are `estimated`; tokens that cannot be priced are missing, never a zero.
  */
 export function normaliseUsage({ result, model, rateTable, expectedUsage }: NormaliseUsageOptions): UsageOutcome {
-  const tokens = normalizeUsageTokens(result.usage);
-  const reported = typeof result.costUsd === 'number' && Number.isFinite(result.costUsd) ? result.costUsd : undefined;
+  const usage = isJsonValue(result.usage) ? result.usage : null;
+  const tokens = normalizeUsageTokens(usage);
+  const parsedCost = jsonFinite.safeParse(result.costUsd);
+  const reported = parsedCost.success ? parsedCost.data : undefined;
   const absent = expectedUsage.filter((field) => (field === 'tokens' ? tokens === null : reported === undefined));
   if (absent.length > 0) {
     return { kind: 'missing', fields: absent };
@@ -35,7 +38,7 @@ export function normaliseUsage({ result, model, rateTable, expectedUsage }: Norm
   if (tokens === null) {
     return { kind: 'unpriced' };
   }
-  const estimate = estimateCost(result.usage, model, rateTable);
+  const estimate = estimateCost(usage, model, rateTable);
   return estimate.kind === 'estimated'
     ? { kind: 'priced', costUsd: estimate.usd, usageSource: 'estimated' }
     : { kind: 'missing', fields: estimate.missingPrices ?? [`rate_table.${model}`] };

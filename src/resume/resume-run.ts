@@ -6,6 +6,7 @@ import type { CostOptions } from '../cost/types.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
 import { stopRunProcesses } from '../kill/kill-run.js';
 import { refused, type FactoryError } from '../platform/errors.js';
+import { jsonNumber, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
 import { writeProgress } from '../run-folder/progress.js';
@@ -118,7 +119,8 @@ function unknownFrom(from: string, stages: readonly ResumeStage[], flat: readonl
 function capAfter(options: ResumeRunOptions, runId: string): number | undefined {
   const { reader, capIncrementUsd, ticket } = options;
   const stored = reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', runId)[0]?.cap;
-  const current = typeof stored === 'number' ? stored : undefined;
+  const parsedCap = jsonNumber.safeParse(stored);
+  const current = parsedCap.success ? parsedCap.data : undefined;
   const raised = capIncrementUsd === undefined ? current : Math.round(((current ?? 0) + capIncrementUsd) * 1e6) / 1e6;
   const spent = spentUsdOf(reader, runId);
   if (raised !== undefined && spent >= raised) {
@@ -167,7 +169,7 @@ const latestSessionId = ({ reader }: RunStateContext, runId: string, spec: StepS
       runId,
       param,
     )[0]?.id;
-    return typeof id === 'string' ? id : undefined;
+    return jsonText.safeParse(id).data;
   };
   return lookup('step = ?', 'attempt DESC', spec.stepId) ?? lookup('role = ?', 'rowid DESC', spec.role);
 };

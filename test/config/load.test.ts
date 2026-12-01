@@ -192,6 +192,14 @@ describe('loadConfig required fields', () => {
     expect(config.gates_cwd).toBe('.');
   });
 
+  test('a number under a non-secret key loads', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\ndev_harness:\n  repeats: 1\n');
+    box.writeRepo(repoText());
+
+    expect(load(box).config.dev_harness).toEqual({ repeats: 1 });
+  });
+
   test('a global file that is only a models section loads', () => {
     const box = sandbox();
     box.writeGlobal(renderModelsSectionYaml(DEFAULT_MODELS));

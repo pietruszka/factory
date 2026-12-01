@@ -72,4 +72,8 @@ describe('normalizeUsageTokens', () => {
     expect(normalizeUsageTokens('x')).toBeNull();
     expect(normalizeUsageTokens({ other: 1 })).toBeNull();
   });
+
+  test('returns null when the only token count is NaN', () => {
+    expect(normalizeUsageTokens({ inputTokens: NaN })).toBeNull();
+  });
 });

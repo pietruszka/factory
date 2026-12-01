@@ -1,5 +1,6 @@
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
+import { jsonNumber, jsonText } from '../platform/json.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { retainArtifacts } from './artifacts.js';
 import { retainWorktree, type RetentionRun } from './worktrees.js';
@@ -47,17 +48,16 @@ export interface RetentionResult {
 export async function applyRetention(options: ApplyRetentionOptions): Promise<RetentionResult> {
   const runs = options.reader
     .query('SELECT run_id, repo, ticket, ended_at FROM runs ORDER BY started_at, rowid')
-    .map((row): RetentionRun => ({
-      run_id: String(row.run_id),
-      repo: String(row.repo),
-      ticket: String(row.ticket),
-      ended_at:
-        typeof row.ended_at === 'string'
-          ? row.ended_at
-          : typeof row.ended_at === 'number'
-            ? String(row.ended_at)
-            : null,
-    }));
+    .map((row): RetentionRun => {
+      const endedText = jsonText.safeParse(row.ended_at);
+      const endedNumber = jsonNumber.safeParse(row.ended_at);
+      return {
+        run_id: String(row.run_id),
+        repo: String(row.repo),
+        ticket: String(row.ticket),
+        ended_at: endedText.success ? endedText.data : endedNumber.success ? String(endedNumber.data) : null,
+      };
+    });
 
   const result: RetentionResult = { worktrees_removed: [], worktrees_skipped: [], artifacts_deleted: [] };
   for (const run of runs) {

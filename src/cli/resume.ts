@@ -14,6 +14,7 @@ import { findLatestRun } from '../run-state/find-run.js';
 import { STUB_BUILD_STEP } from '../run-state/stub-pipeline.js';
 import { worktreePath } from '../worktree/path.js';
 import { refused } from '../platform/errors.js';
+import { jsonText } from '../platform/json.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
 
@@ -68,8 +69,9 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
           next: 'Pass the ticket key, for example `factory resume FE-123`.',
         });
       }
-      const from = typeof values.from === 'string' ? values.from : undefined;
-      const capIncrementUsd = typeof values.cap === 'string' ? parseCap(values.cap) : undefined;
+      const from = jsonText.safeParse(values.from).data;
+      const cap = jsonText.safeParse(values.cap);
+      const capIncrementUsd = cap.success ? parseCap(cap.data) : undefined;
       const env = process.env;
       const checkout = checkoutRoot(env, cwd, 'resume');
       const repo = repoNameOf(env, checkout);

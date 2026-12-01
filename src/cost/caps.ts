@@ -1,5 +1,6 @@
 import type { Config } from '../config/schema.js';
 import { FactoryError } from '../platform/errors.js';
+import { jsonNumber } from '../platform/json.js';
 import type { RunStateContext } from '../run-state/context.js';
 import { formatUsd } from './format.js';
 import type { FlowCaps } from './types.js';
@@ -67,7 +68,8 @@ export function checkCaps({ deps, reader, runId, minutes }: CheckCapsOptions): C
   const ticket = String(run.ticket);
   const spentUsd = spentUsdOf(reader, runId);
   const elapsedMs = deps.now() - Date.parse(String(run.started_at));
-  const capUsd = typeof run.cap_usd_effective === 'number' ? run.cap_usd_effective : undefined;
+  const parsedCap = jsonNumber.safeParse(run.cap_usd_effective);
+  const capUsd = parsedCap.success ? parsedCap.data : undefined;
   if (capUsd !== undefined && spentUsd >= capUsd) {
     return { kind: 'budget', spentUsd, capUsd, elapsedMs, next: budgetNext(ticket, spentUsd, capUsd) };
   }

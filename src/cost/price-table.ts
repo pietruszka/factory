@@ -1,4 +1,4 @@
-import { isJsonRecord } from '../platform/json.js';
+import { isJsonRecord, jsonFinite, type JsonValue } from '../platform/json.js';
 
 interface ModelPrice {
   inputPer1M: number | null;
@@ -57,11 +57,12 @@ export const PRICE_TABLE: PriceByModel = {
   },
 };
 
-function toFiniteNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+function toFiniteNumber(value: JsonValue | undefined): number | undefined {
+  const parsed = jsonFinite.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 }
 
-export function normalizeUsageTokens(usage: unknown): NormalizedUsageTokens | null {
+export function normalizeUsageTokens(usage: JsonValue): NormalizedUsageTokens | null {
   if (!isJsonRecord(usage)) {
     return null;
   }
@@ -112,7 +113,7 @@ function usdFromTokens(tokens: number, per1M: number): number {
 export type Rates = Pick<ModelPrice, 'inputPer1M' | 'outputPer1M' | 'cacheReadPer1M' | 'cacheWritePer1M'>;
 
 /** Prices reported tokens with `table` (the built-in table by default; the core wrapper passes the config `rate_table`). */
-export function estimateCost(usage: unknown, model: string, table: Readonly<Record<string, Rates>> = PRICE_TABLE): CostEstimate {
+export function estimateCost(usage: JsonValue, model: string, table: Readonly<Record<string, Rates>> = PRICE_TABLE): CostEstimate {
   const pricing = table[model];
   if (!pricing) {
     return { kind: 'unknown', model };

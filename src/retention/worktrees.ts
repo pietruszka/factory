@@ -4,6 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
+import { jsonText } from '../platform/json.js';
 import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { removeWorktree } from '../worktree/remove.js';
@@ -39,7 +40,7 @@ function recordedWorktree(reader: EventLogReadOnly, runId: string): string | und
     type: T,
   ): { id: number; payload: EventPayload<T> } | undefined => {
     const row = reader.query('SELECT id, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id DESC LIMIT 1', runId, type)[0];
-    if (row === undefined || typeof row.payload_json !== 'string') return undefined;
+    if (row === undefined || !jsonText.safeParse(row.payload_json).success) return undefined;
     return { id: Number(row.id), payload: readPayload(row, type) };
   };
   const created = latest('worktree_created');
@@ -58,7 +59,7 @@ function abandonedAt(reader: EventLogReadOnly, runId: string): string | undefine
 /** The number of the run's latest `draft_pr` event, when it has a valid one. */
 function pullRequestNumber(reader: EventLogReadOnly, runId: string): number | undefined {
   const row = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'draft_pr' ORDER BY id DESC LIMIT 1", runId)[0];
-  if (typeof row?.payload_json !== 'string') return undefined;
+  if (row === undefined || !jsonText.safeParse(row.payload_json).success) return undefined;
   return readPayload(row, 'draft_pr').number;
 }
 
@@ -78,7 +79,8 @@ async function worktreeDue(options: ApplyRetentionOptions, run: RetentionRun): P
   if (number === undefined) return { due: false };
   try {
     const { mergedAt } = await codeHost.fetchPullRequest(run.repo, number);
-    return typeof mergedAt === 'string' && isOlderThan(mergedAt, now, WORKTREE_AGE_MS) ? { due: true } : { due: false };
+    const merged = jsonText.safeParse(mergedAt);
+    return merged.success && isOlderThan(merged.data, now, WORKTREE_AGE_MS) ? { due: true } : { due: false };
   } catch (error) {
     return {
       due: false,

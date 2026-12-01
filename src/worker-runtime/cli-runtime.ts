@@ -1,4 +1,5 @@
 import type { StepResult as ParserStepResult } from '../adapters/step-result.js';
+import type { JsonValue } from '../platform/json.js';
 import { toRuntimeStepResult } from './map-result.js';
 import { startStep } from './start-step.js';
 import type { AdapterRuntimeOptions, RuntimeCapabilities, RuntimeId, StepRequest, WorkerRuntime } from './types.js';
@@ -10,7 +11,7 @@ export interface CliRuntimeSpec {
   capabilities: RuntimeCapabilities;
   buildArgs: (request: StepRequest) => string[];
   /** The existing L2 parser for this CLI's output. */
-  parse: (raw: unknown) => ParserStepResult;
+  parse: (raw: JsonValue) => ParserStepResult;
 }
 
 /** A WorkerRuntime for a model CLI: starts it through the Spawner and maps its output with the L2 parser. */

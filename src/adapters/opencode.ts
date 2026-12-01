@@ -1,4 +1,4 @@
-import { isJsonRecord } from '../platform/json.js';
+import { isJsonRecord, jsonFinite, jsonText, type JsonValue } from '../platform/json.js';
 import { createCliRuntime } from '../worker-runtime/cli-runtime.js';
 import type { AdapterRuntimeOptions, StepRequest, WorkerRuntime } from '../worker-runtime/types.js';
 import {
@@ -10,18 +10,6 @@ import {
   withEstimatedCost,
   type StepResult,
 } from './step-result.js';
-
-interface OpenCodeEvent {
-  type?: unknown;
-  sessionID?: unknown;
-  error?: { message?: unknown };
-  part?: {
-    text?: unknown;
-    tokens?: unknown;
-    cost?: unknown;
-    sessionID?: unknown;
-  };
-}
 
 interface OpenCodeUsage {
   input: number;
@@ -39,11 +27,12 @@ interface OpenCodeTokenTotals {
   hasAny: boolean;
 }
 
-function toFiniteNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+function toFiniteNumber(value: JsonValue | undefined): number | undefined {
+  const parsed = jsonFinite.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 }
 
-function readStepTokens(tokens: unknown): OpenCodeTokenTotals {
+function readStepTokens(tokens: JsonValue): OpenCodeTokenTotals {
   if (!isJsonRecord(tokens)) {
     return {
       input: 0,
@@ -85,7 +74,7 @@ function readStepTokens(tokens: unknown): OpenCodeTokenTotals {
   };
 }
 
-export function parseOpenCodeStepResult(input: unknown, modelId?: string): StepResult {
+export function parseOpenCodeStepResult(input: JsonValue, modelId?: string): StepResult {
   const parsedRaw = RawStepInputSchema.safeParse(input);
   if (!parsedRaw.success) {
     const raw = coerceRawStepInput(input);
@@ -131,42 +120,47 @@ export function parseOpenCodeStepResult(input: unknown, modelId?: string): StepR
 
   try {
     for (const line of lines) {
-      // SAFETY: the check on the next line skips null and non-object values, and each field is type-checked before use, so OpenCodeEvent is only trusted after that.
-      const event = JSON.parse(line) as OpenCodeEvent;
-      if (!event || typeof event !== 'object') {
+      const event: unknown = JSON.parse(line);
+      if (!isJsonRecord(event)) {
         continue;
       }
 
-      if (typeof event.sessionID === 'string' && event.sessionID.length > 0) {
-        sessionId = event.sessionID;
+      const eventSession = jsonText.safeParse(event.sessionID);
+      if (eventSession.success && eventSession.data.length > 0) {
+        sessionId = eventSession.data;
       }
 
       // 2.x emits {"type":"error","sessionID":"","error":{"message":...}} with no part.
       if (event.type === 'error') {
         sawErrorEvent = true;
-        if (event.error && typeof event.error === 'object' && typeof event.error.message === 'string') {
-          errorText = event.error.message;
+        const message = isJsonRecord(event.error) ? jsonText.safeParse(event.error.message) : undefined;
+        if (message?.success) {
+          errorText = message.data;
         }
       }
 
-      if (!event.part || typeof event.part !== 'object') {
+      // An array part passes the guard, as before; it has no fields, so every read below is undefined.
+      const part = Array.isArray(event.part) ? {} : event.part;
+      if (!isJsonRecord(part)) {
         continue;
       }
 
-      if (typeof event.part.sessionID === 'string' && event.part.sessionID.length > 0) {
-        sessionId = event.part.sessionID;
+      const partSession = jsonText.safeParse(part.sessionID);
+      if (partSession.success && partSession.data.length > 0) {
+        sessionId = partSession.data;
       }
       if (event.type === 'step_start') {
         stepText = '';
       }
-      if (event.type === 'text' && typeof event.part.text === 'string') {
-        stepText += event.part.text;
+      const partText = jsonText.safeParse(part.text);
+      if (event.type === 'text' && partText.success) {
+        stepText += partText.data;
         text = stepText;
       }
       if (event.type === 'step_finish') {
         sawStepFinish = true;
-        if (event.part.tokens !== undefined) {
-          const stepTokens = readStepTokens(event.part.tokens);
+        if (part.tokens !== undefined) {
+          const stepTokens = readStepTokens(part.tokens);
           usageTotals.input += stepTokens.input;
           usageTotals.output += stepTokens.output;
           usageTotals.reasoning += stepTokens.reasoning;
@@ -174,7 +168,7 @@ export function parseOpenCodeStepResult(input: unknown, modelId?: string): StepR
           usageTotals.cacheWrite += stepTokens.cacheWrite;
           usageTotals.hasAny = usageTotals.hasAny || stepTokens.hasAny;
         }
-        const parsedCost = toFiniteNumber(event.part.cost);
+        const parsedCost = toFiniteNumber(part.cost);
         if (parsedCost !== undefined) {
           totalCost += parsedCost;
           hasCost = true;

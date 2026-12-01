@@ -1,6 +1,6 @@
 import { parse } from 'yaml';
 
-import { isJsonRecord, type JsonRecord } from '../platform/json.js';
+import { isJsonRecord, jsonBool, jsonInt, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
 import { matchesAnyGlob } from '../write-scope/glob.js';
 
 export interface PlanCriterion {
@@ -47,7 +47,8 @@ export function splitCriteria(acceptanceCriteria: string): PlanCriterion[] {
   return criteria;
 }
 
-const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value !== '';
+const nonEmpty = (value: JsonValue | undefined): value is string => jsonText.safeParse(value).success && value !== '';
+const isError = (plan: PlanContract | string): plan is string => jsonText.safeParse(plan).success;
 const unknownKey = (value: JsonRecord, allowed: readonly string[]) =>
   Object.keys(value).find((key) => !allowed.includes(key));
 
@@ -91,10 +92,11 @@ function readContract(markdown: string): PlanContract | string {
   const checks: PlanContract['ac_checks'] = [];
   for (const [index, raw] of ac_checks.entries()) {
     const entry = isJsonRecord(raw) ? raw : {};
-    const { ac } = entry;
-    if (typeof ac !== 'number' || !Number.isInteger(ac) || ac < 1) {
+    const parsedAc = jsonInt.safeParse(entry.ac);
+    if (!parsedAc.success || parsedAc.data < 1) {
       return `plan.md ac_checks entry ${index + 1} must name a criterion.`;
     }
+    const ac = parsedAc.data;
     const bad = unknownKey(entry, ['ac', 'test', 'manual']);
     if (bad !== undefined) {
       return `plan.md ac_checks entry for criterion ${ac} has an unknown key ${bad}.`;
@@ -130,10 +132,11 @@ function readContract(markdown: string): PlanContract | string {
       return `plan.md open_questions entry ${n} has an unknown key ${bad}.`;
     }
     const { blocking = false } = entry;
-    if (typeof blocking !== 'boolean') {
+    const parsedBlocking = jsonBool.safeParse(blocking);
+    if (!parsedBlocking.success) {
       return `plan.md open_questions entry ${n} key blocking must be a boolean.`;
     }
-    questions.push({ question: entry.question, blocking });
+    questions.push({ question: entry.question, blocking: parsedBlocking.data });
   }
   return { allowed_paths, deny_paths, ac_checks: checks, open_questions: questions };
 }
@@ -149,7 +152,7 @@ export function validatePlan(input: {
 }): PlanValidation {
   const fail = (error: string): PlanValidation => ({ ok: false, error, approvable: false, questions: [] });
   const plan = readContract(input.markdown);
-  if (typeof plan === 'string') {
+  if (isError(plan)) {
     return fail(plan);
   }
   const protectedPath = plan.allowed_paths.find((path) => matchesAnyGlob(path, input.protectedGlobs));

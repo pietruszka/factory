@@ -13,6 +13,7 @@ import {
 } from 'yaml';
 
 import { FactoryError } from '../platform/errors.js';
+import { jsonNumber, jsonText } from '../platform/json.js';
 
 export interface YamlConfig {
   /** The parsed document as plain data. `null` for an empty file. */
@@ -93,10 +94,11 @@ function assertPlainData(doc: Document.Parsed, lines: LineCounter, file: string)
     },
     Pair(_key, pair) {
       const key = pair.key;
-      if (!isScalar(key) || typeof key.value !== 'string') {
+      const keyText = isScalar(key) ? jsonText.safeParse(key.value) : undefined;
+      if (!isScalar(key) || !keyText?.success) {
         return;
       }
-      if (key.value === '<<') {
+      if (keyText.data === '<<') {
         throw refuse(
           file,
           lineAt(key.range?.[0]),
@@ -104,11 +106,11 @@ function assertPlainData(doc: Document.Parsed, lines: LineCounter, file: string)
           'Write the merged keys out instead of using <<.',
         );
       }
-      if (RESERVED_KEYS.has(key.value)) {
+      if (RESERVED_KEYS.has(keyText.data)) {
         throw refuse(
           file,
           lineAt(key.range?.[0]),
-          `The key "${key.value}" is reserved and not allowed.`,
+          `The key "${keyText.data}" is reserved and not allowed.`,
           'Rename the key.',
         );
       }
@@ -139,6 +141,7 @@ export function readYamlConfig(input: { file: string; bytes: Uint8Array }): Yaml
       let node: unknown = doc.contents;
       let marker: { range?: [number, number, number] | null } | undefined;
       for (const segment of path) {
+        const index = jsonNumber.safeParse(segment);
         if (isMap(node)) {
           const pair = node.items.find((item) => isScalar(item.key) && item.key.value === segment);
           if (!pair) {
@@ -147,8 +150,8 @@ export function readYamlConfig(input: { file: string; bytes: Uint8Array }): Yaml
           // SAFETY: the find predicate matched a pair whose key isScalar, and a scalar node carries the optional source range that marker reads.
           marker = pair.key as typeof marker;
           node = pair.value;
-        } else if (isSeq(node) && typeof segment === 'number') {
-          const item = node.items[segment];
+        } else if (isSeq(node) && index.success) {
+          const item = node.items[index.data];
           if (item === undefined) {
             return 1;
           }

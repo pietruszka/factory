@@ -9,7 +9,7 @@ import { toRawStepInput } from '../support/raw-step-input.js';
 
 type CliName = 'cursor-agent' | 'opencode';
 
-interface RawStepFixture {
+type RawStepFixture = {
   stdout: string;
   stderr: string;
   exitCode: number | null;
@@ -198,7 +198,7 @@ describe.each([
   });
 
   test('never throws and maps invalid raw inputs to malformed', () => {
-    for (const invalidRaw of [undefined, 'str', {}]) {
+    for (const invalidRaw of [null, 'str', {}]) {
       expect(() => parse(invalidRaw)).not.toThrow();
       const result = parse(invalidRaw);
       expect(result.status).toBe('malformed');

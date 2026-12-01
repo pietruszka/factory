@@ -1,9 +1,11 @@
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as Database, SQLOutputValue } from 'node:sqlite';
+import { z } from 'zod';
 
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
+import { jsonNumber } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { collectSecretValues } from '../redaction/redact.js';
 import { migrate, readSchemaVersion } from './migrations.js';
@@ -80,15 +82,16 @@ function schemaNewer(path: string, version: number): FactoryError {
   );
 }
 
+const ERRCODE = z.object({ errcode: jsonNumber });
+
 /** Turns a SQLite error into a FactoryError. FactoryErrors pass through. */
-function asFactoryError(error: unknown, path: string): FactoryError {
+function asFactoryError(error: Error, path: string): FactoryError {
   if (error instanceof FactoryError) {
     return error;
   }
-  const detail = error instanceof Error ? error.message : String(error);
-  // SAFETY: the cast only reads an optional errcode off a possibly-null thrown value, and the typeof number check below validates it before use.
-  const errcode = (error as { errcode?: unknown } | null)?.errcode;
-  const primary = typeof errcode === 'number' ? errcode & 0xff : undefined;
+  const detail = error.message;
+  const code = ERRCODE.safeParse(error);
+  const primary = code.success ? code.data.errcode & 0xff : undefined;
   if (primary === SQLITE_BUSY || primary === SQLITE_LOCKED) {
     return dbFailure(
       'db_busy',
@@ -259,7 +262,7 @@ export function openEventLog(options: OpenEventLogOptions): EventLog {
     secureFiles(dbPath);
   } catch (error) {
     closeQuietly(db);
-    throw asFactoryError(error, dbPath);
+    throw asFactoryError(error instanceof Error ? error : new Error(String(error)), dbPath);
   }
 
   const open = db;
@@ -314,7 +317,7 @@ export function openEventLogReadOnly(options: OpenReadOnlyOptions): EventLogRead
     }
   } catch (error) {
     closeQuietly(db);
-    throw asFactoryError(error, dbPath);
+    throw asFactoryError(error instanceof Error ? error : new Error(String(error)), dbPath);
   }
 
   const open = db;

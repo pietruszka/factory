@@ -1,3 +1,4 @@
+import { jsonText } from '../platform/json.js';
 import { EXIT_CODES } from './exit-codes.js';
 import { CliOutputSchema, type CliOutput } from './schemas.js';
 
@@ -38,7 +39,7 @@ export function printOutput(envelope: CliOutput, io: CliIo, json: boolean): numb
   const checked = parsed.success
     ? parsed.data
     : internalErrorEnvelope(
-        typeof envelope.command === 'string' ? envelope.command : '',
+        jsonText.safeParse(envelope.command).data ?? '',
         'Internal error: the command produced output that does not match the output schema.',
       );
 

@@ -11,6 +11,7 @@ const PATHS = ['\\x2fUsers\\x2f', '\\x2fhome\\x2f\\w', '~\\x2f\\.factory'].flatM
 ]);
 const MOCKS = ["CallExpression[callee.object.name=/^(vi|jest)$/][callee.property.name=/^(mock|doMock|unstable_mockModule)$/]"];
 const OWNERS = new Set(['ExpressionStatement', 'PropertyDefinition', 'ReturnStatement', 'ThrowStatement', 'VariableDeclaration']);
+const PROBE_OPERATORS = new Set(['===', '!==', '==', '!=']);
 const SAFETY = /(?:^|[^\p{L}\p{N}_])SAFETY\s*:\s*\S/u;
 
 const selectorRule = (selectors, message) => ({
@@ -42,6 +43,72 @@ const requireSafetyComment = {
   },
 };
 
+// Ported from https://github.com/dmmulroy/anti-slop (MIT, see tools/oxlint/local/LICENSE-anti-slop) at commit 13909c9e07590f5a85d93c62712259fe14a883f7.
+const isExistenceProbe = (node) => {
+  const parent = node.parent;
+  if (parent.type !== 'BinaryExpression' || !PROBE_OPERATORS.has(parent.operator)) return false;
+  const other = parent.left === node ? parent.right : parent.left;
+  return other.type === 'Literal' && other.value === 'undefined';
+};
+
+const noRuntimeTypeof = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    return {
+      UnaryExpression(node) {
+        if (node.operator === 'typeof' && !isExistenceProbe(node)) {
+          context.report({ node, message: 'a `typeof` check narrows without parsing; decode the value at its I/O boundary' });
+        }
+      },
+    };
+  },
+};
+
+const containsUnknown = (type) =>
+  type.type === 'TSUnknownKeyword' ||
+  (type.type === 'TSParenthesizedType' && containsUnknown(type.typeAnnotation)) ||
+  (type.type === 'TSUnionType' && type.types.some(containsUnknown));
+
+const parameterAnnotation = (parameter) => {
+  if (parameter.type === 'TSParameterProperty') return parameterAnnotation(parameter.parameter);
+  if (parameter.type === 'RestElement') return parameter.typeAnnotation ?? parameterAnnotation(parameter.argument);
+  if (parameter.type === 'AssignmentPattern') return parameter.typeAnnotation ?? parameterAnnotation(parameter.left);
+  return parameter.typeAnnotation;
+};
+
+const parameterName = (parameter, sourceCode) => {
+  if (parameter.type === 'TSParameterProperty') return parameterName(parameter.parameter, sourceCode);
+  if (parameter.type === 'AssignmentPattern') return parameterName(parameter.left, sourceCode);
+  if (parameter.type === 'RestElement') return parameterName(parameter.argument, sourceCode);
+  if (parameter.type === 'Identifier') return parameter.name;
+  const text = sourceCode.getText(parameter);
+  const start = parameter.typeAnnotation?.start;
+  return start === undefined ? text : text.slice(0, start - parameter.start).trimEnd();
+};
+
+const isPredicateSubject = (owner, name) => {
+  const predicate = owner.returnType?.typeAnnotation;
+  return predicate?.type === 'TSTypePredicate' && predicate.parameterName.type === 'Identifier' && predicate.parameterName.name === name;
+};
+
+const noUnknownParameters = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const check = (node) => {
+      for (const parameter of node.params) {
+        const annotation = parameterAnnotation(parameter);
+        if (annotation === null || annotation === undefined || !containsUnknown(annotation.typeAnnotation)) continue;
+        const name = parameterName(parameter, context.sourceCode);
+        if (name === 'cause' || isPredicateSubject(node, name)) continue;
+        context.report({ node: annotation.typeAnnotation, message: `parameter \`${name}\` is unparsed; take a named type and parse at the I/O boundary` });
+      }
+    };
+    const visitor = {};
+    for (const type of ['ArrowFunctionExpression', 'FunctionDeclaration', 'FunctionExpression', 'TSCallSignatureDeclaration', 'TSConstructSignatureDeclaration', 'TSConstructorType', 'TSDeclareFunction', 'TSEmptyBodyFunctionExpression', 'TSFunctionType', 'TSMethodSignature']) visitor[type] = check;
+    return visitor;
+  },
+};
+
 export default {
   meta: { name: 'local' },
   rules: {
@@ -49,5 +116,7 @@ export default {
     'no-home-paths': selectorRule(PATHS, 'no hard-coded home paths (NFR-33)'),
     'no-module-mocking': selectorRule(MOCKS, 'replace module mocking with a real seam'),
     'require-safety-comment': requireSafetyComment,
+    'no-runtime-typeof': noRuntimeTypeof,
+    'no-unknown-parameters': noUnknownParameters,
   },
 };

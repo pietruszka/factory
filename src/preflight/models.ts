@@ -16,6 +16,7 @@ import { readYamlConfig } from '../config/yaml.js';
 import { resolveFactoryHome } from '../dev/home.js';
 import { runAsMain } from '../dev/run-as-main.js';
 import { FactoryError } from '../platform/errors.js';
+import { isJsonRecord, jsonText } from '../platform/json.js';
 
 export type HomeModelsConfig = ModelsSection;
 export interface ModelCatalogByCli {
@@ -49,7 +50,7 @@ const USAGE_REPORTING_CLIS = new Set(['cursor-agent', 'opencode']);
 
 export function readModelsConfigFromYaml(contents: string): HomeModelsConfig {
   const parsedYaml = readYamlConfig({ file: 'config.yaml', bytes: Buffer.from(contents, 'utf8') }).value;
-  if (typeof parsedYaml !== 'object' || parsedYaml === null || !Object.hasOwn(parsedYaml, 'models')) {
+  if (!isJsonRecord(parsedYaml) || !Object.hasOwn(parsedYaml, 'models')) {
     throw new Error('Invalid models config: missing models section.');
   }
 
@@ -289,8 +290,10 @@ export async function runModelsPreflight(
 ): Promise<{ ok: boolean; errors: ModelsPreflightError[] }> {
   const requiredClis = Array.from(
     new Set(
-      MODEL_ROLES.map((role) => config[role]?.cli)
-        .filter((value): value is string => typeof value === 'string' && value.length > 0),
+      MODEL_ROLES.flatMap((role) => {
+        const cli = jsonText.safeParse(config[role]?.cli);
+        return cli.success && cli.data.length > 0 ? [cli.data] : [];
+      }),
     ),
   );
   const wantedByCli: Record<string, string[]> = {};

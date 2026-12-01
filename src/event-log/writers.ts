@@ -3,8 +3,8 @@ import { z } from 'zod';
 
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
-import type { JsonRecord } from '../platform/json.js';
-import { redactValue } from '../redaction/redact.js';
+import { isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.js';
+import { redactValue, type Redacted } from '../redaction/redact.js';
 import { EVENT_PAYLOAD_SCHEMAS, isKnownEventType } from './payloads.js';
 import {
   approvalSchema,
@@ -70,7 +70,7 @@ function invalid(code: string, table: string, field: string, message: string): F
 }
 
 /** Parses `input` with `schema` or throws `code` naming the first bad field. */
-function parseRow<S extends z.ZodType>(schema: S, input: unknown, table: string, code: string): z.output<S> {
+function parseRow<S extends z.ZodType, I extends object>(schema: S, input: I, table: string, code: string): z.output<S> {
   const result = schema.safeParse(input);
   if (result.success) {
     return result.data;
@@ -84,7 +84,10 @@ function parseRow<S extends z.ZodType>(schema: S, input: unknown, table: string,
 }
 
 /** Sets the fields that are `undefined` in `input` from `defaults`, which are computed only when needed. */
-function withDefaults(input: unknown, defaults: Record<string, () => string>): JsonRecord {
+function withDefaults(
+  input: RunInput | EventInput | ProcessInput | ApprovalInput | ShadowVerdictInput | OutcomeInput | null,
+  defaults: Record<string, () => string>,
+): JsonRecord {
   // SAFETY: callers pass a row object or null, spreading null adds nothing, and parseRow validates every field after the defaults are filled.
   const filled: JsonRecord = { ...(input as JsonRecord | null) };
   for (const [field, make] of Object.entries(defaults)) {
@@ -104,10 +107,10 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
 
   /** Every string in the row, and in a JSON column's value, is redacted before it reaches SQL. */
   // SAFETY: redactValue only replaces string leaves, so the result keeps the shape of row and is still a T.
-  const redactRow = <T>(row: T): T => redactValue(row, secrets) as T;
+  const redactRow = <T extends Redacted>(row: T): T => redactValue(row, secrets) as T;
 
   /** JSON text of `value` after redaction. Normalises through JSON first, so toJSON and Date behave. */
-  const redactedJson = (value: unknown, code: string, table: string, field: string): string => {
+  const redactedJson = (value: JsonValue | undefined, code: string, table: string, field: string): string => {
     let json: string | undefined;
     try {
       json = JSON.stringify(value);
@@ -117,13 +120,16 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
     if (json === undefined) {
       throw invalid(code, table, field, 'is not JSON-serialisable');
     }
-    return JSON.stringify(redactValue(JSON.parse(json), secrets));
+    const parsed: unknown = JSON.parse(json);
+    if (!isJsonValue(parsed)) {
+      throw invalid(code, table, field, 'is not JSON-serialisable');
+    }
+    return JSON.stringify(redactValue(parsed, secrets));
   };
 
   /** Maps a constraint failure to a FactoryError; anything else is rethrown. */
-  const mapWriteError = (error: unknown, code: string, table: string, parentField: string): never => {
-    const message = error instanceof Error ? error.message : '';
-    if (/FOREIGN KEY constraint failed/.test(message)) {
+  const mapWriteError = (error: Error, code: string, table: string, parentField: string): never => {
+    if (/FOREIGN KEY constraint failed/.test(error.message)) {
       throw invalid(code, table, parentField, 'refers to a row that does not exist');
     }
     throw error;
@@ -150,9 +156,8 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
   };
 
   /** The run_already_active error when `error` is the one-active-run index refusing a write; else `error`. */
-  const activeRunConflictOr = (error: unknown, repo: string, ticket: string, ownRunId: string) => {
-    const message = error instanceof Error ? error.message : '';
-    return /UNIQUE constraint failed: runs\.repo/.test(message)
+  const activeRunConflictOr = (error: Error, repo: string, ticket: string, ownRunId: string) => {
+    return /UNIQUE constraint failed: runs\.repo/.test(error.message)
       ? (activeRunConflict(repo, ticket, ownRunId) ?? error)
       : error;
   };
@@ -194,7 +199,7 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
         if (/UNIQUE constraint failed: runs\.run_id/.test(message)) {
           throw invalid('row_invalid', 'runs', 'run_id', `${row.run_id} already exists`);
         }
-        throw activeRunConflictOr(error, row.repo, row.ticket, row.run_id);
+        throw error instanceof Error ? activeRunConflictOr(error, row.repo, row.ticket, row.run_id) : error;
       }
       return { run_id: row.run_id };
     },
@@ -219,7 +224,7 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
           row.run_id,
         );
       } catch (error) {
-        throw activeRunConflictOr(error, String(target.repo), String(target.ticket), row.run_id);
+        throw error instanceof Error ? activeRunConflictOr(error, String(target.repo), String(target.ticket), row.run_id) : error;
       }
     },
 
@@ -270,7 +275,8 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
           row.ended_at ?? null,
         );
       } catch (error) {
-        mapWriteError(error, 'row_invalid', 'steps', 'run_id');
+        if (error instanceof Error) mapWriteError(error, 'row_invalid', 'steps', 'run_id');
+        throw error;
       }
     },
 
@@ -291,7 +297,7 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
         : inputPayload;
       const row = redactRow(columns);
       const payloadJson =
-        payload === undefined ? null : redactedJson(payload, 'event_invalid', 'events', 'payload');
+        payload === undefined ? null : redactedJson(isJsonValue(payload) ? payload : undefined, 'event_invalid', 'events', 'payload');
       try {
         return {
           id: insertRow(
@@ -325,7 +331,8 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
           ),
         };
       } catch (error) {
-        return mapWriteError(error, 'event_invalid', 'events', 'run_id');
+        if (error instanceof Error) mapWriteError(error, 'event_invalid', 'events', 'run_id');
+        throw error;
       }
     },
 
@@ -342,7 +349,8 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
           }
         });
       } catch (error) {
-        mapWriteError(error, 'row_invalid', 'check_rows', 'event_id');
+        if (error instanceof Error) mapWriteError(error, 'row_invalid', 'check_rows', 'event_id');
+        throw error;
       }
     },
 
@@ -361,7 +369,8 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
           ]),
         };
       } catch (error) {
-        return mapWriteError(error, 'row_invalid', 'processes', 'run_id');
+        if (error instanceof Error) mapWriteError(error, 'row_invalid', 'processes', 'run_id');
+        throw error;
       }
     },
 
@@ -390,7 +399,8 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
           ),
         };
       } catch (error) {
-        return mapWriteError(error, 'row_invalid', 'approvals', 'run_id');
+        if (error instanceof Error) mapWriteError(error, 'row_invalid', 'approvals', 'run_id');
+        throw error;
       }
     },
 
@@ -402,7 +412,7 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
         'row_invalid',
       );
       const row = redactRow(columns);
-      const rowsJson = redactedJson(rows, 'row_invalid', 'shadow_verdicts', 'rows');
+      const rowsJson = redactedJson(isJsonValue(rows) ? rows : undefined, 'row_invalid', 'shadow_verdicts', 'rows');
       try {
         return {
           id: insertRow(
@@ -412,7 +422,8 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
           ),
         };
       } catch (error) {
-        return mapWriteError(error, 'row_invalid', 'shadow_verdicts', 'run_id');
+        if (error instanceof Error) mapWriteError(error, 'row_invalid', 'shadow_verdicts', 'run_id');
+        throw error;
       }
     },
 
@@ -428,7 +439,8 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
           ),
         };
       } catch (error) {
-        return mapWriteError(error, 'row_invalid', 'outcomes', 'run_id');
+        if (error instanceof Error) mapWriteError(error, 'row_invalid', 'outcomes', 'run_id');
+        throw error;
       }
     },
   };

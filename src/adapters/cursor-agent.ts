@@ -1,3 +1,4 @@
+import { isJsonRecord, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
 import { createCliRuntime } from '../worker-runtime/cli-runtime.js';
 import type { AdapterRuntimeOptions, StepRequest, WorkerRuntime } from '../worker-runtime/types.js';
 import {
@@ -10,23 +11,14 @@ import {
   type StepResult,
 } from './step-result.js';
 
-interface CursorResultPayload {
-  type?: unknown;
-  result?: unknown;
-  is_error?: unknown;
-  usage?: unknown;
-  session_id?: unknown;
-}
-
-function parseCursorPayload(stdout: string): CursorResultPayload | undefined {
+function parseCursorPayload(stdout: string): JsonRecord | undefined {
   const trimmed = stdout.trim();
   if (!trimmed) {
     return undefined;
   }
 
-  // SAFETY: stdout is non-empty JSON text, and the object, array and null checks right below reject any other shape before a field is read.
-  const parsed = JSON.parse(trimmed) as CursorResultPayload;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  const parsed: unknown = JSON.parse(trimmed);
+  if (!isJsonRecord(parsed)) {
     return undefined;
   }
   if (parsed.type !== 'result') {
@@ -35,7 +27,7 @@ function parseCursorPayload(stdout: string): CursorResultPayload | undefined {
   return parsed;
 }
 
-export function parseCursorAgentStepResult(input: unknown, modelId?: string): StepResult {
+export function parseCursorAgentStepResult(input: JsonValue, modelId?: string): StepResult {
   const parsedRaw = RawStepInputSchema.safeParse(input);
   if (!parsedRaw.success) {
     const raw = coerceRawStepInput(input);
@@ -60,12 +52,14 @@ export function parseCursorAgentStepResult(input: unknown, modelId?: string): St
   try {
     const payload = parseCursorPayload(raw.stdout);
     if (payload) {
-      if (typeof payload.result === 'string') {
-        text = payload.result;
+      const result = jsonText.safeParse(payload.result);
+      if (result.success) {
+        text = result.data;
       }
       usage = payload.usage;
-      if (typeof payload.session_id === 'string') {
-        sessionId = payload.session_id;
+      const session = jsonText.safeParse(payload.session_id);
+      if (session.success) {
+        sessionId = session.data;
       }
       if (payload.is_error === true && status === 'ok') {
         status = 'exit_nonzero';

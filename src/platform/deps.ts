@@ -10,7 +10,7 @@ export interface Deps {
   now(): number;
   sleep(ms: number): Promise<void>;
   setTimer(fn: () => void, ms: number): TimerHandle;
-  clearTimer(handle: unknown): void;
+  clearTimer(handle: TimerHandle): void;
   newId(prefix: string): string;
   random(): number;
   /** ISO-8601 UTC text for a millisecond timestamp, for example from `now()`. */
@@ -21,12 +21,11 @@ export interface Deps {
 export function createSystemDeps(): Deps {
   const setTimer: Deps['setTimer'] = (fn, ms) => setTimeout(fn, ms);
 
-  // SAFETY: setTimer returns a NodeJS.Timeout as its opaque handle, so clearTimer receives that same type back.
   return {
     now: () => Date.now(),
     sleep: (ms) => new Promise<void>((resolve) => void setTimer(resolve, ms)),
     setTimer,
-    clearTimer: (handle) => clearTimeout(handle as NodeJS.Timeout),
+    clearTimer: (handle) => clearTimeout(handle),
     newId: (prefix) => `${prefix}_${randomUUID()}`,
     random: () => Math.random(),
     toIso: (ms) => new Date(ms).toISOString(),

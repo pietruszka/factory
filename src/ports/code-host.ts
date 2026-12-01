@@ -38,7 +38,7 @@ export function createRecordingCodeHost(options: {
   const calls: CodeHostCall[] = [];
   const allowed = new Set<CodeHostWrite>();
 
-  const guardWrite = (method: CodeHostWrite, args: unknown): void => {
+  const guardWrite = (method: CodeHostWrite, args: { repo: string; branch: string } | { repo: string; branch: string; title: string; body: string }): void => {
     calls.push({ method, args });
     if (allowed.has(method)) return;
     throw new FactoryError({

@@ -6,6 +6,8 @@
  * 2. a best-effort scan for well-known token prefixes and PEM private-key blocks.
  */
 
+import { isJsonRecord, jsonText } from '../platform/json.js';
+
 const REDACTED = '[REDACTED]';
 
 /** Exact-value secrets shorter than this are skipped: they would blank out ordinary text. */
@@ -29,9 +31,10 @@ export function collectSecretValues(env: NodeJS.ProcessEnv, extra: readonly stri
   const fromEnv = Object.entries(env)
     .filter(([name]) => SECRET_NAME_PATTERN.test(name))
     .map(([, value]) => value);
-  const values = [...fromEnv, ...extra].filter(
-    (value): value is string => typeof value === 'string' && value.length >= MIN_SECRET_LENGTH,
-  );
+  const values = [...fromEnv, ...extra].flatMap((value) => {
+    const text = jsonText.safeParse(value);
+    return text.success && text.data.length >= MIN_SECRET_LENGTH ? [text.data] : [];
+  });
   return [...new Set(values)].sort((left, right) => right.length - left.length);
 }
 
@@ -46,20 +49,19 @@ export function redactText(text: string, secrets: readonly string[]): string {
 
 export type Redacted = null | boolean | number | string | bigint | symbol | undefined | ((...args: never[]) => void) | Redacted[] | { [key: string]: Redacted };
 
-export const isRedactedLeaf = (value: unknown): value is Redacted => typeof value !== 'object' || value === null;
-
 /** Returns a copy of `value` with every string, and every object key, redacted. Other values are kept. */
-export function redactValue(value: unknown, secrets: readonly string[]): Redacted {
-  if (typeof value === 'string') {
-    return redactText(value, secrets);
+export function redactValue(value: Redacted, secrets: readonly string[]): Redacted {
+  const text = jsonText.safeParse(value);
+  if (text.success) {
+    return redactText(text.data, secrets);
   }
   if (Array.isArray(value)) {
     return value.map((entry) => redactValue(entry, secrets));
   }
-  if (value !== null && typeof value === 'object') {
+  if (isJsonRecord(value)) {
     return Object.fromEntries(
       Object.entries(value).map(([key, entry]) => [redactText(key, secrets), redactValue(entry, secrets)]),
     );
   }
-  return isRedactedLeaf(value) ? value : undefined;
+  return value;
 }

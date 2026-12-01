@@ -1,5 +1,5 @@
 import { FactoryError, refused } from '../platform/errors.js';
-import { isJsonRecord } from '../platform/json.js';
+import { isJsonRecord, jsonFinite, jsonText, type JsonValue } from '../platform/json.js';
 import { runCommand, type RunCommand } from './run-command.js';
 import type { Ticket, TicketSource } from './ticket-source.js';
 
@@ -7,7 +7,7 @@ const KEY = /^[A-Z][A-Z0-9_]+-\d+$/; // shortcut: one-letter project keys are re
 const FIELDS = 'key,summary,status,description,labels,issuelinks';
 const NOT_STARTED = 127;
 
-function nodeText(node: unknown): string {
+function nodeText(node: JsonValue): string {
   if (!isJsonRecord(node)) {
     return '';
   }
@@ -15,12 +15,13 @@ function nodeText(node: unknown): string {
   const inline = () => children.map(nodeText).join('');
   switch (node.type) {
     case 'text':
-      return typeof node.text === 'string' ? node.text : '';
+      return jsonText.safeParse(node.text).data ?? '';
     case 'hardBreak':
       return '\n';
     case 'heading': {
       const level = isJsonRecord(node.attrs) ? node.attrs.level : undefined;
-      const k = typeof level === 'number' && level >= 1 && level <= 6 ? level : 1;
+      const parsedLevel = jsonFinite.safeParse(level);
+      const k = parsedLevel.success && parsedLevel.data >= 1 && parsedLevel.data <= 6 ? parsedLevel.data : 1;
       return `${'#'.repeat(k)} ${inline()}`;
     }
     case 'bulletList':
@@ -47,19 +48,26 @@ function acceptanceCriteriaOf(description: string): string {
 /** Maps acli's view JSON onto a Ticket. Throws on any shape it does not accept. */
 function mapTicket(key: string, stdout: string): Ticket {
   const root: unknown = JSON.parse(stdout);
-  if (!isJsonRecord(root) || !isJsonRecord(root.fields) || (typeof root.key === 'string' && root.key !== key)) {
+  if (!isJsonRecord(root) || !isJsonRecord(root.fields)) {
+    throw new Error('shape');
+  }
+  const rootKey = jsonText.safeParse(root.key);
+  if (rootKey.success && rootKey.data !== key) {
     throw new Error('shape');
   }
   const { summary, status, description, labels, issuelinks } = root.fields;
   const statusName = isJsonRecord(status) ? status.name : status;
-  if (typeof summary !== 'string' || typeof statusName !== 'string' || statusName === '') {
+  const summaryText = jsonText.safeParse(summary);
+  const statusText = jsonText.safeParse(statusName);
+  if (!summaryText.success || !statusText.success || statusText.data === '') {
     throw new Error('shape');
   }
-  if (description !== null && description !== undefined && typeof description !== 'string' && !isJsonRecord(description)) {
+  const descriptionText = jsonText.safeParse(description);
+  if (description !== null && description !== undefined && !descriptionText.success && !isJsonRecord(description)) {
     throw new Error('shape');
   }
-  const text = description === null || description === undefined ? '' : typeof description === 'string' ? description : nodeText(description);
-  if (labels !== null && labels !== undefined && !(Array.isArray(labels) && labels.every((l) => typeof l === 'string'))) {
+  const text = descriptionText.success ? descriptionText.data : description === null || description === undefined ? '' : nodeText(description);
+  if (labels !== null && labels !== undefined && !(Array.isArray(labels) && labels.every((l): l is string => jsonText.safeParse(l).success))) {
     throw new Error('shape');
   }
   if (issuelinks !== null && issuelinks !== undefined && !Array.isArray(issuelinks)) {
@@ -68,17 +76,17 @@ function mapTicket(key: string, stdout: string): Ticket {
   const links = issuelinks?.flatMap((link) => {
     const linkedKeys: string[] = [];
     for (const issue of [isJsonRecord(link) ? link.outwardIssue : undefined, isJsonRecord(link) ? link.inwardIssue : undefined]) {
-      const linked = isJsonRecord(issue) ? issue.key : undefined;
-      if (typeof linked === 'string') linkedKeys.push(linked);
+      const linked = jsonText.safeParse(isJsonRecord(issue) ? issue.key : undefined);
+      if (linked.success) linkedKeys.push(linked.data);
     }
     return linkedKeys;
   });
   const ticket: Ticket = {
     key,
-    summary,
+    summary: summaryText.data,
     description: text,
     acceptanceCriteria: acceptanceCriteriaOf(text),
-    status: statusName,
+    status: statusText.data,
   };
   if (labels) ticket.labels = labels;
   if (links) ticket.links = links;

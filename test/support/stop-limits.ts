@@ -98,7 +98,7 @@ export function createStopLimitSession({ deps, exec, kill }: StopLimitOptions): 
 
     return new Promise<CommandOutcome>((resolve, reject) => {
       let settled = false;
-      const timers: unknown[] = [];
+      const timers: Array<ReturnType<Deps['setTimer']>> = [];
       /** The first of: the command ends, a timer fires. Later ones are ignored. */
       const settleOnce = (finish: () => void): void => {
         if (settled) return;

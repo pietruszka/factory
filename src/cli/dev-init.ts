@@ -7,6 +7,7 @@ import { STARTER_RISK_TIERS } from '../config/starter.js';
 import { runDevInit } from '../dev/dev-init.js';
 import { resolveFactoryHome } from '../dev/home.js';
 import { FactoryError, refused } from '../platform/errors.js';
+import { jsonText } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { SAMPLE_TAGS, unpackTodoSandbox } from '../sandbox/todo-sandbox.js';
 import type { CommandDef } from './router.js';
@@ -68,7 +69,7 @@ export const devInitCommand: CommandDef = {
   options: { sample: { type: 'string' } },
   run: ({ values, positionals }) => {
     const env = process.env;
-    const tag = typeof values.sample === 'string' ? values.sample : undefined;
+    const tag = jsonText.safeParse(values.sample).data;
     const path = positionals[0];
 
     if (path !== undefined && tag !== undefined) {

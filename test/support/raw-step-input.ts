@@ -6,7 +6,7 @@ export interface ProbeFixtureInput {
   cliVersion?: unknown;
 }
 
-export interface RawStepInputFixture {
+export type RawStepInputFixture = {
   stdout: string;
   stderr: string;
   exitCode: number | null;

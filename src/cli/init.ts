@@ -13,6 +13,7 @@ import {
   type StarterRepoInput,
 } from '../config/starter.js';
 import { refused } from '../platform/errors.js';
+import { isJsonRecord, jsonText } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { runGit } from '../worktree/git.js';
 import type { CommandDef } from './router.js';
@@ -28,10 +29,10 @@ const MANAGERS = [
 /** Script names of `package.json`; empty when the file is missing, unreadable or not an object with a `scripts` object. */
 function readScripts(checkout: string): Set<string> {
   try {
-    // SAFETY: only the optional scripts field is read as unknown, and the typeof, null and Array.isArray checks below narrow it before use.
-    const { scripts } = JSON.parse(readFileSync(join(checkout, 'package.json'), 'utf8')) as { scripts?: unknown };
-    if (typeof scripts !== 'object' || scripts === null || Array.isArray(scripts)) return new Set();
-    return new Set(Object.entries(scripts).flatMap(([name, value]) => (typeof value === 'string' ? [name] : [])));
+    const parsed: unknown = JSON.parse(readFileSync(join(checkout, 'package.json'), 'utf8'));
+    const scripts = isJsonRecord(parsed) ? parsed.scripts : undefined;
+    if (!isJsonRecord(scripts)) return new Set();
+    return new Set(Object.entries(scripts).flatMap(([name, value]) => (jsonText.safeParse(value).success ? [name] : [])));
   } catch {
     return new Set();
   }

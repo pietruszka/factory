@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import type { z } from 'zod';
 
 import { FactoryError, refused } from '../platform/errors.js';
+import { isJsonRecord, jsonNumber, jsonText } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { runGit } from '../worktree/git.js';
 import { FACTORY_INIT_COMMAND, configMissingNext, repoConfigMissingNext } from './init-next.js';
@@ -70,15 +71,12 @@ const DEFAULTS = {
   timing_sensitive_globs: [],
 };
 
-const isPlain = (value: unknown): value is Plain =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** Objects merge key by key; arrays and scalars in `over` replace the ones in `base`. */
 function deepMerge(base: Plain, over: Plain): Plain {
   const merged: Plain = { ...base };
   for (const [key, value] of Object.entries(over)) {
     const current = merged[key];
-    merged[key] = isPlain(value) && isPlain(current) ? deepMerge(current, value) : value;
+    merged[key] = isJsonRecord(value) && isJsonRecord(current) ? deepMerge(current, value) : value;
   }
   return merged;
 }
@@ -95,7 +93,7 @@ interface ParsedFile {
 
 function parseFile(file: string): ParsedFile {
   const doc = readYamlConfig({ file, bytes: readFileSync(file) });
-  if (doc.value !== null && !isPlain(doc.value)) {
+  if (doc.value !== null && !isJsonRecord(doc.value)) {
     throw invalid(file, 1, 'The config file must be a mapping of keys to values.', 'Start the file with `key: value` lines.');
   }
   assertNoSecrets({ file, value: doc.value, lineOf: (path) => doc.lineOf(path) });
@@ -104,7 +102,10 @@ function parseFile(file: string): ParsedFile {
 
 /** Zod's first issue as a key path, a message and the YAML line of that key. */
 function describeIssue(issue: z.core.$ZodIssue) {
-  const path = issue.path.map((part) => (typeof part === 'symbol' ? String(part) : part));
+  const path = issue.path.map((part) => {
+    const segment = jsonText.or(jsonNumber).safeParse(part);
+    return segment.success ? segment.data : String(part);
+  });
   if (issue.code === 'unrecognized_keys') {
     const key = issue.keys[0] ?? '';
     return { path: [...path, key], message: `Unknown key "${[...path, key].join('.')}".` };
@@ -116,7 +117,7 @@ function describeIssue(issue: z.core.$ZodIssue) {
   return { path, message: `Invalid value for "${key}": ${issue.message}.` };
 }
 
-function validate<T>(schema: z.ZodType, parsed: ParsedFile, input: unknown): T {
+function validate<T>(schema: z.ZodType, parsed: ParsedFile, input: Plain): T {
   const result = schema.safeParse(input);
   if (result.success) {
     // SAFETY: safeParse succeeded for schema, and callers pass the T that schema describes.
@@ -234,11 +235,11 @@ function chooseRepoFile(
 }
 
 /** Keys sorted recursively, no insignificant whitespace. The hash input, so key order never matters. */
-function canonicalJson(value: unknown): string {
+function canonicalJson(value: PlainValue): string {
   if (Array.isArray(value)) {
     return `[${value.map(canonicalJson).join(',')}]`;
   }
-  if (isPlain(value)) {
+  if (isJsonRecord(value)) {
     const entries = Object.keys(value)
       .filter((key) => value[key] !== undefined)
       .sort()

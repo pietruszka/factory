@@ -1,4 +1,5 @@
 import { FactoryError } from '../platform/errors.js';
+import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
 
 type Path = ReadonlyArray<string | number>;
 
@@ -15,9 +16,10 @@ const SECRET_VALUE =
 const isSecretsMapName = (path: Path, key: string): boolean =>
   (path.length === 0 && key === 'secrets') || (path.length === 1 && path[0] === 'secrets');
 
-function findSecret(value: unknown, path: Path): { path: Path; kind: 'key' | 'value' } | undefined {
-  if (typeof value === 'string') {
-    return SECRET_VALUE.test(value) ? { path, kind: 'value' } : undefined;
+function findSecret(value: JsonValue, path: Path): { path: Path; kind: 'key' | 'value' } | undefined {
+  const text = jsonText.safeParse(value);
+  if (text.success) {
+    return SECRET_VALUE.test(text.data) ? { path, kind: 'value' } : undefined;
   }
   if (Array.isArray(value)) {
     for (const [index, item] of value.entries()) {
@@ -28,7 +30,7 @@ function findSecret(value: unknown, path: Path): { path: Path; kind: 'key' | 'va
     }
     return undefined;
   }
-  if (typeof value === 'object' && value !== null) {
+  if (isJsonRecord(value)) {
     for (const [key, item] of Object.entries(value)) {
       const keyPath = [...path, key];
       if (!isSecretsMapName(path, key) && SECRET_KEY.test(key)) {
@@ -48,7 +50,7 @@ function findSecret(value: unknown, path: Path): { path: Path; kind: 'key' | 'va
  * or a string value with a known token prefix or a private-key header. Never echoes the value.
  */
 export function assertNoSecrets(input: { file: string; value: unknown; lineOf: (path: Path) => number }): void {
-  const hit = findSecret(input.value, []);
+  const hit = isJsonValue(input.value) ? findSecret(input.value, []) : undefined;
   if (!hit) {
     return;
   }

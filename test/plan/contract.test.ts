@@ -182,6 +182,12 @@ describe('validatePlan reads blocking questions', () => {
     });
   });
 
+  test('a blocking value that is not a boolean is refused', () => {
+    const body = plan(PATH_LINES, DENY_LINE, CHECKS, questions('  - question: "Q"\n    blocking: "yes"\n'));
+
+    expect(check(body)).toMatchObject({ ok: false, error: 'plan.md open_questions entry 1 key blocking must be a boolean.' });
+  });
+
   test('a question without blocking is not blocking', () => {
     const body = plan(PATH_LINES, DENY_LINE, CHECKS, questions('  - question: "Is the heading level 2?"\n'));
     expect(check(body)).toMatchObject({ ok: true, approvable: true, questions: [] });
