@@ -177,7 +177,7 @@ factory clean
 factory clean --json
 ```
 
-`clean` applies the retention policy to every run in the event log: it removes a worktree more than 7 days after the pull request merged or the run was abandoned, and deletes `ticket.json`, `prompts/` and `evidence/` of a run that ended more than 30 days ago. It keeps `report.md`, `plan.md` and every event row. It prints what it removed and the disk use per area, with a soft warning above 10 GiB (exit 0). It does not need a checkout and does not check git. When `factory.db` is missing it exits 0 and creates nothing. Details: [factory clean](/reference/clean).
+`clean` applies the retention policy to every run in the event log: it removes a worktree more than 7 days after the pull request merged or the run was abandoned, and deletes `ticket.json`, `prompts/` and `evidence/` of a run that ended more than 30 days ago. The merge time comes from `gh pr view`. A missing `gh`, a failed read, or a pull request that is not merged leaves that worktree, and a file's modification time is not used. It keeps `report.md`, `plan.md` and every event row. It prints what it removed and the disk use per area, with a soft warning above 10 GiB (exit 0). It does not need a checkout and does not check git. When `factory.db` is missing it exits 0 and creates nothing. Details: [factory clean](/reference/clean).
 
 ## `--json`
 

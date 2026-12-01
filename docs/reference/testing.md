@@ -25,7 +25,7 @@ A static test scans `test/` and fails when a file starts `agent`, `cursor-agent`
 
 The scripted fake worker for pipeline tests is described in [Worker runtime](/reference/worker-runtime#fake-worker).
 
-Tests use the recording fakes for outside systems, and a second static scan keeps the rest of `src/` from calling `gh`, `acli`, `security`, `pbcopy` or `pbpaste`. See [Ports](/reference/ports).
+Tests use the recording fakes for outside systems, and a second static scan keeps the rest of `src/` from calling `gh`, `acli`, `security`, `pbcopy` or `pbpaste`. The gh code host is exercised with an injected runner, the same way as the acli ticket source, so `npm test` does not start `gh`. See [Ports](/reference/ports).
 
 ## L3 tests and their budget
 

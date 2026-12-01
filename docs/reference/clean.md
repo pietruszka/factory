@@ -26,13 +26,13 @@ Both limits are strict: exactly 7 or exactly 30 days is not yet old enough.
 
 Only `Deps.now()` against timestamps in the event log or from the code host. A file's modification time is never read, so copying or touching a file cannot make a run look older or younger.
 
-- **Worktree, merge:** the pull request number is `payload.number` of the run's latest `draft_pr` event. `clean` asks `CodeHost.fetchPullRequest(repo, number)` for `mergedAt`. A missing number, a failed fetch, or a `mergedAt` that is absent or null leaves the worktree. A failed fetch is listed as skipped, with a next action.
+- **Worktree, merge:** the pull request number is `payload.number` of the run's latest `draft_pr` event. `clean` asks `CodeHost.fetchPullRequest(repo, number)` for `mergedAt`. The repository is the worktree's origin (`host/owner/name`) when it has one, and the bare repo name when it does not. A missing number, a failed fetch, or a `mergedAt` that is absent or null leaves the worktree. A failed fetch is listed as skipped, with a next action.
 - **Worktree, abandon:** `recorded_at` of the run's latest row in `outcomes`, and only when that latest outcome is `abandoned`. A later `accepted` or `rejected` cancels it. Other stop statuses (`killed`, `budget`, `timeout`, `refused`, `config_drift`) are not an abandon.
 - **Artifacts:** `runs.ended_at`. A run with no `ended_at` keeps all its artifacts.
 
 A run with none of these is never cleaned. A run that is merged and has no `draft_pr` event is in that case, because the pull request number is not stored anywhere else.
 
-No code host adapter ships yet, so by default every pull request read fails and only abandoned runs lose their worktree. Tests inject a scripted `CodeHost`.
+The default code host is `createGhCodeHost` ([Ports](/reference/ports#code-host)): one `gh pr view` for the merge time. If `gh` is missing, not signed in, or the read fails, that worktree is listed as skipped and its file modification time is still not used. A pull request that is not merged (`mergedAt` null) is left in place without a skip line. A bare repo name is refused before `gh` starts, which is what happens when the worktree has no GitHub origin. Tests inject a scripted `CodeHost`, or a scripted runner into the gh adapter, so `npm test` does not start `gh`. `push` and `openDraftPr` are refused and start nothing.
 
 ## Limits and care
 
@@ -68,4 +68,4 @@ When the total is above 10 GiB (`10 * 1024^3` bytes), the text adds a `Warning:`
 
 ## Not covered
 
-A scheduler (launchd or cron), `factory outcome`, opening draft pull requests and a live `gh` adapter, deleting event rows, `report.md`, `plan.md`, `verify/` or `context/`, and any age taken from file times.
+A scheduler (launchd or cron), `factory outcome`, opening or pushing draft pull requests (the gh adapter refuses writes), deleting event rows, `report.md`, `plan.md`, `verify/` or `context/`, and any age taken from file times.

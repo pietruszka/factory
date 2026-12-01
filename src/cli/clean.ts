@@ -2,37 +2,22 @@ import { existsSync } from 'node:fs';
 
 import { openEventLog, openEventLogReadOnly } from '../event-log/open.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
-import { FactoryError } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import type { CodeHost } from '../ports/code-host.js';
+import { createGhCodeHost } from '../ports/gh-code-host.js';
+import type { RunCommand } from '../ports/run-command.js';
 import { applyRetention, type RetentionResult } from '../retention/clean.js';
 import { diskReport, measureDiskUse, renderDisk, type MeasureDisk } from '../retention/disk-usage.js';
-import { EXIT_CODES } from './exit-codes.js';
 import type { CommandDef } from './router.js';
 
 /** What a test can inject into the command; the rest comes from the real system. */
 export interface CleanCommandOptions {
   deps: Deps;
   codeHost: CodeHost;
+  /** The gh adapter's runner. Ignored when `codeHost` is set, so a test can avoid starting gh. */
+  run: RunCommand;
   measureDisk: MeasureDisk;
 }
-
-/** There is no code host adapter yet, so a pull request cannot be read; any read fails and its worktree is kept. */
-const unavailable = (): Promise<never> =>
-  Promise.reject(
-    new FactoryError({
-      code: 'code_host_unavailable',
-      message: 'No code host is connected, so a pull request cannot be read yet.',
-      where: 'CodeHost',
-      next: 'Wait for the code host adapter; until then only abandoned runs are cleaned.',
-      exitCode: EXIT_CODES.refused,
-    }),
-  );
-const noCodeHost: CodeHost = {
-  fetchPullRequest: () => unavailable(),
-  push: () => unavailable(),
-  openDraftPr: () => unavailable(),
-};
 
 const EMPTY: RetentionResult = { worktrees_removed: [], worktrees_skipped: [], artifacts_deleted: [] };
 
@@ -68,7 +53,8 @@ export function createCleanCommand(options: Partial<CleanCommandOptions> = {}): 
         const reader = openEventLogReadOnly({ env });
         const log = openEventLog({ env, deps, factoryVersion: packageVersion });
         try {
-          result = await applyRetention({ env, deps, log, reader, codeHost: options.codeHost ?? noCodeHost });
+          const codeHost = options.codeHost ?? createGhCodeHost({ run: options.run });
+          result = await applyRetention({ env, deps, log, reader, codeHost });
         } finally {
           log.close();
           reader.close();

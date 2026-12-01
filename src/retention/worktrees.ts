@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
+import { normaliseOrigin } from '../config/origin.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
@@ -65,11 +66,18 @@ function pullRequestNumber(reader: EventLogReadOnly, runId: string): number | un
 
 type Verdict = { due: true } | { due: false; skip?: { reason: string; next: string } };
 
+/** gh's `--repo` value from the worktree origin, or the bare repo name when that origin is not a host/path. */
+function codeHostRepo(env: NodeJS.ProcessEnv, path: string, fallback: string): string {
+  const origin = runGit(env, path, ['config', '--get', 'remote.origin.url'], { profile: 'user' });
+  if (!origin.ok || origin.stdout === '') return fallback;
+  return normaliseOrigin(origin.stdout) ?? fallback;
+}
+
 /**
  * Whether the run's worktree is past its limit: the latest outcome is `abandoned` more than 7 days ago, or the
  * pull request merged more than 7 days ago. Only db and code-host timestamps count; no file time is read.
  */
-async function worktreeDue(options: ApplyRetentionOptions, run: RetentionRun): Promise<Verdict> {
+async function worktreeDue(options: ApplyRetentionOptions, run: RetentionRun, path: string): Promise<Verdict> {
   const { reader, deps, codeHost } = options;
   const now = deps.now();
   const abandoned = abandonedAt(reader, run.run_id);
@@ -77,16 +85,20 @@ async function worktreeDue(options: ApplyRetentionOptions, run: RetentionRun): P
 
   const number = pullRequestNumber(reader, run.run_id);
   if (number === undefined) return { due: false };
+  // The run stores a bare repo name. gh needs host/owner/name, which is the worktree's origin.
+  const repo = codeHostRepo(options.env, path, run.repo);
   try {
-    const { mergedAt } = await codeHost.fetchPullRequest(run.repo, number);
+    const { mergedAt } = await codeHost.fetchPullRequest(repo, number);
     const merged = jsonText.safeParse(mergedAt);
     return merged.success && isOlderThan(merged.data, now, WORKTREE_AGE_MS) ? { due: true } : { due: false };
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const fallback = 'Check access to the code host, then run `factory clean` again. The worktree was left in place.';
     return {
       due: false,
       skip: {
-        reason: `The merge time of pull request #${number} could not be read: ${error instanceof Error ? error.message : String(error)}`,
-        next: 'Check access to the code host, then run `factory clean` again. The worktree was left in place.',
+        reason: `The merge time of pull request #${number} could not be read: ${message}`,
+        next: error instanceof FactoryError ? error.next : fallback,
       },
     };
   }
@@ -121,7 +133,7 @@ export async function retainWorktree(options: ApplyRetentionOptions, run: Retent
     worktrees_skipped: [{ run_id: run.run_id, path, reason, next } satisfies RetentionSkip],
   });
 
-  const verdict = await worktreeDue(options, run);
+  const verdict = await worktreeDue(options, run, path);
   if (!verdict.due) return verdict.skip === undefined ? none() : skip(verdict.skip.reason, verdict.skip.next);
 
   // Only folders the factory made under the cache worktrees root are ever removed.
