@@ -43,11 +43,13 @@ The repository holds the TypeScript `factory` CLI (M1 foundation), its tests, ag
 │   ├── retention/                # factory clean
 │   ├── run-folder/ · run-state/  # run artefacts and state machine
 │   ├── sandbox/                  # sample to-do unpack
+│   ├── skill/                    # front-door skill installer
 │   ├── worker-runtime/           # worker steps + fake worker
 │   ├── worktree/                 # git worktree manager
 │   └── write-scope/              # role write scopes
 ├── test/                         # Vitest suite (L3 under test/l3/)
 ├── scripts/                      # L3 runner, sample gates, sandbox pack
+├── skills/                       # front-door SKILL.md for agent clients (installed, not loaded here)
 └── docs/                         # this site (VitePress, base /factory/)
     ├── agent-runbook.md          # sandbox-only agent debug loop (M1)
     ├── flow.md                   # MVP requirements (not a code map)

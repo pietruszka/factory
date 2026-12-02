@@ -37,6 +37,16 @@ The [agent runbook](/agent-runbook) lists the surfaces an agent may use in M1, t
 
 A command accepts only its own flags, its declared positional arguments and the global `--json`. An unknown flag or a stray argument is refused with exit 2.
 
+### Front-door skill for agent clients
+
+`skills/factory/SKILL.md` teaches an agent client (OpenCode or Cursor agent) to turn a sentence such as "work on FE-123" into the matching `factory` command and to pass on what the command prints. The phrase-to-command table lives in that file. The skill never plans, builds or approves by itself, and it never states an approval that `factory approve` did not record; the CLI is the only implementation.
+
+Install it with `npm run skill:install`. With no argument it writes `<home>/.agents/skills/factory/SKILL.md`; `npm run skill:install -- <absolute folder>` uses another skills folder. It writes that one file, changes nothing in a work repo, and a second run prints `Already up to date`. OpenCode and Cursor both list `<home>/.agents/skills` as a global skills folder in their own docs (read on 2 Dec 2026). Loading it in each client is not yet tested live.
+
+Tests check every command and `--json` field the skill names against the real CLI, check that the install writes one file, and run the core once the CLI way and once the client way to compare the run records.
+
+Manual smoke check (not part of `npm test`; it starts a client and spends model money, so it needs the owner's approval each time): in two throwaway factory homes, plan the sample ticket once with `factory plan FE-123 --json` and once through the client with the skill installed, then compare the route, flow and event types in `factory status FE-123 --json`. Two homes are needed because a ticket may have only one active run. How to start the client non-interactively is still open for OpenCode 2.x (`run --command` was removed). The script for this check and the repeated live chat check are a separate ticket.
+
 ### Positional arguments
 
 A command declares its positionals by name, for example `kill` declares `ticket`. The router requires exactly one value per name. A missing value or an extra one is refused as `invalid_usage` (exit 2) with a message that names the argument, for example `factory kill needs a ticket.` A command that declares no positionals accepts none. A command can also declare optional positionals, for example `status` declares `[ticket]`: zero or one value is accepted, and a further one is refused as `invalid_usage`. `help` shows them in square brackets.
