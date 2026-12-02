@@ -77,7 +77,7 @@ The worktree path must be absolute and strictly inside the cache root, symlinks 
 | A, E, H | `plan.md`, `plan.approved`, `evidence/diff.patch`, `report.md` |
 | F | `review.md`, `report.md` |
 
-Optional, listed when present and never required in this ticket: `ticket.json`, `decisions.md`, the `context/`, `evidence/gates/` and `verify/` directories (even when empty), files under those folders and `prompts/`, and the other flow's files.
+Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, the `context/`, `evidence/gates/` and `verify/` directories (even when empty), files under those folders and `prompts/`, and the other flow's files.
 
 `canPassFromReport(runFolder)` takes only the run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false.
 
@@ -106,7 +106,7 @@ Directories are `0700` and files `0600`. Every writer sets `0600` after it write
 
 ## Retention
 
-[`factory clean`](/reference/clean) deletes `ticket.json`, everything under `prompts/` and everything under `evidence/` (including `diff.patch` and the gate logs) more than 30 days after `runs.ended_at`. `report.md`, `plan.md`, `plan.approved`, `decisions.md`, `review.md`, `context/`, `verify/` and the run folder itself are kept.
+[`factory clean`](/reference/clean) deletes `ticket.json`, everything under `prompts/` and everything under `evidence/` (including `diff.patch` and the gate logs) more than 30 days after `runs.ended_at`. `report.md`, `plan.md`, `plan.approved`, `decisions.md`, `review.md`, `frozen-tests.json`, `context/`, `verify/` and the run folder itself are kept.
 
 ## Errors
 

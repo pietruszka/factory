@@ -98,6 +98,14 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     error: text.optional(),
     questions: z.array(text),
   }),
+  frozen_tests: z.strictObject({
+    files: z.array(
+      z.strictObject({
+        path: text,
+        sha256: text,
+      }),
+    ),
+  }),
   usage: z.undefined(),
 } as const;
 

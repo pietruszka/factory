@@ -20,7 +20,8 @@ import { worktreeDiff } from '../worktree/diff.js';
 import { installWorktree, type CommandRunner } from '../worktree/install.js';
 import { worktreePath } from '../worktree/path.js';
 import { assertCanStart } from '../worktree/start.js';
-import type { WriteScopeOptions } from '../write-scope/types.js';
+import type { WriteScopeConfig, WriteScopeOptions } from '../write-scope/types.js';
+import { runFrozenTests } from './frozen-tests.js';
 
 interface RunBuildOptions {
   env: NodeJS.ProcessEnv;
@@ -47,6 +48,7 @@ const EVIDENCE_NEXT =
 /**
  * One builder step for an approved run in `awaiting_approval`: reads the plan, checks it can start, installs the
  * worktree once, runs the builder under write scope, writes `evidence/diff.patch` and stops the run `needs_human`.
+ * A plan with a test check runs write_tests first and freezes those files for the build step.
  * Every exit throws: gates, verifiers, review and PR are not built yet. A failed install leaves the run in
  * `awaiting_approval`; `runSteps` is what moves it to `building`. A failure of the diff or of writing
  * `evidence/diff.patch` also stops the run `needs_human`.
@@ -98,20 +100,47 @@ export async function runBuild(options: RunBuildOptions): Promise<never> {
     writeScope: options.writeScope,
     cost: options.cost,
   });
+  const frozen = await runFrozenTests({
+    env,
+    deps,
+    log,
+    reader,
+    repo,
+    ticket,
+    runId,
+    cwd: worktree,
+    model,
+    planPath,
+    packPath: pack.path,
+    acChecks: verdict.plan.ac_checks,
+    runtime: bindings.runtime,
+    writeScope: bindings.writeScope,
+    cost: bindings.cost,
+  });
+  const buildConfig: WriteScopeConfig = {
+    ...bindings.writeScope.config,
+    protected_globs: [...bindings.writeScope.config.protected_globs, ...frozen.paths],
+  };
   const outcome = await runSteps({
     ...context,
     runtime: bindings.runtime,
     runId,
     phase: 'building',
     cwd: worktree,
-    writeScope: bindings.writeScope,
+    writeScope: { ...bindings.writeScope, config: buildConfig },
     cost: bindings.cost,
     steps: [
       {
         stepId: 'build',
         role: 'builder',
         model,
-        prompt: builderPrompt({ planPath, packPath: pack.path, allowedPaths, denyPaths }),
+        prompt: builderPrompt({
+          planPath,
+          packPath: pack.path,
+          allowedPaths,
+          denyPaths,
+          frozenTests: frozen.paths,
+        }),
         readOnly: false,
       },
     ],
