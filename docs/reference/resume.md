@@ -30,11 +30,11 @@ All checks come first. Nothing is stopped, written or started when one of them r
 
 A `resumed` event is appended with the status the run had, the step given to `--from`, the new base commit, the cap and the processes that were stopped.
 
-Until `factory run` exists, the pipeline `resume` continues is the stub pipeline: one build step. The library takes any list of phases and steps.
+`factory run` exists and its build step id is `build`. The pipeline `resume` continues is still the stub: the `implement` step, then the empty later phases. The library takes any list of phases and steps. Resuming a run that `factory run` left `needs_human`, including one whose `evidence/diff.patch` was not saved, runs that stub. When `evidence/diff.patch` is not already a file, the stub writes `# stub diff` and the run can become `passed` with no gates and no review. FAC-75 replaces these stages. This command is unchanged.
 
 ## `--from <step>`
 
-`--from` runs the named step and every later step again, in the same worktree. Earlier `done` checkpoints are kept. Each repeated step is a new attempt, so the old attempt stays in the `steps` table. The value is a step id, a phase name (every step of that phase and later ones), or a short name: `plan`, `build`, `gate`, `verify` or `review`. Until `factory run` exists the command's pipeline is the stub: the `implement` step in `building`, then `gating`, `verifying`, `reviewing` and `opening_pr`, which are only entered because they have no work yet. So `--from verify` is accepted on the real command, and restarts from the `verifying` phase. An unknown value is refused as `step_unknown` and names the valid steps and phases.
+`--from` runs the named step and every later step again, in the same worktree. Earlier `done` checkpoints are kept. Each repeated step is a new attempt, so the old attempt stays in the `steps` table. The value is a step id, a phase name (every step of that phase and later ones), or a short name: `plan`, `build`, `gate`, `verify` or `review`. The command's pipeline is still the stub: the `implement` step in `building`, then `gating`, `verifying`, `reviewing` and `opening_pr`, which are only entered because they have no work yet. So `--from verify` is accepted on the real command, and restarts from the `verifying` phase. An unknown value is refused as `step_unknown` and names the valid steps and phases.
 
 A run only goes forward: `--from` for a step in a phase the run already left is refused as `from_behind`. No backward move was added to `transition`, so to repeat an earlier phase, start from a run that stopped in or before it.
 

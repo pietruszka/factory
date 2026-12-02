@@ -41,12 +41,15 @@ interface RunBuildOptions {
 }
 
 const STOP_NEXT = 'gates, verifiers, review and PR are not built yet';
+const EVIDENCE_NEXT =
+  'The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then inspect the worktree; factory resume still runs the stub stages, so it cannot save the real diff.';
 
 /**
  * One builder step for an approved run in `awaiting_approval`: reads the plan, checks it can start, installs the
  * worktree once, runs the builder under write scope, writes `evidence/diff.patch` and stops the run `needs_human`.
  * Every exit throws: gates, verifiers, review and PR are not built yet. A failed install leaves the run in
- * `awaiting_approval`; `runSteps` is what moves it to `building`.
+ * `awaiting_approval`; `runSteps` is what moves it to `building`. A failure of the diff or of writing
+ * `evidence/diff.patch` also stops the run `needs_human`.
  */
 export async function runBuild(options: RunBuildOptions): Promise<never> {
   const { env, deps, log, reader, repo, ticket, runId, flow, checkout, config } = options;
@@ -125,12 +128,26 @@ export async function runBuild(options: RunBuildOptions): Promise<never> {
   }
 
   const baseCommit = String(reader.query('SELECT base_commit FROM runs WHERE run_id = ?', runId)[0]?.base_commit);
-  writeEvidenceDiff({
-    env,
-    repo,
-    ticket,
-    diff: worktreeDiff({ env, worktree, baseCommit, indexPath: join(bindings.writeScope.tempDir, 'evidence.index') }),
-  });
+  try {
+    writeEvidenceDiff({
+      env,
+      repo,
+      ticket,
+      diff: worktreeDiff({ env, worktree, baseCommit, indexPath: join(bindings.writeScope.tempDir, 'evidence.index') }),
+    });
+  } catch (error) {
+    const cause = error instanceof Error ? error.message : String(error);
+    transition(context, runId, 'needs_human');
+    log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: EVIDENCE_NEXT } });
+    throw new FactoryError({
+      code: 'evidence_diff_failed',
+      message: `The build of ${ticket} finished but its diff could not be saved: ${cause}`,
+      where: 'evidence/diff.patch',
+      next: EVIDENCE_NEXT,
+      nextCommand: `factory status ${ticket}`,
+      exitCode: EXIT_CODES.needsAttention,
+    });
+  }
   transition(context, runId, 'needs_human');
   log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: STOP_NEXT } });
   throw new FactoryError({

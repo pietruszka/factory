@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from 'node:child_process';
 
 export interface GitResult {
   ok: boolean;
@@ -19,6 +19,8 @@ export interface RunGitOptions {
   profile: GitProfile;
   /** Extra git variables such as `GIT_INDEX_FILE`. */
   extraEnv?: Readonly<Record<string, string>>;
+  /** Bytes for `spawnSync`. Absent leaves Node's 1 MiB default. */
+  maxBuffer?: number;
 }
 
 /**
@@ -35,7 +37,7 @@ export function runGit(
   const gitArgs = isolated ? ['-c', 'core.hooksPath=/dev/null', ...args] : [...args];
   const isolation: NodeJS.ProcessEnv = {};
   if (isolated) isolation.GIT_CONFIG_GLOBAL = '/dev/null';
-  const result = spawnSync('git', gitArgs, {
+  const spawnOptions: SpawnSyncOptionsWithStringEncoding = {
     cwd,
     encoding: 'utf8',
     env: {
@@ -46,7 +48,9 @@ export function runGit(
       ...isolation,
       ...options.extraEnv,
     },
-  });
+  };
+  if (options.maxBuffer !== undefined) spawnOptions.maxBuffer = options.maxBuffer;
+  const result = spawnSync('git', gitArgs, spawnOptions);
   const failed = result.error !== undefined || result.status !== 0;
   return {
     ok: !failed,
