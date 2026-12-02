@@ -66,7 +66,7 @@ Those paths are then appended to `protected_globs` for the build step. A path wi
 
 `frozen-tests.json` at the run-folder root stores each sha256, and one `frozen_tests` event is written. A later call does not rewrite the file. The files stay visible in the worktree.
 
-A criterion whose path is unusable, or is not a regular file, stops the run `needs_human` (`frozen_test_missing`). That stop does not name `factory resume`. A plan with only `manual` checks skips the step. `factory resume` still runs the stub stages and does not call `runBuild`. The AC verifier (M2-9), the test gate (M2-8), and the flow E red run are later.
+A criterion whose path is unusable, or is not a regular file, stops the run `needs_human` (`frozen_test_missing`). That stop does not name `factory resume`. A plan with only `manual` checks skips the step. `factory resume` still runs the stub stages and does not call `runBuild`. A fix step after a failed gate uses this same protected set. The AC verifier (M2-9) and the flow E red run are later.
 
 ## Tests
 

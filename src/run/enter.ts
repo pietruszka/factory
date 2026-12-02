@@ -4,6 +4,7 @@ import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import { FACTORY_INIT_COMMAND } from '../config/init-next.js';
+import type { GateRunner } from '../gates/gate.js';
 import type { Config } from '../config/schema.js';
 import type { CostOptions } from '../cost/types.js';
 import { openEventLog, openEventLogReadOnly, type EventLog, type EventLogReadOnly } from '../event-log/open.js';
@@ -15,7 +16,7 @@ import { resolveFactoryPaths } from '../platform/paths.js';
 import { writeContextPack } from '../plan/context-pack.js';
 import { preflight } from '../preflight/preflight.js';
 import type { ModelCatalogLoader } from '../preflight/models.js';
-import { runShellCommand } from '../ports/shell-command.js';
+import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
 import type { TicketSource } from '../ports/ticket-source.js';
 import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
@@ -52,6 +53,7 @@ interface EnterTicketOptions {
   loadCatalog: ModelCatalogLoader;
   writeScope?: WriteScopeOptions;
   installRun?: CommandRunner;
+  gateRun?: GateRunner;
   cost?: CostOptions;
 }
 
@@ -296,6 +298,7 @@ async function buildApproved(options: EnterTicketOptions, found: FoundRun, reade
       writeScope: options.writeScope,
       cost: options.cost,
       installRun: options.installRun ?? runShellCommand,
+      gateRun: options.gateRun ?? createGateCommandRunner(deps),
     });
   } finally {
     log.close();

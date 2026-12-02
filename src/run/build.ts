@@ -8,6 +8,7 @@ import type { Config } from '../config/schema.js';
 import type { CostOptions } from '../cost/types.js';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
+import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { builderPrompt } from '../plan/builder-prompt.js';
 import { validatePlan } from '../plan/contract.js';
@@ -22,6 +23,7 @@ import { worktreePath } from '../worktree/path.js';
 import { assertCanStart } from '../worktree/start.js';
 import type { WriteScopeConfig, WriteScopeOptions } from '../write-scope/types.js';
 import { runFrozenTests } from './frozen-tests.js';
+import { runGating } from './gating.js';
 
 interface RunBuildOptions {
   env: NodeJS.ProcessEnv;
@@ -39,17 +41,46 @@ interface RunBuildOptions {
   writeScope?: WriteScopeOptions;
   cost?: CostOptions;
   installRun: CommandRunner;
+  gateRun: GateRunner;
 }
 
-const STOP_NEXT = 'gates, verifiers, review and PR are not built yet';
+const STOP_NEXT = 'verifiers, review and PR are not built yet';
 const EVIDENCE_NEXT =
   'The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then inspect the worktree; factory resume still runs the stub stages, so it cannot save the real diff.';
 
+/** Writes `evidence/diff.patch` from the worktree. A failure stops the run `needs_human` as `evidence_diff_failed`. */
+function saveEvidence(options: RunBuildOptions, worktree: string, tempDir: string): void {
+  const { env, deps, log, reader, repo, ticket, runId } = options;
+  const baseCommit = String(reader.query('SELECT base_commit FROM runs WHERE run_id = ?', runId)[0]?.base_commit);
+  try {
+    writeEvidenceDiff({
+      env,
+      repo,
+      ticket,
+      diff: worktreeDiff({ env, worktree, baseCommit, indexPath: join(tempDir, 'evidence.index') }),
+    });
+  } catch (error) {
+    const cause = error instanceof Error ? error.message : String(error);
+    transition({ env, deps, log, reader }, runId, 'needs_human');
+    log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: EVIDENCE_NEXT } });
+    throw new FactoryError({
+      code: 'evidence_diff_failed',
+      message: `The build of ${ticket} finished but its diff could not be saved: ${cause}`,
+      where: 'evidence/diff.patch',
+      next: EVIDENCE_NEXT,
+      nextCommand: `factory status ${ticket}`,
+      exitCode: EXIT_CODES.needsAttention,
+    });
+  }
+}
+
 /**
  * One builder step for an approved run in `awaiting_approval`: reads the plan, checks it can start, installs the
- * worktree once, runs the builder under write scope, writes `evidence/diff.patch` and stops the run `needs_human`.
+ * worktree once, runs the builder under write scope and writes `evidence/diff.patch`. The gates then run after
+ * the diff; a failed gate returns to the builder at most twice (a fix that changed the tree writes the diff
+ * again), and a third failure stops the run. When the gates pass the run stops `needs_human`.
  * A plan with a test check runs write_tests first and freezes those files for the build step.
- * Every exit throws: gates, verifiers, review and PR are not built yet. A failed install leaves the run in
+ * Every exit throws: verifiers, review and PR are not built yet. A failed install leaves the run in
  * `awaiting_approval`; `runSteps` is what moves it to `building`. A failure of the diff or of writing
  * `evidence/diff.patch` also stops the run `needs_human`.
  */
@@ -156,32 +187,29 @@ export async function runBuild(options: RunBuildOptions): Promise<never> {
     });
   }
 
-  const baseCommit = String(reader.query('SELECT base_commit FROM runs WHERE run_id = ?', runId)[0]?.base_commit);
-  try {
-    writeEvidenceDiff({
-      env,
-      repo,
-      ticket,
-      diff: worktreeDiff({ env, worktree, baseCommit, indexPath: join(bindings.writeScope.tempDir, 'evidence.index') }),
-    });
-  } catch (error) {
-    const cause = error instanceof Error ? error.message : String(error);
-    transition(context, runId, 'needs_human');
-    log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: EVIDENCE_NEXT } });
-    throw new FactoryError({
-      code: 'evidence_diff_failed',
-      message: `The build of ${ticket} finished but its diff could not be saved: ${cause}`,
-      where: 'evidence/diff.patch',
-      next: EVIDENCE_NEXT,
-      nextCommand: `factory status ${ticket}`,
-      exitCode: EXIT_CODES.needsAttention,
-    });
-  }
+  saveEvidence(options, worktree, bindings.writeScope.tempDir);
+  const gated = await runGating({
+    env,
+    deps,
+    log,
+    reader,
+    repo,
+    ticket,
+    runId,
+    config,
+    worktree,
+    model,
+    runtime: bindings.runtime,
+    writeScope: { ...bindings.writeScope, config: buildConfig },
+    cost: bindings.cost,
+    gateRun: options.gateRun,
+  });
+  if (gated.fixed) saveEvidence(options, worktree, bindings.writeScope.tempDir);
   transition(context, runId, 'needs_human');
   log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: STOP_NEXT } });
   throw new FactoryError({
     code: 'build_done',
-    message: `Built ${ticket} (run ${runId}); it is needs_human. Gates, verifiers, review and PR are not built yet.`,
+    message: `Built ${ticket} (run ${runId}) and its gates passed; it is needs_human. Verifiers, review and PR are not built yet.`,
     where: 'build',
     next: STOP_NEXT,
     nextCommand: `factory status ${ticket}`,

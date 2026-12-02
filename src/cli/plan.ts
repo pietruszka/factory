@@ -1,6 +1,7 @@
 import { loadConfig } from '../config/load.js';
 import type { CostOptions } from '../cost/types.js';
 import type { EventLog } from '../event-log/open.js';
+import type { GateRunner } from '../gates/gate.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { loadModelCatalogFromCli, type ModelCatalogLoader } from '../preflight/models.js';
@@ -44,7 +45,7 @@ interface TicketEnterInput {
  * ports the options leave out. The one place `factory plan` and `factory run` resolve them, so they cannot drift.
  */
 export function ticketEnterOptions(
-  options: PlanCommandOptions & { installRun?: CommandRunner; cost?: CostOptions },
+  options: PlanCommandOptions & { installRun?: CommandRunner; gateRun?: GateRunner; cost?: CostOptions },
   { command, ticket, cwd, packageVersion }: TicketEnterInput,
 ) {
   const env = process.env;
@@ -69,6 +70,7 @@ export function ticketEnterOptions(
     loadCatalog: options.loadCatalog ?? ((clis, wanted) => loadModelCatalogFromCli(clis, wanted, env)),
     writeScope: options.writeScope,
     installRun: options.installRun,
+    gateRun: options.gateRun,
     cost: options.cost,
   };
 }

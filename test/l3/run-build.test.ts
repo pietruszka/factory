@@ -25,8 +25,8 @@ const STORED_TICKET = {
   labels: ['flow-a'],
 };
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
-const STOP_NEXT = 'gates, verifiers, review and PR are not built yet';
-const BUILT = 'Built FE-123 (run run-1); it is needs_human. Gates, verifiers, review and PR are not built yet.';
+const STOP_NEXT = 'verifiers, review and PR are not built yet';
+const BUILT = 'Built FE-123 (run run-1) and its gates passed; it is needs_human. Verifiers, review and PR are not built yet.';
 const EVIDENCE_NEXT =
   'The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then inspect the worktree; factory resume still runs the stub stages, so it cannot save the real diff.';
 const EVIDENCE_PREFIX = 'The build of FE-123 finished but its diff could not be saved:';
@@ -101,6 +101,7 @@ async function build(state: RunStateFixture, scenario: string, opts: { installEx
       order.push('install');
       return Promise.resolve({ exitCode: opts.installExitCode ?? 0 });
     },
+    gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
     cost: COST,
   });
   pointEnvAt(state);

@@ -21,7 +21,7 @@ const OUTSIDE_PLAN =
   '---\nallowed_paths:\n  - src/app.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "../outside.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nOutside.\n';
 const PACK =
   '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":2,"text":"Second criterion"}],"protected_globs":[]}\n';
-const BUILT = 'Built FE-123 (run run-1); it is needs_human. Gates, verifiers, review and PR are not built yet.';
+const BUILT = 'Built FE-123 (run run-1) and its gates passed; it is needs_human. Verifiers, review and PR are not built yet.';
 const STATUS = 'factory status FE-123';
 const TESTS_BREACH = 'The write_tests step for FE-123 stopped as breach.';
 const CHECK_NEXT = 'Check the run with `factory status FE-123`.';
@@ -161,6 +161,7 @@ async function run(state: RunStateFixture, scenarios: StepScenarios): Promise<{ 
     probe: probe(),
     loadCatalog: catalogSpy().loadCatalog,
     installRun: () => Promise.resolve({ exitCode: 0 }),
+    gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
     cost: COST,
   });
   pointEnvAt(state);
