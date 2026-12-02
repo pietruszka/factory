@@ -1,0 +1,214 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+
+import { createRunCommand } from '../../src/cli/run.js';
+import { renderModelsSectionYaml } from '../../src/config/models.js';
+import type { RunInput } from '../../src/event-log/open.js';
+import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import { createWorktree } from '../../src/worktree/create.js';
+import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
+import { catalogSpy, probe } from '../support/preflight.js';
+import { pointEnvAt } from '../support/resume.js';
+import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+
+const PLAN_BODY =
+  '---\nallowed_paths:\n  - src/todos.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/example.test.ts::example criterion"\n  - ac: 2\n    test: "test/example.test.ts::another criterion"\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n';
+const PACK = '{"criteria":[{"ac":1,"text":"Example criteria"}],"protected_globs":[]}\n';
+const STORED_DIGEST = '681db3c98a256778211c5b3f18336dfc4f182b05ebd573df3040f4282a1a2ac5';
+const STORED_TICKET = {
+  key: 'FE-123',
+  summary: 'Example summary',
+  description: 'Example description.',
+  acceptanceCriteria: 'Given a run folder, intake writes ticket.json.',
+  status: 'To Do',
+  labels: ['flow-a'],
+};
+const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
+const STOP_NEXT = 'gates, verifiers, review and PR are not built yet';
+const BUILT = 'Built FE-123 (run run-1); it is needs_human. Gates, verifiers, review and PR are not built yet.';
+
+let previousFactoryHome: string | undefined;
+let previousHome: string | undefined;
+
+beforeEach(() => {
+  previousFactoryHome = process.env.FACTORY_HOME;
+  previousHome = process.env.HOME;
+});
+
+afterEach(async () => {
+  const saved: Array<[string, string | undefined]> = [
+    ['FACTORY_HOME', previousFactoryHome],
+    ['HOME', previousHome],
+  ];
+  for (const [name, value] of saved) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  await cleanupRunStateTest();
+});
+
+const repoYaml = (state: RunStateFixture): string => join(state.fx.sb.home, 'repos', 'example-frontend.yaml');
+
+/** Makes preflight pass: a lockfile, the three scripts, `gates_cwd`, and the model roles in the global config. */
+function readyRepo(state: RunStateFixture): void {
+  writeFileSync(join(state.fx.repo.path, 'package-lock.json'), '');
+  writeFileSync(
+    join(state.fx.repo.path, 'package.json'),
+    `${JSON.stringify({ name: 'example-frontend', private: true, scripts: { lint: 'eslint .', typecheck: 'tsc --noEmit', test: 'vitest run' } }, null, 2)}\n`,
+  );
+  appendFileSync(repoYaml(state), 'gates_cwd: .\n');
+  appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
+}
+
+/** An approved plan, an unchanged ticket, a worktree and `awaiting_approval`, ready for `factory run`. */
+function arrange(opts: { run?: Partial<RunInput>; repoAppend?: string } = {}): RunStateFixture {
+  const state = runStateFixture(opts.run === undefined ? {} : { run: opts.run });
+  pointEnvAt(state);
+  readyRepo(state);
+  if (opts.repoAppend !== undefined) appendFileSync(repoYaml(state), opts.repoAppend);
+  writeFileSync(join(state.runFolder, 'plan.md'), PLAN_BODY);
+  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'context', 'pack.json'), PACK);
+  writeFileSync(
+    join(state.runFolder, 'ticket.json'),
+    `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
+  );
+  injectApproval(state);
+  createWorktree(state.fx.options());
+  state.arrange('awaiting_approval');
+  return state;
+}
+
+/** `factory run FE-123` playing `scenario`. `order` collects 'install' and 'build' in the order they happen. */
+async function build(state: RunStateFixture, scenario: string, opts: { installExitCode?: number } = {}) {
+  const order: string[] = [];
+  const installs: Array<{ command: string; cwd: string }> = [];
+  const worker = state.scenarioRuntime(scenario, () => {
+    order.push('build');
+  });
+  const command = createRunCommand({
+    deps: state.fx.deps,
+    source: createRecordingTicketSource({ tickets: { 'FE-123': STORED_TICKET } }),
+    runtime: () => worker.runtime,
+    probe: probe(),
+    loadCatalog: catalogSpy().loadCatalog,
+    installRun: (installCommand, options) => {
+      installs.push({ command: installCommand, cwd: options.cwd });
+      order.push('install');
+      return Promise.resolve({ exitCode: opts.installExitCode ?? 0 });
+    },
+    cost: COST,
+  });
+  pointEnvAt(state);
+  const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
+  return { result, requests: worker.requests, installs, order };
+}
+
+function expectStop(result: CliRun, expected: { exit: number; code: string; message: string; nextCommand?: string }): void {
+  expect(result.exitCode, result.stderr).toBe(expected.exit);
+  const envelope = parseEnvelope(result);
+  expect(envelope.errors[0]).toMatchObject({ code: expected.code, message: expected.message });
+  if (expected.nextCommand !== undefined) expect(envelope.next_command).toBe(expected.nextCommand);
+}
+
+const diffPath = (state: RunStateFixture): string => join(state.runFolder, 'evidence', 'diff.patch');
+
+describe('factory run build stage', () => {
+  test('factory run installs once and starts the builder', async () => {
+    const state = arrange();
+
+    const { requests, installs, order } = await build(state, 'build-edit');
+
+    expect(installs).toEqual([{ command: 'make install-deps', cwd: state.worktree }]);
+    expect(state.rows("SELECT status, payload_json FROM events WHERE type = 'worktree_install' ORDER BY id")).toMatchObject([
+      { status: 'ok', payload_json: expect.stringContaining('"exit_code":0') },
+    ]);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      role: 'builder',
+      stepId: 'build',
+      model: 'gpt-5.3-codex-high',
+      cwd: state.worktree,
+    });
+    expect(requests[0]?.prompt).toContain('Change only allowed paths, write no plan.md in the worktree.');
+    expect(requests[0]?.prompt).toContain('src/todos.ts');
+    expect(order).toEqual(['install', 'build']);
+  });
+
+  test('a protected edit ends the run as breach', async () => {
+    const state = arrange({ repoAppend: 'protected_globs:\n  - README.md\n' });
+
+    const { result, requests } = await build(state, 'scope-builder');
+
+    expectStop(result, {
+      exit: 3,
+      code: 'build_breach',
+      message: 'The build step for FE-123 stopped as breach.',
+      nextCommand: 'factory status FE-123',
+    });
+    expect(state.status()).toBe('breach');
+    expect(requests).toHaveLength(1);
+    const rows = state.rows('SELECT item, ok FROM check_rows ORDER BY id').map((row) => ({
+      item: String(row.item),
+      ok: Number(row.ok) === 1,
+    }));
+    expect(rows).toContainEqual({ item: 'README.md', ok: false });
+    expect(existsSync(diffPath(state))).toBe(false);
+  });
+
+  test('a builder over the dollar cap stops budget and keeps the worktree', async () => {
+    const state = arrange({ run: { cap_usd_effective: 5 } });
+
+    const { result } = await build(state, 'build-over-cap');
+
+    expectStop(result, {
+      exit: 1,
+      code: 'build_stopped',
+      message: 'The build step for FE-123 stopped as budget.',
+      nextCommand: 'factory status FE-123',
+    });
+    expect(state.status()).toBe('budget');
+    expect(existsSync(state.worktree)).toBe(true);
+  });
+
+  test('a clean build writes the diff and stops needs_human', async () => {
+    const state = arrange();
+
+    const { result } = await build(state, 'build-edit');
+
+    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: 'factory status FE-123' });
+    expect(state.status()).toBe('needs_human');
+    const diff = readFileSync(diffPath(state), 'utf8');
+    expect(diff).toContain('src/app.ts');
+    // The untracked file is in the patch: it is not in the worktree commit.
+    expect(diff).toContain('src/new-file.ts');
+    expect(diff.endsWith('\n')).toBe(true);
+    expect(state.rows("SELECT payload_json FROM events WHERE type = 'run_stop' ORDER BY id").map((row) => JSON.parse(String(row.payload_json)))).toEqual([
+      { next: STOP_NEXT },
+    ]);
+  });
+
+  test('a failed install stays awaiting_approval and does not start the builder', async () => {
+    const state = arrange();
+
+    const { result, requests } = await build(state, 'build-edit', { installExitCode: 1 });
+
+    expectStop(result, {
+      exit: 2,
+      code: 'worktree_install_failed',
+      message: 'The install command exited with code 1.',
+    });
+    expect(state.status()).toBe('awaiting_approval');
+    expect(requests).toHaveLength(0);
+  });
+
+  test('install uses the install string from the config', async () => {
+    const state = arrange();
+    writeFileSync(repoYaml(state), readFileSync(repoYaml(state), 'utf8').replace('make install-deps', 'make other'));
+
+    const { installs } = await build(state, 'build-edit');
+
+    expect(installs).toEqual([{ command: 'make other', cwd: state.worktree }]);
+  });
+});

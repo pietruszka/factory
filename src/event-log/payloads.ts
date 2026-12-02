@@ -45,6 +45,11 @@ export const EVENT_PAYLOAD_SCHEMAS = {
   }),
   draft_pr: z.strictObject({
     number: z.number().int().min(1),
+    url: text.optional(),
+  }),
+  ticket_check: z.strictObject({
+    ok: z.boolean(),
+    changed: z.array(z.string()),
   }),
   retention_cleaned: z.strictObject({
     run_folder: text,

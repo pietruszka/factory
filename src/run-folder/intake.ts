@@ -1,15 +1,61 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 
 import { FactoryError } from '../platform/errors.js';
 import type { Ticket, TicketSource } from '../ports/ticket-source.js';
 import { existingRunFolder, writeSecureFile } from './files.js';
+import { runFolderPath } from './path.js';
 
 export interface IntakeTicketOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
   ticket: string;
   source: TicketSource;
+}
+
+interface ReadTicketSnapshotOptions {
+  env: NodeJS.ProcessEnv;
+  repo: string;
+  ticket: string;
+}
+
+// Not strict: `intakeTicket` also writes `hash.algorithm`.
+const ticketSnapshotSchema = z.object({
+  ticket: z.object({
+    key: z.string(),
+    summary: z.string(),
+    description: z.string(),
+    acceptanceCriteria: z.string(),
+    status: z.string(),
+    labels: z.array(z.string()).optional(),
+    links: z.array(z.string()).optional(),
+  }),
+  hash: z.object({ digest: z.string() }),
+});
+
+/** The four fields `countedDigest` hashes. */
+const COUNTED_FIELDS = ['summary', 'description', 'acceptanceCriteria', 'status'] as const;
+
+/** Names of the counted fields that differ between the stored and the fresh ticket. */
+export function changedTicketFields(stored: Ticket, fresh: Ticket): string[] {
+  return COUNTED_FIELDS.filter((field) => stored[field] !== fresh[field]);
+}
+
+/** The stored ticket and its digest from `ticket.json`, or undefined when the file is absent, not JSON, or not that shape. */
+export function readTicketSnapshot({
+  env,
+  repo,
+  ticket,
+}: ReadTicketSnapshotOptions): { ticket: Ticket; hash: { digest: string } } | undefined {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(join(runFolderPath(env, repo, ticket), 'ticket.json'), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  return ticketSnapshotSchema.safeParse(raw).data;
 }
 
 /** Hashes the counted fields only: sorted keys, no whitespace, strings untouched (as `canonicalJson` in config). */

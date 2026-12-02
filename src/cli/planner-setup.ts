@@ -19,6 +19,7 @@ import type { PlanCommandOptions } from './plan.js';
 interface PlannerModelOptions {
   config: Config;
   model?: string;
+  role?: 'planner' | 'builder';
 }
 
 interface PlannerBindingsOptions {
@@ -46,14 +47,14 @@ function defaultWriteScope(env: NodeJS.ProcessEnv, config: Config): WriteScopeOp
   return { config: { protected_globs, role_write_globs, snapshot_ignore }, tempDir };
 }
 
-/** The planner model: the injected one, else the configured one. A missing model is `model_missing`. */
-export function plannerModel({ config, model }: PlannerModelOptions): string {
-  const chosen = model ?? config.models.planner?.model;
+/** The model of `role` (the planner by default): the injected one, else the configured one. A missing model is `model_missing`. */
+export function plannerModel({ config, model, role = 'planner' }: PlannerModelOptions): string {
+  const chosen = model ?? config.models[role]?.model;
   if (chosen === undefined) {
     throw refused({
       code: 'model_missing',
-      message: 'No planner model is configured.',
-      where: 'models.planner',
+      message: `No ${role} model is configured.`,
+      where: `models.${role}`,
       next: MODEL_MISSING_NEXT,
       nextCommand: FACTORY_INIT_COMMAND,
     });

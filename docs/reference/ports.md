@@ -139,4 +139,4 @@ Local `git` is allowed. So are the spawn sites that existed before this ticket: 
 
 ## Deferred
 
-The read side of the gh adapter is in [Code host](#code-host). Still deferred: gh writes (push, open, comment, merge, approve — they come with draft pull requests), the screenshot, pixel-diff and region-judge ports, and moving git, install, preflight, probe and version-check onto `Spawner`. File `chmod` also stays outside `Platform`.
+The read side of the gh adapter is in [Code host](#code-host). Still deferred: gh writes (push, open, comment, merge, approve — they come with draft pull requests), the screenshot, pixel-diff and region-judge ports, and moving git, install, preflight, probe and version-check onto `Spawner`. The production install runner is `runShellCommand` in `src/ports/shell-command.ts`; `installWorktree` still takes `run` from the caller. File `chmod` also stays outside `Platform`.

@@ -1,0 +1,144 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { EXIT_CODES } from '../cli/exit-codes.js';
+import type { PlanCommandOptions } from '../cli/plan.js';
+import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
+import type { Config } from '../config/schema.js';
+import type { CostOptions } from '../cost/types.js';
+import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
+import type { Deps } from '../platform/deps.js';
+import { FactoryError, refused } from '../platform/errors.js';
+import { builderPrompt } from '../plan/builder-prompt.js';
+import { validatePlan } from '../plan/contract.js';
+import { readContextPack } from '../plan/context-pack.js';
+import { writeEvidenceDiff } from '../run-folder/evidence.js';
+import { runFolderPath } from '../run-folder/path.js';
+import { runSteps } from '../run-state/step-runner.js';
+import { transition } from '../run-state/transition.js';
+import { worktreeDiff } from '../worktree/diff.js';
+import { installWorktree, type CommandRunner } from '../worktree/install.js';
+import { worktreePath } from '../worktree/path.js';
+import { assertCanStart } from '../worktree/start.js';
+import type { WriteScopeOptions } from '../write-scope/types.js';
+
+interface RunBuildOptions {
+  env: NodeJS.ProcessEnv;
+  deps: Deps;
+  log: EventLog;
+  reader: EventLogReadOnly;
+  repo: string;
+  ticket: string;
+  runId: string;
+  flow: string;
+  checkout: string;
+  config: Config;
+  runtime?: PlanCommandOptions['runtime'];
+  model?: string;
+  writeScope?: WriteScopeOptions;
+  cost?: CostOptions;
+  installRun: CommandRunner;
+}
+
+const STOP_NEXT = 'gates, verifiers, review and PR are not built yet';
+
+/**
+ * One builder step for an approved run in `awaiting_approval`: reads the plan, checks it can start, installs the
+ * worktree once, runs the builder under write scope, writes `evidence/diff.patch` and stops the run `needs_human`.
+ * Every exit throws: gates, verifiers, review and PR are not built yet. A failed install leaves the run in
+ * `awaiting_approval`; `runSteps` is what moves it to `building`.
+ */
+export async function runBuild(options: RunBuildOptions): Promise<never> {
+  const { env, deps, log, reader, repo, ticket, runId, flow, checkout, config } = options;
+  const context = { env, deps, log, reader };
+
+  const pack = readContextPack({ env, repo, ticket });
+  if (pack === undefined) {
+    throw refused({
+      code: 'pack_missing',
+      message: `Run ${runId} has no readable context pack, so the plan cannot be checked.`,
+      where: join(runFolderPath(env, repo, ticket), 'context', 'pack.json'),
+      next: `Run \`factory plan ${ticket}\` again.`,
+      nextCommand: `factory plan ${ticket}`,
+    });
+  }
+  const planPath = join(runFolderPath(env, repo, ticket), 'plan.md');
+  const verdict = validatePlan({
+    markdown: readFileSync(planPath, 'utf8'),
+    criteria: pack.criteria,
+    protectedGlobs: pack.protectedGlobs,
+  });
+  if (!verdict.ok) {
+    throw refused({
+      code: 'plan_invalid',
+      message: verdict.error,
+      where: 'plan.md',
+      next: `Fix plan.md, then run \`factory approve ${ticket}\` again.`,
+      nextCommand: `factory approve ${ticket}`,
+    });
+  }
+  const { allowed_paths: allowedPaths, deny_paths: denyPaths } = verdict.plan;
+  const model = plannerModel({ config, model: options.model, role: 'builder' });
+  // Before the install: a successful install is permanent, so a refusal after it could not be retried cleanly.
+  assertCanStart({ reader, runId, allowedPaths });
+
+  const worktree = worktreePath(env, repo, ticket);
+  await installWorktree({ env, deps, log, reader, runId, repoPath: checkout, path: worktree, run: options.installRun });
+
+  const bindings = plannerBindings({
+    env,
+    deps,
+    config,
+    flow,
+    log,
+    runtime: options.runtime,
+    writeScope: options.writeScope,
+    cost: options.cost,
+  });
+  const outcome = await runSteps({
+    ...context,
+    runtime: bindings.runtime,
+    runId,
+    phase: 'building',
+    cwd: worktree,
+    writeScope: bindings.writeScope,
+    cost: bindings.cost,
+    steps: [
+      {
+        stepId: 'build',
+        role: 'builder',
+        model,
+        prompt: builderPrompt({ planPath, packPath: pack.path, allowedPaths, denyPaths }),
+        readOnly: false,
+      },
+    ],
+  });
+  if (outcome.status !== 'building') {
+    throw new FactoryError({
+      code: outcome.status === 'breach' ? 'build_breach' : 'build_stopped',
+      message: `The build step for ${ticket} stopped as ${outcome.status}.`,
+      where: 'build',
+      next: `Check the run with \`factory status ${ticket}\`.`,
+      nextCommand: `factory status ${ticket}`,
+      exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
+    });
+  }
+
+  const baseCommit = String(reader.query('SELECT base_commit FROM runs WHERE run_id = ?', runId)[0]?.base_commit);
+  writeEvidenceDiff({
+    env,
+    repo,
+    ticket,
+    diff: worktreeDiff({ env, worktree, baseCommit, indexPath: join(bindings.writeScope.tempDir, 'evidence.index') }),
+  });
+  transition(context, runId, 'needs_human');
+  log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: STOP_NEXT } });
+  throw new FactoryError({
+    code: 'build_done',
+    message: `Built ${ticket} (run ${runId}); it is needs_human. Gates, verifiers, review and PR are not built yet.`,
+    where: 'build',
+    next: STOP_NEXT,
+    nextCommand: `factory status ${ticket}`,
+    exitCode: EXIT_CODES.needsAttention,
+  });
+}
