@@ -11,6 +11,7 @@ import { killCommand } from './kill.js';
 import { planCommand } from './plan.js';
 import { resumeCommand } from './resume.js';
 import { reviseCommand } from './revise.js';
+import { runCommand } from './run.js';
 import { statusCommand } from './status.js';
 
 type ParsedValues = ReturnType<typeof parseArgs>['values'];
@@ -96,6 +97,7 @@ export const defaultCommands: CommandTable = {
   init: initCommand,
   kill: killCommand,
   plan: planCommand,
+  run: runCommand,
   approve: approveCommand,
   revise: reviseCommand,
   resume: resumeCommand,

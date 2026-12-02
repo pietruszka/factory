@@ -20,6 +20,7 @@ factory <command> [arguments] [--json]
 | `init` | Writes a starter `config.yaml` and a starter repo config for the current checkout, never over an existing file. See [factory init](#factory-init). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
 | `plan <ticket>` | Classifies the ticket, then for flow A at T0 or T1 runs preflight, reads the ticket into a snapshot, makes the worktree and runs the plan step, and stops at `awaiting_approval`. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
+| `run <ticket>` | Plans a ticket that has no run. On an `awaiting_approval` run it checks the approval, re-reads the ticket, runs preflight, installs once and runs one builder step, then stops `needs_human`. A `passed` run is refused with its draft PR number. See [factory run](#factory-run-ticket). | yes |
 | `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>` and `--cap +$N`; `--approve` and `--changes` are aliases of `approve` and `revise`. See [factory resume](/reference/resume). | yes |
@@ -142,6 +143,30 @@ flowchart TB
 
 Blue is factory code, violet is the planner, teal is a decision, green is success and red is a stop.
 
+### `factory run <ticket>`
+
+```sh
+cd path/to/example-frontend
+factory run FE-123
+```
+
+`run` is the one entry for a ticket. `factory plan` stays a thin wrapper over the same plan path, so a planning run of `plan` and of `run` leave the same rows, events and `plan.md` apart from ids and times. `run` looks at the latest run of the repo and ticket:
+
+| Latest run | What `run` does |
+| --- | --- |
+| none, `refused` or `breach` | Plans, as `factory plan` does, and stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. |
+| `awaiting_approval` | Checks the approval, re-reads the ticket, runs preflight, then builds once (below). |
+| `passed` | Refuses as `run_passed` (exit 2) and names the draft pull request number, and its url when the `draft_pr` row has one. It starts no worker and writes no run. |
+| any other open status | Refuses as `run_active` (exit 2); `next_command` is `factory resume <ticket>`. |
+
+`factory approve` only records the approval; `factory run` is what builds. On an `awaiting_approval` run the gates run in this order, and a refusal leaves the status at `awaiting_approval`:
+
+1. The approval must match the current `plan.md`: `approval_missing` or `plan_changed_since_approval`.
+2. `ticket.json` must exist, and the ticket re-read from the ticket system must hash like it. A change is `ticket_changed`, the message names the counted fields (`summary`, `description`, `acceptanceCriteria`, `status`) that differ, and one `ticket_check` event `{ ok: false, changed }` is written. A missing or unreadable snapshot is `ticket_snapshot_missing`.
+3. [Preflight](/reference/preflight) runs once more, before any worker. A drift is `config_drift`.
+
+The build then reads the plan and the context pack, checks that the run may start (`worktree_busy`, `worktree_overlap`), runs the repo's `install` command once in the worktree (the command comes from the repo config and runs through the shell with the caller's permissions: the repo config is trusted, and the install is not sandboxed), and runs one builder step (step id `build`, role `builder`) under write scope and the run's caps. A clean step writes `evidence/diff.patch` (the worktree against the run's base commit, untracked files included), moves the run to `needs_human` and exits 1 as `build_done`: gates, verifiers, review and the draft pull request are not built yet. A `breach` is `build_breach` (exit 3). Any other stop, `budget` and `timeout` included, is `build_stopped` (exit 1) and keeps the worktree. A failed install is `worktree_install_failed`, and the run stays `awaiting_approval` so the command can be run again.
+
 ### `factory resume <ticket>`
 
 ```sh
@@ -235,7 +260,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `unknown_command` | 2 | The command is not in the table | run `factory help` |
 | `unknown_flag` | 2 | A flag the command does not accept | run `factory help` |
 | `invalid_usage` | 2 | Another argument problem, for example a stray argument or a second ticket for `status` | run `factory help` |
-| `ticket_invalid` | 2 | `kill`, `plan`, `approve`, `revise`, `resume` or `status` got a ticket that is not a slug, or the `acli` read got a key that is not a Jira key | pass a ticket key such as `FE-123` |
+| `ticket_invalid` | 2 | `kill`, `plan`, `run`, `approve`, `revise`, `resume` or `status` got a ticket that is not a slug, or the `acli` read got a key that is not a Jira key | pass a ticket key such as `FE-123` |
 | `checkout_invalid` | 2 | `kill`, `plan`, `approve`, `revise` or `resume` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
 | `ticket_source_missing` | 2 | `plan` could not start `acli`; nothing was started | install acli, then run `factory plan` again |
 | `ticket_source_unauthenticated` | 2 | `acli` is not signed in to Jira; nothing was started | run `acli jira auth login` yourself, then run `factory plan` again |
@@ -243,12 +268,12 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `ticket_unreadable` | 2 | The `acli` response was not a ticket factory can map; nothing was started | check that `acli` can show the ticket, then run `factory plan <ticket>` again |
 | `route_refused` | 2 | `plan` refused the route: `risk_tiers` is empty or missing, tier T2, or a flow M2 does not run; no worktree was made | the line in `next`; for `risk_tiers`, run `factory init` |
 | `route_questions` | 1 | `plan` found empty acceptance criteria; the message holds three questions | answer them on the ticket, then plan again |
-| `plan_invalid` | 1 | `plan.md` failed the plan contract twice; the message names the key, path or criterion. `factory approve` refuses an invalid plan with the same code and exit 2 | read the error, then run `factory plan <ticket>` (or `factory revise <ticket>`) again |
+| `plan_invalid` | 1 | `plan.md` failed the plan contract twice; the message names the key, path or criterion. `factory approve` and the build of `factory run` refuse an invalid plan with the same code and exit 2 | read the error, then run `factory plan <ticket>` (or `factory revise <ticket>`) again |
 | `plan_stopped` | 1 | The plan step stopped before approval | `factory status <ticket>` |
 | `plan_breach` | 3 | The plan step stopped as `breach` | `factory status <ticket>` |
 | `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | run `factory init` |
 | `config_missing` | 2 | `<home>/config.yaml` does not exist | run `factory init` |
-| `model_missing` | 2 | `plan` found no planner model in the config | run `factory init` |
+| `model_missing` | 2 | `plan`, or the planning path of a first `run`, found no planner model in the config, or the build of `run` no builder model | run `factory init` |
 | `init_present` | 2 | `init` wrote nothing because the files are already there | edit the existing files; `init` never overwrites |
 | `run_not_found` | 2 | No running or stopped run for that repo and ticket (`approve` and `revise` too); nothing was signalled or written | check the ticket and the checkout |
 | `run_not_resumable` | 2 | `resume` on a run that is `passed`, `refused` or `breach`; nothing was started | start a new run for the ticket |
@@ -257,11 +282,19 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `cap_invalid` | 2 | `resume --cap` is not a plus sign and a dollar amount above zero | pass `--cap "+$2"` |
 | `cap_reached` | 2 | `resume` on a run whose spend already reaches its dollar cap; the message names the amount spent | pass `--cap "+$N"` |
 | `worktree_missing` | 2 | `resume` found no worktree for the run; none is created | restore the worktree or start a new run |
-| `approval_missing` | 2 | `resume` of a run that has not reached building and has no recorded approval | record an approval first |
-| `plan_changed_since_approval` | 2 | `resume` of a run that has not reached building, whose `plan.approved` or `approvals` row does not match the current `plan.md` | `factory approve <ticket>` |
+| `approval_missing` | 2 | `resume`, or `run` on an `awaiting_approval` run, that has no recorded approval | record an approval first (`factory approve <ticket>`) |
+| `plan_changed_since_approval` | 2 | `resume`, or `run` on an `awaiting_approval` run, whose `plan.approved` or `approvals` row does not match the current `plan.md` | `factory approve <ticket>` |
+| `run_passed` | 2 | `run` on a run that already `passed`; the message names the draft pull request number, and its url when stored | none; no run is started |
+| `run_active` | 2 | `run` on an open run that is not `awaiting_approval` | `factory resume <ticket>` |
+| `ticket_changed` | 2 | `run` re-read the ticket and a counted field differs from `ticket.json`; the message names the fields | `factory plan <ticket>` |
+| `ticket_snapshot_missing` | 2 | `run` found no readable `ticket.json` | `factory plan <ticket>` |
+| `build_done` | 1 | The build step ended clean; the run is `needs_human` and `evidence/diff.patch` is written | `factory status <ticket>` |
+| `build_stopped` | 1 | The build step stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
+| `build_breach` | 3 | The build step stopped as `breach` | `factory status <ticket>` |
+| `evidence_diff_failed` | 2 | git could not write the build diff | check the worktree, then run `factory run` again |
 | `not_awaiting_approval` | 2 | `approve` or `revise` on a run that is not `awaiting_approval`; nothing was written | `factory status <ticket>` |
 | `plan_missing` | 2 | `approve` or `revise` found no run-folder `plan.md` | `factory plan <ticket>` |
-| `pack_missing` | 2 | `approve` or `revise` found no readable `context/pack.json` | `factory plan <ticket>` |
+| `pack_missing` | 2 | `approve`, `revise` or the build of `run` found no readable `context/pack.json` | `factory plan <ticket>` |
 | `plan_not_approvable` | 2 | `approve` on a plan with a blocking question; the message lists the questions | `factory revise <ticket> --changes "..."` |
 | `client_invalid` | 2 | `approve --client` is not 1 to 32 characters of letters, digits, `.`, `_` or `-`, starting with a letter or digit | pass for example `--client opencode` |
 | `changes_missing` | 2 | `revise` got no `--changes` text, or only blanks | pass `--changes "..."` |

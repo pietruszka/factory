@@ -53,7 +53,7 @@ An active run is a row in `runs` whose status is not `passed`, `refused` or `bre
 
 `installWorktree` runs the merged config's `install` string with cwd at the worktree root. It is separate from `createWorktree` so a run can create the worktree at start and install after the plan is approved.
 
-- The command goes through `run`, a `(command, { cwd }) => Promise<{ exitCode }>` the caller supplies. The module has no default runner and never runs `npm ci` itself.
+- The command goes through `run`, a `(command, { cwd }) => Promise<{ exitCode }>` the caller supplies. The module has no default runner and never runs `npm ci` itself. `factory run` calls it once, after `assertCanStart`, with `runShellCommand` in production.
 - A `worktree_install` event records `started_at` and `ended_at` from `Deps`, so the time can count toward the run's wall-clock cap later. Its `status` is `ok` or `failed`, and its payload is `{ path, exit_code }`. A runner that throws is recorded as `failed` too.
 - A second install on the same worktree for the same run is refused once one has succeeded. A failed install may be retried.
 

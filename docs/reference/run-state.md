@@ -5,7 +5,7 @@ description: The run state machine and step runner - statuses, legal transitions
 
 # Run state (FAC-20)
 
-A run is always in exactly one status. This page covers the code that moves it between statuses and runs worker steps with checkpoints. The code is `src/run-state/`. It is a library: there is no `factory run` command yet. [`factory status`](/reference/status) only reads runs and shows a run whose process is gone as stale without changing its status. [`factory kill`](/reference/kill) moves a run to `killed` through `transition`, and [`factory resume`](/reference/resume) continues a stopped run from its checkpoints.
+A run is always in exactly one status. This page covers the code that moves it between statuses and runs worker steps with checkpoints. The code is `src/run-state/`. It is a library; [`factory run`](/reference/cli#factory-run-ticket) is the command that plans a ticket, or builds it once the plan is approved. On an `awaiting_approval` run, `factory run` calls `assertApprovalCurrent`, then `assertTicketUnchanged`, then `preflight`, and does not change the status when one of them refuses. Its build step has the step id `build` and the role `builder`, and a clean step stops the run at `needs_human`. [`factory status`](/reference/status) only reads runs and shows a run whose process is gone as stale without changing its status. [`factory kill`](/reference/kill) moves a run to `killed` through `transition`, and [`factory resume`](/reference/resume) continues a stopped run from its checkpoints.
 
 `transition` is the only production writer of `runs.status`. It calls the storage helper `updateRunStatus` from the [event log](/reference/event-log) after it has checked that the move is legal. The storage helper itself still accepts any known status; tests may use it to arrange a state, production code must not.
 
@@ -87,5 +87,5 @@ The `preflight` library in [Preflight](/reference/preflight) checks a run in `pr
 
 ## Deferred
 
-- The `factory` commands `run` and `outcome` (`plan` is in [the CLI page](/reference/cli#factory-plan-ticket), `kill` in [factory kill](/reference/kill), `resume` in [factory resume](/reference/resume), `status` in [factory status](/reference/status)). `factory plan` does the ticket intake and moves the run to `routing` as flow A; a flow classifier, real gates, verifiers, reviewer and opening a draft pull request stay deferred.
-- A later build path will call the existing `assertTicketUnchanged` with the stored `ticket.json` snapshot; `factory plan` and `runStubBuild` do not call it.
+- The `factory` command `outcome` (`plan` and `run` are in [the CLI page](/reference/cli#factory-plan-ticket), `kill` in [factory kill](/reference/kill), `resume` in [factory resume](/reference/resume), `status` in [factory status](/reference/status)). `factory plan` does the ticket intake and moves the run to `routing` as flow A; a flow classifier, real gates, verifiers, reviewer and opening a draft pull request stay deferred.
+- `factory run` calls `assertTicketUnchanged` with the stored `ticket.json` snapshot; `factory plan` and `runStubBuild` do not call it.

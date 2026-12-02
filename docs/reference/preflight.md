@@ -5,7 +5,7 @@ description: The unified preflight library - Node and git versions, config drift
 
 # Preflight (FAC-26)
 
-`preflight` in `src/preflight/preflight.ts` is a library that must pass before any agent call. There is no `factory preflight` command yet, and `factory run` does not call it yet. `npm run preflight` is unchanged: it stays the model-only check (see [Model IDs by role](/reference/models#preflight-gates-nfr-45)).
+`preflight` in `src/preflight/preflight.ts` is a library that must pass before any agent call. There is no `factory preflight` command. `factory run` calls it on a new run, and again before a build. `npm run preflight` is unchanged: it stays the model-only check (see [Model IDs by role](/reference/models#preflight-gates-nfr-45)).
 
 It starts no agent CLI, runs no `install` or gate command, makes no network call and spends nothing. Everything it reads is local: the config files, `package.json`, lockfiles and the version probe. The model catalog and the Node and git probe are injected. That is how it stays well inside the 5 s of NFR-44, by construction rather than by a timing test.
 
@@ -47,7 +47,7 @@ Pass `run: { context, runId }` for a run in `preflight` (see [Run state](/refere
 
 - `status` is `ok` or `failed`. The `payload` holds `ok`, `checks` (the checks that passed before the result) and, on failure, `failed` with the error `code` and `where`.
 - `cost_usd` and all token columns are empty: preflight spends nothing, so there is no zero to record.
-- A pass leaves the stored status as `preflight`. `factory run` will move it on later.
+- A pass leaves the stored status as `preflight`. A pass on a run that is already past `preflight` (the build call of `factory run`) leaves that status.
 - A `config_drift` failure moves the run to `config_drift` with `transition`. The run is resumable once the config is fixed.
 - A toolchain, model or `protected_folder` failure moves the run to `refused`, which frees the one-active-run slot.
 - A config load failure (`repo_config_missing` and the like) records the event and leaves the status alone.
@@ -57,4 +57,4 @@ Without `run`, the checks run and nothing is written.
 
 ## Not in this ticket
 
-A `factory preflight` command, calling it from `factory run`, base branch and Jira project checks, CLI version and rate-table age checks, a live OpenCode linked-worktree probe, and any run of `install` or the gates.
+A `factory preflight` command, base branch and Jira project checks, CLI version and rate-table age checks, a live OpenCode linked-worktree probe, and any run of `install` or the gates.
