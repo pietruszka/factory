@@ -27,6 +27,9 @@ const STORED_TICKET = {
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
 const STOP_NEXT = 'gates, verifiers, review and PR are not built yet';
 const BUILT = 'Built FE-123 (run run-1); it is needs_human. Gates, verifiers, review and PR are not built yet.';
+const EVIDENCE_NEXT =
+  'The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then inspect the worktree; factory resume still runs the stub stages, so it cannot save the real diff.';
+const EVIDENCE_PREFIX = 'The build of FE-123 finished but its diff could not be saved:';
 
 let previousFactoryHome: string | undefined;
 let previousHome: string | undefined;
@@ -113,6 +116,27 @@ function expectStop(result: CliRun, expected: { exit: number; code: string; mess
 }
 
 const diffPath = (state: RunStateFixture): string => join(state.runFolder, 'evidence', 'diff.patch');
+
+function expectEvidenceFailure(result: CliRun): void {
+  expect(result.exitCode, result.stderr).toBe(1);
+  const envelope = parseEnvelope(result);
+  expect(envelope.errors[0]).toMatchObject({
+    code: 'evidence_diff_failed',
+    where: 'evidence/diff.patch',
+    next: EVIDENCE_NEXT,
+  });
+  expect(envelope.errors[0]?.message.startsWith(EVIDENCE_PREFIX)).toBe(true);
+  expect(envelope.next_command).toBe('factory status FE-123');
+}
+
+function expectStoppedForEvidence(state: RunStateFixture): void {
+  expect(state.status()).toBe('needs_human');
+  expect(existsSync(state.worktree)).toBe(true);
+  expect(
+    state.rows("SELECT payload_json FROM events WHERE type = 'run_stop' ORDER BY id").map((row) => JSON.parse(String(row.payload_json))),
+  ).toEqual([{ next: EVIDENCE_NEXT }]);
+  expect(state.rows("SELECT status FROM events WHERE status IN ('gating', 'verifying', 'reviewing', 'opening_pr', 'passed')")).toEqual([]);
+}
 
 describe('factory run build stage', () => {
   test('factory run installs once and starts the builder', async () => {
@@ -210,5 +234,57 @@ describe('factory run build stage', () => {
     const { installs } = await build(state, 'build-edit');
 
     expect(installs).toEqual([{ command: 'make other', cwd: state.worktree }]);
+  });
+
+  test('a directory at evidence/diff.patch stops needs_human', async () => {
+    const state = arrange();
+    mkdirSync(diffPath(state), { recursive: true });
+
+    const { result, requests } = await build(state, 'build-edit');
+
+    expectEvidenceFailure(result);
+    expectStoppedForEvidence(state);
+    expect(requests).toHaveLength(1);
+  });
+
+  test('a base commit the repo does not know stops needs_human', async () => {
+    const state = arrange({ run: { base_commit: '0000000000000000000000000000000000000000' } });
+
+    const { result, requests } = await build(state, 'build-edit');
+
+    expectEvidenceFailure(result);
+    expectStoppedForEvidence(state);
+    expect(requests).toHaveLength(1);
+  });
+
+  test('factory run again after a failed diff is run_active and does not build', async () => {
+    const state = arrange();
+    mkdirSync(diffPath(state), { recursive: true });
+    await build(state, 'build-edit');
+
+    const { result, requests } = await build(state, 'build-edit');
+
+    expectStop(result, {
+      exit: 2,
+      code: 'run_active',
+      message: 'Run run-1 of FE-123 is needs_human. Resume it with factory resume FE-123.',
+      nextCommand: 'factory resume FE-123',
+    });
+    expect(requests).toHaveLength(0);
+    expect(state.status()).toBe('needs_human');
+  });
+
+  test('a clean build writes a diff larger than 1 MiB', async () => {
+    const state = arrange();
+    const line = `${'a'.repeat(63)}\n`;
+    writeFileSync(join(state.worktree, 'src', 'wide.txt'), line.repeat(24576));
+
+    const { result } = await build(state, 'build-edit');
+
+    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: 'factory status FE-123' });
+    expect(state.status()).toBe('needs_human');
+    const diff = readFileSync(diffPath(state), 'utf8');
+    expect(diff.length).toBeGreaterThan(1572864);
+    expect(diff.endsWith('\n')).toBe(true);
   });
 });

@@ -82,4 +82,21 @@ describe('runGit profiles', () => {
     expect(result.ok).toBe(true);
     expect(existsSync(marker)).toBe(false);
   });
+
+  test('maxBuffer is passed to git; without it the 1 MiB default holds a small blob', () => {
+    const home = makeTempHome();
+    const repo = initRepo(home);
+    const env = { PATH: process.env.PATH, HOME: home };
+    const body = 'x'.repeat(200);
+    writeFileSync(join(repo, 'file.txt'), body, 'utf8');
+    execFileSync('git', ['add', 'file.txt'], {
+      cwd: repo,
+      env: { ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+    });
+    const show = ['cat-file', '-p', ':file.txt'];
+
+    expect(runGit(env, repo, show, { profile: 'isolated', maxBuffer: 32 }).ok).toBe(false);
+    expect(runGit(env, repo, show, { profile: 'isolated', maxBuffer: 1024 })).toEqual({ ok: true, stdout: body, stderr: '' });
+    expect(runGit(env, repo, show, { profile: 'isolated' })).toEqual({ ok: true, stdout: body, stderr: '' });
+  });
 });

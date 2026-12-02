@@ -11,6 +11,8 @@ interface WorktreeDiffOptions {
   indexPath: string;
 }
 
+const DIFF_MAX_BUFFER = 256 * 1024 * 1024;
+
 const diffFailed = (worktree: string, stderr: string) =>
   refused({
     code: 'evidence_diff_failed',
@@ -22,11 +24,15 @@ const diffFailed = (worktree: string, stderr: string) =>
 /**
  * The patch of everything in the worktree against `baseCommit`, untracked files included, ending in a newline
  * (`runGit` trims stdout, and a patch without it is rejected by `git apply`). Empty when nothing changed.
- * shortcut: `runGit` has the default 1 MiB buffer, so a larger diff fails as `evidence_diff_failed`; stream it when that bites.
+ * shortcut: the three git calls buffer at most 256 MiB; a larger diff still fails as evidence_diff_failed and runBuild stops the run needs_human. Stream the diff to the file when a real change exceeds 256 MiB.
  */
 export function worktreeDiff({ env, worktree, baseCommit, indexPath }: WorktreeDiffOptions): string {
   const git = (args: readonly string[]) =>
-    runGit(env, worktree, args, { profile: 'isolated', extraEnv: { GIT_INDEX_FILE: indexPath } });
+    runGit(env, worktree, args, {
+      profile: 'isolated',
+      extraEnv: { GIT_INDEX_FILE: indexPath },
+      maxBuffer: DIFF_MAX_BUFFER,
+    });
   try {
     for (const args of [['read-tree', baseCommit], ['add', '-A', '--', '.']]) {
       const step = git(args);
