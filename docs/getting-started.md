@@ -52,12 +52,31 @@ npm run docs:preview
 
 Both `docs/.vitepress/dist` and `docs/.vitepress/cache` are listed in `.gitignore`. Leave them untracked.
 
+## Install the site
+
+The published site can be installed as an app. Its `id`, scope and start URL are `/factory/`, so it does not share a service worker or caches with kb-wiki on the same host. Activation deletes only caches named `factory-*`.
+
+`npm run docs:dev` does not register the worker: the page sees the Vite client (`/@vite/`) and skips registration. `npm run docs:preview` after `docs:build` does register it, and so does <https://pietruszka.github.io/factory/>.
+
+On desktop, open the site in Chrome. Use the install icon in the address bar and confirm. The app opens in its own window. To remove it, open the app menu and choose **Uninstall factory**, or open `chrome://apps`, right-click the icon and remove it.
+
+On a phone, after the site is published:
+
+1. Android, Chrome. Open <https://pietruszka.github.io/factory/>. Use the install prompt, or the browser menu, and choose **Install app**. To uninstall, long-press the icon, open **App info**, and uninstall.
+2. iPhone, Safari. Open the same URL. Tap **Share**, then **Add to Home Screen**. To remove it, long-press the home screen icon and choose **Remove App**.
+
+A page you have already opened still opens with the network off. An address you have never opened shows [You are offline.](/offline/). That page is not in the nav or the sidebar. Local search skips it (`search: false` in its front matter). A full navigation is what shows that page, and the address becomes `/factory/offline/`. A click inside the already open app fetches hashed files under `/factory/assets/` instead. Chrome’s Offline checkbox can still reach a preview on localhost, so an unknown path then shows the site 404. Stop the preview process to see the offline page.
+
+Bump `CACHE_VERSION` at the top of `docs/public/sw.js` when a cache-first URL that does not change its path must be replaced. The icons, the manifest and the favicon are those URLs. Files under `/factory/assets/` change path when their contents change. Edit `docs/public/favicon.svg`, run `npm run icons`, and commit the PNGs the script writes.
+
 ## Where to edit
 
 | Change | File |
 | --- | --- |
 | Page content | `docs/**/*.md` |
-| Title, nav, sidebar, search, edit link, base path | `docs/.vitepress/config.ts` |
+| Title, nav, sidebar, search, edit link, base path, install head tags | `docs/.vitepress/config.ts` and `docs/.vitepress/pwa.ts` |
+| Manifest, service worker, favicon, icons | `docs/public/` |
+| Icon PNGs | `docs/public/favicon.svg`, then `npm run icons` |
 | Install and scripts | `package.json` and `package-lock.json` |
 | Publish pipeline | `.github/workflows/docs.yml` |
 | GitHub landing page | `README.md` |

@@ -52,6 +52,7 @@ This site is the documentation for the Git repository [pietruszka/factory](https
 | License file | None |
 | Package | `package.json` builds the CLI (`npm run build`, `bin.factory`), runs the gates and builds this docs site |
 | Public Pages URL | <https://pietruszka.github.io/factory/> |
+| Installed app | Scoped to `/factory/`. `docs:dev` does not register the worker. See [Getting started](/getting-started#install-the-site) |
 | Product flow | [End-to-end flow](/flow). Requirements; M1 foundation is in the tree |
 
 That address is live. Pages is set to GitHub Actions, and the site is public. See [GitHub Pages workflow](/reference/pages-workflow).

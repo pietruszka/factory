@@ -51,6 +51,8 @@ The repository holds the TypeScript `factory` CLI (M1 foundation), its tests, ag
 ├── scripts/                      # L3 runner, sample gates, sandbox pack
 ├── skills/                       # front-door SKILL.md for agent clients (installed, not loaded here)
 └── docs/                         # this site (VitePress, base /factory/)
+    ├── public/                   # PWA manifest, sw.js, favicon, icons
+    ├── offline/index.md          # offline page, not in the nav
     ├── agent-runbook.md          # sandbox-only agent debug loop (M1)
     ├── flow.md                   # MVP requirements (not a code map)
     ├── architecture.md
@@ -110,6 +112,8 @@ Authors edit Markdown. VitePress compiles it to a static site. The published sit
 GitHub user sites are served at `https://<user>.github.io/`. Project sites are served at `https://<user>.github.io/<repository>/`. This repository is a project site, so `base` in the VitePress config is `/factory/`. Every root-relative link in the config is prefixed with that path at build time. Setting `base` to `/` would make CSS and page links point at the wrong host path.
 
 The dev server still prints a localhost origin. Append `/factory/` when you open it. See [Getting started](/getting-started).
+
+The published site is an installable app with that same scope. The manifest, the service worker and the icons live in `docs/public/`. The worker only deletes caches named `factory-*`, so it does not touch a kb-wiki install on the same host. `npm run docs:dev` does not register the worker. Details are on [VitePress config](/reference/configuration#installed-app).
 
 ### Edit links
 
