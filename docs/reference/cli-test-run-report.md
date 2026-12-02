@@ -27,7 +27,7 @@ Status: **reviewed and merged; M0 is done.** Corrected after merge: OpenCode rea
 | Telemetry (NFR-27) | **still open**, workaround recorded | opt-in only via `OTEL_EXPORTER_OTLP_ENDPOINT`; off when unset |
 | Image input (D-6) | **still open**, workaround recorded | yes: `--file` with an image-capable model |
 | "high fast" variants (NFR-45) | ids ending `-high-fast` in `agent models` | ids containing `-high-fast` in `opencode models` |
-| Global skills | **still open**, workaround recorded | 1.19.5: loaded from `~/.agents/skills/<name>/SKILL.md` (`opencode debug skill`); 2.3.2: unchecked, that command is gone |
+| Global skills | **answered by the vendors' docs, not tested live** | 1.19.5: loaded from `~/.agents/skills/<name>/SKILL.md` (`opencode debug skill`); 2.3.2: unchecked, that command is gone. Both clients' docs (2 Dec 2026) list `<home>/.agents/skills` as a global folder, so the factory skill installs there. |
 | Models | `agent models` (Cursor subscription) | free `opencode/*` models plus Cursor models via the `cursor-acp/` provider (174 on 1.19.5, 286 on 2.3.2 including Opus 5.5) |
 | L2 contract suite | 19 of 19 passed | 19 of 19 passed, plus 2 `cursor-acp/` and 2 OpenCode 2.x cases |
 | Live spend | not reported by the CLI; a one-line probe on a nano model, far below $1 | $0.0092 reported by the CLI ($0 free-model runs plus one `cursor-acp/` probe each on 1.19.5 and 2.3.2) |
@@ -86,7 +86,7 @@ The owner upgraded OpenCode to 2.3.2 (Homebrew) on 21 Nov 2026, after M0. All fa
   - `--auto` auto-approves permissions. The factory never passes it: the probe runner refuses any OpenCode spec containing it, and a test checks this.
 - **Read-only:** the built-in `plan` agent (`--agent plan`) denies edits (bash is still allowed). The probe now uses it. The config workaround still applies for bash.
 - **Version:** `opencode --version` prints `opencode v2.3.2`. The contract suite's version compare now reads the number from either format.
-- **Global skills:** `opencode debug skill` is gone (2.x `debug` has `agents`, `config`, `heap-dump`, `paths`), so global skill loading is **unchecked on 2.x**. Workaround: same as for Cursor agent, confirm it when the front-door skill is built (FR-28).
+- **Global skills:** `opencode debug skill` is gone (2.x `debug` has `agents`, `config`, `heap-dump`, `paths`), so global skill loading is **unchecked on 2.x**. OpenCode's docs (2 Dec 2026) list `<home>/.agents/skills` as a global folder; the front-door skill installs there (not tested live).
 - **Live probes on 2.3.2, 21 Nov 2026** (`opencode run --format json --archived --agent plan --model cursor-acp/gpt-5.4-nano-none "Reply with exactly: PROBE_OK"`):
   - **First run failed.** The sandbox was under `~/Documents`. It exited 1 after 90 ms with one event, `{"type":"error","sessionID":"","error":{"type":"unknown","message":"UnexpectedStatus: 500"}}`, and no session or model call. It is kept as a contract case (`cases/service-error-2x.json`); the adapter maps it to `exit_nonzero` with the message as text.
   - **Second run passed.** The sandbox was under `~/.cache`, `PWD` was set to it, and the runner waited for the model list first. It exited 0 after about 11 s with final text `PROBE_OK`. Three events: `step_start`, `text`, `step_finish` (reason `stop`). The shape matches 1.19.5 except that `part.snapshot` and `tokens.total` are gone. With the `plan` agent there were no tool calls (1.19.5 had three).
@@ -106,7 +106,7 @@ The owner upgraded OpenCode to 2.3.2 (Homebrew) on 21 Nov 2026, after M0. All fa
 | Tool side effects outside the sandbox | OpenCode via `cursor-acp/` | The bridge may call write tools even on a one-line prompt, resolving paths against `PWD` | Always set `PWD` to the sandbox cwd (done in the probe runner); the pipeline's write-scope diff check still applies |
 | FR-14 invocation | OpenCode 2.x | `--command` removed in 2.x | A custom agent via `--agent <name>`, or a prompt naming the command; confirm when the FR-14 smoke test is built |
 | Background service folder access | OpenCode 2.x | The launchd-started service cannot read `~/Documents`, `~/Desktop`, `~/Downloads` (HTTP 500) | Keep `FACTORY_HOME`, sandboxes and worktrees outside those folders (the default `~/.factory` is fine), or the owner grants the service folder access in macOS settings |
-| Global skill loading | Cursor agent | Not checked: `agent` has no command that lists loaded skills, and checking it needs a model call | The factory command is the entry point either way; confirm the Cursor path when the front-door skill is built (FR-28) |
+| Global skill loading | Cursor agent | Cursor's docs (2 Dec 2026) list `<home>/.agents/skills` as a global skills folder, but loading was not tested live | Install with npm run skill:install; confirm in a client when the owner approves the smoke check |
 
 ## 2. L2 contract suite (M0-4, FAC-5)
 
