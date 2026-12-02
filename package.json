@@ -23,7 +23,8 @@
     "sandbox:pack": "tsx scripts/pack-todo-sandbox.ts",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
-    "docs:preview": "vitepress preview docs"
+    "docs:preview": "vitepress preview docs",
+    "icons": "node scripts/render-icons.mjs"
   },
   "dependencies": {
     "yaml": "2.9.1",

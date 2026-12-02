@@ -1,0 +1,30 @@
+{
+  "name": "factory",
+  "short_name": "factory",
+  "id": "/factory/",
+  "scope": "/factory/",
+  "start_url": "/factory/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1b1b1f",
+  "icons": [
+    {
+      "src": "/factory/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/factory/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/factory/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

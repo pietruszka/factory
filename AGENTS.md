@@ -19,6 +19,7 @@ Instructions for coding agents working **on this repository**. This is not the p
 | Worker runtime, adapters, worktree, write-scope, cost | matching folders under `src/` |
 | Tests | `test/` (L3 under `test/l3/`) |
 | Docs (VitePress, base `/factory/`) | `docs/` |
+| Docs PWA (manifest, worker, icons) | `docs/public/`, `docs/.vitepress/pwa.ts`, `scripts/render-icons.mjs` |
 | Project agent skills | `.agents/skills/` |
 | Reviewer context and domain words | [CONTEXT.md](CONTEXT.md), [GLOSSARY.md](GLOSSARY.md) |
 
@@ -42,6 +43,7 @@ Instructions for coding agents working **on this repository**. This is not the p
 - A ticket is about 400–600 lines.
 - A new process call goes through a port ([docs/reference/ports.md](docs/reference/ports.md)).
 - `D-`, `P-`, `NFR-` and `ADR-` numbers are never renumbered or reused. The index records the ones this repo cites ([docs/reference/decisions.md](docs/reference/decisions.md)).
+- The docs service worker only deletes caches named `factory-*`. Leave `kb-wiki-*` and every other cache on the origin. `npm run docs:dev` must not register the worker.
 
 ## Definition of done
 

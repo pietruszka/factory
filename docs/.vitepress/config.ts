@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
+import { SITE_BASE, pwaHead } from './pwa.ts'
 
 const repository = 'https://github.com/pietruszka/factory'
 
@@ -8,7 +9,8 @@ export default withMermaid(defineConfig({
   description:
     'Documentation for the pietruszka/factory repository: the intended factory flow, the files in the tree, the factory command line tool, the VitePress site, and GitHub Pages publishing.',
   lang: 'en-US',
-  base: '/factory/',
+  base: SITE_BASE,
+  head: pwaHead(),
   lastUpdated: true,
   sitemap: {
     // VitePress 1.6.4 does not prefix `base` onto sitemap URLs.

@@ -25,6 +25,7 @@ description: The only npm scripts in the factory repository.
 | `docs:dev` | `vitepress dev docs` | Local dev server with reload |
 | `docs:build` | `vitepress build docs` | Production static build |
 | `docs:preview` | `vitepress preview docs` | Serve the production build locally |
+| `icons` | `node scripts/render-icons.mjs` | Rasterize `docs/public/favicon.svg` into the committed PNGs under `docs/public/icons/`. Needs Chrome (`CHROME_PATH` when it is not on the default path). Not part of `check` |
 
 Run them with npm from the repository root:
 
@@ -98,6 +99,10 @@ npm run docs:preview -- --port 8080
 ```
 
 The `package.json` script itself does not pin a port. CI does not run preview.
+
+## `icons`
+
+Reads `docs/public/favicon.svg` and writes `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` and `apple-touch-icon.png` into `docs/public/icons/`. Commit those PNGs with the SVG. The docs build does not run this script. It needs Chrome on the machine. Set `CHROME_PATH` when the executable is somewhere else. See [VitePress config](/reference/configuration#installed-app).
 
 ## Dependency install
 

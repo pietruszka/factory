@@ -28,7 +28,7 @@ The config is TypeScript, imported through `defineConfig` from `vitepress`, then
 
 `cleanUrls` is left at the default, `false`. Page URLs end in `.html` (the home page is the directory index). GitHub Pages does not rewrite extensionless paths for this site.
 
-No custom theme, logo, or head tags are configured. The default VitePress theme is the UI.
+The default VitePress theme is the UI. `docs/.vitepress/theme/index.ts` extends it only to fill the not-found slot. Head tags for the installed app come from `docs/.vitepress/pwa.ts` and are set on `head` in this config. There is no separate logo image in the nav.
 
 ## Theme options
 
@@ -49,7 +49,7 @@ The default theme shows the footer on pages without a sidebar. The home page sho
 
 ## Navigation and new pages
 
-Adding a Markdown file under `docs/` creates a route. Local search indexes that page from its headings and text, with or without a menu entry. Update the `nav` and `sidebar` arrays in `docs/.vitepress/config.ts` when the page should appear in those menus.
+Adding a Markdown file under `docs/` creates a route. Local search indexes that page from its headings and text, with or without a menu entry, unless the page sets `search: false`. Update the `nav` and `sidebar` arrays in `docs/.vitepress/config.ts` when the page should appear in those menus.
 
 Use root-relative links such as `/getting-started` in config and in Markdown. Do not prefix them with `/factory/`; VitePress adds `base` during the build.
 
@@ -61,7 +61,21 @@ Internal links are checked by `docs:build`. A link to a page you removed will fa
 - `outDir`. Output stays at `docs/.vitepress/dist`, which is what the workflow uploads.
 - `ignoreDeadLinks`. Dead internal links should fail the build.
 - Algolia, Carbon ads, and i18n locales. Nothing in the repository calls for them.
-- A favicon or logo. None was provided with the repository.
+- A nav logo. The mark is a favicon and the install icons, not a theme logo.
+
+## Installed app
+
+The site is an installable app scoped to `/factory/`. `docs/public/manifest.webmanifest` sets `id`, `scope` and `start_url` to that path and `display` to `standalone`. The manifest lists three PNGs under `/factory/icons/` (`any`, `any`, `maskable`). It does not list the SVG. Chrome rejects an SVG manifest icon.
+
+`docs/public/favicon.svg` is the document favicon and the source of the PNGs. `npm run icons` (`scripts/render-icons.mjs`) rasterizes it with the system Chrome into `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` and `apple-touch-icon.png`. Those files are committed. The script is not part of `docs:build`.
+
+`docs/public/sw.js` is registered at `/factory/sw.js` with scope `/factory/`. Install precaches the home page, `/factory/offline/`, the manifest and the icons, then calls `skipWaiting`. Navigations are network-first, then the saved page, then the offline page. The offline response moves the address to `/factory/offline/` so the VitePress app does not paint its 404 for that URL. Hashed files under `/factory/assets/` are cache-first. Other same-scope GETs are stale-while-revalidate. Requests outside `/factory/` are ignored. Activate deletes caches named `factory-*` that are not the current `CACHE_VERSION`, and leaves every other cache on the origin, including `kb-wiki-*`.
+
+`CACHE_VERSION` at the top of `sw.js` is the cache generation. Bump it when a cache-first URL that does not change its path must be replaced (the icons, the manifest, the favicon), or when installed copies should drop saved pages.
+
+The register script is an inline head tag. It runs on `load`. If the page has a Vite client script (`/@vite/`), it returns without registering, so `npm run docs:dev` does not install a worker. `npm run docs:preview` and the published site do.
+
+`docs/offline/index.md` is the offline page. It uses the default theme shell. It is not in `nav` or `sidebar`. Its front matter sets `search: false`, so local search does not index it, and `noindex`, so a crawler is asked to skip it.
 
 `docs/.vitepress/theme/index.ts` extends the default theme only to fill the `not-found` slot. `docs/404.md` sets the document title for a missing route. VitePress does not render that file's body: the app container in `404.html` is empty, and the theme shows its not-found view instead. The slot keeps the default not-found view and adds links to Getting started and Architecture. Other routes use the default theme unchanged.
 
