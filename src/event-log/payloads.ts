@@ -106,6 +106,12 @@ export const EVENT_PAYLOAD_SCHEMAS = {
       }),
     ),
   }),
+  gate: z.strictObject({
+    command: text,
+    exit_code: z.number().int().nullable(),
+    timed_out: z.boolean(),
+    log_path: text,
+  }),
   usage: z.undefined(),
 } as const;
 

@@ -243,7 +243,7 @@ After approval, tests are written before the builder starts. Flow H skips that s
 
 The builder works in one git worktree per run, from a pinned base commit, through the CLI adapter. The Developer's working copy is never modified. The worktree path and the base commit are in the run report.
 
-Code gates are lint, typecheck, unit tests, and build. They are commands, judged by exit code. The requirements assume the repo already has those commands. Failures go back to the builder verbatim.
+Code gates are lint, typecheck, unit tests, build, and e2e. They are the repo's own commands, judged by exit code, and they run in the worktree in that order. Build and e2e run only when the config sets them. A failure goes back to the builder at most twice, then the run stops needs_human. See [Code gates](/reference/gates).
 
 | Verifier | Rule stated in the requirements |
 | --- | --- |

@@ -1,4 +1,7 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
+
+import type { GateRunner } from '../gates/gate.js';
+import type { Deps } from '../platform/deps.js';
 
 /** Exit code reported when the command could not be started (the shell's "not found"). */
 const NOT_STARTED = 127;
@@ -9,5 +12,59 @@ export function runShellCommand(command: string, options: { cwd: string }): Prom
     const child = spawn(command, { cwd: options.cwd, shell: true, stdio: 'ignore' });
     child.on('error', () => resolve({ exitCode: NOT_STARTED }));
     child.on('close', (code) => resolve({ exitCode: code ?? 1 }));
+  });
+}
+
+function killGroup(child: ChildProcess): void {
+  const pid = child.pid;
+  if (pid === undefined) {
+    child.kill('SIGKILL');
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    child.kill('SIGKILL');
+  }
+}
+
+/** The production gate runner. stdout and stderr are one string in arrival order. A timeout is SIGKILL of the process group. */
+export function createGateCommandRunner(deps: Deps): GateRunner {
+  return (command, options) => new Promise((resolve) => {
+    const child = spawn(command, {
+      cwd: options.cwd,
+      shell: true,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const stdout = child.stdout;
+    const stderr = child.stderr;
+    if (stdout === null || stderr === null) {
+      resolve({ exitCode: NOT_STARTED, output: '', timedOut: false });
+      return;
+    }
+    stdout.setEncoding('utf8');
+    stderr.setEncoding('utf8');
+    const parts: string[] = [];
+    const push = (chunk: string): void => {
+      parts.push(chunk);
+    };
+    stdout.on('data', push);
+    stderr.on('data', push);
+    let settled = false;
+    let timedOut = false;
+    const timer = deps.setTimer(() => {
+      if (settled) return;
+      timedOut = true;
+      killGroup(child);
+    }, options.timeoutMs);
+    const finish = (exitCode: number | null): void => {
+      if (settled) return;
+      settled = true;
+      deps.clearTimer(timer);
+      resolve({ exitCode, output: parts.join(''), timedOut });
+    };
+    child.on('error', () => finish(NOT_STARTED));
+    child.on('close', (code) => finish(timedOut ? null : (code ?? 1)));
   });
 }

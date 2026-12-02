@@ -1,4 +1,5 @@
 import type { CostOptions } from '../cost/types.js';
+import type { GateRunner } from '../gates/gate.js';
 import { refused } from '../platform/errors.js';
 import { isSlug } from '../run-folder/path.js';
 import { enterTicket } from '../run/enter.js';
@@ -9,6 +10,8 @@ import type { CommandDef } from './router.js';
 export interface RunCommandOptions extends PlanCommandOptions {
   /** Runs the repo's install command. Without it the command goes through the shell. */
   installRun?: CommandRunner;
+  /** Runs one gate command. Without it the command goes through the shell with a timeout. */
+  gateRun?: GateRunner;
   /** For a test; production uses the flow's caps from the config. */
   cost?: CostOptions;
 }
