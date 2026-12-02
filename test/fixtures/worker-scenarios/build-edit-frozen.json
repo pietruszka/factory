@@ -1,0 +1,1 @@
+{"edits":[{"path":"src/app.ts","content":"export const app = 2;\n"},{"path":"test/a.test.ts","content":"// first criterion test\n// edited\n"}],"costUsd":1}

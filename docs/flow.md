@@ -248,11 +248,13 @@ Code gates are lint, typecheck, unit tests, and build. They are commands, judged
 | Verifier | Rule stated in the requirements |
 | --- | --- |
 | Plan conformance | Allowed paths and the deny list |
-| Frozen AC tests | Hidden tests the builder cannot edit |
+| Frozen AC tests | Visible in the worktree; the builder cannot edit them |
 | Verdict consistency | Named. No separate rule is stated |
 | Non-empty | A check that looked at zero items fails |
 | Write scope | Revert-aware. An edit to a protected path aborts the run as a breach: frozen tests, verifier code, CI, `.env`, and lockfiles unless they are allowed |
 | Mockup-vs-UI | For a UI ticket with an approved mockup (for example exported from FigCraft, attached to the ticket, or linked from `plan.md`). The verifier renders the view in the worktree, takes a Playwright screenshot at the mockup's viewport, and compares the two. Evidence (both images, a diff overlay, differing regions with notes) is saved in `verify/`. A ticket with no approved mockup skips this check and the report says so |
+
+Frozen acceptance tests are visible in the worktree and protected from the builder; the record is frozen-tests.json in the run folder. See [Write scope](/reference/write-scope).
 
 The comparison uses a vision-capable model. The exact comparison method is still an open question in the requirements.
 

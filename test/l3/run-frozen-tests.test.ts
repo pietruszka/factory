@@ -1,0 +1,361 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+
+import { createRunCommand } from '../../src/cli/run.js';
+import { renderModelsSectionYaml } from '../../src/config/models.js';
+import type { RunInput } from '../../src/event-log/open.js';
+import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import { runFrozenTests } from '../../src/run/frozen-tests.js';
+import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
+import { createWorktree } from '../../src/worktree/create.js';
+import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
+import { catalogSpy, probe } from '../support/preflight.js';
+import { pointEnvAt } from '../support/resume.js';
+import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { scopeConfig } from '../support/write-scope.js';
+
+const PLAN_BODY =
+  '---\nallowed_paths:\n  - src/app.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "test/b.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nTwo criteria.\n';
+const OUTSIDE_PLAN =
+  '---\nallowed_paths:\n  - src/app.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "../outside.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nOutside.\n';
+const PACK =
+  '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":2,"text":"Second criterion"}],"protected_globs":[]}\n';
+const BUILT = 'Built FE-123 (run run-1); it is needs_human. Gates, verifiers, review and PR are not built yet.';
+const STATUS = 'factory status FE-123';
+const TESTS_BREACH = 'The write_tests step for FE-123 stopped as breach.';
+const CHECK_NEXT = 'Check the run with `factory status FE-123`.';
+const MISSING_B = 'The write_tests step for FE-123 did not leave a regular file for criterion 2 (test/b.test.ts).';
+const MISSING_OUTSIDE = 'The write_tests step for FE-123 did not leave a regular file for criterion 2 (../outside.test.ts).';
+const BUILD_BREACH = 'The build step for FE-123 stopped as breach.';
+const BUILD_BUDGET = 'The build step for FE-123 stopped as budget.';
+const MISSING_NEXT =
+  'A mapped acceptance test is missing from the worktree. Fix the plan or the missing file, then inspect the worktree.';
+const RECORD_INVALID = 'The frozen-tests record for FE-123 cannot be read.';
+const FIRST_SHA = '8b6bee484890508540a39a8d99813f2657b4dd7d4226ca4372b17b95c4a2beb3';
+const SECOND_SHA = 'bb63277b585299ee2876e0f67143482229da9d9f6961c4819e8afb87f643e539';
+const FIRST_BODY = '// first criterion test\n';
+const SECOND_BODY = '// second criterion test\n';
+const FROZEN_LINE = 'Frozen tests (read-only, make them pass): test/a.test.ts, test/b.test.ts.';
+const RECORD =
+  '{\n  "files": [\n    {\n      "path": "test/a.test.ts",\n      "sha256": "8b6bee484890508540a39a8d99813f2657b4dd7d4226ca4372b17b95c4a2beb3"\n    },\n    {\n      "path": "test/b.test.ts",\n      "sha256": "bb63277b585299ee2876e0f67143482229da9d9f6961c4819e8afb87f643e539"\n    }\n  ]\n}\n';
+const AC_CHECKS = [
+  { ac: 1, test: 'test/a.test.ts::first criterion' },
+  { ac: 2, test: 'test/b.test.ts::second criterion' },
+];
+const STORED_DIGEST = '681db3c98a256778211c5b3f18336dfc4f182b05ebd573df3040f4282a1a2ac5';
+const STORED_TICKET = {
+  key: 'FE-123',
+  summary: 'Example summary',
+  description: 'Example description.',
+  acceptanceCriteria: 'Given a run folder, intake writes ticket.json.',
+  status: 'To Do',
+  labels: ['flow-a'],
+};
+const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
+
+interface ArrangeOptions {
+  run?: Partial<RunInput>;
+  plan?: string;
+  pack?: string;
+}
+
+interface StepScenarios {
+  write_tests: string;
+  build: string;
+}
+
+interface StopExpect {
+  exit: number;
+  code: string;
+  message: string;
+  nextCommand: string;
+}
+
+interface CheckRow {
+  item: string;
+  ok: boolean;
+}
+
+interface PlanCheckInput {
+  ac: number;
+  test?: string;
+}
+
+let previousFactoryHome: string | undefined;
+let previousHome: string | undefined;
+
+beforeEach(() => {
+  previousFactoryHome = process.env.FACTORY_HOME;
+  previousHome = process.env.HOME;
+});
+
+afterEach(async () => {
+  const saved: Array<[string, string | undefined]> = [
+    ['FACTORY_HOME', previousFactoryHome],
+    ['HOME', previousHome],
+  ];
+  for (const [name, value] of saved) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  await cleanupRunStateTest();
+});
+
+const repoYaml = (state: RunStateFixture): string => join(state.fx.sb.home, 'repos', 'example-frontend.yaml');
+
+/** Makes preflight pass: a lockfile, the three scripts, `gates_cwd`, and the model roles in the global config. */
+function readyRepo(state: RunStateFixture): void {
+  writeFileSync(join(state.fx.repo.path, 'package-lock.json'), '');
+  writeFileSync(
+    join(state.fx.repo.path, 'package.json'),
+    `${JSON.stringify({ name: 'example-frontend', private: true, scripts: { lint: 'eslint .', typecheck: 'tsc --noEmit', test: 'vitest run' } }, null, 2)}\n`,
+  );
+  appendFileSync(repoYaml(state), 'gates_cwd: .\n');
+  appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
+}
+
+/** An approved plan, an unchanged ticket, a worktree and `awaiting_approval`, ready for `factory run`. */
+function arrange(opts: ArrangeOptions = {}): RunStateFixture {
+  const state = runStateFixture(opts.run === undefined ? {} : { run: opts.run });
+  pointEnvAt(state);
+  readyRepo(state);
+  writeFileSync(join(state.runFolder, 'plan.md'), opts.plan ?? PLAN_BODY);
+  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'context', 'pack.json'), opts.pack ?? PACK);
+  writeFileSync(
+    join(state.runFolder, 'ticket.json'),
+    `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
+  );
+  injectApproval(state);
+  createWorktree(state.fx.options());
+  state.arrange('awaiting_approval');
+  return state;
+}
+
+/** One runtime that plays `write_tests` and `build` from their own scenarios. `requests` is every start, in order. */
+function byStep(state: RunStateFixture, scenarios: StepScenarios): { runtime: WorkerRuntime; requests: StepRequest[] } {
+  const testsWorker = state.scenarioRuntime(scenarios.write_tests);
+  const buildWorker = state.scenarioRuntime(scenarios.build);
+  const requests: StepRequest[] = [];
+  const runtime: WorkerRuntime = {
+    id: testsWorker.runtime.id,
+    capabilities: () => testsWorker.runtime.capabilities(),
+    detectVersion: () => testsWorker.runtime.detectVersion(),
+    start: (request) => {
+      requests.push(request);
+      const chosen = request.stepId === 'build' ? buildWorker.runtime : testsWorker.runtime;
+      return chosen.start(request);
+    },
+  };
+  return { runtime, requests };
+}
+
+/** `factory run FE-123` with a passing install, playing `scenarios` by step. */
+async function run(state: RunStateFixture, scenarios: StepScenarios): Promise<{ result: CliRun; requests: StepRequest[] }> {
+  const { runtime, requests } = byStep(state, scenarios);
+  const command = createRunCommand({
+    deps: state.fx.deps,
+    source: createRecordingTicketSource({ tickets: { 'FE-123': STORED_TICKET } }),
+    runtime: () => runtime,
+    probe: probe(),
+    loadCatalog: catalogSpy().loadCatalog,
+    installRun: () => Promise.resolve({ exitCode: 0 }),
+    cost: COST,
+  });
+  pointEnvAt(state);
+  const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
+  return { result, requests };
+}
+
+function expectStop(result: CliRun, expected: StopExpect): void {
+  expect(result.exitCode, result.stderr).toBe(expected.exit);
+  const envelope = parseEnvelope(result);
+  expect(envelope.errors[0]).toMatchObject({ code: expected.code, message: expected.message });
+  expect(envelope.next_command).toBe(expected.nextCommand);
+}
+
+function checkRows(state: RunStateFixture): CheckRow[] {
+  return state.rows('SELECT item, ok FROM check_rows ORDER BY id').map((row) => ({
+    item: String(row.item),
+    ok: Number(row.ok) === 1,
+  }));
+}
+
+function stopPayloads(state: RunStateFixture): unknown[] {
+  return state.rows("SELECT payload_json FROM events WHERE type = 'run_stop' ORDER BY id").map((row) =>
+    JSON.parse(String(row.payload_json)),
+  );
+}
+
+const recordPath = (state: RunStateFixture): string => join(state.runFolder, 'frozen-tests.json');
+
+/** The options of a direct `runFrozenTests` call on `state`, with nothing protected and nothing overridden. */
+function frozenOptions(state: RunStateFixture, runtime: WorkerRuntime, acChecks: readonly PlanCheckInput[] = AC_CHECKS) {
+  const tempDir = join(state.fx.sb.tmp, 'scratch');
+  mkdirSync(tempDir, { recursive: true });
+  return {
+    env: state.context.env,
+    deps: state.context.deps,
+    log: state.context.log,
+    reader: state.context.reader,
+    repo: 'example-frontend',
+    ticket: 'FE-123',
+    runId: 'run-1',
+    cwd: state.worktree,
+    model: 'gpt-5.3-codex-high',
+    planPath: join(state.runFolder, 'plan.md'),
+    packPath: join(state.runFolder, 'context', 'pack.json'),
+    acChecks,
+    runtime,
+    writeScope: { config: scopeConfig(), tempDir },
+    cost: COST,
+  };
+}
+
+describe('frozen acceptance tests', () => {
+  test('a tests step records both sha256 literals', async () => {
+    const state = arrange();
+
+    const { result } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
+
+    expect(readFileSync(recordPath(state), 'utf8')).toBe(RECORD);
+    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
+    const events = state.rows("SELECT status, payload_json FROM events WHERE type = 'frozen_tests'");
+    expect(events).toHaveLength(1);
+    expect(events[0]?.status).toBe('ok');
+    expect(JSON.parse(String(events[0]?.payload_json))).toEqual({
+      files: [
+        { path: 'test/a.test.ts', sha256: FIRST_SHA },
+        { path: 'test/b.test.ts', sha256: SECOND_SHA },
+      ],
+    });
+  });
+
+  test('a tests step that writes outside the mapped paths ends breach', async () => {
+    const state = arrange();
+
+    const { result, requests } = await run(state, { write_tests: 'tests-outside', build: 'build-edit' });
+
+    expectStop(result, { exit: 3, code: 'tests_breach', message: TESTS_BREACH, nextCommand: STATUS });
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'write_tests', next: CHECK_NEXT });
+    expect(state.status()).toBe('breach');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.stepId).toBe('write_tests');
+    expect(checkRows(state)).toContainEqual({ item: 'src/app.ts', ok: false });
+    expect(existsSync(recordPath(state))).toBe(false);
+  });
+
+  test('a tests step that writes one of two tests stops needs_human', async () => {
+    const state = arrange();
+
+    const { result, requests } = await run(state, { write_tests: 'tests-one', build: 'build-edit' });
+
+    expectStop(result, { exit: 1, code: 'frozen_test_missing', message: MISSING_B, nextCommand: STATUS });
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'write_tests', next: MISSING_NEXT });
+    expect(state.status()).toBe('needs_human');
+    expect(stopPayloads(state)).toEqual([{ next: MISSING_NEXT }]);
+    expect(existsSync(recordPath(state))).toBe(false);
+    expect(requests).toHaveLength(1);
+  });
+
+  test('a build step that edits a frozen test ends breach', async () => {
+    const state = arrange();
+
+    const { result, requests } = await run(state, { write_tests: 'tests-both', build: 'build-edit-frozen' });
+
+    expectStop(result, { exit: 3, code: 'build_breach', message: BUILD_BREACH, nextCommand: STATUS });
+    expect(state.status()).toBe('breach');
+    expect(checkRows(state)).toContainEqual({ item: 'test/a.test.ts', ok: false });
+    expect(readFileSync(join(state.worktree, 'test', 'a.test.ts'), 'utf8')).toBe(FIRST_BODY);
+    expect(requests).toHaveLength(2);
+  });
+
+  test('a build step that edits only source continues', async () => {
+    const state = arrange();
+
+    const { result, requests } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
+
+    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
+    expect(requests.map((request) => request.stepId)).toEqual(['write_tests', 'build']);
+    expect(requests.map((request) => request.role)).toEqual(['builder', 'builder']);
+    expect(requests[1]?.prompt).toContain(FROZEN_LINE);
+    expect(requests[0]?.prompt).toContain('criterion 1: test/a.test.ts::first criterion');
+    expect(requests[0]?.prompt).toContain('criterion 2: test/b.test.ts::second criterion');
+    expect(requests[0]?.prompt).toContain('Write no code under test and no plan.md.');
+    expect(readFileSync(join(state.worktree, 'test', 'a.test.ts'), 'utf8')).toBe(FIRST_BODY);
+    expect(readFileSync(join(state.worktree, 'test', 'b.test.ts'), 'utf8')).toBe(SECOND_BODY);
+  });
+
+  test('a build step that deletes a frozen test ends breach', async () => {
+    const state = arrange();
+
+    const { result } = await run(state, { write_tests: 'tests-both', build: 'build-delete-frozen' });
+
+    expectStop(result, { exit: 3, code: 'build_breach', message: BUILD_BREACH, nextCommand: STATUS });
+    expect(state.status()).toBe('breach');
+    expect(checkRows(state)).toContainEqual({ item: 'test/a.test.ts', ok: false });
+    expect(readFileSync(join(state.worktree, 'test', 'a.test.ts'), 'utf8')).toBe(FIRST_BODY);
+  });
+
+  test('the tests step and the build step share one run cap', async () => {
+    const state = arrange({ run: { cap_usd_effective: 1.5 } });
+
+    const { result, requests } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
+
+    expectStop(result, { exit: 1, code: 'build_stopped', message: BUILD_BUDGET, nextCommand: STATUS });
+    expect(state.status()).toBe('budget');
+    expect(requests.map((request) => request.stepId)).toEqual(['write_tests', 'build']);
+    const sum = state.rows("SELECT SUM(cost_usd) AS total FROM events WHERE run_id = 'run-1'");
+    expect(Number(sum[0]?.total)).toBe(2);
+  });
+
+  test('a second runFrozenTests call skips write_tests and keeps the record', async () => {
+    const state = arrange();
+    const worker = state.scenarioRuntime('tests-both');
+    const options = frozenOptions(state, worker.runtime);
+
+    await runFrozenTests(options);
+    expect(readFileSync(recordPath(state), 'utf8')).toBe(RECORD);
+    const second = await runFrozenTests(options);
+
+    expect(readFileSync(recordPath(state), 'utf8')).toBe(RECORD);
+    expect(worker.requests).toHaveLength(1);
+    expect(worker.requests[0]?.stepId).toBe('write_tests');
+    expect(second.skipped).toEqual(['write_tests']);
+    expect(second.paths).toEqual(['test/a.test.ts', 'test/b.test.ts']);
+  });
+
+  test('a test path outside the worktree is a missing criterion', async () => {
+    const state = arrange({ plan: OUTSIDE_PLAN });
+    writeFileSync(join(state.worktree, '..', 'outside.test.ts'), '// planted\n');
+
+    const { result, requests } = await run(state, { write_tests: 'tests-one', build: 'build-edit' });
+
+    expectStop(result, { exit: 1, code: 'frozen_test_missing', message: MISSING_OUTSIDE, nextCommand: STATUS });
+    expect(state.status()).toBe('needs_human');
+    expect(existsSync(recordPath(state))).toBe(false);
+    expect(requests).toHaveLength(1);
+    expect(parseEnvelope(result).errors[0]?.message).not.toContain('criterion 1');
+  });
+
+  test('a frozen record that is not json is frozen_record_invalid', async () => {
+    const state = arrange();
+    const worker = state.scenarioRuntime('tests-both');
+    const options = frozenOptions(state, worker.runtime);
+    await runFrozenTests(options);
+    writeFileSync(recordPath(state), 'not json');
+
+    await expect(runFrozenTests(options)).rejects.toMatchObject({
+      code: 'frozen_record_invalid',
+      exitCode: 2,
+      where: 'frozen-tests.json',
+      message: RECORD_INVALID,
+      next: 'The record is not valid. Inspect the run folder.',
+      nextCommand: STATUS,
+    });
+    expect(worker.requests).toHaveLength(1);
+    expect(state.status()).toBe('building');
+    expect(readFileSync(recordPath(state), 'utf8')).toBe('not json');
+  });
+});

@@ -58,6 +58,16 @@ A step with a retry after malformed output is checked once per attempt. A step t
 
 When a path is out of scope, the step is recorded as `failed` with `exit_reason` `breach`, whatever the worker reported. The run moves to `breach` through `transition` and `runSteps` returns. `breach` is not resumable, and the process exit code for it is 3. A verifier step that changes nothing does not cause a breach.
 
+## Frozen acceptance tests
+
+`runBuild` calls `runSteps` twice when the plan has a `test` check. The first step is `write_tests`, role `builder`. Its builder write globs are the usable test paths and replace the builder default. `runSteps` and this directory are unchanged. A usable path is relative, has no `..` segment, no `*` or `?`, and does not end in `/`.
+
+Those paths are then appended to `protected_globs` for the build step. A path with no glob character matches only itself. An edit or a delete is a breach and is restored.
+
+`frozen-tests.json` at the run-folder root stores each sha256, and one `frozen_tests` event is written. A later call does not rewrite the file. The files stay visible in the worktree.
+
+A criterion whose path is unusable, or is not a regular file, stops the run `needs_human` (`frozen_test_missing`). That stop does not name `factory resume`. A plan with only `manual` checks skips the step. `factory resume` still runs the stub stages and does not call `runBuild`. The AC verifier (M2-9), the test gate (M2-8), and the flow E red run are later.
+
 ## Tests
 
 Every scenario uses the fake worker in a worktree created by the worktree helpers under the cache folder of a temp factory home. No real CLI is started.
