@@ -1,0 +1,44 @@
+---
+title: Review (FAC-77)
+description: A read-only reviewer reads the plan and the diff after the verifiers, returns a verdict that code checks, and sends changes back to the builder at most twice.
+---
+
+# Review (FAC-77)
+
+After the verifiers pass, `factory run` runs a second model on the diff. The pure check is in `src/review/verdict.ts` and the loop is in `src/run/reviewing.ts`. There is no new `factory` command.
+
+## The review step
+
+The reviewer runs in phase `reviewing`, on `models.reviewer`, as step `review-1`. The step is read-only: role `reviewer` may change nothing, and a changed file is `review_breach` (exit 3). See [Write scope](/reference/write-scope).
+
+The prompt names the approved plan, `evidence/diff.patch`, and each acceptance criterion with its check. The reply is JSON: a verdict (`approve` or `changes_requested`), one status (`met` or `unmet`) per criterion, and findings. A finding has a severity (`blocking` or `minor`), a file, a line and a text.
+
+Output that is not JSON, or JSON that is not a verdict, is malformed. The step is retried once; a second failure stops the run `needs_human` as `review_stopped`.
+
+## The consistency check
+
+Code checks the verdict. Each of these makes the outcome `changes_requested`, whatever the model said:
+
+- An approve with a blocking finding.
+- An approve that leaves a plan criterion `unmet` or missing.
+- A finding with no file or no line.
+
+A criterion in the reply that the plan does not have is ignored.
+
+## What is stored
+
+`review.md` in the run folder is rewritten each round (mode 0600). It holds the verdict the model returned, the outcome after the check, each overridden problem, a status per criterion, and the findings.
+
+One `review` event per round stores `verdict`, `outcome` and `problems`, in that order. One check row per plan criterion has gate `review` and item `ac-<n>`. See [Event log](/reference/event-log).
+
+## Changes requested
+
+A changes-requested outcome goes back to the builder as `review-fix-1`, then `review-fix-2`, in `reviewing`. The loop kind is `review`. A fix that changed the tree writes `evidence/diff.patch` again. Every configured gate and both verifiers then run again, in the same phase, and a failure there is the next return to the builder. A passing recheck starts the next review round.
+
+The third return is `review_failed` (exit 1). The run is `needs_human`, and the report names the blocking findings or the first problem. A fix step that stops is `review_fix_breach` (exit 3) or `review_fix_stopped` (exit 1).
+
+## When the review approves
+
+A consistent approve moves the run to `opening_pr`, then to `needs_human`, and `factory run` exits 1 as `build_done`. The draft pull request is not built yet.
+
+`factory resume` is unchanged. It still runs the stub stages and does not run the review; see [factory resume](/reference/resume).

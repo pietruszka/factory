@@ -45,7 +45,7 @@ The writers add these files:
 
 The pack holds the ticket, the numbered criteria, the gates, and the glob lists, and it holds no secrets. See [Plan contract](/reference/plan-contract).
 
-`decisions.md` and `review.md` are not written by product code yet. The report only refers to them. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory dev-approve`. The writers need the folder to exist; call `createRunFolder` first.
+`decisions.md` is not written by product code yet. `review.md` is written by the review step. The report still lists `review.md` when the file is present. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory dev-approve`. The writers need the folder to exist; call `createRunFolder` first.
 
 `intakeTicket` fetches the ticket through a `TicketSource` and writes `ticket.json` (mode 0600) as `{ "ticket": <full Ticket>, "hash": { "algorithm": "sha256", "digest": "<64 hex chars>" } }`. The hash covers only `summary`, `description`, `acceptanceCriteria` and `status`: a canonical JSON object of those four keys (keys sorted, no insignificant whitespace, strings kept as they are), hashed as UTF-8. `key`, `labels` and `links` are stored but not counted. `assertTicketUnchanged(snapshot, ticket)` hashes the current ticket's counted fields the same way and compares the result with `snapshot.hash.digest`. It reads and writes no files and fetches nothing. A match returns. A mismatch is refused (`ticket_changed`, exit 2, `where` `ticket.json`) and the next action is `factory plan <key>`. A change only to `key`, `labels` or `links` does not count.
 

@@ -21,7 +21,7 @@ const OUTSIDE_PLAN =
   '---\nallowed_paths:\n  - src/app.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "../outside.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nOutside.\n';
 const PACK =
   '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":2,"text":"Second criterion"}],"protected_globs":[]}\n';
-const BUILT = 'Built FE-123 (run run-1); its gates and verifiers passed; it is needs_human. Review and PR are not built yet.';
+const BUILT = 'Built FE-123 (run run-1); its gates, verifiers and review passed; it is needs_human. The draft PR is not built yet.';
 const STATUS = 'factory status FE-123';
 const TESTS_BREACH = 'The write_tests step for FE-123 stopped as breach.';
 const CHECK_NEXT = 'Check the run with `factory status FE-123`.';
@@ -137,6 +137,7 @@ function arrange(opts: ArrangeOptions = {}): RunStateFixture {
 function byStep(state: RunStateFixture, scenarios: StepScenarios): { runtime: WorkerRuntime; requests: StepRequest[] } {
   const testsWorker = state.scenarioRuntime(scenarios.write_tests);
   const buildWorker = state.scenarioRuntime(scenarios.build);
+  const reviewWorker = state.scenarioRuntime('review-approve');
   const requests: StepRequest[] = [];
   const runtime: WorkerRuntime = {
     id: testsWorker.runtime.id,
@@ -144,6 +145,7 @@ function byStep(state: RunStateFixture, scenarios: StepScenarios): { runtime: Wo
     detectVersion: () => testsWorker.runtime.detectVersion(),
     start: (request) => {
       requests.push(request);
+      if (['review-1', 'review-2', 'review-3'].includes(request.stepId)) return reviewWorker.runtime.start(request);
       const chosen = request.stepId === 'build' ? buildWorker.runtime : testsWorker.runtime;
       return chosen.start(request);
     },
@@ -278,8 +280,8 @@ describe('frozen acceptance tests', () => {
     const { result, requests } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
 
     expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
-    expect(requests.map((request) => request.stepId)).toEqual(['write_tests', 'build']);
-    expect(requests.map((request) => request.role)).toEqual(['builder', 'builder']);
+    expect(requests.map((request) => request.stepId)).toEqual(['write_tests', 'build', 'review-1']);
+    expect(requests.map((request) => request.role)).toEqual(['builder', 'builder', 'reviewer']);
     expect(requests[1]?.prompt).toContain(FROZEN_LINE);
     expect(requests[0]?.prompt).toContain('criterion 1: test/a.test.ts::first criterion');
     expect(requests[0]?.prompt).toContain('criterion 2: test/b.test.ts::second criterion');

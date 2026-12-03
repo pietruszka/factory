@@ -88,6 +88,7 @@ export default withMermaid(defineConfig({
           { text: 'Write scope (FAC-21)', link: '/reference/write-scope' },
           { text: 'Code gates (FAC-75)', link: '/reference/gates' },
           { text: 'Verifiers (FAC-76)', link: '/reference/verifiers' },
+          { text: 'Review (FAC-77)', link: '/reference/review' },
           { text: 'Caps and cost (FAC-22)', link: '/reference/caps' },
           { text: 'factory kill (FAC-23)', link: '/reference/kill' },
           { text: 'factory resume (FAC-24)', link: '/reference/resume' },

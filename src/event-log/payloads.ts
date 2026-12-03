@@ -35,7 +35,7 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     to: z.enum(RUN_STATUSES),
   }),
   loop: z.strictObject({
-    kind: z.enum(['fix', 'verify_fail', 'revision']),
+    kind: z.enum(['fix', 'verify_fail', 'revision', 'review']),
   }),
   run_stop: z.strictObject({
     next: text,
@@ -115,6 +115,11 @@ export const EVENT_PAYLOAD_SCHEMAS = {
   verifier: z.strictObject({
     verifier: z.enum(['plan_conformance', 'ac_check']),
     status: z.enum(['pass', 'fail', 'inspected_nothing']),
+  }),
+  review: z.strictObject({
+    verdict: z.enum(['approve', 'changes_requested']),
+    outcome: z.enum(['approve', 'changes_requested']),
+    problems: z.array(z.string().min(1)),
   }),
   usage: z.undefined(),
 } as const;

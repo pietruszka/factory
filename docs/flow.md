@@ -247,6 +247,8 @@ Code gates are lint, typecheck, unit tests, build, and e2e. They are the repo's 
 
 Plan conformance and the acceptance-criterion check run after the gates, in verifying. They are code, not a model. A failure goes back to the builder at most twice, then the run stops needs_human. See [Verifiers](/reference/verifiers).
 
+The reviewer runs after the verifiers, in reviewing, on the reviewer model, and it cannot write files. An approve that still has a blocking finding or an unmet criterion is changes requested. Changes requested go back to the builder at most twice, and the gates and verifiers run again in that phase. See [Review](/reference/review).
+
 | Verifier | Rule stated in the requirements |
 | --- | --- |
 | Plan conformance | Allowed paths and the deny list |
@@ -262,7 +264,7 @@ The comparison uses a vision-capable model. The exact comparison method is still
 
 The reviewer runs on a different model family. It checks the diff against the plan and each acceptance criterion, with file and line evidence. Code rejects an approval that leaves a blocking item or an unmet criterion.
 
-Gate failures, verifier failures (including a mockup miss), and reviewer revisions each return to the builder at most twice. After that the run stops as `needs_human` and no PR is opened. The report says which check failed and why.
+Gate failures, verifier failures (including a mockup miss), and review findings each return to the builder at most twice. After that the run stops as `needs_human` and no PR is opened. The report says which check failed and why.
 
 For a flow E fix, the new test passes, existing tests pass, and the reproduction file is unchanged since it was confirmed failing.
 
@@ -424,7 +426,7 @@ The factory home is `~/.factory/`, outside every repo. Each work repo holds only
     evidence/gates/                   # command output
     verify/                           # Playwright screenshots
     report.md                         # run report
-    review.md                         # flow F only
+    review.md                         # review verdict; the flow F draft is later
 
 <work-repo>/
   .factory/config.yaml                # protected paths, gate commands, flow caps
@@ -561,7 +563,7 @@ flowchart TB
 | `exit_reason` | `budget` or `timeout` when a per-run cap is hit. The worktree is kept |
 | Draft PR | A pull request the factory opens and the Developer merges |
 | Run report | `report.md`: route, plan, checks, cost, and time |
-| `review.md` | The flow F draft. The Developer posts it |
+| `review.md` | The review verdict for this phase. The flow F draft is later. |
 | Factory home | `~/.factory/`, outside every work repo. Holds the database, worktrees, and runs |
 | Baseline | A dev-only run of a tagged to-do sample. Never on a work repo |
 | pass^k | Every one of k repeats must pass. Default k is 3, an estimate |
