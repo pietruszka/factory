@@ -24,7 +24,7 @@ A verifier round uses role `verifier`, which may change nothing. A changed file 
 
 ## When the verifiers pass
 
-The run moves to `reviewing`, then stops `needs_human`, and `factory run` exits 1 as `build_done`. Review and the pull request are not built yet.
+The run moves to `reviewing` and the reviewer runs there. See [Review](/reference/review).
 
 `factory resume` is unchanged. It still runs the stub stages and does not run the verifiers; see [factory resume](/reference/resume).
 

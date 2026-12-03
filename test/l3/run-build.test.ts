@@ -6,6 +6,7 @@ import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import type { RunInput } from '../../src/event-log/open.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
 import { catalogSpy, probe } from '../support/preflight.js';
@@ -25,8 +26,9 @@ const STORED_TICKET = {
   labels: ['flow-a'],
 };
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
-const STOP_NEXT = 'review and PR are not built yet';
-const BUILT = 'Built FE-123 (run run-1); its gates and verifiers passed; it is needs_human. Review and PR are not built yet.';
+const STOP_NEXT = 'the draft PR is not built yet';
+const BUILT = 'Built FE-123 (run run-1); its gates, verifiers and review passed; it is needs_human. The draft PR is not built yet.';
+const REVIEW_STEPS = ['review-1', 'review-2', 'review-3'];
 const EVIDENCE_NEXT =
   'The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then inspect the worktree; factory resume still runs the stub stages, so it cannot save the real diff.';
 const EVIDENCE_PREFIX = 'The build of FE-123 finished but its diff could not be saved:';
@@ -90,10 +92,21 @@ async function build(state: RunStateFixture, scenario: string, opts: { installEx
   const worker = state.scenarioRuntime(scenario, () => {
     order.push('build');
   });
+  const reviewer = state.scenarioRuntime('review-approve');
+  const requests: StepRequest[] = [];
+  const runtime: WorkerRuntime = {
+    id: worker.runtime.id,
+    capabilities: () => worker.runtime.capabilities(),
+    detectVersion: () => worker.runtime.detectVersion(),
+    start: (request) => {
+      requests.push(request);
+      return (REVIEW_STEPS.includes(request.stepId) ? reviewer : worker).runtime.start(request);
+    },
+  };
   const command = createRunCommand({
     deps: state.fx.deps,
     source: createRecordingTicketSource({ tickets: { 'FE-123': STORED_TICKET } }),
-    runtime: () => worker.runtime,
+    runtime: () => runtime,
     probe: probe(),
     loadCatalog: catalogSpy().loadCatalog,
     installRun: (installCommand, options) => {
@@ -106,7 +119,7 @@ async function build(state: RunStateFixture, scenario: string, opts: { installEx
   });
   pointEnvAt(state);
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
-  return { result, requests: worker.requests, installs, order };
+  return { result, requests, installs, order };
 }
 
 function expectStop(result: CliRun, expected: { exit: number; code: string; message: string; nextCommand?: string }): void {
@@ -149,7 +162,8 @@ describe('factory run build stage', () => {
     expect(state.rows("SELECT status, payload_json FROM events WHERE type = 'worktree_install' ORDER BY id")).toMatchObject([
       { status: 'ok', payload_json: expect.stringContaining('"exit_code":0') },
     ]);
-    expect(requests).toHaveLength(1);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.stepId).toBe('review-1');
     expect(requests[0]).toMatchObject({
       role: 'builder',
       stepId: 'build',

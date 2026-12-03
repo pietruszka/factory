@@ -1,7 +1,7 @@
 import type { RunStateContext } from './context.js';
 import { transition } from './transition.js';
 
-export type LoopKind = 'fix' | 'verify_fail' | 'revision';
+export type LoopKind = 'fix' | 'verify_fail' | 'revision' | 'review';
 
 export interface LoopDecision {
   allowed: boolean;
@@ -15,7 +15,7 @@ const MAX_LOOPS = 2;
 const EVENT_TYPE = 'loop';
 
 /**
- * Counts a fix, verify-fail or revision loop. The first two of a kind are allowed and recorded as events.
+ * Counts a fix, verify-fail, revision or review loop. The first two of a kind are allowed and recorded as events.
  * The third is refused: it is not recorded, and the run moves to `needs_human`.
  */
 export function enterLoop(context: RunStateContext, runId: string, kind: LoopKind): LoopDecision {

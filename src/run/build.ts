@@ -24,6 +24,7 @@ import { assertCanStart } from '../worktree/start.js';
 import type { WriteScopeConfig, WriteScopeOptions } from '../write-scope/types.js';
 import { runFrozenTests } from './frozen-tests.js';
 import { runGating } from './gating.js';
+import { runReviewing } from './reviewing.js';
 import { runVerifying } from './verifying.js';
 
 interface RunBuildOptions {
@@ -45,7 +46,6 @@ interface RunBuildOptions {
   gateRun: GateRunner;
 }
 
-const STOP_NEXT = 'review and PR are not built yet';
 const EVIDENCE_NEXT =
   'The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then inspect the worktree; factory resume still runs the stub stages, so it cannot save the real diff.';
 
@@ -80,10 +80,11 @@ function saveEvidence(options: RunBuildOptions, worktree: string, tempDir: strin
  * worktree once, runs the builder under write scope and writes `evidence/diff.patch`. The gates then run after
  * the diff; a failed gate returns to the builder at most twice (a fix that changed the tree writes the diff
  * again), and a third failure stops the run. When the gates pass the verifiers run: they are code, not a model,
- * and a failed verifier returns to the builder at most twice. When they pass the run moves to `reviewing` and
- * stops `needs_human`.
+ * and a failed verifier returns to the builder at most twice. When they pass the reviewer runs, read-only, in
+ * `reviewing`; changes requested return to the builder at most twice, and a consistent approve stops
+ * `needs_human`.
  * A plan with a test check runs write_tests first and freezes those files for the build step.
- * Every exit throws: review and PR are not built yet. A failed install leaves the run in
+ * Every exit throws: the draft PR is not built yet. A failed install leaves the run in
  * `awaiting_approval`; `runSteps` is what moves it to `building`. A failure of the diff or of writing
  * `evidence/diff.patch` also stops the run `needs_human`.
  */
@@ -228,15 +229,29 @@ export async function runBuild(options: RunBuildOptions): Promise<never> {
     checks: verdict.plan.ac_checks,
   });
   if (verified.fixed) saveEvidence(options, worktree, bindings.writeScope.tempDir);
-  transition(context, runId, 'reviewing');
-  transition(context, runId, 'needs_human');
-  log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: STOP_NEXT } });
-  throw new FactoryError({
-    code: 'build_done',
-    message: `Built ${ticket} (run ${runId}); its gates and verifiers passed; it is needs_human. Review and PR are not built yet.`,
-    where: 'build',
-    next: STOP_NEXT,
-    nextCommand: `factory status ${ticket}`,
-    exitCode: EXIT_CODES.needsAttention,
+  const reviewerModel = plannerModel({ config, role: 'reviewer' });
+  const saveDiff = (): void => saveEvidence(options, worktree, bindings.writeScope.tempDir);
+  return runReviewing({
+    env,
+    deps,
+    log,
+    reader,
+    repo,
+    ticket,
+    runId,
+    config,
+    worktree,
+    model,
+    reviewerModel,
+    runtime: bindings.runtime,
+    writeScope: { ...bindings.writeScope, config: buildConfig },
+    cost: bindings.cost,
+    gateRun: options.gateRun,
+    allowedPaths,
+    denyPaths,
+    checks: verdict.plan.ac_checks,
+    criteria: pack.criteria,
+    planPath,
+    saveDiff,
   });
 }

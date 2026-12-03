@@ -26,8 +26,8 @@ const STORED_TICKET = {
   labels: ['flow-a'],
 };
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
-const STOP_NEXT = 'review and PR are not built yet';
-const BUILT = 'Built FE-123 (run run-1); its gates and verifiers passed; it is needs_human. Review and PR are not built yet.';
+const STOP_NEXT = 'the draft PR is not built yet';
+const BUILT = 'Built FE-123 (run run-1); its gates, verifiers and review passed; it is needs_human. The draft PR is not built yet.';
 const STATUS = 'factory status FE-123';
 const GATE_TIMEOUT_MS = 600000;
 const FAILED_NEXT = 'Gate gates.test failed (exit 1). The run is needs_human. Verifiers, review and PR are not built yet.';
@@ -164,6 +164,7 @@ function byStep(state: RunStateFixture, scenarios: StepMap): ByStep {
   const build = state.scenarioRuntime(scenarios.build);
   const fix1 = state.scenarioRuntime(scenarios.fix1);
   const fix2 = state.scenarioRuntime(scenarios.fix2);
+  const review = state.scenarioRuntime('review-approve');
   const requests: StepRequest[] = [];
   const runtime: WorkerRuntime = {
     id: build.runtime.id,
@@ -171,6 +172,7 @@ function byStep(state: RunStateFixture, scenarios: StepMap): ByStep {
     detectVersion: () => build.runtime.detectVersion(),
     start: (request) => {
       requests.push(request);
+      if (['review-1', 'review-2', 'review-3'].includes(request.stepId)) return review.runtime.start(request);
       if (request.stepId === 'fix-1') return fix1.runtime.start(request);
       if (request.stepId === 'fix-2') return fix2.runtime.start(request);
       return build.runtime.start(request);
@@ -251,7 +253,7 @@ describe('factory run code gates', () => {
       state.rows("SELECT payload_json FROM events WHERE type = 'run_status' AND status = 'gating'").map((row) => JSON.parse(String(row.payload_json))),
     ).toEqual([{ from: 'building', to: 'gating' }]);
     expect(payloads(state, 'run_stop')).toEqual([{ next: STOP_NEXT }]);
-    expect(stepIds(requests)).toEqual(['build']);
+    expect(stepIds(requests)).toEqual(['build', 'review-1']);
   });
 
   test('unset build and e2e gates are not run', async () => {
@@ -338,7 +340,7 @@ describe('factory run code gates', () => {
       okRow('test'),
     ]);
     expect(commandsOf(calls)).toEqual([...DEFAULT_COMMANDS, ...DEFAULT_COMMANDS]);
-    expect(stepIds(requests)).toEqual(['build', 'fix-1']);
+    expect(stepIds(requests)).toEqual(['build', 'fix-1', 'review-1']);
     expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
     expect(readFileSync(join(state.runFolder, 'evidence', 'diff.patch'), 'utf8')).toContain('export const app = 3');
   });

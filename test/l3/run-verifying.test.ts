@@ -27,8 +27,8 @@ const STORED_TICKET = {
   labels: ['flow-a'],
 };
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
-const BUILT = 'Built FE-123 (run run-1); its gates and verifiers passed; it is needs_human. Review and PR are not built yet.';
-const STOP_NEXT = 'review and PR are not built yet';
+const BUILT = 'Built FE-123 (run run-1); its gates, verifiers and review passed; it is needs_human. The draft PR is not built yet.';
+const STOP_NEXT = 'the draft PR is not built yet';
 const STATUS = 'factory status FE-123';
 const FIX_LINE = 'Fix the failure. Change only allowed paths. Do not edit a frozen test.';
 const DEFAULT_COMMANDS = ['npm run lint', 'npm run typecheck', 'npm test'];
@@ -181,6 +181,7 @@ function byStep(state: RunStateFixture, steps: StepMap): ByStep {
   const tests = steps.writeTests === undefined ? undefined : state.scenarioRuntime(steps.writeTests);
   const fix1 = state.scenarioRuntime(steps.fix1 ?? 'fix-ok');
   const fix2 = state.scenarioRuntime(steps.fix2 ?? 'fix-ok');
+  const review = state.scenarioRuntime('review-approve');
   const requests: StepRequest[] = [];
   const runtime: WorkerRuntime = {
     id: build.runtime.id,
@@ -188,6 +189,7 @@ function byStep(state: RunStateFixture, steps: StepMap): ByStep {
     detectVersion: () => build.runtime.detectVersion(),
     start: (request) => {
       requests.push(request);
+      if (['review-1', 'review-2', 'review-3'].includes(request.stepId)) return review.runtime.start(request);
       if (request.stepId === 'write_tests' && tests !== undefined) return tests.runtime.start(request);
       if (request.stepId === 'verify-fix-1') return fix1.runtime.start(request);
       if (request.stepId === 'verify-fix-2') return fix2.runtime.start(request);
@@ -324,9 +326,10 @@ describe('factory run verifiers', () => {
     const { result, requests } = await run(state, { build: 'build-edit' });
 
     expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
-    expect(payloads(state, 'run_status').slice(-2)).toEqual([
+    expect(payloads(state, 'run_status').slice(-3)).toEqual([
       { from: 'verifying', to: 'reviewing' },
-      { from: 'reviewing', to: 'needs_human' },
+      { from: 'reviewing', to: 'opening_pr' },
+      { from: 'opening_pr', to: 'needs_human' },
     ]);
     expect(payloads(state, 'run_stop')).toEqual([{ next: STOP_NEXT }]);
     expect(stepIds(requests)).not.toContain('verify-fix-1');
@@ -373,7 +376,7 @@ describe('factory run verifiers', () => {
     const { result, requests, calls } = await run(state, { build: 'build-edit', fix1: 'verify-drop' });
 
     expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
-    expect(stepIds(requests)).toEqual(['build', 'verify-fix-1']);
+    expect(stepIds(requests)).toEqual(['build', 'verify-fix-1', 'review-1']);
     expect(calls.map((call) => call.command)).toEqual([...DEFAULT_COMMANDS, ...DEFAULT_COMMANDS]);
     const diff = readFileSync(join(state.runFolder, 'evidence', 'diff.patch'), 'utf8');
     expect(diff).toContain('src/app.ts');
