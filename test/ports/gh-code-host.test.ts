@@ -193,17 +193,4 @@ describe('gh code host: failure modes stay distinct and start no write', () => {
     expect(error.code).toBe('pull_request_invalid');
     expect(calls).toEqual([]);
   });
-
-  test('push and openDraftPr are refused and gh is not started', async () => {
-    const { run, calls } = scriptedRun([]);
-    const host = createGhCodeHost({ run });
-
-    const push = await refusal(host.push({ repo: REPO, branch: 'feat/FE-201-example' }));
-    const draft = await refusal(host.openDraftPr({ repo: REPO, branch: 'feat/FE-201-example', title: 'Example', body: 'Example' }));
-
-    expect(push.code).toBe('code_host_write_unsupported');
-    expect(draft.code).toBe('code_host_write_unsupported');
-    expect(push.message).not.toBe(draft.message);
-    expect(calls).toEqual([]);
-  });
 });

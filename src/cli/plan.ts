@@ -6,6 +6,8 @@ import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { loadModelCatalogFromCli, type ModelCatalogLoader } from '../preflight/models.js';
 import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
+import type { CodeHost } from '../ports/code-host.js';
+import { createGhCodeHost } from '../ports/gh-code-host.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { runCommand, type RunCommand } from '../ports/run-command.js';
 import type { Spawner } from '../ports/spawner.js';
@@ -45,7 +47,7 @@ interface TicketEnterInput {
  * ports the options leave out. The one place `factory plan` and `factory run` resolve them, so they cannot drift.
  */
 export function ticketEnterOptions(
-  options: PlanCommandOptions & { installRun?: CommandRunner; gateRun?: GateRunner; cost?: CostOptions },
+  options: PlanCommandOptions & { installRun?: CommandRunner; gateRun?: GateRunner; cost?: CostOptions; codeHost?: CodeHost },
   { command, ticket, cwd, packageVersion }: TicketEnterInput,
 ) {
   const env = process.env;
@@ -72,6 +74,7 @@ export function ticketEnterOptions(
     installRun: options.installRun,
     gateRun: options.gateRun,
     cost: options.cost,
+    codeHost: options.codeHost ?? createGhCodeHost({ run: options.run ?? runCommand }),
   };
 }
 

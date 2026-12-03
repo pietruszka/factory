@@ -9,6 +9,7 @@ import { createPlanCommand, type PlanCommandOptions } from '../../src/cli/plan.j
 import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { openEventLogReadOnly } from '../../src/event-log/open.js';
+import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { runFolderPath } from '../../src/run-folder/path.js';
 import type { StepRequest } from '../../src/worker-runtime/types.js';
@@ -146,7 +147,7 @@ async function planThrough(name: 'plan' | 'run') {
     loadCatalog: catalogSpy().loadCatalog,
     writeScope: { config: scopeConfig(), tempDir },
   };
-  const commands: NonNullable<RunCliOptions['commands']> = name === 'plan' ? { plan: createPlanCommand(options) } : { run: createRunCommand(options) };
+  const commands: NonNullable<RunCliOptions['commands']> = name === 'plan' ? { plan: createPlanCommand(options) } : { run: createRunCommand({ ...options, codeHost: createRecordingCodeHost({}) }) };
   const result = await capture([name, 'FE-123', '--json'], { cwd: checkout, commands });
   return { result, requests, factoryHome };
 }
@@ -211,6 +212,7 @@ async function runFe123(state: RunStateFixture, ticket: typeof STORED_TICKET = S
   const tempDir = join(state.fx.sb.tmp, 'scratch');
   mkdirSync(tempDir, { recursive: true });
   const command = createRunCommand({
+    codeHost: createRecordingCodeHost({}),
     deps: state.fx.deps,
     source: createRecordingTicketSource({ tickets: { 'FE-123': ticket } }),
     runtime: () => worker.runtime,

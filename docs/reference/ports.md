@@ -10,7 +10,7 @@ The core reaches outside systems only through ports: small interfaces in `src/po
 | Port | What it is for | Fake | Real implementation |
 | --- | --- | --- | --- |
 | `TicketSource` | Read a ticket: `fetchTicket(key)`. No write method. | `createRecordingTicketSource` | `createAcliTicketSource` |
-| `CodeHost` | `fetchPullRequest`, `push`, `openDraftPr`. | `createRecordingCodeHost` | `createGhCodeHost` (read only) |
+| `CodeHost` | `fetchPullRequest`, `push`, `openDraftPr`. | `createRecordingCodeHost` | `createGhCodeHost` (read, push, draft open) |
 | `Spawner` | Start a child in its own process group; kill that tree. | `createFakeSpawner` | `createPosixSpawner` |
 | `ProcessTable` | Record `{ pid, command, startedAt }`; say whether a pid still runs its command. | `createFakeProcessTable` | `createPosixProcessTable` |
 | `Platform` | OS name, clipboard, keychain. | `createFakePlatform` | `createPlatform` → `createMacosPlatform` or `createLinuxPlatform` |
@@ -32,7 +32,12 @@ Each fake records every call in `calls`. Reads return what the test scripted.
 ```ts
 const host = createRecordingCodeHost({});
 host.allow('push');
-await host.push({ repo: 'example-org/example-frontend', branch: 'feat/FE-123-example' });
+await host.push({
+  repo: 'example-org/example-frontend',
+  branch: 'feat/FE-123-example',
+  worktree: 'example-worktree',
+  remote: 'https://example.invalid/example-org/example-frontend.git',
+});
 // host.openDraftPr(...) still throws write_not_allowed
 ```
 
@@ -46,7 +51,7 @@ await host.push({ repo: 'example-org/example-frontend', branch: 'feat/FE-123-exa
 
 The result carries `number`, `title`, `url`, `headBranch` and `mergedAt`. `mergedAt` is the merge time, or null when the pull request is not merged. The number in the response has to be the number that was asked for; anything else is `pull_request_unreadable` and the merge time is not used.
 
-`push` and `openDraftPr` throw `code_host_write_unsupported` (exit 2) and do not start `gh`. Comment, merge and approve are not on this adapter. A later change can add those writes on the same `run`.
+`push` runs `git -C <worktree> push <remote> HEAD:refs/heads/<branch>` with no force flag. `openDraftPr` runs `gh pr create --repo <repo> --draft --head <branch> --base <base> --title <title> --body-file -` and sends the body on stdin. The branch must start with `factory/`, or the call is refused as `code_host_branch_refused` before anything starts. There is no merge, review, comment or approve method.
 
 `run` defaults to the real runner. Tests inject one, so nothing in `npm test` starts `gh`. The recording fake is unchanged: a write that is not on its allow-list still throws `write_not_allowed`.
 
@@ -135,8 +140,9 @@ Local `git` is allowed. So are the spawn sites that existed before this ticket: 
 | `pull_request_unreadable` | 2 | `gh` exited 0 and the JSON was not that pull request. |
 | `code_host_repo_invalid` | 2 | The repository was not `owner/name` or `host/owner/name`. `gh` was not started. |
 | `pull_request_invalid` | 2 | The pull request number was not an integer of 1 or more. `gh` was not started. |
-| `code_host_write_unsupported` | 2 | `push` or `openDraftPr` on the gh adapter. `gh` was not started. |
+| `code_host_branch_refused` | 2 | `push` or `openDraftPr` on a branch that does not start with `factory/`. Nothing was started. |
+| `draft_pr_unreadable` | 2 | `gh pr create` exited 0 and printed no pull request URL. |
 
 ## Deferred
 
-The read side of the gh adapter is in [Code host](#code-host). Still deferred: gh writes (push, open, comment, merge, approve — they come with draft pull requests), the screenshot, pixel-diff and region-judge ports, and moving git, install, preflight, probe and version-check onto `Spawner`. The production install runner is `runShellCommand` in `src/ports/shell-command.ts`; `installWorktree` still takes `run` from the caller. The production gate runner comes from `createGateCommandRunner` in that same file. `runBuild` takes `gateRun` from the caller, the same way install takes `run`. File `chmod` also stays outside `Platform`.
+The read, push and draft-open sides of the gh adapter are in [Code host](#code-host). Still deferred: gh comment, merge and approve, the screenshot, pixel-diff and region-judge ports, and moving git, install, preflight, probe and version-check onto `Spawner`. The production install runner is `runShellCommand` in `src/ports/shell-command.ts`; `installWorktree` still takes `run` from the caller. The production gate runner comes from `createGateCommandRunner` in that same file. `runBuild` takes `gateRun` from the caller, the same way install takes `run`. File `chmod` also stays outside `Platform`.

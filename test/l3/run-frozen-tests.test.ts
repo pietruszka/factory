@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import type { RunInput } from '../../src/event-log/open.js';
+import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { runFrozenTests } from '../../src/run/frozen-tests.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
@@ -13,6 +14,7 @@ import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.j
 import { catalogSpy, probe } from '../support/preflight.js';
 import { pointEnvAt } from '../support/resume.js';
 import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { git, gitSucceeds } from '../support/work-repo.js';
 import { scopeConfig } from '../support/write-scope.js';
 
 const PLAN_BODY =
@@ -21,7 +23,7 @@ const OUTSIDE_PLAN =
   '---\nallowed_paths:\n  - src/app.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "../outside.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nOutside.\n';
 const PACK =
   '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":2,"text":"Second criterion"}],"protected_globs":[]}\n';
-const BUILT = 'Built FE-123 (run run-1); its gates, verifiers and review passed; it is needs_human. The draft PR is not built yet.';
+const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
 const STATUS = 'factory status FE-123';
 const TESTS_BREACH = 'The write_tests step for FE-123 stopped as breach.';
 const CHECK_NEXT = 'Check the run with `factory status FE-123`.';
@@ -156,7 +158,16 @@ function byStep(state: RunStateFixture, scenarios: StepScenarios): { runtime: Wo
 /** `factory run FE-123` with a passing install, playing `scenarios` by step. */
 async function run(state: RunStateFixture, scenarios: StepScenarios): Promise<{ result: CliRun; requests: StepRequest[] }> {
   const { runtime, requests } = byStep(state, scenarios);
+  pointEnvAt(state);
+  writeFileSync(join(state.fx.sb.tmp, '.gitconfig'), '[user]\n\tname = example-dev\n\temail = dev@example.test\n');
+  if (!gitSucceeds(state.fx.repo.path, 'remote', 'get-url', 'origin')) {
+    git(state.fx.repo.path, 'remote', 'add', 'origin', 'https://example.invalid/example-org/example-frontend.git');
+  }
+  const codeHost = createRecordingCodeHost({});
+  codeHost.allow('push');
+  codeHost.allow('openDraftPr');
   const command = createRunCommand({
+    codeHost,
     deps: state.fx.deps,
     source: createRecordingTicketSource({ tickets: { 'FE-123': STORED_TICKET } }),
     runtime: () => runtime,
@@ -166,9 +177,17 @@ async function run(state: RunStateFixture, scenarios: StepScenarios): Promise<{ 
     gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
     cost: COST,
   });
-  pointEnvAt(state);
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
   return { result, requests };
+}
+
+function expectOpened(result: CliRun): void {
+  expect(result.exitCode, result.stderr).toBe(0);
+  const envelope = parseEnvelope(result);
+  expect(envelope.ok).toBe(true);
+  expect(envelope.message).toBe(OPENED);
+  expect(envelope.errors).toEqual([]);
+  expect(envelope.next_command).toBeNull();
 }
 
 function expectStop(result: CliRun, expected: StopExpect): void {
@@ -223,7 +242,7 @@ describe('frozen acceptance tests', () => {
     const { result } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
 
     expect(readFileSync(recordPath(state), 'utf8')).toBe(RECORD);
-    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
+    expectOpened(result);
     const events = state.rows("SELECT status, payload_json FROM events WHERE type = 'frozen_tests'");
     expect(events).toHaveLength(1);
     expect(events[0]?.status).toBe('ok');
@@ -279,7 +298,7 @@ describe('frozen acceptance tests', () => {
 
     const { result, requests } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
 
-    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
+    expectOpened(result);
     expect(requests.map((request) => request.stepId)).toEqual(['write_tests', 'build', 'review-1']);
     expect(requests.map((request) => request.role)).toEqual(['builder', 'builder', 'reviewer']);
     expect(requests[1]?.prompt).toContain(FROZEN_LINE);

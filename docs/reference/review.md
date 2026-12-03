@@ -39,6 +39,6 @@ The third return is `review_failed` (exit 1). The run is `needs_human`, and the 
 
 ## When the review approves
 
-A consistent approve moves the run to `opening_pr`, then to `needs_human`, and `factory run` exits 1 as `build_done`. The draft pull request is not built yet.
+A consistent approve moves the run to `opening_pr`. Factory then commits, pushes, and opens one draft pull request. The run becomes `passed` and `factory run` exits 0. See [Ports](/reference/ports#code-host).
 
 `factory resume` is unchanged. It still runs the stub stages and does not run the review; see [factory resume](/reference/resume).

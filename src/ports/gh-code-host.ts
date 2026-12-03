@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { FactoryError, refused } from '../platform/errors.js';
-import type { CodeHost, PullRequest } from './code-host.js';
+import type { CodeHost, DraftPrInput, PullRequest, PushInput } from './code-host.js';
 import { runCommand, type CommandResult, type RunCommand } from './run-command.js';
 
 const FIELDS = 'number,title,url,headRefName,mergedAt';
@@ -10,6 +10,11 @@ const RETRY = 'factory clean';
 const AUTH_EXIT = 4;
 /** gh's own status when the command fails, including an unknown pull request. */
 const FAILED_EXIT = 1;
+
+/** The only branches the writes touch. */
+const FACTORY_BRANCH = /^factory\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const PULL_URL = /^(https:\/\/\S+\/pull\/([1-9][0-9]*))$/;
+const WRITE_NEXT = 'Check the code host, then run factory run for this ticket again.';
 
 // shortcut: only owner/name or host/owner/name; a longer path is refused until a work repo needs it.
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -117,20 +122,71 @@ function viewOf(repo: string, number: number, stdout: string): PullRequest {
   };
 }
 
-// shortcut: push, open, comment, merge and approve stay refused; add the gh write on this same `run` when draft pull requests land.
-function refuseWrite(method: 'push' | 'openDraftPr'): FactoryError {
-  const action = method === 'push' ? 'push' : 'open a draft pull request';
-  return refused({
-    code: 'code_host_write_unsupported',
-    message: `The gh code host does not ${action} yet.`,
-    where: `CodeHost.${method}`,
-    next: 'Opening and updating pull requests is a later change. This adapter only reads a merge time.',
-  });
+function gitPushArgs(input: PushInput): readonly string[] {
+  return ['-C', input.worktree, 'push', input.remote, `HEAD:refs/heads/${input.branch}`];
+}
+
+function ghDraftArgs(input: DraftPrInput): readonly string[] {
+  return ['pr', 'create', '--repo', input.repo, '--draft', '--head', input.branch, '--base', input.base, '--title', input.title, '--body-file', '-'];
+}
+
+function writeFailure(code: string, message: string, where: string): FactoryError {
+  return refused({ code, message, where, next: WRITE_NEXT });
+}
+
+/** Refuses a branch outside `factory/` and a repo that is not a slug, before any process starts. Returns the repo slug. */
+function guardWrite(method: 'push' | 'openDraftPr', repo: string, branch: string): string {
+  if (!FACTORY_BRANCH.test(branch)) {
+    const action = method === 'push' ? 'pushes a branch' : 'opens a draft pull request for a branch';
+    throw refused({
+      code: 'code_host_branch_refused',
+      message: `The gh code host only ${action} that starts with factory/. Refused ${branch}.`,
+      where: `CodeHost.${method}`,
+      next: 'Use a factory/<ticket> branch. This adapter does not push or open any other branch.',
+    });
+  }
+  const slug = slugOf(repo);
+  if (slug === undefined) {
+    throw refused({
+      code: 'code_host_repo_invalid',
+      message: `The repository "${repo}" is not owner/name or host/owner/name, so nothing was started.`,
+      where: repo,
+      next: 'Give the work repo a code-host origin, then run factory run for this ticket again.',
+    });
+  }
+  return slug;
+}
+
+function pushFailure(branch: string, result: CommandResult): FactoryError | undefined {
+  if (result.errorCode === 'ENOENT') {
+    return writeFailure('code_host_missing', `git is not installed, so factory cannot push ${branch}.`, 'git');
+  }
+  if (result.errorCode !== undefined) {
+    return writeFailure('code_host_spawn_failed', `git could not be started (${result.errorCode}), so factory cannot push ${branch}.`, 'git');
+  }
+  if (result.exitCode === 0) return undefined;
+  return writeFailure('code_host_failed', `git exited ${result.exitCode} while pushing ${branch}.`, 'git');
+}
+
+function openFailure(repo: string, branch: string, result: CommandResult): FactoryError | undefined {
+  const what = `open a draft pull request for ${branch} in ${repo}`;
+  if (result.errorCode === 'ENOENT') {
+    return writeFailure('code_host_missing', `gh is not installed, so factory cannot ${what}.`, 'gh');
+  }
+  if (result.errorCode !== undefined) {
+    return writeFailure('code_host_spawn_failed', `gh could not be started (${result.errorCode}), so factory cannot ${what}.`, 'gh');
+  }
+  if (result.exitCode === 0) return undefined;
+  if (result.exitCode === AUTH_EXIT) {
+    return writeFailure('code_host_unauthenticated', `gh is not signed in, so factory cannot ${what}.`, 'gh');
+  }
+  return writeFailure('code_host_failed', `gh exited ${result.exitCode} while opening a draft pull request for ${branch} in ${repo}.`, 'gh');
 }
 
 /**
- * Read-only GitHub code host: one `gh pr view` for the merge time. Writes are refused and start nothing.
- * `run` defaults to the real runner; tests inject one, so nothing in `npm test` starts gh.
+ * GitHub code host: one `gh pr view` for the merge time, one `git push` of HEAD to a `factory/` branch, and one
+ * `gh pr create --draft`. No force flag, merge, review, comment or approve exists here.
+ * `run` defaults to the real runner; tests inject one, so nothing in `npm test` starts git or gh.
  */
 export function createGhCodeHost(options: { run?: RunCommand } = {}): CodeHost {
   const run = options.run ?? runCommand;
@@ -158,7 +214,24 @@ export function createGhCodeHost(options: { run?: RunCommand } = {}): CodeHost {
       if (failure) throw failure;
       return viewOf(slug, number, view.stdout);
     },
-    push: () => Promise.reject(refuseWrite('push')),
-    openDraftPr: () => Promise.reject(refuseWrite('openDraftPr')),
+    push: async (input) => {
+      guardWrite('push', input.repo, input.branch);
+      const pushed = await run('git', gitPushArgs(input));
+      const failure = pushFailure(input.branch, pushed);
+      if (failure) throw failure;
+    },
+    openDraftPr: async (input) => {
+      const slug = guardWrite('openDraftPr', input.repo, input.branch);
+      const opened = await run('gh', ghDraftArgs(input), input.body);
+      const failure = openFailure(slug, input.branch, opened);
+      if (failure) throw failure;
+      const match = PULL_URL.exec(opened.stdout.trim());
+      const url = match?.[1];
+      const digits = match?.[2];
+      if (url === undefined || digits === undefined) {
+        throw writeFailure('draft_pr_unreadable', `gh printed no pull request URL for ${input.branch} in ${slug}.`, 'gh');
+      }
+      return { number: Number(digits), title: input.title, url, headBranch: input.branch };
+    },
   };
 }

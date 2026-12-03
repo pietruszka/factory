@@ -10,6 +10,7 @@ import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal } from '../platform/errors.js';
 import { isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.js';
 import type { PlanCriterion } from '../plan/contract.js';
+import type { CodeHost } from '../ports/code-host.js';
 import { checkReview, parseReviewVerdict, type ReviewCheck, type ReviewVerdict } from '../review/verdict.js';
 import { existingRunFolder, writeSecureFile } from '../run-folder/files.js';
 import { writeReport } from '../run-folder/report.js';
@@ -19,6 +20,7 @@ import { transition } from '../run-state/transition.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
+import { runOpeningPr, type OpenedPullRequest } from './opening-pr.js';
 import { recheckAfterFix } from './verifying.js';
 
 interface CriterionCheck {
@@ -36,6 +38,8 @@ interface RunReviewingOptions {
   ticket: string;
   runId: string;
   config: Config;
+  checkout: string;
+  codeHost: CodeHost;
   worktree: string;
   model: string;
   reviewerModel: string;
@@ -65,7 +69,6 @@ interface ReviewRound {
   where: string;
 }
 
-const STOP_NEXT = 'the draft PR is not built yet';
 const FAILED_NEXT = 'The run is needs_human. The draft PR is not built yet.';
 const FIX_LINE = 'Fix the review findings. Change only allowed paths. Do not edit a frozen test.';
 const REVIEW_STEPS: readonly string[] = ['review-1', 'review-2', 'review-3'];
@@ -205,9 +208,10 @@ function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]): Worker
  * return to the builder. A verdict that disagrees with itself is treated as changes requested. Changes requested go
  * back to the builder as `review-fix-1`, then `review-fix-2`; the gates and both verifiers run again after each
  * fix, in this phase. The third refusal leaves the run `needs_human` and throws `review_failed`. A consistent
- * approve moves the run to `opening_pr`, then `needs_human`, and throws `build_done`.
+ * approve moves the run to `opening_pr`, commits, pushes `factory/<ticket>`, opens one draft pull request and
+ * returns it with the run `passed`.
  */
-export async function runReviewing(options: RunReviewingOptions): Promise<never> {
+export async function runReviewing(options: RunReviewingOptions): Promise<OpenedPullRequest> {
   const { env, deps, log, reader, repo, ticket, runId, worktree, writeScope, cost } = options;
   const context = { env, deps, log, reader };
   const runFolder = existingRunFolder(env, repo, ticket);
@@ -230,17 +234,22 @@ export async function runReviewing(options: RunReviewingOptions): Promise<never>
     });
   }
 
-  function stopApproved(): never {
+  function stopApproved(): Promise<OpenedPullRequest> {
     transition(context, runId, 'opening_pr');
-    transition(context, runId, 'needs_human');
-    log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: STOP_NEXT } });
-    throw new FactoryError({
-      code: 'build_done',
-      message: `Built ${ticket} (run ${runId}); its gates, verifiers and review passed; it is needs_human. The draft PR is not built yet.`,
-      where: 'review',
-      next: STOP_NEXT,
-      nextCommand: `factory status ${ticket}`,
-      exitCode: EXIT_CODES.needsAttention,
+    return runOpeningPr({
+      env,
+      deps,
+      log,
+      reader,
+      repo,
+      ticket,
+      runId,
+      config: options.config,
+      checkout: options.checkout,
+      worktree,
+      planPath: options.planPath,
+      checks: options.checks,
+      codeHost: options.codeHost,
     });
   }
 
@@ -380,15 +389,15 @@ export async function runReviewing(options: RunReviewingOptions): Promise<never>
   }
 
   const first = await oneReview(1);
-  if (first === undefined) stopApproved();
+  if (first === undefined) return stopApproved();
   await oneFix(first);
   const afterFirst = await recheck(1);
   const second = afterFirst ?? (await oneReview(2));
-  if (second === undefined) stopApproved();
+  if (second === undefined) return stopApproved();
   await oneFix(second);
   const afterSecond = await recheck(2);
   const third = afterSecond ?? (await oneReview(3));
-  if (third === undefined) stopApproved();
+  if (third === undefined) return stopApproved();
   await oneFix(third);
   throw internal({
     code: 'internal_error',

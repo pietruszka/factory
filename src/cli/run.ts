@@ -1,6 +1,7 @@
 import type { CostOptions } from '../cost/types.js';
 import type { GateRunner } from '../gates/gate.js';
 import { refused } from '../platform/errors.js';
+import type { CodeHost } from '../ports/code-host.js';
 import { isSlug } from '../run-folder/path.js';
 import { enterTicket } from '../run/enter.js';
 import type { CommandRunner } from '../worktree/install.js';
@@ -14,6 +15,8 @@ export interface RunCommandOptions extends PlanCommandOptions {
   gateRun?: GateRunner;
   /** For a test; production uses the flow's caps from the config. */
   cost?: CostOptions;
+  /** Pushes and opens the draft pull request. Without it the command goes through gh. */
+  codeHost?: CodeHost;
 }
 
 /** `factory run <ticket>`: plans a ticket that has no run, or builds it once the plan is approved and the ticket is unchanged. */
