@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { createApproveCommand } from '../../src/cli/approve.js';
 import { runCli, type RunCliOptions } from '../../src/cli/main.js';
 import { createPlanCommand } from '../../src/cli/plan.js';
 import { defaultCommands, lookupCommand } from '../../src/cli/router.js';
@@ -563,6 +564,78 @@ describe('factory plan content', () => {
     expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'budget' }]);
     expect(usageRows()).toEqual([{ step: 'plan', cost_usd: 6, usage_source: 'reported' }]);
     expect(existsSync(join(run.runFolder, 'plan.md'))).toBe(false);
+  });
+});
+
+const SHADOW_HASH = 'd9227852250428d7839a7af78756e6747ce901d0426f7dd6b282b0a93468caa4';
+const shadowRows = () => query(process.env, 'SELECT plan_hash, would_approve, rows_json FROM shadow_verdicts ORDER BY id');
+const SHADOW_ROWS = [
+  { item: 'front_matter', ok: true, note: 'valid' },
+  { item: 'ac_map', ok: true, note: 'complete' },
+  { item: 'paths_in_tier', ok: true, note: 'within tier' },
+  { item: 'blocking_questions', ok: true, note: 'none' },
+];
+
+describe('factory plan shadow verdict', () => {
+  test('a valid plan stores a shadow verdict for its hash and stays awaiting_approval', async () => {
+    const run = await planWith({ scenario: writes(PLAN_BODY) });
+
+    expect(run.planned.exitCode, run.planned.stderr).toBe(0);
+    expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'awaiting_approval' }]);
+    expect(shadowRows()).toEqual([{ plan_hash: SHADOW_HASH, would_approve: 1, rows_json: JSON.stringify(SHADOW_ROWS) }]);
+  });
+
+  test('a blocking question stores would_approve false and stays awaiting_approval', async () => {
+    const questions =
+      'open_questions:\n  - question: "Which file owns the heading?"\n    blocking: true\n  - question: "Is the heading level 2?"\n    blocking: false\n';
+    const run = await planWith({ scenario: writes(planBody({ questions })) });
+
+    expect(run.planned.exitCode, run.planned.stderr).toBe(0);
+    expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'awaiting_approval' }]);
+    expect(shadowRows()).toMatchObject([{ would_approve: 0 }]);
+    expect(shadowRows()[0]?.rows_json).toBe(
+      JSON.stringify([...SHADOW_ROWS.slice(0, 3), { item: 'blocking_questions', ok: false, note: 'Which file owns the heading?' }]),
+    );
+  });
+
+  test('factory status shows the shadow verdict and the approval for the same plan hash', async () => {
+    const run = await planWith({ scenario: writes(PLAN_BODY) });
+    expect(run.planned.exitCode, run.planned.stderr).toBe(0);
+    const shadowLine = `FE-123  shadow verdict: would approve (plan ${SHADOW_HASH})`;
+    const jsonRow = (approval: string) => ({
+      rows: [
+        {
+          status: 'awaiting_approval',
+          shadow_would_approve: true,
+          shadow_plan_hash: SHADOW_HASH,
+          approval,
+          approval_plan_hash: SHADOW_HASH,
+        },
+      ],
+    });
+
+    const text = await capture(['status', 'FE-123'], { cwd: run.checkout });
+    const json = await capture(['status', 'FE-123', '--json'], { cwd: run.checkout });
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(json.exitCode, json.stderr).toBe(0);
+    expect(text.stdout).toContain(shadowLine);
+    expect(text.stdout).toContain(`FE-123  approval: not approved (plan ${SHADOW_HASH})`);
+    expect(parseEnvelope(json).data).toMatchObject(jsonRow('not_approved'));
+
+    const approved = await capture(['approve', 'FE-123', '--json'], {
+      cwd: run.checkout,
+      commands: { approve: createApproveCommand({ deps: createFakeDeps() }) },
+    });
+    expect(approved.exitCode, approved.stderr).toBe(0);
+    const textAfter = await capture(['status', 'FE-123'], { cwd: run.checkout });
+    const jsonAfter = await capture(['status', 'FE-123', '--json'], { cwd: run.checkout });
+
+    expect(textAfter.exitCode, textAfter.stderr).toBe(0);
+    expect(jsonAfter.exitCode, jsonAfter.stderr).toBe(0);
+    expect(textAfter.stdout).toContain(shadowLine);
+    expect(textAfter.stdout).toContain(`FE-123  approval: approved (plan ${SHADOW_HASH})`);
+    expect(parseEnvelope(jsonAfter).data).toMatchObject(jsonRow('approved'));
   });
 });
 

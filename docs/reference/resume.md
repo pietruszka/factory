@@ -30,7 +30,7 @@ All checks come first. Nothing is stopped, written or started when one of them r
 
 A `resumed` event is appended with the status the run had, the step given to `--from`, the new base commit, the cap and the processes that were stopped.
 
-`factory run` exists and its build step id is `build`. The pipeline `resume` continues is still the stub: the `implement` step, then the empty later phases. The library takes any list of phases and steps. Resuming a run that `factory run` left `needs_human`, including one whose `evidence/diff.patch` was not saved, runs that stub. When `evidence/diff.patch` is not already a file, the stub writes `# stub diff` and the run can become `passed` with no gates and no review. FAC-75 runs those gates inside factory run only. This command is unchanged: a run that stopped needs_human after a failed gate can still be moved through the stub stages, including to passed.
+`factory run` exists and its build step id is `build`. The pipeline `resume` continues is still the stub: the `implement` step, then the empty later phases. The library takes any list of phases and steps. Resuming a run that `factory run` left `needs_human`, including one whose `evidence/diff.patch` was not saved, runs that stub. When `evidence/diff.patch` is not already a file, the stub writes `# stub diff` and the run can become `passed` with no gates and no review. FAC-75 runs those gates, and FAC-76 runs the verifiers, inside factory run only. This command is unchanged: a run that stopped needs_human after a failed gate or a failed verifier can still be moved through the stub stages, including to passed.
 
 ## `--from <step>`
 

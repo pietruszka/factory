@@ -112,6 +112,10 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     timed_out: z.boolean(),
     log_path: text,
   }),
+  verifier: z.strictObject({
+    verifier: z.enum(['plan_conformance', 'ac_check']),
+    status: z.enum(['pass', 'fail', 'inspected_nothing']),
+  }),
   usage: z.undefined(),
 } as const;
 

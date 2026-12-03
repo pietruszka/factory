@@ -106,6 +106,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
       packPath: pack.path,
       criteria: pack.criteria,
       protectedGlobs: pack.protectedGlobs,
+      riskTiers: config.risk_tiers,
       cost: bindings.cost,
       revise: { changes, markdown },
     });

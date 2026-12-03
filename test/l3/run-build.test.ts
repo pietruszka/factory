@@ -13,7 +13,7 @@ import { pointEnvAt } from '../support/resume.js';
 import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 
 const PLAN_BODY =
-  '---\nallowed_paths:\n  - src/todos.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    manual: "checked by hand"\n  - ac: 2\n    manual: "checked by hand"\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n';
+  '---\nallowed_paths:\n  - src/todos.ts\n  - src/app.ts\n  - src/new-file.ts\n  - src/wide.txt\ndeny_paths: []\nac_checks:\n  - ac: 1\n    manual: "checked by hand"\n  - ac: 2\n    manual: "checked by hand"\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n';
 const PACK = '{"criteria":[{"ac":1,"text":"Example criteria"}],"protected_globs":[]}\n';
 const STORED_DIGEST = '681db3c98a256778211c5b3f18336dfc4f182b05ebd573df3040f4282a1a2ac5';
 const STORED_TICKET = {
@@ -25,8 +25,8 @@ const STORED_TICKET = {
   labels: ['flow-a'],
 };
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
-const STOP_NEXT = 'verifiers, review and PR are not built yet';
-const BUILT = 'Built FE-123 (run run-1) and its gates passed; it is needs_human. Verifiers, review and PR are not built yet.';
+const STOP_NEXT = 'review and PR are not built yet';
+const BUILT = 'Built FE-123 (run run-1); its gates and verifiers passed; it is needs_human. Review and PR are not built yet.';
 const EVIDENCE_NEXT =
   'The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then inspect the worktree; factory resume still runs the stub stages, so it cannot save the real diff.';
 const EVIDENCE_PREFIX = 'The build of FE-123 finished but its diff could not be saved:';

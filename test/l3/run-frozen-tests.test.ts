@@ -16,12 +16,12 @@ import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixt
 import { scopeConfig } from '../support/write-scope.js';
 
 const PLAN_BODY =
-  '---\nallowed_paths:\n  - src/app.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "test/b.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nTwo criteria.\n';
+  '---\nallowed_paths:\n  - src/app.ts\n  - src/new-file.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "test/b.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nTwo criteria.\n';
 const OUTSIDE_PLAN =
   '---\nallowed_paths:\n  - src/app.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "../outside.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nOutside.\n';
 const PACK =
   '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":2,"text":"Second criterion"}],"protected_globs":[]}\n';
-const BUILT = 'Built FE-123 (run run-1) and its gates passed; it is needs_human. Verifiers, review and PR are not built yet.';
+const BUILT = 'Built FE-123 (run run-1); its gates and verifiers passed; it is needs_human. Review and PR are not built yet.';
 const STATUS = 'factory status FE-123';
 const TESTS_BREACH = 'The write_tests step for FE-123 stopped as breach.';
 const CHECK_NEXT = 'Check the run with `factory status FE-123`.';
