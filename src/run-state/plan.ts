@@ -1,10 +1,14 @@
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import type { Config } from '../config/schema.js';
 import type { CostOptions } from '../cost/types.js';
+import type { EventLogReadOnly } from '../event-log/open.js';
 import { plannerPrompt, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
+import { evaluateShadowVerdict } from '../plan/shadow-verdict.js';
 import { runFolderPath } from '../run-folder/path.js';
 import { writeSecureFile } from '../run-folder/files.js';
+import { approvalHash } from '../run-folder/progress.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { readRun, type RunStateContext, type RunStatus } from './context.js';
@@ -53,6 +57,8 @@ export interface PlanOptions extends RunStateContext {
   packPath: string;
   criteria: readonly PlanCriterion[];
   protectedGlobs: readonly string[];
+  /** The config's tier globs, for the shadow verdict. */
+  riskTiers: Config['risk_tiers'];
   cost: CostOptions;
   /** Revise this plan instead of writing a first one. */
   revise?: PlanRevise;
@@ -68,6 +74,11 @@ export interface PlanResult {
   questions?: readonly string[];
 }
 
+function readTier(reader: EventLogReadOnly, runId: string): string {
+  const tier = reader.query('SELECT tier FROM runs WHERE run_id = ?', runId)[0]?.tier;
+  return tier === null || tier === undefined ? '' : String(tier);
+}
+
 /**
  * Runs the Flow A planning step for a run in `routing`, under write scope. A clean step's worktree `plan.md`
  * is checked with `validatePlan`; one invalid plan is sent back once. Only a valid plan is copied into the run
@@ -78,7 +89,7 @@ export interface PlanResult {
  * attempt passes `rerun: ['plan']` because the plan step is already done.
  */
 export async function runPlan(options: PlanOptions): Promise<PlanResult> {
-  const { runId, worktree, runtime, model, writeScope, packPath, criteria, protectedGlobs, revise, ...context } = options;
+  const { runId, worktree, runtime, model, writeScope, packPath, criteria, protectedGlobs, riskTiers, revise, ...context } = options;
   const { phase, steps, output, stopAt } = FLOW_A_PLANNING;
   const attempt = (prompt: string, rerun?: readonly string[]) => {
     const stepOptions: RunStepsOptions = {
@@ -153,6 +164,21 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
     const run = readRun(context, runId);
     writeSecureFile(join(runFolderPath(context.env, run.repo, run.ticket), output), markdown);
     transition(context, runId, stopAt);
+    // The shadow verdict only records what a person would be told; it never blocks and never approves.
+    const shadow = evaluateShadowVerdict({
+      valid: true,
+      criteriaCovered: true,
+      allowedPaths: verdict.plan.allowed_paths,
+      blockingQuestions: verdict.questions,
+      runTier: readTier(context.reader, runId),
+      riskTiers,
+    });
+    context.log.appendShadowVerdict({
+      run_id: runId,
+      plan_hash: approvalHash(markdown),
+      would_approve: shadow.wouldApprove,
+      rows: shadow.rows,
+    });
     if (!verdict.approvable) {
       context.log.appendEvent({ run_id: runId, type: 'run_stop', status: stopAt, payload: { next: BLOCKING_NEXT } });
       return { status: stopAt, next: BLOCKING_NEXT, questions: verdict.questions };

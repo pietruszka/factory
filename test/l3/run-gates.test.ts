@@ -14,7 +14,7 @@ import { pointEnvAt } from '../support/resume.js';
 import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 
 const PLAN_BODY =
-  '---\nallowed_paths:\n  - src/todos.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    manual: "checked by hand"\n  - ac: 2\n    manual: "checked by hand"\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n';
+  '---\nallowed_paths:\n  - src/todos.ts\n  - src/app.ts\n  - src/new-file.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    manual: "checked by hand"\n  - ac: 2\n    manual: "checked by hand"\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n';
 const PACK = '{"criteria":[{"ac":1,"text":"Example criteria"}],"protected_globs":[]}\n';
 const STORED_DIGEST = '681db3c98a256778211c5b3f18336dfc4f182b05ebd573df3040f4282a1a2ac5';
 const STORED_TICKET = {
@@ -26,8 +26,8 @@ const STORED_TICKET = {
   labels: ['flow-a'],
 };
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
-const STOP_NEXT = 'verifiers, review and PR are not built yet';
-const BUILT = 'Built FE-123 (run run-1) and its gates passed; it is needs_human. Verifiers, review and PR are not built yet.';
+const STOP_NEXT = 'review and PR are not built yet';
+const BUILT = 'Built FE-123 (run run-1); its gates and verifiers passed; it is needs_human. Review and PR are not built yet.';
 const STATUS = 'factory status FE-123';
 const GATE_TIMEOUT_MS = 600000;
 const FAILED_NEXT = 'Gate gates.test failed (exit 1). The run is needs_human. Verifiers, review and PR are not built yet.';
@@ -211,7 +211,7 @@ function expectStop(result: CliRun, expected: StopExpect): void {
 
 /** The gate check rows, oldest first. The write-scope rows are left out. */
 function storedRows(state: RunStateFixture): StoredRow[] {
-  return state.rows("SELECT gate, item, ok, note FROM check_rows WHERE gate != 'write_scope' ORDER BY id").map((row) => ({
+  return state.rows("SELECT gate, item, ok, note FROM check_rows WHERE gate IN ('lint', 'typecheck', 'test', 'build', 'e2e') ORDER BY id").map((row) => ({
     gate: String(row.gate),
     item: String(row.item),
     ok: Number(row.ok) === 1,
@@ -285,7 +285,7 @@ describe('factory run code gates', () => {
 
   test('a failing test gate sends its output to the fix step and is rerun', async () => {
     const state = arrange();
-    const steps: StepMap = { build: 'session-id', fix1: 'fix-ok', fix2: 'fix-ok' };
+    const steps: StepMap = { build: 'session-edit', fix1: 'fix-ok', fix2: 'fix-ok' };
 
     const { requests, calls } = await run(state, steps, new Map([['npm test', [{ exitCode: 1, output: 'FAIL src/add.ts', timedOut: false }]]]));
 

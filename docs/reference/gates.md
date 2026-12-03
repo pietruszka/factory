@@ -31,7 +31,7 @@ The third failure is `gates_failed` (exit 1). The run is `needs_human`, the repo
 
 ## When the gates pass
 
-The run is `needs_human` and `factory run` exits 1 as `build_done`. Verifiers, review and the pull request are not built yet.
+The run moves to verifying. Plan conformance and the acceptance-criterion check run there. See [Verifiers](/reference/verifiers).
 
 `factory resume` is unchanged. It still runs the stub stages and does not run these gates; see [factory resume](/reference/resume).
 

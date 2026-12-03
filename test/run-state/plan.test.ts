@@ -38,6 +38,7 @@ async function runArranged(arranged: ReturnType<typeof arrangePlan>) {
     packPath: 'context/pack.json',
     criteria: [{ ac: 1, text: 'Example criteria' }],
     protectedGlobs: [],
+    riskTiers: {},
     cost: { rateTable: {}, minutes: 30, expectedUsage: [] },
   });
   return { ...arranged, result };

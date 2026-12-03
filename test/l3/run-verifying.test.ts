@@ -1,0 +1,382 @@
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+
+import { createRunCommand } from '../../src/cli/run.js';
+import { renderModelsSectionYaml } from '../../src/config/models.js';
+import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
+import { createWorktree } from '../../src/worktree/create.js';
+import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
+import { catalogSpy, probe } from '../support/preflight.js';
+import { pointEnvAt } from '../support/resume.js';
+import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+
+const PACK = '{"criteria":[{"ac":1,"text":"Example criteria"}],"protected_globs":[]}\n';
+const FROZEN_PACK =
+  '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":2,"text":"Second criterion"}],"protected_globs":[]}\n';
+const FROZEN_PLAN =
+  '---\nallowed_paths:\n  - src/app.ts\n  - src/new-file.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "test/b.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nTwo criteria.\n';
+const STORED_DIGEST = '681db3c98a256778211c5b3f18336dfc4f182b05ebd573df3040f4282a1a2ac5';
+const STORED_TICKET = {
+  key: 'FE-123',
+  summary: 'Example summary',
+  description: 'Example description.',
+  acceptanceCriteria: 'Given a run folder, intake writes ticket.json.',
+  status: 'To Do',
+  labels: ['flow-a'],
+};
+const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
+const BUILT = 'Built FE-123 (run run-1); its gates and verifiers passed; it is needs_human. Review and PR are not built yet.';
+const STOP_NEXT = 'review and PR are not built yet';
+const STATUS = 'factory status FE-123';
+const FIX_LINE = 'Fix the failure. Change only allowed paths. Do not edit a frozen test.';
+const DEFAULT_COMMANDS = ['npm run lint', 'npm run typecheck', 'npm test'];
+const OUTSIDE = 'outside allowed_paths';
+const FROZEN_CHANGED = 'test/a.test.ts changed since it was frozen';
+
+interface ScriptedRun {
+  exitCode: number | null;
+  output: string;
+  timedOut: boolean;
+}
+
+interface GateRunOptions {
+  cwd: string;
+  timeoutMs: number;
+}
+
+interface GateCall {
+  command: string;
+  cwd: string;
+  timeoutMs: number;
+}
+
+interface ScriptedGates {
+  runner: (command: string, options: GateRunOptions) => Promise<ScriptedRun>;
+  calls: GateCall[];
+}
+
+interface StepMap {
+  build: string;
+  writeTests?: string;
+  fix1?: string;
+  fix2?: string;
+}
+
+interface ByStep {
+  runtime: WorkerRuntime;
+  requests: StepRequest[];
+}
+
+interface ArrangeOptions {
+  plan: string;
+  pack?: string;
+}
+
+interface RunOptions {
+  /** Called with the command and the cwd just before the scripted gate answers. */
+  beforeGate?: (command: string, cwd: string) => void;
+}
+
+interface RunOutcome {
+  result: CliRun;
+  requests: StepRequest[];
+  calls: GateCall[];
+}
+
+interface StopExpect {
+  exit: number;
+  code: string;
+  message: string;
+  nextCommand: string;
+}
+
+interface VerifierRow {
+  gate: string;
+  item: string;
+  ok: boolean;
+  note: string | null;
+}
+
+const PASS: ScriptedRun = { exitCode: 0, output: '', timedOut: false };
+
+let previousFactoryHome: string | undefined;
+let previousHome: string | undefined;
+
+beforeEach(() => {
+  previousFactoryHome = process.env.FACTORY_HOME;
+  previousHome = process.env.HOME;
+});
+
+afterEach(async () => {
+  const saved: Array<[string, string | undefined]> = [
+    ['FACTORY_HOME', previousFactoryHome],
+    ['HOME', previousHome],
+  ];
+  for (const [name, value] of saved) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  await cleanupRunStateTest();
+});
+
+const repoYaml = (state: RunStateFixture): string => join(state.fx.sb.home, 'repos', 'example-frontend.yaml');
+
+/** A plan with one manual check for criterion 1 and the given path lists. */
+function manualPlan(allowed: readonly string[], deny: readonly string[] = []): string {
+  const list = (key: string, items: readonly string[]): string =>
+    items.length === 0 ? `${key}: []\n` : `${key}:\n${items.map((item) => `  - ${item}\n`).join('')}`;
+  return `---\n${list('allowed_paths', allowed)}${list('deny_paths', deny)}ac_checks:\n  - ac: 1\n    manual: "checked by hand"\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n`;
+}
+
+/** Makes preflight pass: a lockfile, the three scripts, `gates_cwd`, and the model roles in the global config. */
+function readyRepo(state: RunStateFixture): void {
+  writeFileSync(join(state.fx.repo.path, 'package-lock.json'), '');
+  writeFileSync(
+    join(state.fx.repo.path, 'package.json'),
+    `${JSON.stringify({ name: 'example-frontend', private: true, scripts: { lint: 'eslint .', typecheck: 'tsc --noEmit', test: 'vitest run' } }, null, 2)}\n`,
+  );
+  appendFileSync(repoYaml(state), 'gates_cwd: .\n');
+  appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
+}
+
+/** An approved plan, an unchanged ticket, a worktree and `awaiting_approval`, ready for `factory run`. */
+function arrange(opts: ArrangeOptions): RunStateFixture {
+  const state = runStateFixture();
+  pointEnvAt(state);
+  readyRepo(state);
+  writeFileSync(join(state.runFolder, 'plan.md'), opts.plan);
+  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'context', 'pack.json'), opts.pack ?? PACK);
+  writeFileSync(
+    join(state.runFolder, 'ticket.json'),
+    `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
+  );
+  injectApproval(state);
+  createWorktree(state.fx.options());
+  state.arrange('awaiting_approval');
+  return state;
+}
+
+/** A gate runner that records every call and returns the next scripted run of that command, or `PASS` once the queue is spent. */
+function scriptedGates(gates: ReadonlyMap<string, readonly ScriptedRun[]>): ScriptedGates {
+  const calls: GateCall[] = [];
+  const seen = new Map<string, number>();
+  const runner = (command: string, options: GateRunOptions): Promise<ScriptedRun> => {
+    calls.push({ command, cwd: options.cwd, timeoutMs: options.timeoutMs });
+    const index = seen.get(command) ?? 0;
+    seen.set(command, index + 1);
+    return Promise.resolve(gates.get(command)?.[index] ?? PASS);
+  };
+  return { runner, calls };
+}
+
+/**
+ * One runtime that plays `build`, `write_tests` (when set), `verify-fix-1` and `verify-fix-2` from their own
+ * scenarios. Any other step id plays the build scenario. `requests` is every start, in order.
+ */
+function byStep(state: RunStateFixture, steps: StepMap): ByStep {
+  const build = state.scenarioRuntime(steps.build);
+  const tests = steps.writeTests === undefined ? undefined : state.scenarioRuntime(steps.writeTests);
+  const fix1 = state.scenarioRuntime(steps.fix1 ?? 'fix-ok');
+  const fix2 = state.scenarioRuntime(steps.fix2 ?? 'fix-ok');
+  const requests: StepRequest[] = [];
+  const runtime: WorkerRuntime = {
+    id: build.runtime.id,
+    capabilities: () => build.runtime.capabilities(),
+    detectVersion: () => build.runtime.detectVersion(),
+    start: (request) => {
+      requests.push(request);
+      if (request.stepId === 'write_tests' && tests !== undefined) return tests.runtime.start(request);
+      if (request.stepId === 'verify-fix-1') return fix1.runtime.start(request);
+      if (request.stepId === 'verify-fix-2') return fix2.runtime.start(request);
+      return build.runtime.start(request);
+    },
+  };
+  return { runtime, requests };
+}
+
+/** `factory run FE-123` with a passing install, playing `steps`; every gate command is answered by `scriptedGates` with a pass. */
+async function run(state: RunStateFixture, steps: StepMap, opts: RunOptions = {}): Promise<RunOutcome> {
+  const { runtime, requests } = byStep(state, steps);
+  const { runner, calls } = scriptedGates(new Map());
+  const command = createRunCommand({
+    deps: state.fx.deps,
+    source: createRecordingTicketSource({ tickets: { 'FE-123': STORED_TICKET } }),
+    runtime: () => runtime,
+    probe: probe(),
+    loadCatalog: catalogSpy().loadCatalog,
+    installRun: () => Promise.resolve({ exitCode: 0 }),
+    gateRun: (gateCommand, options) => {
+      opts.beforeGate?.(gateCommand, options.cwd);
+      return runner(gateCommand, options);
+    },
+    cost: COST,
+  });
+  pointEnvAt(state);
+  const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
+  return { result, requests, calls };
+}
+
+function expectStop(result: CliRun, expected: StopExpect): void {
+  expect(result.exitCode, result.stderr).toBe(expected.exit);
+  const envelope = parseEnvelope(result);
+  expect(envelope.errors[0]).toMatchObject({ code: expected.code, message: expected.message });
+  expect(envelope.next_command).toBe(expected.nextCommand);
+}
+
+/** The verifier check rows, oldest first. */
+function verifierRows(state: RunStateFixture): VerifierRow[] {
+  return state.rows("SELECT gate, item, ok, note FROM check_rows WHERE gate IN ('plan_conformance', 'ac_check') ORDER BY id").map((stored) => ({
+    gate: String(stored.gate),
+    item: String(stored.item),
+    ok: Number(stored.ok) === 1,
+    note: stored.note === null ? null : String(stored.note),
+  }));
+}
+
+const checkRow = (gate: string, item: string, ok: boolean, note: string | null = null): VerifierRow => ({ gate, item, ok, note });
+const stepIds = (requests: readonly StepRequest[]): string[] => requests.map((request) => request.stepId);
+const promptOf = (requests: readonly StepRequest[], stepId: string): string | undefined =>
+  requests.find((request) => request.stepId === stepId)?.prompt;
+const payloads = (state: RunStateFixture, type: string): unknown[] =>
+  state.rows('SELECT payload_json FROM events WHERE type = ? ORDER BY id', type).map((event) => JSON.parse(String(event.payload_json)));
+
+const CLEAN_ROWS: VerifierRow[] = [
+  checkRow('plan_conformance', 'src/app.ts', true),
+  checkRow('plan_conformance', 'src/new-file.ts', true),
+  checkRow('ac_check', 'ac-1', true, 'manual check'),
+];
+const CLEAN_PLAN = manualPlan(['src/app.ts', 'src/new-file.ts']);
+
+describe('factory run verifiers', () => {
+  test('a diff inside allowed paths stores an ok row per file', async () => {
+    const state = arrange({ plan: CLEAN_PLAN });
+
+    const { result } = await run(state, { build: 'build-edit' });
+
+    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
+    expect(verifierRows(state)).toEqual(CLEAN_ROWS);
+    expect(state.rows("SELECT payload_json FROM events WHERE type = 'verifier' ORDER BY id").map((event) => event.payload_json)).toEqual([
+      '{"verifier":"plan_conformance","status":"pass"}',
+      '{"verifier":"ac_check","status":"pass"}',
+    ]);
+  });
+
+  test('a file outside allowed paths fails and the builder is told its name', async () => {
+    const state = arrange({ plan: manualPlan(['src/app.ts']) });
+
+    const { requests } = await run(state, { build: 'build-edit' });
+
+    expect(verifierRows(state).slice(0, 2)).toEqual([
+      checkRow('plan_conformance', 'src/app.ts', true),
+      checkRow('plan_conformance', 'src/new-file.ts', false, OUTSIDE),
+    ]);
+    expect(promptOf(requests, 'verify-fix-1')).toBe(`Verifier plan_conformance failed.\nsrc/new-file.ts: ${OUTSIDE}\n${FIX_LINE}`);
+  });
+
+  test('a file in deny_paths fails', async () => {
+    const state = arrange({ plan: manualPlan(['src/app.ts', 'src/new-file.ts'], ['src/new-file.ts']) });
+
+    await run(state, { build: 'build-edit' });
+
+    expect(verifierRows(state).slice(0, 2)).toEqual([
+      checkRow('plan_conformance', 'src/app.ts', true),
+      checkRow('plan_conformance', 'src/new-file.ts', false, 'in deny_paths'),
+    ]);
+  });
+
+  test('a build that changes nothing fails plan conformance', async () => {
+    const state = arrange({ plan: manualPlan(['src/app.ts']) });
+
+    const { requests } = await run(state, { build: 'session-id' });
+
+    expect(state.rows("SELECT status, payload_json FROM events WHERE type = 'verifier' ORDER BY id")[0]).toEqual({
+      status: 'failed',
+      payload_json: '{"verifier":"plan_conformance","status":"inspected_nothing"}',
+    });
+    expect(verifierRows(state).filter((checked) => checked.gate === 'plan_conformance')).toEqual([]);
+    expect(promptOf(requests, 'verify-fix-1')).toBe(`Verifier plan_conformance failed.\ninspected_nothing\n${FIX_LINE}`);
+  });
+
+  test('a frozen test edited after freezing fails and names the test', async () => {
+    const state = arrange({ plan: FROZEN_PLAN, pack: FROZEN_PACK });
+
+    const { requests } = await run(
+      state,
+      { writeTests: 'tests-both', build: 'build-edit' },
+      {
+        beforeGate: (command, cwd) => {
+          if (command === 'npm test') writeFileSync(join(cwd, 'test', 'a.test.ts'), '// first criterion test\n// edited\n');
+        },
+      },
+    );
+
+    const checked = verifierRows(state).filter((entry) => entry.gate === 'ac_check');
+    expect(checked.slice(0, 2)).toEqual([checkRow('ac_check', 'ac-1', false, FROZEN_CHANGED), checkRow('ac_check', 'ac-2', true)]);
+    expect(promptOf(requests, 'verify-fix-1')).toBe(`Verifier ac_check failed.\nac-1: ${FROZEN_CHANGED}\n${FIX_LINE}`);
+  });
+
+  test('all ok rows move the run to reviewing and then stop', async () => {
+    const state = arrange({ plan: CLEAN_PLAN });
+
+    const { result, requests } = await run(state, { build: 'build-edit' });
+
+    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
+    expect(payloads(state, 'run_status').slice(-2)).toEqual([
+      { from: 'verifying', to: 'reviewing' },
+      { from: 'reviewing', to: 'needs_human' },
+    ]);
+    expect(payloads(state, 'run_stop')).toEqual([{ next: STOP_NEXT }]);
+    expect(stepIds(requests)).not.toContain('verify-fix-1');
+  });
+
+  test('a third verifier failure stops needs_human and names the check', async () => {
+    const state = arrange({ plan: manualPlan(['src/app.ts']) });
+    const next = `Check plan_conformance failed (src/new-file.ts: ${OUTSIDE}). The run is needs_human. Review and PR are not built yet.`;
+
+    const { result, requests } = await run(state, { build: 'build-edit' });
+
+    expectStop(result, {
+      exit: 1,
+      code: 'verify_failed',
+      message: `Verifiers for FE-123 failed on plan_conformance: src/new-file.ts: ${OUTSIDE}.`,
+      nextCommand: STATUS,
+    });
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'plan_conformance', next });
+    expect(state.status()).toBe('needs_human');
+    expect(readFileSync(join(state.runFolder, 'report.md'), 'utf8')).toContain(`## Next action\n\n${next}\n`);
+    expect(state.rows("SELECT payload_json FROM events WHERE type = 'loop' ORDER BY id").map((event) => event.payload_json)).toEqual([
+      '{"kind":"verify_fail"}',
+      '{"kind":"verify_fail"}',
+    ]);
+    expect(stepIds(requests)).toEqual(['build', 'verify-fix-1', 'verify-fix-2']);
+    expect(payloads(state, 'run_status')).not.toContainEqual({ from: 'verifying', to: 'reviewing' });
+  });
+
+  test('a verifier round stores its rows and changes no file', async () => {
+    const state = arrange({ plan: CLEAN_PLAN });
+
+    await run(state, { build: 'build-edit' });
+
+    expect(verifierRows(state)).toEqual(CLEAN_ROWS);
+    expect(
+      state.rows("SELECT step, attempt, role, status, payload_json FROM events WHERE type = 'write_scope' AND step = 'verify-1'"),
+    ).toEqual([{ step: 'verify-1', attempt: 1, role: 'verifier', status: 'ok', payload_json: '{"changes":[],"restored":[]}' }]);
+    expect(readFileSync(join(state.worktree, 'src', 'app.ts'), 'utf8')).toBe('export const app = 2;\n');
+  });
+
+  test('a verify fix that removes the out-of-plan file passes and rewrites the diff', async () => {
+    const state = arrange({ plan: manualPlan(['src/app.ts']) });
+
+    const { result, requests, calls } = await run(state, { build: 'build-edit', fix1: 'verify-drop' });
+
+    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
+    expect(stepIds(requests)).toEqual(['build', 'verify-fix-1']);
+    expect(calls.map((call) => call.command)).toEqual([...DEFAULT_COMMANDS, ...DEFAULT_COMMANDS]);
+    const diff = readFileSync(join(state.runFolder, 'evidence', 'diff.patch'), 'utf8');
+    expect(diff).toContain('src/app.ts');
+    expect(diff).not.toContain('src/new-file.ts');
+  });
+});

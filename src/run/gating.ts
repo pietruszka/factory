@@ -14,6 +14,7 @@ import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
+import { latestBuilderSession } from './builder-session.js';
 
 interface RunGatingOptions {
   env: NodeJS.ProcessEnv;
@@ -88,26 +89,6 @@ function fixPrompt(input: FixPromptInput): string {
   ].join('\n');
 }
 
-function latestSession(reader: EventLogReadOnly, runId: string): string | undefined {
-  const rows = reader.query(
-    "SELECT step, attempt, cli_session_id FROM steps WHERE run_id = ? AND cli_session_id IS NOT NULL AND step IN ('build', 'fix-1', 'fix-2')",
-    runId,
-  );
-  for (const step of ['fix-2', 'fix-1', 'build']) {
-    let best = 0;
-    let found: string | undefined;
-    for (const row of rows) {
-      if (String(row.step) !== step) continue;
-      const attempt = Number(row.attempt);
-      if (attempt < best) continue;
-      best = attempt;
-      found = String(row.cli_session_id);
-    }
-    if (found !== undefined) return found;
-  }
-  return undefined;
-}
-
 /**
  * Runs the configured gates in the worktree, lint first. A failed gate goes back to the builder as `fix-1`, then
  * `fix-2`, and every gate runs again from lint. The third failure leaves the run `needs_human` and throws
@@ -164,7 +145,7 @@ export async function runGating(options: RunGatingOptions): Promise<{ fixed: boo
       prompt: fixPrompt({ item: `gates.${failed.name}`, note: failed.note, output: failed.output }),
       readOnly: false,
     };
-    const session = latestSession(reader, runId);
+    const session = latestBuilderSession(reader, runId);
     if (session !== undefined) step.resumeSessionId = session;
     const outcome = await runSteps({
       ...context,

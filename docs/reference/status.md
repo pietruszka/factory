@@ -100,6 +100,17 @@ With `--json`, the [envelope](/reference/cli#json) carries `data`:
 | `rows[].elapsed_ms` | number | `Deps.now()` minus `last_event_at`, in milliseconds. |
 | `rows[].stale` | boolean | See below. |
 
+## Shadow verdict
+
+`factory plan` and `factory revise` store one shadow verdict for a plan that is valid enough to wait for approval. It never blocks and never approves. With a ticket, `factory status <ticket>` adds two lines per run that has a verdict, after the rule and next-action notes and before the disk use:
+
+```text
+FE-123  shadow verdict: would approve (plan <hash>)
+FE-123  approval: not approved (plan <hash>)
+```
+
+The first line says `would not approve` when the verdict is no. The second says `approved` when an approval of the same plan hash exists. A listing with no ticket does not show them. With `--json`, a row gains `shadow_would_approve`, `shadow_plan_hash`, `approval` (`approved` or `not_approved`) and `approval_plan_hash`, all four or none; a row with no verdict omits them. The stored status is not changed. See [Verifiers](/reference/verifiers#shadow-verdict).
+
 ## Stale rows are display-only
 
 A run whose stored status is a phase is marked stale (`"stale": true`, and ` (stale)` after the status in text) when it has no live process: every process row without an `ended_at` is gone or now runs another command (`ProcessTable.stillMatches` is false for it), or the run has no such row at all. A phase run with at least one still-matching process is not stale. A finished run is never stale.

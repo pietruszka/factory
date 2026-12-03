@@ -448,4 +448,26 @@ describe('factory revise', () => {
     expect(parseEnvelope(resumed).message).toContain('Resumed FE-123 (run run-1) from needs_human');
     expect(approvals(state)).toHaveLength(1);
   });
+
+  test('a revise stores a shadow verdict and stays awaiting_approval', async () => {
+    const { state, worker } = arrangeForRevise();
+
+    const result = await revise(state, worker);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(state.status()).toBe('awaiting_approval');
+    const verdicts = state.rows('SELECT plan_hash, would_approve, rows_json FROM shadow_verdicts ORDER BY id');
+    expect(verdicts).toHaveLength(1);
+    expect(verdicts[0]?.plan_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(verdicts[0]?.plan_hash).not.toBe(PLAN_HASH);
+    expect(verdicts[0]?.would_approve).toBe(0);
+    expect(verdicts[0]?.rows_json).toBe(
+      JSON.stringify([
+        { item: 'front_matter', ok: true, note: 'valid' },
+        { item: 'ac_map', ok: true, note: 'complete' },
+        { item: 'paths_in_tier', ok: false, note: 'tier was not recorded' },
+        { item: 'blocking_questions', ok: true, note: 'none' },
+      ]),
+    );
+  });
 });

@@ -82,8 +82,16 @@ export function createStatusCommand(options: Partial<StatusCommandOptions> = {})
       const notes = rows
         .filter((row) => row.rule !== undefined)
         .map((row) => `${row.ticket}  ${row.status}  rule: ${row.rule}\nNext: ${row.next}`);
+      const verdicts = rows
+        .filter((row) => row.shadow_plan_hash !== undefined)
+        .map((row) =>
+          [
+            `${row.ticket}  shadow verdict: ${row.shadow_would_approve === true ? 'would approve' : 'would not approve'} (plan ${row.shadow_plan_hash})`,
+            `${row.ticket}  approval: ${row.approval === 'approved' ? 'approved' : 'not approved'} (plan ${row.approval_plan_hash})`,
+          ].join('\n'),
+        );
       return {
-        message: [rows.length === 0 ? `No ${subject} recorded.` : renderRows(rows), ...notes, renderDisk(disk)].join('\n\n'),
+        message: [rows.length === 0 ? `No ${subject} recorded.` : renderRows(rows), ...notes, ...verdicts, renderDisk(disk)].join('\n\n'),
         data: { schema_version: 1, rows, disk },
       };
     },

@@ -176,6 +176,7 @@ async function planTicket(options: EnterTicketOptions) {
         packPath: pack.path,
         criteria: pack.criteria,
         protectedGlobs: config.protected_globs,
+        riskTiers: config.risk_tiers,
         cost: bindings.cost,
       });
 

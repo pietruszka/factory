@@ -245,6 +245,8 @@ The builder works in one git worktree per run, from a pinned base commit, throug
 
 Code gates are lint, typecheck, unit tests, build, and e2e. They are the repo's own commands, judged by exit code, and they run in the worktree in that order. Build and e2e run only when the config sets them. A failure goes back to the builder at most twice, then the run stops needs_human. See [Code gates](/reference/gates).
 
+Plan conformance and the acceptance-criterion check run after the gates, in verifying. They are code, not a model. A failure goes back to the builder at most twice, then the run stops needs_human. See [Verifiers](/reference/verifiers).
+
 | Verifier | Rule stated in the requirements |
 | --- | --- |
 | Plan conformance | Allowed paths and the deny list |

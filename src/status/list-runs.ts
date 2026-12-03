@@ -21,6 +21,11 @@ export interface StatusRow {
   /** Set only when listing one ticket: the router's rule and the next action. */
   rule?: string;
   next?: string;
+  /** Set only when listing one ticket and the run has a shadow verdict: all four, or none. */
+  shadow_would_approve?: boolean;
+  shadow_plan_hash?: string;
+  approval?: 'approved' | 'not_approved';
+  approval_plan_hash?: string;
   last_event_at: string;
   elapsed_ms: number;
   stale: boolean;
@@ -37,6 +42,10 @@ const StatusRowSchema = z.strictObject({
   cost_source: z.enum(['reported', 'estimated']).optional(),
   rule: z.string().min(1).optional(),
   next: z.string().min(1).optional(),
+  shadow_would_approve: z.boolean().optional(),
+  shadow_plan_hash: z.string().min(1).optional(),
+  approval: z.enum(['approved', 'not_approved']).optional(),
+  approval_plan_hash: z.string().min(1).optional(),
   last_event_at: z.iso.datetime({ offset: true }),
   elapsed_ms: z.number().finite(),
   stale: z.boolean(),
@@ -70,6 +79,7 @@ export interface ListRunsOptions {
 }
 
 type Row = Record<string, SQLOutputValue>;
+type ShadowFields = Pick<StatusRow, 'shadow_would_approve' | 'shadow_plan_hash' | 'approval' | 'approval_plan_hash'>;
 
 const sqlList = (values: readonly string[]): string => values.map((value) => `'${value}'`).join(', ');
 const PHASES_SQL = sqlList(PHASES);
@@ -116,6 +126,23 @@ function routeNotes(reader: EventLogReadOnly, runId: string, status: string): Pi
   const { rule, next } = readPayload(routed, 'route');
   const stop = events.filter((event) => event.type === 'run_stop' && event.status === status).at(-1);
   return { rule, next: stop === undefined ? next : readPayload(stop, 'run_stop').next };
+}
+
+/** The run's latest shadow verdict and whether that same plan hash is approved. Nothing when the run has no verdict. */
+function shadowNotes(reader: EventLogReadOnly, runId: string): ShadowFields {
+  const verdict = reader.query(
+    'SELECT plan_hash, would_approve FROM shadow_verdicts WHERE run_id = ? ORDER BY id DESC LIMIT 1',
+    runId,
+  )[0];
+  if (verdict === undefined) return {};
+  const planHash = String(verdict.plan_hash);
+  const approved = reader.query('SELECT id FROM approvals WHERE run_id = ? AND plan_hash = ? LIMIT 1', runId, planHash).length > 0;
+  return {
+    shadow_would_approve: Number(verdict.would_approve) === 1,
+    shadow_plan_hash: planHash,
+    approval: approved ? 'approved' : 'not_approved',
+    approval_plan_hash: planHash,
+  };
 }
 
 /** True when some un-ended process row of the run still runs the command it was recorded with. */
@@ -168,6 +195,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
     const isActive = active.includes(run);
     const notes: Pick<StatusRow, 'rule' | 'next'> =
       ticket === undefined ? {} : routeNotes(reader, runId, String(run.status));
+    const shadow: ShadowFields = ticket === undefined ? {} : shadowNotes(reader, runId);
     rows.push({
       run_id: runId,
       ticket: String(run.ticket),
@@ -177,6 +205,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
       current_step: currentStep(steps.get(runId) ?? []),
       ...cost(costs.get(runId)),
       ...notes,
+      ...shadow,
       last_event_at: lastEventAt,
       elapsed_ms: now - Date.parse(lastEventAt),
       stale: isActive && !(await hasLiveProcess(processTable, processes.get(runId) ?? [])),

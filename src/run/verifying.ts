@@ -1,0 +1,343 @@
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { EXIT_CODES } from '../cli/exit-codes.js';
+import type { Config } from '../config/schema.js';
+import { remainingMs } from '../cost/enforce.js';
+import type { CostOptions } from '../cost/types.js';
+import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
+import { EVENT_PAYLOAD_SCHEMAS } from '../event-log/payloads.js';
+import type { CheckRowInput } from '../event-log/schema.js';
+import { judgeGate, runGate, type GateName, type GateRunner } from '../gates/gate.js';
+import type { Deps } from '../platform/deps.js';
+import { FactoryError, internal, refused } from '../platform/errors.js';
+import { existingRunFolder } from '../run-folder/files.js';
+import { writeReport } from '../run-folder/report.js';
+import { enterLoop } from '../run-state/loops.js';
+import { runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { transition } from '../run-state/transition.js';
+import { acCheck, latestGatesTestOk, planConformance } from '../verify/verifier.js';
+import type { WorkerRuntime } from '../worker-runtime/types.js';
+import { worktreeChangedPaths } from '../worktree/diff.js';
+import { checkAfter, markBefore, type ScopedAttempt } from '../write-scope/enforce.js';
+import type { WriteScopeOptions } from '../write-scope/types.js';
+import { latestBuilderSession } from './builder-session.js';
+
+interface CriterionCheck {
+  ac: number;
+  test?: string;
+  manual?: string;
+}
+
+interface RunVerifyingOptions {
+  env: NodeJS.ProcessEnv;
+  deps: Deps;
+  log: EventLog;
+  reader: EventLogReadOnly;
+  repo: string;
+  ticket: string;
+  runId: string;
+  config: Config;
+  worktree: string;
+  model: string;
+  runtime: WorkerRuntime;
+  writeScope: WriteScopeOptions;
+  cost: CostOptions;
+  gateRun: GateRunner;
+  allowedPaths: readonly string[];
+  denyPaths: readonly string[];
+  checks: readonly CriterionCheck[];
+}
+
+interface VerifyResult {
+  fixed: boolean;
+}
+
+/** The check that failed a round, and the prompt that sends it back to the builder. */
+interface RoundFailure {
+  name: string;
+  reason: string;
+  prompt: string;
+}
+
+interface HashedFile {
+  path: string;
+  sha256: string;
+}
+
+interface VerifierRow {
+  item: string;
+  ok: boolean;
+  note?: string;
+}
+
+interface Verified {
+  verifier: 'plan_conformance' | 'ac_check';
+  rows: readonly VerifierRow[];
+  ok: boolean;
+}
+
+interface GateSlot {
+  name: GateName;
+  command: string | null | undefined;
+}
+
+interface ConfiguredGate {
+  name: GateName;
+  command: string;
+}
+
+/** Ceiling for one gate command, before the run's remaining wall-clock. */
+const GATE_TIMEOUT_MS = 600_000;
+const FIX_OUTPUT_CAP = 8000;
+const CUT_MARKER = '[earlier output cut; last 8000 characters follow]';
+const FIX_LINE = 'Fix the failure. Change only allowed paths. Do not edit a frozen test.';
+
+function configuredGates(config: Config): ConfiguredGate[] {
+  const ordered: readonly GateSlot[] = [
+    { name: 'lint', command: config.gates.lint },
+    { name: 'typecheck', command: config.gates.typecheck },
+    { name: 'test', command: config.gates.test },
+    { name: 'build', command: config.gates.build },
+    { name: 'e2e', command: config.gates.e2e },
+  ];
+  const gates: ConfiguredGate[] = [];
+  for (const slot of ordered) {
+    if (slot.command === undefined || slot.command === null || slot.command === '') continue;
+    gates.push({ name: slot.name, command: slot.command });
+  }
+  return gates;
+}
+
+/** The same sentences the gate fix step uses, for a gate that fails after a verify fix. */
+function gatePrompt(item: string, note: string, output: string): string {
+  const shown = output.length <= FIX_OUTPUT_CAP ? output : `${CUT_MARKER}\n${output.slice(output.length - FIX_OUTPUT_CAP)}`;
+  return [`Gate ${item} failed.`, `Reason: ${note}.`, 'Output:', shown, FIX_LINE].join('\n');
+}
+
+function invalidRecord(ticket: string): never {
+  throw refused({
+    code: 'frozen_record_invalid',
+    message: `The frozen-tests record for ${ticket} cannot be read.`,
+    where: 'frozen-tests.json',
+    next: 'The record is not valid. Inspect the run folder.',
+    nextCommand: `factory status ${ticket}`,
+  });
+}
+
+/** The files `write_tests` froze. No record means a plan with no test check. */
+function readFrozenFiles(options: RunVerifyingOptions): HashedFile[] {
+  const path = join(existingRunFolder(options.env, options.repo, options.ticket), 'frozen-tests.json');
+  if (!existsSync(path)) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return invalidRecord(options.ticket);
+  }
+  const result = EVENT_PAYLOAD_SCHEMAS.frozen_tests.safeParse(parsed);
+  if (!result.success) return invalidRecord(options.ticket);
+  return result.data.files;
+}
+
+/** The test files the plan names that are regular files in the worktree now, with their current hash. */
+function presentFiles(worktree: string, checks: readonly CriterionCheck[]): HashedFile[] {
+  const files: HashedFile[] = [];
+  for (const check of checks) {
+    if (check.test === undefined) continue;
+    const splitAt = check.test.indexOf('::');
+    const path = splitAt < 0 ? check.test : check.test.slice(0, splitAt);
+    try {
+      const full = join(worktree, path);
+      if (!lstatSync(full).isFile()) continue;
+      files.push({ path, sha256: createHash('sha256').update(readFileSync(full)).digest('hex') });
+    } catch {
+      continue;
+    }
+  }
+  return files;
+}
+
+function section(verified: Verified): string {
+  const lines = verified.rows.length === 0 ? ['inspected_nothing'] : verified.rows.filter((row) => !row.ok).map((row) => `${row.item}: ${row.note ?? 'failed'}`);
+  return [`Verifier ${verified.verifier} failed.`, ...lines].join('\n');
+}
+
+function failureOf(failed: readonly Verified[]): RoundFailure | undefined {
+  const first = failed[0];
+  if (first === undefined) return undefined;
+  const bad = first.rows.find((row) => !row.ok);
+  return {
+    name: first.verifier,
+    reason: bad === undefined ? 'inspected_nothing' : `${bad.item}: ${bad.note ?? 'failed'}`,
+    prompt: [...failed.map(section), FIX_LINE].join('\n'),
+  };
+}
+
+/**
+ * Runs plan conformance and the acceptance-criterion check on the worktree, in `verifying`. A failed round goes
+ * back to the builder as `verify-fix-1`, then `verify-fix-2`; the gates run again after each fix, in this phase.
+ * The third failure leaves the run `needs_human` and throws `verify_failed`. Returns whether a fix step ran, so
+ * the caller can save the diff again. On success the run is still in `verifying`.
+ */
+export async function runVerifying(options: RunVerifyingOptions): Promise<VerifyResult> {
+  const { env, deps, log, reader, repo, ticket, runId, worktree, writeScope, cost } = options;
+  const context = { env, deps, log, reader };
+  const gates = configuredGates(options.config);
+  const cwd = join(worktree, options.config.gates_cwd);
+  transition(context, runId, 'verifying');
+  const frozenFiles = readFrozenFiles(options);
+  const baseCommit = String(reader.query('SELECT base_commit FROM runs WHERE run_id = ?', runId)[0]?.base_commit);
+
+  function store(verifier: Verified['verifier'], rows: readonly VerifierRow[]): Verified {
+    const judgement = judgeGate(rows);
+    const { id } = log.appendEvent({
+      run_id: runId,
+      type: 'verifier',
+      status: judgement.ok ? 'ok' : 'failed',
+      payload: { verifier, status: judgement.status },
+    });
+    if (rows.length > 0) {
+      log.appendCheckRows(
+        id,
+        rows.map((row) => {
+          const stored: CheckRowInput = { gate: verifier, item: row.item, ok: row.ok };
+          if (row.note !== undefined) stored.note = row.note;
+          return stored;
+        }),
+      );
+    }
+    return { verifier, rows, ok: judgement.ok };
+  }
+
+  /** One pass of both verifiers under role `verifier`, which may change nothing. */
+  function oneRound(round: number): RoundFailure | undefined {
+    const scoped: ScopedAttempt = {
+      context,
+      runId,
+      writeScope,
+      cwd: worktree,
+      role: 'verifier',
+      stepId: `verify-${round}`,
+      attempt: 1,
+    };
+    const mark = markBefore(scoped);
+    const changedPaths = worktreeChangedPaths({ env, worktree, baseCommit, indexPath: join(writeScope.tempDir, 'verify.index') });
+    const conformance = store(
+      'plan_conformance',
+      planConformance({ changedPaths, allowedPaths: options.allowedPaths, denyPaths: options.denyPaths, frozenPaths: frozenFiles.map((file) => file.path) }),
+    );
+    const criteria = store(
+      'ac_check',
+      acCheck({
+        checks: options.checks,
+        frozenFiles,
+        presentFiles: presentFiles(worktree, options.checks),
+        gatesTestPassed: latestGatesTestOk(reader, runId),
+      }),
+    );
+    if (checkAfter(scoped, mark)) {
+      transition(context, runId, 'breach');
+      throw new FactoryError({
+        code: 'verify_breach',
+        message: `The verifier step for ${ticket} stopped as breach.`,
+        where: `verify-${round}`,
+        next: `Check the run with \`factory status ${ticket}\`.`,
+        nextCommand: `factory status ${ticket}`,
+        exitCode: EXIT_CODES.breach,
+      });
+    }
+    return failureOf([conformance, criteria].filter((verified) => !verified.ok));
+  }
+
+  /** Every configured gate again, from lint, without moving the phase. The first failure is the round's failure. */
+  async function rerunGates(): Promise<RoundFailure | undefined> {
+    for (const gate of gates) {
+      const result = await runGate({
+        env,
+        log,
+        reader,
+        repo,
+        ticket,
+        runId,
+        gate: gate.name,
+        command: gate.command,
+        cwd,
+        timeoutMs: Math.min(GATE_TIMEOUT_MS, remainingMs(context, runId, cost)),
+        run: options.gateRun,
+      });
+      if (!result.ok) {
+        const name = `gates.${gate.name}`;
+        return { name, reason: result.note, prompt: gatePrompt(name, result.note, result.output) };
+      }
+    }
+    return undefined;
+  }
+
+  function stopFailed(failure: RoundFailure): never {
+    const next = `Check ${failure.name} failed (${failure.reason}). The run is needs_human. Review and PR are not built yet.`;
+    log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next } });
+    writeReport({ env, log: reader, runId, worktreePath: worktree });
+    throw new FactoryError({
+      code: 'verify_failed',
+      message: `Verifiers for ${ticket} failed on ${failure.name}: ${failure.reason}.`,
+      where: failure.name,
+      next,
+      nextCommand: `factory status ${ticket}`,
+      exitCode: EXIT_CODES.needsAttention,
+    });
+  }
+
+  async function oneFix(failure: RoundFailure): Promise<void> {
+    const decision = enterLoop(context, runId, 'verify_fail');
+    if (!decision.allowed) stopFailed(failure);
+    const step: StepSpec = {
+      stepId: `verify-fix-${decision.count}`,
+      role: 'builder',
+      model: options.model,
+      prompt: failure.prompt,
+      readOnly: false,
+    };
+    const session = latestBuilderSession(reader, runId);
+    if (session !== undefined) step.resumeSessionId = session;
+    const outcome = await runSteps({
+      ...context,
+      runtime: options.runtime,
+      runId,
+      phase: 'verifying',
+      cwd: worktree,
+      writeScope,
+      cost,
+      steps: [step],
+    });
+    if (outcome.status !== 'verifying') {
+      throw new FactoryError({
+        code: outcome.status === 'breach' ? 'verify_fix_breach' : 'verify_fix_stopped',
+        message: `The verify fix step for ${ticket} stopped as ${outcome.status}.`,
+        where: step.stepId,
+        next: `Check the run with \`factory status ${ticket}\`.`,
+        nextCommand: `factory status ${ticket}`,
+        exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
+      });
+    }
+  }
+
+  let fixed = false;
+  const first = oneRound(1);
+  if (first === undefined) return { fixed };
+  await oneFix(first);
+  fixed = true;
+  const second = (await rerunGates()) ?? oneRound(2);
+  if (second === undefined) return { fixed };
+  await oneFix(second);
+  const third = (await rerunGates()) ?? oneRound(3);
+  if (third === undefined) return { fixed };
+  await oneFix(third);
+  throw internal({
+    code: 'internal_error',
+    message: `Verifiers for ${ticket} ran past the third failure.`,
+    where: 'verifying',
+    next: `Check the run with \`factory status ${ticket}\`.`,
+  });
+}
