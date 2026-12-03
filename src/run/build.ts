@@ -10,6 +10,7 @@ import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, refused } from '../platform/errors.js';
+import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt } from '../plan/builder-prompt.js';
 import { validatePlan } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
@@ -24,6 +25,7 @@ import { assertCanStart } from '../worktree/start.js';
 import type { WriteScopeConfig, WriteScopeOptions } from '../write-scope/types.js';
 import { runFrozenTests } from './frozen-tests.js';
 import { runGating } from './gating.js';
+import type { OpenedPullRequest } from './opening-pr.js';
 import { runReviewing } from './reviewing.js';
 import { runVerifying } from './verifying.js';
 
@@ -37,6 +39,7 @@ interface RunBuildOptions {
   runId: string;
   flow: string;
   checkout: string;
+  codeHost: CodeHost;
   config: Config;
   runtime?: PlanCommandOptions['runtime'];
   model?: string;
@@ -81,14 +84,14 @@ function saveEvidence(options: RunBuildOptions, worktree: string, tempDir: strin
  * the diff; a failed gate returns to the builder at most twice (a fix that changed the tree writes the diff
  * again), and a third failure stops the run. When the gates pass the verifiers run: they are code, not a model,
  * and a failed verifier returns to the builder at most twice. When they pass the reviewer runs, read-only, in
- * `reviewing`; changes requested return to the builder at most twice, and a consistent approve stops
- * `needs_human`.
+ * `reviewing`; changes requested return to the builder at most twice, and a consistent approve commits, pushes
+ * `factory/<ticket>` and opens one draft pull request: the run is `passed` and the command exits 0.
  * A plan with a test check runs write_tests first and freezes those files for the build step.
- * Every exit throws: the draft PR is not built yet. A failed install leaves the run in
+ * Every other exit throws. A failed install leaves the run in
  * `awaiting_approval`; `runSteps` is what moves it to `building`. A failure of the diff or of writing
  * `evidence/diff.patch` also stops the run `needs_human`.
  */
-export async function runBuild(options: RunBuildOptions): Promise<never> {
+export async function runBuild(options: RunBuildOptions): Promise<OpenedPullRequest> {
   const { env, deps, log, reader, repo, ticket, runId, flow, checkout, config } = options;
   const context = { env, deps, log, reader };
 
@@ -240,6 +243,8 @@ export async function runBuild(options: RunBuildOptions): Promise<never> {
     ticket,
     runId,
     config,
+    checkout,
+    codeHost: options.codeHost,
     worktree,
     model,
     reviewerModel,

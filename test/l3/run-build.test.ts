@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import type { RunInput } from '../../src/event-log/open.js';
+import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
@@ -12,6 +13,7 @@ import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.j
 import { catalogSpy, probe } from '../support/preflight.js';
 import { pointEnvAt } from '../support/resume.js';
 import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { git, gitSucceeds } from '../support/work-repo.js';
 
 const PLAN_BODY =
   '---\nallowed_paths:\n  - src/todos.ts\n  - src/app.ts\n  - src/new-file.ts\n  - src/wide.txt\ndeny_paths: []\nac_checks:\n  - ac: 1\n    manual: "checked by hand"\n  - ac: 2\n    manual: "checked by hand"\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n';
@@ -26,8 +28,7 @@ const STORED_TICKET = {
   labels: ['flow-a'],
 };
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
-const STOP_NEXT = 'the draft PR is not built yet';
-const BUILT = 'Built FE-123 (run run-1); its gates, verifiers and review passed; it is needs_human. The draft PR is not built yet.';
+const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
 const REVIEW_STEPS = ['review-1', 'review-2', 'review-3'];
 const EVIDENCE_NEXT =
   'The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then inspect the worktree; factory resume still runs the stub stages, so it cannot save the real diff.';
@@ -103,7 +104,15 @@ async function build(state: RunStateFixture, scenario: string, opts: { installEx
       return (REVIEW_STEPS.includes(request.stepId) ? reviewer : worker).runtime.start(request);
     },
   };
+  writeFileSync(join(state.fx.sb.tmp, '.gitconfig'), '[user]\n\tname = example-dev\n\temail = dev@example.test\n');
+  if (!gitSucceeds(state.fx.repo.path, 'remote', 'get-url', 'origin')) {
+    git(state.fx.repo.path, 'remote', 'add', 'origin', 'https://example.invalid/example-org/example-frontend.git');
+  }
+  const codeHost = createRecordingCodeHost({});
+  codeHost.allow('push');
+  codeHost.allow('openDraftPr');
   const command = createRunCommand({
+    codeHost,
     deps: state.fx.deps,
     source: createRecordingTicketSource({ tickets: { 'FE-123': STORED_TICKET } }),
     runtime: () => runtime,
@@ -127,6 +136,15 @@ function expectStop(result: CliRun, expected: { exit: number; code: string; mess
   const envelope = parseEnvelope(result);
   expect(envelope.errors[0]).toMatchObject({ code: expected.code, message: expected.message });
   if (expected.nextCommand !== undefined) expect(envelope.next_command).toBe(expected.nextCommand);
+}
+
+function expectOpened(result: CliRun): void {
+  expect(result.exitCode, result.stderr).toBe(0);
+  const envelope = parseEnvelope(result);
+  expect(envelope.ok).toBe(true);
+  expect(envelope.message).toBe(OPENED);
+  expect(envelope.errors).toEqual([]);
+  expect(envelope.next_command).toBeNull();
 }
 
 const diffPath = (state: RunStateFixture): string => join(state.runFolder, 'evidence', 'diff.patch');
@@ -211,21 +229,19 @@ describe('factory run build stage', () => {
     expect(existsSync(state.worktree)).toBe(true);
   });
 
-  test('a clean build writes the diff and stops needs_human', async () => {
+  test('a clean build writes the diff and opens the draft pull request', async () => {
     const state = arrange();
 
     const { result } = await build(state, 'build-edit');
 
-    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: 'factory status FE-123' });
-    expect(state.status()).toBe('needs_human');
+    expectOpened(result);
+    expect(state.status()).toBe('passed');
     const diff = readFileSync(diffPath(state), 'utf8');
     expect(diff).toContain('src/app.ts');
     // The untracked file is in the patch: it is not in the worktree commit.
     expect(diff).toContain('src/new-file.ts');
     expect(diff.endsWith('\n')).toBe(true);
-    expect(state.rows("SELECT payload_json FROM events WHERE type = 'run_stop' ORDER BY id").map((row) => JSON.parse(String(row.payload_json)))).toEqual([
-      { next: STOP_NEXT },
-    ]);
+    expect(state.rows("SELECT payload_json FROM events WHERE type = 'run_stop' ORDER BY id").map((row) => JSON.parse(String(row.payload_json)))).toEqual([]);
   });
 
   test('a failed install stays awaiting_approval and does not start the builder', async () => {
@@ -296,8 +312,8 @@ describe('factory run build stage', () => {
 
     const { result } = await build(state, 'build-edit');
 
-    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: 'factory status FE-123' });
-    expect(state.status()).toBe('needs_human');
+    expectOpened(result);
+    expect(state.status()).toBe('passed');
     const diff = readFileSync(diffPath(state), 'utf8');
     expect(diff.length).toBeGreaterThan(1572864);
     expect(diff.endsWith('\n')).toBe(true);

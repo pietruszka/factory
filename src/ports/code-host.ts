@@ -11,10 +11,25 @@ export interface PullRequest {
 
 type CodeHostWrite = 'push' | 'openDraftPr';
 
+export interface PushInput {
+  repo: string;
+  branch: string;
+  worktree: string;
+  remote: string;
+}
+
+export interface DraftPrInput {
+  repo: string;
+  branch: string;
+  base: string;
+  title: string;
+  body: string;
+}
+
 export interface CodeHost {
   fetchPullRequest(repo: string, number: number): Promise<PullRequest>;
-  push(input: { repo: string; branch: string }): Promise<void>;
-  openDraftPr(input: { repo: string; branch: string; title: string; body: string }): Promise<PullRequest>;
+  push(input: PushInput): Promise<void>;
+  openDraftPr(input: DraftPrInput): Promise<PullRequest>;
 }
 
 export interface CodeHostCall {
@@ -28,17 +43,19 @@ export interface RecordingCodeHost extends CodeHost {
   allow(method: CodeHostWrite): void;
 }
 
+interface RecordingCodeHostOptions {
+  pullRequests?: Record<string, PullRequest>;
+}
+
 /**
  * A CodeHost that records every call. A write throws `write_not_allowed` until the test allows it.
  * Reads return the scripted pull requests, keyed `owner/repo#number`.
  */
-export function createRecordingCodeHost(options: {
-  pullRequests?: Record<string, PullRequest>;
-}): RecordingCodeHost {
+export function createRecordingCodeHost(options: RecordingCodeHostOptions): RecordingCodeHost {
   const calls: CodeHostCall[] = [];
   const allowed = new Set<CodeHostWrite>();
 
-  const guardWrite = (method: CodeHostWrite, args: { repo: string; branch: string } | { repo: string; branch: string; title: string; body: string }): void => {
+  const guardWrite = (method: CodeHostWrite, args: PushInput | DraftPrInput): void => {
     calls.push({ method, args });
     if (allowed.has(method)) return;
     throw new FactoryError({

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { createRunCommand } from '../../src/cli/run.js';
 import { DEFAULT_MODELS, renderModelsSectionYaml, type CompleteModelsSection } from '../../src/config/models.js';
+import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
@@ -11,6 +12,7 @@ import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.j
 import { catalogSpy, probe } from '../support/preflight.js';
 import { pointEnvAt } from '../support/resume.js';
 import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { git, gitSucceeds } from '../support/work-repo.js';
 
 const PACK = '{"criteria":[{"ac":1,"text":"Example criteria"}],"protected_globs":[]}\n';
 const TWO = '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":2,"text":"Second criterion"}],"protected_globs":[]}\n';
@@ -24,8 +26,7 @@ const STORED_TICKET = {
   labels: ['flow-a'],
 };
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
-const BUILT = 'Built FE-123 (run run-1); its gates, verifiers and review passed; it is needs_human. The draft PR is not built yet.';
-const STOP_NEXT = 'the draft PR is not built yet';
+const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
 const STATUS = 'factory status FE-123';
 const FIX_LINE = 'Fix the review findings. Change only allowed paths. Do not edit a frozen test.';
 const CHECK_NEXT = 'Check the run with `factory status FE-123`.';
@@ -242,7 +243,16 @@ function byStep(state: RunStateFixture, steps: StepMap): ByStep {
 async function run(state: RunStateFixture, steps: StepMap): Promise<RunOutcome> {
   const { runtime, requests } = byStep(state, steps);
   const { runner, calls } = scriptedGates(new Map());
+  pointEnvAt(state);
+  writeFileSync(join(state.fx.sb.tmp, '.gitconfig'), '[user]\n\tname = example-dev\n\temail = dev@example.test\n');
+  if (!gitSucceeds(state.fx.repo.path, 'remote', 'get-url', 'origin')) {
+    git(state.fx.repo.path, 'remote', 'add', 'origin', 'https://example.invalid/example-org/example-frontend.git');
+  }
+  const codeHost = createRecordingCodeHost({});
+  codeHost.allow('push');
+  codeHost.allow('openDraftPr');
   const command = createRunCommand({
+    codeHost,
     deps: state.fx.deps,
     source: createRecordingTicketSource({ tickets: { 'FE-123': STORED_TICKET } }),
     runtime: () => runtime,
@@ -252,9 +262,17 @@ async function run(state: RunStateFixture, steps: StepMap): Promise<RunOutcome> 
     gateRun: runner,
     cost: COST,
   });
-  pointEnvAt(state);
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
   return { result, requests, calls };
+}
+
+function expectOpened(result: CliRun): void {
+  expect(result.exitCode, result.stderr).toBe(0);
+  const envelope = parseEnvelope(result);
+  expect(envelope.ok).toBe(true);
+  expect(envelope.message).toBe(OPENED);
+  expect(envelope.errors).toEqual([]);
+  expect(envelope.next_command).toBeNull();
 }
 
 function expectStop(result: CliRun, expected: StopExpect): void {
@@ -286,22 +304,21 @@ const attempts = (state: RunStateFixture, step: string): unknown[] =>
   state.rows('SELECT attempt, exit_reason FROM steps WHERE step = ? ORDER BY attempt', step);
 
 describe('factory run review', () => {
-  test('an approve with every criterion met moves to opening_pr and then stops', async () => {
+  test('an approve with every criterion met moves to opening_pr and then passed', async () => {
     const state = arrange({ plan: CLEAN_PLAN });
 
     const { result, requests } = await run(state, { build: 'build-edit' });
 
-    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
-    expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'review' });
-    expect(state.status()).toBe('needs_human');
+    expectOpened(result);
+    expect(state.status()).toBe('passed');
     expect(payloads(state, 'run_status').slice(-3)).toEqual([
       { from: 'verifying', to: 'reviewing' },
       { from: 'reviewing', to: 'opening_pr' },
-      { from: 'opening_pr', to: 'needs_human' },
+      { from: 'opening_pr', to: 'passed' },
     ]);
-    expect(payloads(state, 'run_stop')).toEqual([{ next: STOP_NEXT }]);
+    expect(payloads(state, 'run_stop')).toEqual([]);
     expect(stepIds(requests)).toEqual(['build', 'review-1']);
-    expect(existsSync(join(state.runFolder, 'report.md'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'report.md'))).toBe(true);
   });
 
   test('an approve with a blocking finding is overridden and the report names it', async () => {
@@ -351,7 +368,7 @@ describe('factory run review', () => {
       review2: 'review-approve',
     });
 
-    expectStop(result, { exit: 1, code: 'build_done', message: BUILT, nextCommand: STATUS });
+    expectOpened(result);
     expect(stepIds(requests)).toEqual(['build', 'review-1', 'review-fix-1', 'review-2']);
     expect(requestOf(requests, 'review-fix-1')).toMatchObject({
       role: 'builder',

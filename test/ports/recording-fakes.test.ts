@@ -3,8 +3,19 @@ import { describe, expect, test } from 'vitest';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 
-const PUSH = { repo: 'example-org/example-frontend', branch: 'feat/FE-123-example' };
-const DRAFT = { ...PUSH, title: 'FE-123 example', body: 'Example body.' };
+const PUSH = {
+  repo: 'example-org/example-frontend',
+  branch: 'feat/FE-123-example',
+  worktree: 'example-worktree',
+  remote: 'https://example.invalid/example-org/example-frontend.git',
+};
+const DRAFT = {
+  repo: 'example-org/example-frontend',
+  branch: 'feat/FE-123-example',
+  base: 'main',
+  title: 'FE-123 example',
+  body: 'Example body.',
+};
 const PR = {
   number: 7,
   title: 'FE-123 example',

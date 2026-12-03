@@ -16,6 +16,7 @@ import { resolveFactoryPaths } from '../platform/paths.js';
 import { writeContextPack } from '../plan/context-pack.js';
 import { preflight } from '../preflight/preflight.js';
 import type { ModelCatalogLoader } from '../preflight/models.js';
+import type { CodeHost } from '../ports/code-host.js';
 import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
 import type { TicketSource } from '../ports/ticket-source.js';
 import { route } from '../router/route.js';
@@ -55,6 +56,7 @@ interface EnterTicketOptions {
   installRun?: CommandRunner;
   gateRun?: GateRunner;
   cost?: CostOptions;
+  codeHost: CodeHost;
 }
 
 /** The planning sequence of `factory plan`, and of `factory run` when there is no run to continue. */
@@ -293,6 +295,7 @@ async function buildApproved(options: EnterTicketOptions, found: FoundRun, reade
       runId,
       flow,
       checkout,
+      codeHost: options.codeHost,
       config: options.config,
       runtime: options.runtime,
       model: options.model,
