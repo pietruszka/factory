@@ -58,7 +58,7 @@ flowchart TB
   BUILD["Builder in a git worktree\nCursor CLI via adapter"]
   GATES{"Code gates\nlint, typecheck, tests, build"}
   VERIFY{"Verifiers\nscope, AC tests, consistency,\nnon-empty, mockup-vs-UI"}
-  REVIEW{"Reviewer, different model family\ndiff against the plan and each AC"}
+  REVIEW{"Reviewer, different family recommended\ndiff against the plan and each AC"}
   PR["Draft PR and run report\nDeveloper merges"]
   HUMAN["needs_human, no PR opened\nfailed check recorded"]
 
@@ -119,14 +119,14 @@ A per-run dollar, turn, and wall-clock cap is enforced across the whole run. It 
 | Planner | Writes one `plan.md` from a context pack. |
 | Builder | Edits code in a git worktree through the CLI adapter. |
 | Verifiers | Code checks: plan conformance, frozen AC tests, verdict consistency, non-empty checks, write scope, and mockup-vs-UI. |
-| Reviewer | A different model family from the builder. Checks the diff against the plan and each acceptance criterion, with file and line evidence. |
+| Reviewer | A different model family from the builder is recommended. Checks the diff against the plan and each acceptance criterion, with file and line evidence. |
 | Inspect UI | Read-only page on localhost over the event log and run folders. |
 
 Every agent call goes through `WorkerRuntime.run` (prompt, working directory, allowed paths, model, budget, session id, schema). The call returns a result, cost, tokens, events, and an exit reason. Each adapter wraps a CLI process. Inputs are flags and a prompt. Output is parsed from the CLI's JSON or text stream. Cost and tokens are taken from the CLI when it reports them, and estimated and flagged when it does not. A wall-clock timeout kills the process tree.
 
 Cursor `agent` is the primary runtime. `opencode` and Copilot CLI are adapters on the same contract. Claude Code is an optional fallback adapter. The Cursor SDK and API are out of the MVP. Exact output fields per CLI are still to be verified.
 
-Models are set per role in config, not in pipeline code. Builder and reviewer use different model families. No role uses a "high fast" model variant.
+Models are set per role in config, not in pipeline code. A different model family for the builder and the reviewer is recommended. One model for every role is valid. No role uses a "high fast" model variant.
 
 <a id="entry-points"></a>
 
@@ -262,7 +262,7 @@ Frozen acceptance tests are visible in the worktree and protected from the build
 
 The comparison uses a vision-capable model. The exact comparison method is still an open question in the requirements.
 
-The reviewer runs on a different model family. It checks the diff against the plan and each acceptance criterion, with file and line evidence. Code rejects an approval that leaves a blocking item or an unmet criterion.
+A different model family for the reviewer is recommended. One model for every role is valid, including `grok-4.7`, for budget or testing. It checks the diff against the plan and each acceptance criterion, with file and line evidence. Code rejects an approval that leaves a blocking item or an unmet criterion.
 
 Gate failures, verifier failures (including a mockup miss), and review findings each return to the builder at most twice. After that the run stops as `needs_human` and no PR is opened. The report says which check failed and why.
 
@@ -556,7 +556,7 @@ flowchart TB
 | CLI adapter | A `WorkerRuntime.run` wrapper around `agent`, `opencode`, or Copilot CLI |
 | Code gate | Lint, typecheck, unit tests, or build, judged by exit code |
 | Verifier | A code check after the gates. See [Build and verify](#build-and-verify) |
-| Reviewer | Checks the diff on a different model family from the builder |
+| Reviewer | Checks the diff. A different model family from the builder is recommended |
 | Fix loop | One return to the builder after a failed gate, verifier, or review. The cap is 2 |
 | `needs_human` | Stop after the loop cap. No draft PR |
 | `cannot_reproduce` | Flow E stop when the bug is not reproduced within the cap |
