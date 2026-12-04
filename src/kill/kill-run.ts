@@ -85,7 +85,8 @@ export interface StoppedProcesses {
 
 /**
  * Gives every open process row of a run a polite stop (`termTree`), then `killTree` to the trees that still
- * run after the grace. Changes neither the run status nor the process rows: the caller ends the rows.
+ * run after the grace. `killTree` also runs for a `killed` term whose pid has already exited, which reaps that
+ * pid's process group. Changes neither the run status nor the process rows: the caller ends the rows.
  */
 export async function stopRunProcesses(options: StopProcessesOptions): Promise<StoppedProcesses> {
   const { runId, spawner, processTable, graceMs = DEFAULT_GRACE_MS, ...context } = options;
@@ -97,6 +98,11 @@ export async function stopRunProcesses(options: StopProcessesOptions): Promise<S
   const stubborn = await waitForExit(context, processTable, stopping, graceMs);
   const kill = new Map<number, TreeResult>();
   for (const row of stubborn) kill.set(row.id, await spawner.killTree(row.pid, row.command));
+  for (const row of stopping) {
+    if (kill.has(row.id)) continue;
+    // The recorded pid already exited; this reaps its process group. The result is dropped so `kill` stays null.
+    await spawner.killTree(row.pid, row.command);
+  }
 
   const processes = rows.map((row) => ({
     pid: row.pid,
@@ -108,7 +114,8 @@ export async function stopRunProcesses(options: StopProcessesOptions): Promise<S
 
 /**
  * Stops the process trees of a run and moves it to `killed`. Each recorded process gets a polite stop
- * (`termTree`); trees that still run after the grace get `killTree`. Then the run goes to `killed`
+ * (`termTree`); trees that still run after the grace get `killTree`, and so does a `killed` term whose pid has
+ * already exited, which reaps its process group. Then the run goes to `killed`
  * through `transition`, a `killed` event is appended and the process rows are ended. The worktree is
  * never touched. A run that is already `killed` is not changed again: it only stops what is still alive.
  * A run that is neither in a phase nor `killed` is refused as `illegal_transition` before anything is signalled.

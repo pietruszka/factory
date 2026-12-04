@@ -77,11 +77,13 @@ Exit 1 is gh's generic failure, so an unknown pull request and some other failur
 
 | Result | When |
 | --- | --- |
-| `gone` | The pid no longer exists. |
-| `pid_reused` | The pid exists but `ProcessTable.stillMatches(pid, command)` is false. Nothing is killed. |
-| `killed` | Descendants got `SIGKILL` first, deepest first, then the parent. |
+| `gone` | The pid no longer exists, or after `termTree` it is gone or a zombie, and no member of its remembered process group was left to signal. |
+| `pid_reused` | The pid exists, is not a zombie remembered by `termTree`, and `ProcessTable.stillMatches(pid, command)` is false. After `termTree`, it is also the result when a gone or zombie pid shows up again as a live non-zombie process before any group member was signalled. Nothing more is killed. |
+| `killed` | Descendants got `SIGKILL` first, deepest first, then the parent. After `termTree`, a parent that is already gone or a zombie still counts as `killed` when a remaining member of its process group was signalled. If the pid shows up again as a live non-zombie process after a member was signalled, the reap stops there and still counts as `killed`. |
 
 `Spawner.termTree(pid, command)` is the polite version: the same `stillMatches` check, the same children-first walk and the same three results, but it sends `SIGTERM`. `killTree` stays `SIGKILL`; it has no signal argument. A worker that ignores `SIGTERM` is escalated by [`killRun`](/reference/kill), which calls `termTree`, waits, then calls `killTree`. Only the spawner implementations call `process.kill`; the pipeline and the commands never do.
+
+`termTree` asks `ps -A -o pid=,ppid=,pgid=,command=` and remembers that process group on the POSIX spawner. A later `killTree` for the same pid SIGKILLs members still in the group when the pid itself is gone. When the pid is alive, the check is the same `stillMatches`. When it is gone or a zombie (`ps -o stat=` starts with `Z`), each member is signalled only if a fresh `ps -o pgid=,command= -p <pid>` still shows that group, and a member from the remembered listing only if its command is unchanged. Every `process.kill` uses a positive pid. The fake spawner remembers no group. A child that has left the group is outside this walk.
 
 The POSIX process table asks `ps -o command= -p <pid>`. The fake table lets a test call `plantRecycledPid(pid, otherCommand)` so `stillMatches` turns false.
 

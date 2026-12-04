@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
 import type { ProcessTable } from './process-table.js';
-import { runCommand, type RunCommand } from './run-command.js';
+import { runCommand, type CommandResult, type RunCommand } from './run-command.js';
 
 export interface SpawnRequest {
   command: string;
@@ -23,7 +23,10 @@ interface SpawnedProcess {
 export interface Spawner {
   /** Starts a child in its own process group and records it in the process table. */
   spawn(request: SpawnRequest): Promise<SpawnedProcess>;
-  /** Kills children first, then the parent, only when the pid still matches the command. */
+  /**
+   * Kills children first, then the parent, only when the pid still matches the command. After a successful
+   * `termTree` for this pid, a gone pid's process group is SIGKILL'd too.
+   */
   killTree(pid: number, command: string): Promise<'killed' | 'pid_reused' | 'gone'>;
   /** Polite stop: SIGTERM, with the same children-first walk and pid check as `killTree`. */
   termTree(pid: number, command: string): Promise<'killed' | 'pid_reused' | 'gone'>;
@@ -77,20 +80,70 @@ export function createFakeSpawner(options: { reply?: (request: SpawnRequest) => 
   };
 }
 
-/** Pids of every descendant of `root`, deepest first, from `ps -A -o pid=,ppid=` text. */
-function descendantsDeepestFirst(psOutput: string, root: number): number[] {
-  const childrenOf = new Map<number, number[]>();
+interface PsProcess {
+  pid: number;
+  ppid: number;
+  pgid?: number;
+  command: string;
+}
+
+interface GroupMember {
+  pid: number;
+  command: string;
+}
+
+interface TermSnapshot {
+  members: readonly GroupMember[];
+}
+
+interface FreshGroup {
+  pgid: number;
+  command: string;
+}
+
+/** Rows of `ps -A -o pid=,ppid=,pgid=,command=`. A line with only `pid ppid` has no `pgid` and an empty command. */
+function parsePsProcesses(psOutput: string): PsProcess[] {
+  const rows: PsProcess[] = [];
   for (const line of psOutput.split('\n')) {
-    const [pid, ppid] = line.trim().split(/\s+/).map(Number);
-    if (pid === undefined || ppid === undefined || Number.isNaN(pid) || Number.isNaN(ppid)) continue;
-    childrenOf.set(ppid, [...(childrenOf.get(ppid) ?? []), pid]);
+    const parts = line.trim().split(/\s+/);
+    const pid = Number(parts[0]);
+    const ppid = Number(parts[1]);
+    if (!Number.isInteger(pid) || !Number.isInteger(ppid) || pid < 1) continue;
+    const hasPgid = parts[2] !== undefined && Number.isInteger(Number(parts[2]));
+    rows.push({
+      pid,
+      ppid,
+      pgid: hasPgid ? Number(parts[2]) : undefined,
+      command: parts.slice(hasPgid ? 3 : 2).join(' '),
+    });
   }
+  return rows;
+}
+
+/** Pids of every descendant of `root`, deepest first. */
+function descendantsDeepestFirst(rows: readonly PsProcess[], root: number): number[] {
+  const childrenOf = new Map<number, number[]>();
+  for (const { pid, ppid } of rows) childrenOf.set(ppid, [...(childrenOf.get(ppid) ?? []), pid]);
   const visit = (pid: number): number[] =>
     (childrenOf.get(pid) ?? []).flatMap((child) => [...visit(child), child]);
   return visit(root);
 }
 
+/** Rows whose process group is `root`: descendants first, then the root, then any other member by pid. */
+function groupMembers(rows: readonly PsProcess[], root: number): GroupMember[] {
+  const order = [...descendantsDeepestFirst(rows, root), root];
+  const rank = (pid: number): number => {
+    const index = order.indexOf(pid);
+    return index < 0 ? order.length : index;
+  };
+  return rows
+    .filter((row) => row.pgid === root)
+    .sort((a, b) => rank(a.pid) - rank(b.pid) || a.pid - b.pid)
+    .map(({ pid, command }) => ({ pid, command }));
+}
+
 const isAlive = (pid: number): boolean => {
+  if (pid < 1) return false;
   try {
     process.kill(pid, 0);
     return true;
@@ -102,12 +155,86 @@ const isAlive = (pid: number): boolean => {
 };
 
 const signalIgnoringGone = (pid: number, signal: 'SIGTERM' | 'SIGKILL'): void => {
+  if (pid < 1) return;
   try {
     process.kill(pid, signal);
   } catch {
     // Already exited between listing and killing.
   }
 };
+
+/** Sends `signal` to the descendants of `root` deepest first, then the root; returns the pids it signalled. */
+function signalListed(signal: 'SIGTERM' | 'SIGKILL', root: number, rows: readonly PsProcess[]): Set<number> {
+  const pids = [...descendantsDeepestFirst(rows, root), root];
+  for (const pid of pids) signalIgnoringGone(pid, signal);
+  return new Set(pids);
+}
+
+const readListing = async (run: RunCommand): Promise<PsProcess[]> =>
+  parsePsProcesses((await run('ps', ['-A', '-o', 'pid=,ppid=,pgid=,command='])).stdout);
+
+/** `pgid` and `command` from `ps -o pgid=,command= -p <pid>`; undefined when the pid is gone or the text is not that. */
+function parseFresh(result: CommandResult): FreshGroup | undefined {
+  if (result.exitCode !== 0) return undefined;
+  const parts = result.stdout.trim().split(/\s+/);
+  const pgid = Number(parts[0]);
+  if (!Number.isInteger(pgid)) return undefined;
+  return { pgid, command: parts.slice(1).join(' ') };
+}
+
+/** True when `pid` still leads `root`'s group and, if `termTree` listed it, still runs the listed command. */
+async function confirmMember(
+  run: RunCommand,
+  root: number,
+  pid: number,
+  snapshot: TermSnapshot | undefined,
+): Promise<boolean> {
+  const fresh = parseFresh(await run('ps', ['-o', 'pgid=,command=', '-p', String(pid)]));
+  if (fresh === undefined || fresh.pgid !== root) return false;
+  const listed = snapshot?.members.find((member) => member.pid === pid);
+  return listed === undefined || listed.command === fresh.command;
+}
+
+/** A zombie has exited and only waits to be collected; it keeps its pid and group but shows no command. */
+async function isZombie(run: RunCommand, pid: number): Promise<boolean> {
+  const result = await run('ps', ['-o', 'stat=', '-p', String(pid)]);
+  return result.exitCode === 0 && result.stdout.trim().startsWith('Z');
+}
+
+/** SIGKILLs every row of the alive root's group that `signalListed` did not reach and `confirmMember` accepts. */
+async function signalUnlistedGroup(
+  run: RunCommand,
+  root: number,
+  rows: readonly PsProcess[],
+  snapshot: TermSnapshot | undefined,
+  signalled: ReadonlySet<number>,
+): Promise<void> {
+  for (const row of rows) {
+    if (row.pgid !== root || signalled.has(row.pid)) continue;
+    if (await confirmMember(run, root, row.pid, snapshot)) signalIgnoringGone(row.pid, 'SIGKILL');
+  }
+}
+
+/**
+ * SIGKILLs the live members of a gone (or zombie) root's group, other than the root itself. Stops when the
+ * root pid is live again, which means the number was recycled.
+ */
+async function reapGroup(
+  run: RunCommand,
+  root: number,
+  snapshot: TermSnapshot,
+): Promise<'killed' | 'pid_reused' | 'gone'> {
+  const rows = await readListing(run);
+  let sent = false;
+  for (const row of rows) {
+    if (row.pgid !== root || row.pid === root) continue;
+    if (isAlive(root) && !(await isZombie(run, root))) return sent ? 'killed' : 'pid_reused';
+    if (!(await confirmMember(run, root, row.pid, snapshot))) continue;
+    signalIgnoringGone(row.pid, 'SIGKILL');
+    sent = true;
+  }
+  return sent ? 'killed' : 'gone';
+}
 
 interface Chunks {
   stdout: string[];
@@ -117,6 +244,7 @@ interface Chunks {
 /**
  * POSIX Spawner. Each child leads its own process group. `killTree` sends SIGKILL and `termTree`
  * SIGTERM to the descendants first, then the parent, and only when the pid still runs the recorded command.
+ * `termTree` remembers the group; a later `killTree` also SIGKILLs members still in it, even when the pid is gone.
  */
 export function createPosixSpawner(options: {
   processTable: ProcessTable;
@@ -125,18 +253,7 @@ export function createPosixSpawner(options: {
 }): Spawner {
   const { processTable, deps } = options;
   const run = options.run ?? runCommand;
-  const signalTree = async (
-    signal: 'SIGTERM' | 'SIGKILL',
-    pid: number,
-    command: string,
-  ): Promise<'killed' | 'pid_reused' | 'gone'> => {
-    if (!isAlive(pid)) return 'gone';
-    if (!(await processTable.stillMatches(pid, command))) return 'pid_reused';
-    const table = await run('ps', ['-A', '-o', 'pid=,ppid=']);
-    for (const descendant of descendantsDeepestFirst(table.stdout, pid)) signalIgnoringGone(descendant, signal);
-    signalIgnoringGone(pid, signal);
-    return 'killed';
-  };
+  const snapshots = new Map<number, TermSnapshot>();
   return {
     spawn: (request) =>
       new Promise((resolve, reject) => {
@@ -176,7 +293,28 @@ export function createPosixSpawner(options: {
           });
         });
       }),
-    killTree: (pid, command) => signalTree('SIGKILL', pid, command),
-    termTree: (pid, command) => signalTree('SIGTERM', pid, command),
+    killTree: async (pid, command) => {
+      const snapshot = snapshots.get(pid);
+      if (!isAlive(pid)) {
+        if (snapshot === undefined) return 'gone';
+        return reapGroup(run, pid, snapshot);
+      }
+      if (!(await processTable.stillMatches(pid, command))) {
+        if (snapshot === undefined || !(await isZombie(run, pid))) return 'pid_reused';
+        return reapGroup(run, pid, snapshot);
+      }
+      const rows = await readListing(run);
+      const signalled = signalListed('SIGKILL', pid, rows);
+      await signalUnlistedGroup(run, pid, rows, snapshot, signalled);
+      return 'killed';
+    },
+    termTree: async (pid, command) => {
+      if (!isAlive(pid)) return 'gone';
+      if (!(await processTable.stillMatches(pid, command))) return 'pid_reused';
+      const rows = await readListing(run);
+      snapshots.set(pid, { members: groupMembers(rows, pid) });
+      signalListed('SIGTERM', pid, rows);
+      return 'killed';
+    },
   };
 }
