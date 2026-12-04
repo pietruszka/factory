@@ -452,7 +452,7 @@ describe('factory run review', () => {
     expect(request?.prompt).toContain(join(state.runFolder, 'evidence', 'diff.patch'));
   });
 
-  test('a reviewer model in the builder family is refused before review', async () => {
+  test('a reviewer model in the builder family starts review', async () => {
     const state = arrange({
       plan: CLEAN_PLAN,
       models: {
@@ -464,17 +464,11 @@ describe('factory run review', () => {
 
     const { result, requests } = await run(state, { build: 'build-edit' });
 
-    expect(result.exitCode, result.stderr).toBe(2);
-    expect(parseEnvelope(result).errors[0]).toMatchObject({
-      code: 'same_family_conflict',
-      where: 'models.reviewer',
-      message: 'reviewer family must differ from planner/builder family. visionJudge family must differ from planner/builder family.',
-    });
-    expect(state.status()).toBe('awaiting_approval');
-    expect(requests).toHaveLength(0);
-    expect(payloads(state, 'preflight').at(-1)).toMatchObject({
-      ok: false,
-      failed: { code: 'same_family_conflict', where: 'models.reviewer' },
+    expect(result.exitCode, result.stderr).not.toBe(2);
+    expect(requestOf(requests, 'review-1')).toMatchObject({
+      role: 'reviewer',
+      model: 'gpt-5.3-codex-high',
+      readOnly: true,
     });
   });
 

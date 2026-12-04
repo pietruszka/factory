@@ -113,7 +113,7 @@ describe('checkModelsPreflight', () => {
     );
   });
 
-  test('rejects reviewer family equal to planner/builder family', () => {
+  test('allows every role on one model id', () => {
     const result = checkModelsPreflight(
       makeConfig({
         reviewer: {
@@ -121,23 +121,6 @@ describe('checkModelsPreflight', () => {
           model: 'gpt-5.3-codex-high',
           family: 'gpt',
         },
-      }),
-      makeCatalog(),
-    );
-
-    expect(result).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          code: 'same_family_conflict',
-          role: 'reviewer',
-        }),
-      ]),
-    );
-  });
-
-  test('rejects vision judge family equal to planner/builder family', () => {
-    const result = checkModelsPreflight(
-      makeConfig({
         visionJudge: {
           cli: null,
           model: 'gpt-5.3-codex-high',
@@ -148,14 +131,22 @@ describe('checkModelsPreflight', () => {
       makeCatalog(),
     );
 
-    expect(result).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          code: 'same_family_conflict',
-          role: 'visionJudge',
-        }),
-      ]),
+    expect(result).toEqual([]);
+  });
+
+  test('allows every role on grok-4.7', () => {
+    const grok = { cli: 'cursor-agent' as const, model: 'grok-4.7', family: 'grok' };
+    const result = checkModelsPreflight(
+      makeConfig({
+        planner: grok,
+        builder: grok,
+        reviewer: grok,
+        visionJudge: { cli: null, model: 'grok-4.7', family: 'grok', note: 'still open' },
+      }),
+      makeCatalog({ 'cursor-agent': ['grok-4.7'] }),
     );
+
+    expect(result).toEqual([]);
   });
 
   test('rejects a model id not accepted by its CLI', () => {
@@ -181,7 +172,7 @@ describe('checkModelsPreflight', () => {
     );
   });
 
-  test('rejects mismatched family labels even when same-family conflict would not trigger', () => {
+  test('rejects a family label that does not match the model id', () => {
     const result = checkModelsPreflight(
       makeConfig({
         reviewer: {
@@ -199,10 +190,6 @@ describe('checkModelsPreflight', () => {
           code: 'family_label_mismatch',
           role: 'reviewer',
           model: 'gpt-5.3-codex-high',
-        }),
-        expect.objectContaining({
-          code: 'same_family_conflict',
-          role: 'reviewer',
         }),
       ]),
     );
@@ -468,16 +455,15 @@ describe('provider-prefixed model ids (OpenCode cursor-acp/)', () => {
     );
   });
 
-  test('rejects a cursor-acp/gpt reviewer as the same family as a gpt builder', () => {
+  test('allows a cursor-acp/gpt reviewer when the vision judge is the same family', () => {
     const result = checkModelsPreflight(
       makeConfig({
         reviewer: { cli: 'opencode', model: 'cursor-acp/gpt-5.3-codex-high', family: 'gpt' },
+        visionJudge: { cli: null, model: 'gpt-5.3-codex-high', family: 'gpt', note: 'still open' },
       }),
       acpCatalog,
     );
-    expect(result).toEqual(
-      expect.arrayContaining([expect.objectContaining({ code: 'same_family_conflict', role: 'reviewer' })]),
-    );
+    expect(result).toEqual([]);
   });
 
   test('a cursor-acp/claude reviewer via opencode passes when the CLI lists it', () => {
