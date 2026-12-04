@@ -29,7 +29,6 @@ export type ModelsPreflightErrorCode =
   | 'fast_model'
   | 'unknown_family'
   | 'family_label_mismatch'
-  | 'same_family_conflict'
   | 'cli_without_usage'
   | 'model_not_accepted_by_cli'
   | 'planner_builder_family_mismatch'
@@ -210,19 +209,6 @@ export function checkModelsPreflight(
       message: 'Reviewer and vision judge must use the same family.',
     });
   }
-
-  const producerFamilies = new Set([plannerFamily, builderFamily].filter(Boolean));
-  const checkConflict = (role: ModelRole, family: string | undefined): void => {
-    if (family && producerFamilies.has(family)) {
-      errors.push({
-        code: 'same_family_conflict',
-        role,
-        message: `${role} family must differ from planner/builder family.`,
-      });
-    }
-  };
-  checkConflict('reviewer', reviewerFamily);
-  checkConflict('visionJudge', visionJudgeFamily);
 
   for (const role of MODEL_ROLES) {
     const roleConfig = config[role];

@@ -16,7 +16,7 @@ import {
 afterEach(cleanupEventLogTest);
 
 describe('the model preflight inside the unified preflight', () => {
-  test('a unified preflight call also runs the existing model preflight and fails with the existing model error when the reviewer is a high-fast variant or is from the builder\'s family', async () => {
+  test('a unified preflight call refuses a high-fast reviewer and allows one family for every role', async () => {
     const highFast = preflightFixture({
       models: {
         ...DEFAULT_MODELS,
@@ -40,12 +40,11 @@ describe('the model preflight inside the unified preflight', () => {
         }),
       ),
     );
-    const sameFamilyError = await refusalOf(preflight(sameFamily.options()));
+    const sameFamilyResult = await preflight(sameFamily.options());
 
     expect(highFastError).toMatchObject(refusal('high_fast_model'));
     expect(highFastError.message).toContain('-high-fast');
-    expect(sameFamilyError).toMatchObject(refusal('same_family_conflict'));
-    expect(sameFamilyError.message).toContain('reviewer');
+    expect(sameFamilyResult).toMatchObject({ ok: true });
     expect(agentAndSpend(highFast)).toEqual(NOTHING_STARTED);
     expect(agentAndSpend(sameFamily)).toEqual(NOTHING_STARTED);
   });
