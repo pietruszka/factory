@@ -62,6 +62,10 @@ Adapters get the worktree path. They do not create worktrees or choose between `
 
 OpenCode 2.x `--auto` auto-approves permissions. No OpenCode start passes it, for a write or a read-only role, with or without a resume session id. Tests check the program arguments.
 
+### Cursor agent does not auto-approve
+
+No Cursor agent start passes `--always-approve`, `--force`, or `--yolo`, for a write or a read-only role, with or without a resume session id. `--mode ask` is the read-only switch. Tests check the program arguments.
+
 ### Timeout and kill
 
 The step is killed with `Spawner.killTree` when `timeoutMs` passes (`exitReason: 'timeout'`) or when `kill()` is called (`'killed'`). `killTree` is always SIGKILL; a child that ignores SIGTERM is still killed. The polite stop and the wait-then-escalate path belong to [`factory kill`](/reference/kill), not to the runtime.
