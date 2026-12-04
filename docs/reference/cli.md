@@ -23,7 +23,7 @@ factory <command> [arguments] [--json]
 | `run <ticket>` | Plans a ticket that has no run. On an `awaiting_approval` run it checks the approval, re-reads the ticket, runs preflight, installs once and runs one builder step, then stops `needs_human`. A `passed` run is refused with its draft PR number. See [factory run](#factory-run-ticket). | yes |
 | `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
-| `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>` and `--cap +$N`; `--approve` and `--changes` are aliases of `approve` and `revise`. See [factory resume](/reference/resume). | yes |
+| `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>`, `--cap +$N`, and `--minutes +N`; `--approve` and `--changes` are aliases of `approve` and `revise`. See [factory resume](/reference/resume). | yes |
 | `status [ticket]` | Lists the active and the 10 most recent runs, or only the runs of one ticket, without writing anything. See [factory status](/reference/status). | no |
 | `outcome <ticket> <outcome>` | Records an outcomes row for the latest ended run of the ticket in this checkout. See [factory outcome](#factory-outcome). | yes |
 | `dev-init [path]` | Dev only. With a path, creates a throwaway factory home (marker and starter `config.yaml`). With `--sample <tag>`, unpacks the checked-in to-do sample under an existing throwaway home and writes a path-matched repo config. Path and `--sample` together are refused. Installs nothing. See [Sandbox and dev-init](/reference/sandbox). | no |
@@ -185,6 +185,7 @@ cd path/to/example-frontend
 factory resume FE-123
 factory resume FE-123 --from verify
 factory resume FE-123 --cap "+$2"
+factory resume FE-123 --minutes +15
 ```
 
 `resume` finds the repo from the current folder the same way `kill` does, then takes the one run of that repo and ticket that is not `passed`, `refused` or `breach`. It continues that run in its existing worktree: steps with a done checkpoint are not started again, and an unfinished step gets a new attempt. A run that was `killed` or stopped for another reason goes back to the phase it left, never to a later one.
@@ -192,11 +193,12 @@ factory resume FE-123 --cap "+$2"
 | Flag | Meaning |
 | --- | --- |
 | `--from <step>` | Run that step and every later step again; earlier done checkpoints are kept. Takes a step id, a phase name, or the short names `plan`, `build`, `gate`, `verify` and `review`. A step in a phase the run already left is refused. |
-| `--cap +$N` | Add N dollars (`+$2`, `+$0.50`) to the run's dollar cap. Quote it, because `$` is special in a shell. Nothing raises the cap automatically. It adds dollars only: it does not extend the wall-clock cap. |
+| `--cap +$N` | Add N dollars (`+$2`, `+$0.50`) to the run's dollar cap. Quote it, because `$` is special in a shell. Nothing raises the cap automatically. |
+| `--minutes +N` | Add N whole minutes above zero (`+15`) to the wall-clock allowance. `--cap +$N` does not add minutes. A `timeout` resume needs this flag. |
 | `--approve` | The same as `factory approve <ticket>`, with the same message and `data`. `--client <name>` goes with it and with nothing else. |
 | `--changes "<text>"` | The same as `factory revise <ticket> --changes "<text>"`. |
 
-`--approve` or `--changes` with `--from` or `--cap`, `--approve` with `--changes`, and `--client` without `--approve` are refused as `invalid_usage`. Only the envelope `command` differs from the command they alias.
+`--approve` or `--changes` with `--from`, `--cap`, or `--minutes`, `--approve` with `--changes`, and `--client` without `--approve` are refused as `invalid_usage`. Only the envelope `command` differs from the command they alias.
 
 On success `next_command` is `factory resume FE-123` unless the run is now `passed`. Details, the order of work and the limits: [factory resume](/reference/resume).
 
@@ -308,6 +310,9 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `from_behind` | 2 | `resume --from` names a step in a phase the run already left | pass a step of the current or a later phase |
 | `cap_invalid` | 2 | `resume --cap` is not a plus sign and a dollar amount above zero | pass `--cap "+$2"` |
 | `cap_reached` | 2 | `resume` on a run whose spend already reaches its dollar cap; the message names the amount spent | pass `--cap "+$N"` |
+| `minutes_invalid` | 2 | `resume --minutes` is not a plus sign and a whole number of minutes above zero | pass `--minutes +15` |
+| `minutes_required` | 2 | `resume` on a `timeout` run with no `--minutes`; nothing was stopped or written | pass `--minutes +15` |
+| `minutes_reached` | 2 | `resume --minutes` still leaves the active time at or over the new cap; nothing was stopped or written | pass a larger `--minutes +N` |
 | `worktree_missing` | 2 | `resume` found no worktree for the run; none is created | restore the worktree or start a new run |
 | `approval_missing` | 2 | `resume`, or `run` on an `awaiting_approval` run, that has no recorded approval | record an approval first (`factory approve <ticket>`) |
 | `plan_changed_since_approval` | 2 | `resume`, or `run` on an `awaiting_approval` run, whose `plan.approved` or `approvals` row does not match the current `plan.md` | `factory approve <ticket>` |

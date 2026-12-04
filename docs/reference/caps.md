@@ -28,7 +28,7 @@ A per-repo file replaces a flow's values for that repo only; other repos keep th
 `checkCaps({ ...context, runId, minutes })` compares the run with its caps and returns `within`, `budget` or `timeout`.
 
 - **Cost** is the sum of `events.cost_usd` for the run, over every attempt. An event with no `cost_usd` adds nothing; an absent field is never counted as zero.
-- **Wall-clock** is the injected clock (`Deps.now()`) minus `runs.started_at`. It includes a recorded `worktree_install` interval. Install time counts toward the time cap, not toward model cost.
+- **Wall-clock** is active time: `Deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase. The cap is the flow's minutes plus the sum of `minutes_added` over the run's `resumed` events. A run with no stop interval and no `resumed` event is still `Deps.now()` minus `runs.started_at`, and a recorded `worktree_install` interval counts. Install time counts toward the time cap, not toward model cost.
 - A cap counts as reached when the value is equal to it.
 
 ## Reported and estimated cost
@@ -58,7 +58,7 @@ The step is checkpointed `failed` with `exit_reason` `cost_missing`, the run mov
 Caps are checked before and after each step, so the last step is checked too.
 
 - Summed cost at or over `cap_usd_effective` stops the run as `budget`.
-- Elapsed wall-clock at or over the flow's minutes stops the run as `timeout`.
+- Elapsed wall-clock at or over the flow's minutes plus the minutes granted on resume stops the run as `timeout`.
 
 The worktree is never removed. A step's `timeoutMs` is tightened to the wall-clock left in the run, so a hang cannot run past the cap by more than the step timeout. A step stopped for time is killed with `Spawner.killTree`, which sends SIGKILL.
 
@@ -67,10 +67,10 @@ The worktree is never removed. A step's `timeoutMs` is tightened to the wall-clo
 Each cap or `cost_missing` stop writes an `events` row of type `run_stop` whose payload has a `next` text. While the run's status is still that stop, `writeReport` prints it under `## Next action`.
 
 - **Budget:** the amount spent and the cap, and that resuming needs an explicit cap, for example `factory resume FE-123 --cap +$2`.
-- **Timeout:** the elapsed minutes, for example `30 min`, and that resuming needs an explicit cap, for example `factory resume FE-123 --cap +$2`.
+- **Timeout:** the elapsed minutes, for example `30 min`, and that resuming needs an explicit wall-clock raise, for example `factory resume FE-123 --minutes +15`.
 - **cost_missing:** the step and the fields that were missing.
 
-[`factory resume`](/reference/resume) and its `--cap` flag take that next step. `--cap +$N` adds N dollars to `cap_usd_effective`. It does not extend the wall-clock cap: a `timeout` run resumed with `--cap` still measures time from the original `runs.started_at`, so it can stop as `timeout` again at once. There is no minutes flag yet, and `started_at` is never reset.
+[`factory resume`](/reference/resume) and its `--cap` flag take that next step. `--cap +$N` adds dollars only; `--minutes +N` adds minutes; time spent stopped does not count; a `timeout` resume without `--minutes` is refused.
 
 ## Deferred
 

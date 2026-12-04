@@ -61,6 +61,7 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     base_commit: text,
     cap_usd_effective: z.number().finite().nullable(),
     processes: z.array(processEntry),
+    minutes_added: z.number().int().min(1).nullable().optional(),
   }),
   killed: z.strictObject({
     processes: z.array(processEntry),

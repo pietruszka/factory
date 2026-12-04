@@ -200,8 +200,8 @@ async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<RunSta
  *
  * With `cost`, the usage of every attempt is written as a `usage` event flagged `reported` or `estimated`, and a
  * successful step that lacks an expected usage field ends as `cost_missing` (see `src/cost`). The run's caps are
- * checked before and after each step: reaching `cap_usd_effective` stops the run as `budget`, reaching the flow's
- * minutes as `timeout`, with the worktree kept and the next action recorded. Each step's timeout is tightened to
+ * checked before and after each step: reaching `cap_usd_effective` stops the run as `budget`, reaching the wall-clock
+ * cap, the flow's minutes plus any minutes added on resume, as `timeout`, with the worktree kept and the next action recorded. Each step's timeout is tightened to
  * the wall-clock left in the run.
  *
  * With `writeScope`, every started attempt is snapshotted before the worker and checked after it returns. A
