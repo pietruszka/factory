@@ -61,7 +61,7 @@ Allowed `runs.status` values: the phases `preflight`, `routing`, `planning`, `bu
 
 ## Writers
 
-`insertRun`, `updateRunStatus`, `updateRunBaseCommit`, `updateRunCap`, `upsertStep`, `appendEvent`, `appendCheckRows`, `appendProcess`, `endProcess`, `appendApproval`, `appendShadowVerdict`, `appendOutcome` and `close()`. A missing `run_id` is taken from `deps.newId('run')`. A missing timestamp is `deps.toIso(deps.now())`; the event log never reads the clock itself.
+`insertRun`, `updateRunStatus`, `updateRunBaseCommit`, `updateRunCap`, `upsertStep`, `appendEvent`, `appendCheckRows`, `appendProcess`, `endProcess`, `appendApproval`, `appendShadowVerdict`, `appendOutcome` and `close()`. A missing `run_id` is taken from `deps.newId('run')`. A missing timestamp is `deps.toIso(deps.now())`; the event log never reads the clock itself. `factory outcome` calls `appendOutcome` for the latest ended run of the ticket in the current checkout. `reason`, when that command writes it, is `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. `accepted` may omit it.
 
 Every input is validated with a Zod schema before anything is written. Unknown fields are refused rather than dropped.
 

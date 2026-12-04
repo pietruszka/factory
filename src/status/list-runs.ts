@@ -26,6 +26,9 @@ export interface StatusRow {
   shadow_plan_hash?: string;
   approval?: 'approved' | 'not_approved';
   approval_plan_hash?: string;
+  /** Set only when listing one ticket and the run has an outcome row: the newest one. */
+  outcome?: string;
+  outcome_reason?: string;
   last_event_at: string;
   elapsed_ms: number;
   stale: boolean;
@@ -46,6 +49,8 @@ const StatusRowSchema = z.strictObject({
   shadow_plan_hash: z.string().min(1).optional(),
   approval: z.enum(['approved', 'not_approved']).optional(),
   approval_plan_hash: z.string().min(1).optional(),
+  outcome: z.string().min(1).optional(),
+  outcome_reason: z.string().min(1).optional(),
   last_event_at: z.iso.datetime({ offset: true }),
   elapsed_ms: z.number().finite(),
   stale: z.boolean(),
@@ -145,6 +150,13 @@ function shadowNotes(reader: EventLogReadOnly, runId: string): ShadowFields {
   };
 }
 
+/** The run's newest outcome and its reason. Nothing when the run has no outcome row; no reason when it is null. */
+function outcomeNotes(reader: EventLogReadOnly, runId: string): Pick<StatusRow, 'outcome' | 'outcome_reason'> {
+  const row = reader.query('SELECT outcome, reason FROM outcomes WHERE run_id = ? ORDER BY id DESC LIMIT 1', runId)[0];
+  if (row === undefined) return {};
+  return row.reason === null ? { outcome: String(row.outcome) } : { outcome: String(row.outcome), outcome_reason: String(row.reason) };
+}
+
 /** True when some un-ended process row of the run still runs the command it was recorded with. */
 async function hasLiveProcess(processTable: ProcessTable, rows: readonly Row[]): Promise<boolean> {
   for (const row of rows) {
@@ -196,6 +208,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
     const notes: Pick<StatusRow, 'rule' | 'next'> =
       ticket === undefined ? {} : routeNotes(reader, runId, String(run.status));
     const shadow: ShadowFields = ticket === undefined ? {} : shadowNotes(reader, runId);
+    const outcome: Pick<StatusRow, 'outcome' | 'outcome_reason'> = ticket === undefined ? {} : outcomeNotes(reader, runId);
     rows.push({
       run_id: runId,
       ticket: String(run.ticket),
@@ -206,6 +219,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
       ...cost(costs.get(runId)),
       ...notes,
       ...shadow,
+      ...outcome,
       last_event_at: lastEventAt,
       elapsed_ms: now - Date.parse(lastEventAt),
       stale: isActive && !(await hasLiveProcess(processTable, processes.get(runId) ?? [])),

@@ -160,6 +160,26 @@ function nextActionLines(log: EventLogReadOnly, runId: string): string[] {
   return next === undefined ? [] : ['## Next action', '', next, ''];
 }
 
+/** The newest outcomes row of the run; empty when it has none. */
+function outcomeLines(log: EventLogReadOnly, runId: string): string[] {
+  const row = log.query(
+    'SELECT outcome, reason, note, recorded_at FROM outcomes WHERE run_id = ? ORDER BY id DESC LIMIT 1',
+    runId,
+  )[0];
+  if (row === undefined) return [];
+  const reason = asText(row.reason);
+  const note = asText(row.note);
+  return [
+    '## Outcome',
+    '',
+    `- **Outcome:** ${String(row.outcome)}`,
+    ...(reason === undefined ? [] : [`- **Reason:** ${reason}`]),
+    ...(note === undefined ? [] : [`- **Note:** ${note}`]),
+    `- **Recorded at:** ${String(row.recorded_at)}`,
+    '',
+  ];
+}
+
 /** The rule of the latest `route` event, or "not recorded". */
 function routeRule(log: EventLogReadOnly, runId: string): string {
   const row = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'route' ORDER BY id DESC LIMIT 1", runId)[0];
@@ -236,6 +256,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     '',
     ...artifactLines(folder, flow),
     '',
+    ...outcomeLines(log, runId),
     ...nextActionLines(log, runId),
   ].join('\n');
 }
