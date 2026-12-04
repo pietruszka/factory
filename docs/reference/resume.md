@@ -23,7 +23,7 @@ The repo comes from the current folder, the same way as [`factory kill`](/refere
 
 All checks come first. Nothing is stopped, written or started when one of them refuses.
 
-1. **Leftover processes.** Process rows of the run that are still open get `Spawner.termTree`, then `Spawner.killTree` for any tree that still runs after the grace (the same walk as `factory kill`, which keeps the pid check). Their rows are ended. This is how a crashed orchestrator's worker is stopped; you do not need to run `factory kill` first. `killTree` stays SIGKILL, and resume code never calls `process.kill`.
+1. **Leftover processes.** Process rows of the run that are still open get `Spawner.termTree`, then `Spawner.killTree` (the same walk as `factory kill`, including a process group whose recorded pid has already exited). Their rows are ended. This is how a crashed orchestrator's worker is stopped; you do not need to run `factory kill` first. `killTree` stays SIGKILL, and resume code never calls `process.kill`.
 2. **Back to the phase the run left.** A stopped run goes back, through `transition`, to the phase it left, never to a later one. A run that was left in a phase stays in it. A later phase is entered only by finishing the steps before it.
 3. **New base.** `runs.base_commit` is set to the current `HEAD` of the existing worktree (the D-39 path under the cache root). Commits you made in the worktree become the new base, and the next step starts with that commit as `HEAD`. No second worktree is created, and a missing worktree is refused as `worktree_missing`. The worktree is never removed.
 4. **Steps.** A step whose latest attempt is `done` is not started again. Any other step gets a new attempt. Cost of the new attempts is summed with the earlier ones when the caps are checked.
@@ -61,7 +61,7 @@ When an earlier attempt of a step stored a `cli_session_id`, the new attempt sta
 
 After the factory process is killed with `kill -9` while a worker runs, the run is still in its phase, the worker may still be alive, and its process row is still open. `markStaleRuns` only marks such a run `interrupted` and signals nothing, so `factory resume` does the cleanup itself (step 1), then redoes at most the step that was in progress; finished steps are not repeated. The crash test starts `resumeRun` as a child process under a temp home with a fake worker blocked on a latch, kills that child only, and resumes.
 
-One known hole stays: `termTree` sends SIGTERM to the parent first, and a parent that exits on it can make children that ignore SIGTERM look `gone`. Resume uses the same walk, so such children can survive. It is not fixed here.
+Leftover cleanup is `stopRunProcesses`, the same walk as `factory kill`. A descendant reparented during the SIGTERM grace is SIGKILL'd with the rest of the recorded pid's process group. A descendant that left the group with `setsid` is not. See [`factory kill`](/reference/kill).
 
 ## Plan progress
 
@@ -93,4 +93,4 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 
 ## Not covered
 
-`factory run`, `plan`, `status` and `outcome`; the inspector; resuming a live Cursor, OpenCode or Copilot session (P-22); the SIGTERM hole above; stopping stale runs inside `markStaleRuns`.
+`factory run`, `plan`, `status` and `outcome`; the inspector; resuming a live Cursor, OpenCode or Copilot session (P-22); stopping stale runs inside `markStaleRuns`.
