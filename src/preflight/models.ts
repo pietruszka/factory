@@ -133,13 +133,6 @@ function hasUsageReportingCli(cli: string): boolean {
   return USAGE_REPORTING_CLIS.has(cli);
 }
 
-function hasTipFooterLine(output: string): boolean {
-  return output
-    .split('\n')
-    .map((line) => line.trim())
-    .some((line) => /^Tip:\s+/.test(line));
-}
-
 function isAcceptedByCli(model: string, acceptedIds: string[]): boolean {
   return acceptedIds.includes(model);
 }
@@ -311,20 +304,18 @@ export async function runModelsPreflight(
   };
 }
 
+/** Parses `agent models`: `  - id` lines, the default as `  * id (default)`, after an `Available models:` header. */
 export function parseAgentModelsOutput(output: string): string[] {
-  if (!hasTipFooterLine(output)) {
-    throw new Error('agent models output truncated: missing Tip footer line.');
+  const lines = output.split('\n').map((line) => line.trim());
+  const header = lines.findIndex((line) => line === 'Available models:');
+  if (header < 0) {
+    throw new Error('agent models output missing "Available models:" header.');
   }
 
-  return output
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .map((line) => {
-      const match = /^([A-Za-z0-9._\-[\]=,]+) - .+$/.exec(line);
-      return match?.[1]?.trim();
-    })
-    .filter((id): id is string => Boolean(id));
+  return lines
+    .slice(header + 1)
+    .map((line) => /^[-*]\s+([A-Za-z0-9._\-[\]=,]+)(?:\s+\(default\))?$/.exec(line)?.[1])
+    .filter((id): id is string => Boolean(id) && id !== 'default');
 }
 
 /** Parses `opencode models`: one `provider/model` id per line, e.g. `cursor-acp/gpt-5.3-codex-high`. */

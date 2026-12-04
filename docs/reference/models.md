@@ -26,7 +26,7 @@ This page captures FAC-6 `[M0-5]` for home-level `config.yaml` `models:` default
 - reviewer and vision judge are same family
 - reviewer/vision judge family differs from planner/builder family
 - each configured CLI is in the usage-reporting allowlist (`cursor-agent`, `opencode`) based on [CLI facts (FAC-4)](/reference/cli-facts) row 2
-- each non-null CLI model ID exists in that CLI's model list (`agent models` parsing `id - name`; `opencode models` parsing one `provider/model` id per line). For OpenCode 2.x the list comes from the background service, never `--standalone`. Preflight runs it from the system temp folder, because the service cannot read `~/Documents`. It polls up to 10 times, 2 s apart, until the configured ids appear, because plugin models load a few seconds after the first request.
+- each non-null CLI model ID exists in that CLI's model list (`agent models` parsing the `  - id` / `  * id (default)` lines after the `Available models:` header; `opencode models` parsing one `provider/model` id per line). For OpenCode 2.x the list comes from the background service, never `--standalone`. Preflight runs it from the system temp folder, because the service cannot read `~/Documents`. It polls up to 10 times, 2 s apart, until the configured ids appear, because plugin models load a few seconds after the first request.
 - provider prefixes such as `cursor-acp/` are stripped before the family and fast checks, so `cursor-acp/gpt-5.3-codex-high-fast` is rejected and `cursor-acp/claude-…` derives `claude`
 
 When any check fails, preflight exits non-zero and prints each violation.

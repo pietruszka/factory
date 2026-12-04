@@ -367,40 +367,36 @@ describe('checkModelsPreflight', () => {
 });
 
 describe('parseAgentModelsOutput', () => {
-  test('extracts model IDs from real output format with header and tip footer', () => {
+  test('extracts model IDs from real output format, including the default line', () => {
     const parsed = parseAgentModelsOutput(
       [
+        'You are logged in with cursor.com.',
+        '',
+        'Default model: claude-opus-5-5',
+        '',
         'Available models:',
-        'gpt-5.3-codex-high - GPT 5.3 Codex High',
-        'claude-opus-5-5-high - Claude Opus 5.5',
-        'Tip: Use `--model <id>` to select a model',
+        '  - default',
+        '  - gpt-5.3-codex',
+        '  * claude-opus-5-5 (default)',
         '',
       ].join('\n'),
     );
 
-    expect(parsed).toEqual(['gpt-5.3-codex-high', 'claude-opus-5-5-high']);
+    expect(parsed).toEqual(['gpt-5.3-codex', 'claude-opus-5-5']);
   });
 
-  test('throws when output is truncated and lacks the tip footer', () => {
-    expect(() =>
-      parseAgentModelsOutput(
-        ['Available models:', 'gpt-5.3-codex-high - GPT 5.3 Codex High', 'claude-opus-5-5-high - Claude Opus 5.5']
-          .join('\n'),
-      ),
-    ).toThrow(/truncated/i);
+  test('throws when the Available models header is missing', () => {
+    expect(() => parseAgentModelsOutput(['  - gpt-5.3-codex', '  - claude-opus-5-5'].join('\n'))).toThrow(
+      /Available models/,
+    );
   });
 
   test('does not parse warning lines as model IDs', () => {
     const parsed = parseAgentModelsOutput(
-      [
-        'Available models:',
-        'gpt-5.3-codex-high - GPT 5.3 Codex High',
-        'Warning: token refresh - retrying',
-        'Tip: Use `--model <id>` to select a model',
-      ].join('\n'),
+      ['Available models:', '  - gpt-5.3-codex', 'Warning: token refresh - retrying'].join('\n'),
     );
 
-    expect(parsed).toEqual(['gpt-5.3-codex-high']);
+    expect(parsed).toEqual(['gpt-5.3-codex']);
   });
 });
 

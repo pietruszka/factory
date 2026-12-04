@@ -90,9 +90,8 @@ describe('runPreflight', () => {
       [
         '#!/bin/sh',
         'echo "Available models:"',
-        'echo "gpt-5.3-codex-high - GPT 5.3 Codex High"',
-        'echo "claude-opus-5-5-high - Claude Opus 5.5"',
-        'echo "Tip: Use --model <id> to select a model"',
+        'echo "  - gpt-5.3-codex"',
+        'echo "  * claude-opus-5-5 (default)"',
         '',
       ].join('\n'),
       'utf8',
