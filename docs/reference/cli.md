@@ -25,6 +25,7 @@ factory <command> [arguments] [--json]
 | `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>` and `--cap +$N`; `--approve` and `--changes` are aliases of `approve` and `revise`. See [factory resume](/reference/resume). | yes |
 | `status [ticket]` | Lists the active and the 10 most recent runs, or only the runs of one ticket, without writing anything. See [factory status](/reference/status). | no |
+| `outcome <ticket> <outcome>` | Records an outcomes row for the latest ended run of the ticket in this checkout. See [factory outcome](#factory-outcome). | yes |
 | `dev-init [path]` | Dev only. With a path, creates a throwaway factory home (marker and starter `config.yaml`). With `--sample <tag>`, unpacks the checked-in to-do sample under an existing throwaway home and writes a path-matched repo config. Path and `--sample` together are refused. Installs nothing. See [Sandbox and dev-init](/reference/sandbox). | no |
 | `dev-approve <ticket>` | Dev only. Records an approval of the current `plan.md` for a fake-worker run of the sandbox in a throwaway factory home. Dev only: `factory approve` is the product command. `dev-approve` stays the throwaway sandbox command (approver `agent-debug`, client `dev-harness`) and records through the same `recordApproval`. See [Agent runbook](/agent-runbook). | no |
 | `help` | Lists the commands. | no |
@@ -211,6 +212,18 @@ factory status --json
 
 When `factory.db` is missing, it prints an empty list, leaves `disk` out and exits 0 without creating anything. A ticket that is not a slug is refused as `ticket_invalid` (exit 2). Details, the text format and the JSON fields: [factory status](/reference/status).
 
+### `factory outcome`
+
+```sh
+factory outcome FE-123 accepted_with_edits --reason style
+```
+
+`outcome` appends one row saying how the latest run of a ticket ended. It needs a checkout and a repo config, and only the runs of that checkout's repo count. The outcome is one of `accepted`, `accepted_with_edits`, `rejected` or `abandoned`. `--reason` is one of `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. It is required except for `accepted`, and a listed reason is allowed on `accepted` too. `--note "<text>"` is optional. A blank `--reason` or `--note` is the same as leaving it out.
+
+The run is the ticket's one run in this repo that is not `passed`, `refused` or `breach`, which includes a stopped run such as `needs_human` or `killed`; when there is none, it is the newest `passed`, `refused` or `breach` run. A run still in a phase is refused as `run_not_ended`, and nothing is recorded. A stopped run, such as `needs_human` or `killed`, counts as ended. The row is append-only: a second recording is a second row, and the newest row counts. The note is redacted before it is stored. When the run folder is still there, `report.md` is rewritten with an `## Outcome` section; when it is gone, the row is still recorded.
+
+On success the message is `Recorded accepted_with_edits (style) for FE-123 (run run-1).`, `next_command` is `factory status FE-123`, and `data` has the keys `outcome`, `reason`, `run_id` and `note`, with `null` for a missing reason or note. A bad outcome, reason or ticket, a missing reason, a missing run or a run in a phase exits 2 and writes nothing. `factory status <ticket>` shows the newest outcome, and an `abandoned` row older than 7 days lets `factory clean` remove the worktree.
+
 ### `factory clean`
 
 ```sh
@@ -270,8 +283,8 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `unknown_command` | 2 | The command is not in the table | run `factory help` |
 | `unknown_flag` | 2 | A flag the command does not accept | run `factory help` |
 | `invalid_usage` | 2 | Another argument problem, for example a stray argument or a second ticket for `status` | run `factory help` |
-| `ticket_invalid` | 2 | `kill`, `plan`, `run`, `approve`, `revise`, `resume` or `status` got a ticket that is not a slug, or the `acli` read got a key that is not a Jira key | pass a ticket key such as `FE-123` |
-| `checkout_invalid` | 2 | `kill`, `plan`, `approve`, `revise` or `resume` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
+| `ticket_invalid` | 2 | `kill`, `plan`, `run`, `approve`, `revise`, `resume`, `outcome` or `status` got a ticket that is not a slug, or the `acli` read got a key that is not a Jira key | pass a ticket key such as `FE-123` |
+| `checkout_invalid` | 2 | `kill`, `plan`, `approve`, `revise`, `resume` or `outcome` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
 | `ticket_source_missing` | 2 | `plan` could not start `acli`; nothing was started | install acli, then run `factory plan` again |
 | `ticket_source_unauthenticated` | 2 | `acli` is not signed in to Jira; nothing was started | run `acli jira auth login` yourself, then run `factory plan` again |
 | `ticket_not_found` | 2 | `acli` could not show the ticket; nothing was started | check the key and your access, then run `factory plan <ticket>` again |
@@ -285,7 +298,11 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `config_missing` | 2 | `<home>/config.yaml` does not exist | run `factory init` |
 | `model_missing` | 2 | `plan`, or the planning path of a first `run`, found no planner model in the config, or the build of `run` no builder model | run `factory init` |
 | `init_present` | 2 | `init` wrote nothing because the files are already there | edit the existing files; `init` never overwrites |
-| `run_not_found` | 2 | No running or stopped run for that repo and ticket (`approve` and `revise` too); nothing was signalled or written | check the ticket and the checkout |
+| `run_not_found` | 2 | No running or stopped run for that repo and ticket (`approve`, `revise` and `outcome` too); nothing was signalled or written | check the ticket and the checkout |
+| `outcome_invalid` | 2 | `outcome` got an outcome that is not `accepted`, `accepted_with_edits`, `rejected` or `abandoned`; nothing was written | pass one of the listed outcomes |
+| `reason_invalid` | 2 | `outcome --reason` is not `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`; nothing was written | pass one of the listed reasons |
+| `reason_required` | 2 | `outcome` other than `accepted` got no `--reason`, or a blank one; nothing was written | pass `--reason` with one of the listed reasons |
+| `run_not_ended` | 2 | `outcome` on a run that is still in a phase; nothing was written | wait until the run has left its phase, then run `factory outcome` again |
 | `run_not_resumable` | 2 | `resume` on a run that is `passed`, `refused` or `breach`; nothing was started | start a new run for the ticket |
 | `step_unknown` | 2 | `resume --from` names a step the pipeline does not have | pass one of the listed steps |
 | `from_behind` | 2 | `resume --from` names a step in a phase the run already left | pass a step of the current or a later phase |

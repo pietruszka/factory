@@ -27,7 +27,7 @@ Both limits are strict: exactly 7 or exactly 30 days is not yet old enough.
 Only `Deps.now()` against timestamps in the event log or from the code host. A file's modification time is never read, so copying or touching a file cannot make a run look older or younger.
 
 - **Worktree, merge:** the pull request number is `payload.number` of the run's latest `draft_pr` event. `clean` asks `CodeHost.fetchPullRequest(repo, number)` for `mergedAt`. The repository is the worktree's origin (`host/owner/name`) when it has one, and the bare repo name when it does not. A missing number, a failed fetch, or a `mergedAt` that is absent or null leaves the worktree. A failed fetch is listed as skipped, with a next action.
-- **Worktree, abandon:** `recorded_at` of the run's latest row in `outcomes`, and only when that latest outcome is `abandoned`. A later `accepted` or `rejected` cancels it. Other stop statuses (`killed`, `budget`, `timeout`, `refused`, `config_drift`) are not an abandon.
+- **Worktree, abandon:** `recorded_at` of the run's latest row in `outcomes`, and only when that latest outcome is `abandoned`. A later `accepted` or `rejected` cancels it. The row is written by `factory outcome`. Other stop statuses (`killed`, `budget`, `timeout`, `refused`, `config_drift`) are not an abandon.
 - **Artifacts:** `runs.ended_at`. A run with no `ended_at` keeps all its artifacts.
 
 A run with none of these is never cleaned. A run that is merged and has no `draft_pr` event is in that case, because the pull request number is not stored anywhere else.

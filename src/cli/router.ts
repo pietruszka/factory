@@ -8,6 +8,7 @@ import { devApproveCommand } from './dev-approve.js';
 import { devInitCommand } from './dev-init.js';
 import { initCommand } from './init.js';
 import { killCommand } from './kill.js';
+import { outcomeCommand } from './outcome.js';
 import { planCommand } from './plan.js';
 import { resumeCommand } from './resume.js';
 import { reviseCommand } from './revise.js';
@@ -102,6 +103,7 @@ export const defaultCommands: CommandTable = {
   revise: reviseCommand,
   resume: resumeCommand,
   status: statusCommand,
+  outcome: outcomeCommand,
   help: {
     description: 'Show this help.',
     skipGitCheck: true,

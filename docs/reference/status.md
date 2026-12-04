@@ -111,6 +111,16 @@ FE-123  approval: not approved (plan <hash>)
 
 The first line says `would not approve` when the verdict is no. The second says `approved` when an approval of the same plan hash exists. A listing with no ticket does not show them. With `--json`, a row gains `shadow_would_approve`, `shadow_plan_hash`, `approval` (`approved` or `not_approved`) and `approval_plan_hash`, all four or none; a row with no verdict omits them. The stored status is not changed. See [Verifiers](/reference/verifiers#shadow-verdict).
 
+## Outcome
+
+With a ticket, a run that has an outcomes row (recorded by [factory outcome](/reference/cli#factory-outcome)) shows its newest one on a line after the rule and next-action notes and before the shadow verdict lines:
+
+```text
+FE-123  outcome: accepted_with_edits (style)
+```
+
+The reason in parentheses is left out when the latest row has none. With `--json`, the row gains `outcome` and, when the latest reason is not null, `outcome_reason`. A listing with no ticket shows neither the line nor the fields. The seven columns are unchanged.
+
 ## Stale rows are display-only
 
 A run whose stored status is a phase is marked stale (`"stale": true`, and ` (stale)` after the status in text) when it has no live process: every process row without an `ended_at` is gone or now runs another command (`ProcessTable.stillMatches` is false for it), or the run has no such row at all. A phase run with at least one still-matching process is not stale. A finished run is never stale.
