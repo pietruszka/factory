@@ -1,6 +1,6 @@
 ---
 title: factory resume
-description: What factory resume does - the checkpoint rules, --from, --cap, the stored CLI session, the new base commit, crash recovery, the plan progress section, and the timeout gap.
+description: What factory resume does - the checkpoint rules, --from, --cap, the stored CLI session, the new base commit, crash recovery, the plan progress section, and the minutes raise.
 ---
 
 # factory resume
@@ -12,6 +12,7 @@ cd path/to/example-frontend
 factory resume FE-123
 factory resume FE-123 --from verify
 factory resume FE-123 --cap "+$2"
+factory resume FE-123 --minutes +15
 ```
 
 ## Which run
@@ -28,7 +29,7 @@ All checks come first. Nothing is stopped, written or started when one of them r
 4. **Steps.** A step whose latest attempt is `done` is not started again. Any other step gets a new attempt. Cost of the new attempts is summed with the earlier ones when the caps are checked.
 5. **Finish.** After the last step the run walks through the remaining phases. The stub pipeline then writes its evidence and report and the run becomes `passed`, or `needs_human` when required artifacts are missing. A step that does not finish stops the run again, with the same stop status as in [Run state](/reference/run-state).
 
-A `resumed` event is appended with the status the run had, the step given to `--from`, the new base commit, the cap and the processes that were stopped.
+A `resumed` event carries `from`, `step`, `base_commit`, `cap_usd_effective`, `processes`, and `minutes_added`, in that order. `minutes_added` is the whole minutes just granted, or `null` when `--minutes` was omitted.
 
 `factory run` exists and its build step id is `build`. The pipeline `resume` continues is still the stub: the `implement` step, then the empty later phases. The library takes any list of phases and steps. Resuming a run that `factory run` left `needs_human`, including one whose `evidence/diff.patch` was not saved, runs that stub. When `evidence/diff.patch` is not already a file, the stub writes `# stub diff` and the run can become `passed` with no gates and no review. FAC-75 runs those gates, FAC-76 runs the verifiers, and FAC-77 runs the review, inside factory run only. This command is unchanged: a run that stopped needs_human after a failed gate, a failed verifier, or a failed review can still be moved through the stub stages, including to passed. A run that stopped needs_human while opening a pull request can still be moved through the stub stages, including `opening_pr`, which has no steps, and on to passed. This command does not push or open a pull request.
 
@@ -42,11 +43,15 @@ A run only goes forward: `--from` for a step in a phase the run already left is 
 
 `--cap` is a plus sign and a dollar amount above zero, for example `+$2` or `+$0.50`. Quote it, because `$` is special in a shell. Any other form (`2`, `$2`, `-$2`, `+$x`) is refused as `cap_invalid`.
 
-The amount is added to `runs.cap_usd_effective`, or becomes the cap when the run had none. Nothing raises the cap on its own. When the summed cost is already at or over the cap and `--cap` is missing (or too small), resume refuses as `cap_reached`, names the amount spent, and does not change the cap. See [Caps and cost](/reference/caps).
+The amount is added to `runs.cap_usd_effective`, or becomes the cap when the run had none. `--cap` does not add minutes. Nothing raises the cap on its own. When the summed cost is already at or over the cap and `--cap` is missing (or too small), resume refuses as `cap_reached`, names the amount spent, and does not change the cap. See [Caps and cost](/reference/caps).
 
-### The timeout gap
+## `--minutes +N`
 
-`--cap` adds dollars only. The wall-clock cap is still measured from the original `runs.started_at` against the flow's minutes, and neither a minutes flag nor a reset of `started_at` exists. A `timeout` run can be resumed, but while the elapsed time is still over the cap it stops as `timeout` again before the first step finishes. The next action text of a timeout stop names `--cap +$2`, which does not help in that case. Closing this gap needs a decision on a wall-clock extension (see the Pages for FR-26).
+`--minutes` is a plus sign and a whole number of minutes above zero, for example `+15`. `15`, `+15m`, `+15.5`, `+0`, and `+$2` are refused as `minutes_invalid`. The minutes are added to the flow's minutes, and every granted amount is stored on its `resumed` event and summed.
+
+Wall-clock is active time: `deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase. `started_at` is not reset. A run that never stopped is still timed from `started_at`.
+
+A `timeout` resume without `--minutes` is refused as `minutes_required` and changes nothing. `--cap` does not satisfy it. A grant that would still leave the active time at or over the new cap is refused as `minutes_reached` and changes nothing; its next action names a larger `--minutes +N`.
 
 ## CLI session reuse
 
@@ -75,14 +80,17 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `from_behind` | 2 | `--from` names a step in a phase the run already left |
 | `cap_invalid` | 2 | `--cap` is not a plus sign and a dollar amount |
 | `cap_reached` | 2 | The spend already reaches the dollar cap |
+| `minutes_invalid` | 2 | `--minutes` is not a plus sign and a whole number of minutes above zero |
+| `minutes_required` | 2 | The run is `timeout` and `--minutes` is missing |
+| `minutes_reached` | 2 | `--minutes` still leaves the active time at or over the new wall-clock cap |
 | `worktree_missing` | 2 | The run's worktree is gone |
 | `approval_missing` | 2 | The run has not reached building, has no `approvals` row and no readable `plan.approved` |
 | `plan_changed_since_approval` | 2 | The run has not reached building and its approval does not match the current `plan.md` |
 
 ## Aliases
 
-`factory resume <ticket> --approve [--client <name>]` and `factory resume <ticket> --changes "<text>"` call the same code as [`factory approve` and `factory revise`](/reference/cli). They do not combine with `--from` or `--cap`. Message, `data`, rows and files are the same; only the envelope `command` is `resume`.
+`factory resume <ticket> --approve [--client <name>]` and `factory resume <ticket> --changes "<text>"` call the same code as [`factory approve` and `factory revise`](/reference/cli). They do not combine with `--from`, `--cap`, or `--minutes`. Message, `data`, rows and files are the same; only the envelope `command` is `resume`.
 
 ## Not covered
 
-`factory run`, `plan`, `status` and `outcome`; the inspector; resuming a live Cursor, OpenCode or Copilot session (P-22); a wall-clock extension; the SIGTERM hole above; stopping stale runs inside `markStaleRuns`.
+`factory run`, `plan`, `status` and `outcome`; the inspector; resuming a live Cursor, OpenCode or Copilot session (P-22); the SIGTERM hole above; stopping stale runs inside `markStaleRuns`.

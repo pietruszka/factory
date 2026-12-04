@@ -1,6 +1,6 @@
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import type { StepResult } from '../worker-runtime/types.js';
-import { checkCaps, MINUTE_MS } from './caps.js';
+import { checkCaps, MINUTE_MS, wallClock, type WallClock } from './caps.js';
 import { normaliseUsage } from './usage.js';
 import type { CostOptions } from './types.js';
 
@@ -81,6 +81,6 @@ export function enforceCaps(
 
 /** The wall-clock left in the run, never below 1 ms. */
 export function remainingMs(context: RunStateContext, runId: string, cost: CostOptions): number {
-  const { elapsedMs } = checkCaps({ ...context, runId, minutes: cost.minutes });
-  return Math.max(cost.minutes * MINUTE_MS - elapsedMs, 1);
+  const clock: WallClock = wallClock({ deps: context.deps, reader: context.reader, runId });
+  return Math.max((cost.minutes + clock.addedMinutes) * MINUTE_MS - clock.elapsedMs, 1);
 }

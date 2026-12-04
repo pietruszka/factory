@@ -52,8 +52,24 @@ function parseCap(value: string): number {
   return Number(amount);
 }
 
+/** `--minutes` is a plus sign and a whole number of minutes above zero: `+15`. Returns the minutes. */
+function parseMinutes(value: string): number {
+  const amount = /^\+(\d+)$/.exec(value)?.[1];
+  if (amount === undefined || Number(amount) < 1) {
+    throw refused({
+      code: 'minutes_invalid',
+      message: `The --minutes value "${value}" is not a plus sign and a whole number of minutes.`,
+      where: '--minutes',
+      next: 'Pass an increment such as --minutes +15.',
+    });
+  }
+  return Number(amount);
+}
+
 /**
- * `factory resume <ticket> [--from <step>] [--cap +$N]`: a thin wrapper around `resumeRun`. `--approve` and
+ * `factory resume <ticket> [--from <step>] [--cap +$N] [--minutes +N]`: a thin wrapper around `resumeRun`.
+ * `--cap` adds dollars and `--minutes` adds wall-clock minutes; a `timeout` run needs `--minutes`
+ * (`minutes_required`) and a raise that still leaves it at the cap is `minutes_reached`. `--approve` and
  * `--changes` are aliases of `factory approve` and `factory revise`.
  */
 export function createResumeCommand(options: Partial<ResumeCommandOptions> = {}): CommandDef {
@@ -62,6 +78,7 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
     options: {
       from: { type: 'string' },
       cap: { type: 'string' },
+      minutes: { type: 'string' },
       approve: { type: 'boolean' },
       changes: { type: 'string' },
       client: { type: 'string' },
@@ -82,8 +99,8 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
       const clash = (message: string) =>
         refused({ code: 'invalid_usage', message, where: 'resume', next: 'run `factory help`', nextCommand: 'factory help' });
       const alias = values.approve === true || changes !== undefined;
-      if (alias && (values.from !== undefined || values.cap !== undefined)) {
-        throw clash('factory resume does not combine --approve or --changes with --from or --cap.');
+      if (alias && (values.from !== undefined || values.cap !== undefined || values.minutes !== undefined)) {
+        throw clash('factory resume does not combine --approve or --changes with --from, --cap or --minutes.');
       }
       if (values.approve === true && changes !== undefined) throw clash('factory resume takes only one of --approve and --changes.');
       if (client !== undefined && values.approve !== true) throw clash('factory resume accepts --client only with --approve.');
@@ -103,6 +120,8 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
       const from = jsonText.safeParse(values.from).data;
       const cap = jsonText.safeParse(values.cap);
       const capIncrementUsd = cap.success ? parseCap(cap.data) : undefined;
+      const minutes = jsonText.safeParse(values.minutes);
+      const minutesIncrement = minutes.success ? parseMinutes(minutes.data) : undefined;
       const env = process.env;
       const checkout = checkoutRoot(env, cwd, 'resume');
       const repo = repoNameOf(env, checkout);
@@ -136,6 +155,7 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
         };
         if (from !== undefined) resumeOptions.from = from;
         if (capIncrementUsd !== undefined) resumeOptions.capIncrementUsd = capIncrementUsd;
+        if (minutesIncrement !== undefined) resumeOptions.minutesIncrement = minutesIncrement;
         const outcome = await resumeRun(resumeOptions);
 
         const worktree = worktreePath(env, repo, ticket);

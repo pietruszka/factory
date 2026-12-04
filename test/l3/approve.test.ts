@@ -326,8 +326,8 @@ describe('factory approve', () => {
     expectRefusal(bad, { code: 'client_invalid', next_command: null });
     expect(parseEnvelope(bad).errors[0]?.message).toContain('Oops');
     const cases: Array<[string[], string]> = [
-      [['--approve', '--from', 'plan'], 'factory resume does not combine --approve or --changes with --from or --cap.'],
-      [['--changes', 'x', '--cap', '+$2'], 'factory resume does not combine --approve or --changes with --from or --cap.'],
+      [['--approve', '--from', 'plan'], 'factory resume does not combine --approve or --changes with --from, --cap or --minutes.'],
+      [['--changes', 'x', '--cap', '+$2'], 'factory resume does not combine --approve or --changes with --from, --cap or --minutes.'],
       [['--approve', '--changes', 'x'], 'factory resume takes only one of --approve and --changes.'],
       [['--client', 'opencode'], 'factory resume accepts --client only with --approve.'],
     ];

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-import { spentUsdOf } from '../cost/caps.js';
+import { MINUTE_MS, spentUsdOf, wallClock, type WallClock } from '../cost/caps.js';
 import { formatUsd } from '../cost/format.js';
 import type { CostOptions } from '../cost/types.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
@@ -39,6 +39,8 @@ export interface ResumeRunOptions extends RunStateContext {
   from?: string;
   /** `--cap +$N`: dollars added to `runs.cap_usd_effective`. Absent means the cap is not raised. */
   capIncrementUsd?: number;
+  /** `--minutes +N`: whole minutes added to the wall-clock allowance. Absent means it is not raised. */
+  minutesIncrement?: number;
 }
 
 export interface ResumeRunOutcome {
@@ -135,6 +137,24 @@ function capAfter(options: ResumeRunOptions, runId: string): number | undefined 
   return capIncrementUsd === undefined ? undefined : raised;
 }
 
+/** Refuses a `--minutes` raise that would still leave the active time at or over the wall-clock cap. Nothing is written here. */
+function checkMinutes(options: ResumeRunOptions, runId: string): void {
+  const { minutesIncrement, ticket, cost } = options;
+  if (minutesIncrement === undefined) return;
+  const clock: WallClock = wallClock({ deps: options.deps, reader: options.reader, runId });
+  const granted = cost.minutes + clock.addedMinutes;
+  const proposed = granted + minutesIncrement;
+  if (clock.elapsedMs >= proposed * MINUTE_MS) {
+    const used = Math.floor(clock.elapsedMs / MINUTE_MS);
+    throw refused({
+      code: 'minutes_reached',
+      message: `Run ${runId} has used ${used} min of active time and its wall-clock cap would be ${proposed} min after adding ${minutesIncrement} min, so it would stop at once. Nothing was started.`,
+      where: '--minutes',
+      next: `Raise the wall-clock cap explicitly, for example: factory resume ${ticket} --minutes +${used + 1 - granted}.`,
+    });
+  }
+}
+
 /** The HEAD of the existing worktree. Refuses a worktree that is gone: resume never creates one. */
 function worktreeHead(env: NodeJS.ProcessEnv, repo: string, ticket: string) {
   const path = worktreePath(env, repo, ticket);
@@ -180,11 +200,13 @@ const latestSessionId = ({ reader }: RunStateContext, runId: string, spec: StepS
  *
  * Refused (exit 2) before anything is changed: no such run, a run that is `passed`, `refused` or `breach`,
  * an unknown `from`, a `from` in a phase the run already left, a missing worktree, a missing approval, or a
- * run whose spend already reaches its dollar cap (unless `capIncrementUsd` lifts it).
+ * run whose spend already reaches its dollar cap (unless `capIncrementUsd` lifts it), a `timeout` run resumed
+ * without `minutesIncrement` (`minutes_required`; `capIncrementUsd` does not count), and a `minutesIncrement`
+ * that still leaves the active time at or over the wall-clock cap (`minutes_reached`).
  *
  * Then, in order: process rows still open for the run are stopped (`termTree`, then `killTree`) and ended; the
  * run goes back to the phase it left through `transition`; `runs.base_commit` becomes the worktree HEAD; the
- * cap is raised by `capIncrementUsd`. Steps with a done checkpoint are skipped, any other step gets a new
+ * cap is raised by `capIncrementUsd`; the wall-clock allowance by `minutesIncrement` (stored as `minutes_added`). Steps with a done checkpoint are skipped, any other step gets a new
  * attempt that resumes the CLI session an earlier attempt stored. `from` and later steps run again. Cost is
  * summed with earlier attempts. The progress section of `plan.md` is updated as steps finish.
  */
@@ -224,7 +246,16 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
     });
   }
   if (phaseIndex(startPhase) < phaseIndex('building')) assertApprovalCurrent({ env: context.env, reader: context.reader, repo, ticket, runId });
+  if (previousStatus === 'timeout' && options.minutesIncrement === undefined) {
+    throw refused({
+      code: 'minutes_required',
+      message: `Run ${runId} stopped as timeout. Resuming it needs an explicit wall-clock raise. Nothing was started.`,
+      where: '--minutes',
+      next: `Raise the wall-clock cap explicitly, for example: factory resume ${ticket} --minutes +15.`,
+    });
+  }
   const newCap = capAfter(options, runId);
+  checkMinutes(options, runId);
   const worktree = worktreeHead(context.env, repo, ticket);
 
   // Everything is checked. First stop what the crashed or killed attempt left running.
@@ -236,7 +267,14 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
   context.log.appendEvent({
     run_id: runId,
     type: 'resumed',
-    payload: { from: previousStatus, step: first?.stepId ?? null, base_commit: worktree.head, cap_usd_effective: newCap ?? null, processes: stopped.processes },
+    payload: {
+      from: previousStatus,
+      step: first?.stepId ?? null,
+      base_commit: worktree.head,
+      cap_usd_effective: newCap ?? null,
+      processes: stopped.processes,
+      minutes_added: options.minutesIncrement ?? null,
+    },
   });
 
   const redoPending = new Set(redo);
