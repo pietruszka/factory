@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import {
   contentsUnder,
+  dataOf,
   DAY,
   filesUnder,
   KEPT_FILES,
@@ -16,6 +17,37 @@ import { makeTempHome } from '../support/temp-home.js';
 import { eventsOf } from '../support/worktree-fixture.js';
 
 afterEach(cleanupStatusTest);
+
+const BODY = 'x'.repeat(100);
+
+const KEPT_MAP = {
+  'context/notes.md': BODY,
+  'decisions.md': BODY,
+  'plan.approved': BODY,
+  'plan.md': BODY,
+  'report.md': BODY,
+  'review.md': BODY,
+  'verify/result.md': BODY,
+};
+
+const FULL_MAP = {
+  ...KEPT_MAP,
+  'evidence/diff.patch': BODY,
+  'evidence/gates/lint.log': BODY,
+  'evidence/screenshot.txt': BODY,
+  'prompts/build.md': BODY,
+  'prompts/plan.md': BODY,
+  'ticket.json': BODY,
+};
+
+const DELETED_PATHS = [
+  'evidence/diff.patch',
+  'evidence/gates/lint.log',
+  'evidence/screenshot.txt',
+  'prompts/build.md',
+  'prompts/plan.md',
+  'ticket.json',
+];
 
 describe('artifact retention: large evidence goes after 30 days, kept files never', () => {
   test('every file under evidence/, prompts/ and ticket.json is deleted, and every kept file keeps its content', async () => {
@@ -52,25 +84,6 @@ describe('artifact retention: large evidence goes after 30 days, kept files neve
     expect(paths).toHaveLength(OLD_ARTIFACTS.length);
     expect(paths.some((path) => path.endsWith('diff.patch'))).toBe(true);
     expect(fx.reader.query("SELECT cost_usd FROM events WHERE type = 'retention_cleaned'")).toEqual([{ cost_usd: null }]);
-  });
-
-  test('an older run that ended more than 30 days ago loses its artifacts even when a newer run of the same ticket exists', async () => {
-    const fx = retentionFixture();
-    fx.seed({ runId: 'run-a', ticket: 'FE-201', worktree: false, endedAgoMs: 31 * DAY });
-    const newer = fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false, endedAgoMs: DAY });
-    const keptBefore = Object.fromEntries(KEPT_FILES.map((name) => [name, contentsUnder(newer.runFolder)[name]]));
-    const rowsBefore = fx.eventRows();
-
-    const result = await fx.clean();
-
-    expect(existsSync(join(newer.runFolder, 'ticket.json'))).toBe(false);
-    expect(filesUnder(join(newer.runFolder, 'prompts'))).toEqual([]);
-    expect(filesUnder(join(newer.runFolder, 'evidence'))).toEqual([]);
-    expect(contentsUnder(newer.runFolder)).toEqual(keptBefore);
-    expect(result.artifacts_deleted.map((entry) => entry.run_id)).toEqual(['run-a']);
-    expect(eventsOf(fx.reader, 'run-a', 'retention_cleaned')).toHaveLength(1);
-    expect(eventsOf(fx.reader, 'run-b', 'retention_cleaned')).toEqual([]);
-    expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
   });
 
   test('empty prompts/ and evidence/ folders of a run that ended more than 30 days ago are removed and listed in one retention event', async () => {
@@ -143,6 +156,108 @@ describe('artifact retention: large evidence goes after 30 days, kept files neve
 
     expect(existsSync(join(outside, 'keep.txt'))).toBe(true);
     expect(filesUnder(join(run.runFolder, 'evidence'))).toEqual([]);
+  });
+});
+
+describe('artifact retention: a shared run folder stays while a newer run needs it', () => {
+  // `--json` leaves the human message on stderr, so `Nothing to clean.` is not on stdout.
+  test('when two runs share a run folder and only the older run ended more than 30 days ago, factory clean leaves ticket.json, prompts and evidence', async () => {
+    const fx = retentionFixture();
+    const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', worktree: false, endedAgoMs: 31 * DAY });
+    const newer = fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false, endedAgoMs: DAY });
+    const rowsBefore = fx.eventRows();
+
+    const result = await fx.cleanCli(['--json']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(older.runFolder).toBe(newer.runFolder);
+    expect(contentsUnder(older.runFolder)).toEqual(FULL_MAP);
+    expect(dataOf(result).artifacts_deleted).toEqual([]);
+    expect(dataOf(result).worktrees_removed).toEqual([]);
+    expect(dataOf(result).worktrees_skipped).toEqual([]);
+    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+    expect(eventsOf(fx.reader, 'run-a', 'retention_cleaned')).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-b', 'retention_cleaned')).toEqual([]);
+    expect(fx.codeHost.calls).toEqual([]);
+    expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
+    expect(fx.reader.query("SELECT run_id, status, ended_at FROM runs WHERE run_id IN ('run-a', 'run-b') ORDER BY started_at, rowid")).toEqual([
+      { run_id: 'run-a', status: 'passed', ended_at: '2025-12-01T10:00:00.000Z' },
+      { run_id: 'run-b', status: 'passed', ended_at: '2025-12-31T10:00:00.000Z' },
+    ]);
+  });
+
+  test('when two runs share a run folder and the newer run is still building, factory clean leaves ticket.json, prompts and evidence', async () => {
+    const fx = retentionFixture();
+    const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', worktree: false, endedAgoMs: 31 * DAY });
+    const newer = fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false, endedAgoMs: 31 * DAY, status: 'building' });
+    const rowsBefore = fx.eventRows();
+
+    const result = await fx.cleanCli(['--json']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(older.runFolder).toBe(newer.runFolder);
+    expect(contentsUnder(older.runFolder)).toEqual(FULL_MAP);
+    expect(dataOf(result).artifacts_deleted).toEqual([]);
+    expect(dataOf(result).worktrees_removed).toEqual([]);
+    expect(dataOf(result).worktrees_skipped).toEqual([]);
+    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+    expect(eventsOf(fx.reader, 'run-a', 'retention_cleaned')).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-b', 'retention_cleaned')).toEqual([]);
+    expect(fx.codeHost.calls).toEqual([]);
+    expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
+    expect(fx.reader.query("SELECT run_id, status, ended_at FROM runs WHERE run_id IN ('run-a', 'run-b') ORDER BY started_at, rowid")).toEqual([
+      { run_id: 'run-a', status: 'passed', ended_at: '2025-12-01T10:00:00.000Z' },
+      { run_id: 'run-b', status: 'building', ended_at: '2025-12-01T10:00:00.000Z' },
+    ]);
+  });
+
+  test('when two runs share a run folder and both ended more than 30 days ago, factory clean still deletes ticket.json, prompts and evidence', async () => {
+    const fx = retentionFixture();
+    const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', worktree: false, endedAgoMs: 31 * DAY });
+    const newer = fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false, endedAgoMs: 31 * DAY });
+    const rowsBefore = fx.eventRows();
+
+    const result = await fx.cleanCli(['--json']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(older.runFolder).toBe(newer.runFolder);
+    expect(dataOf(result).artifacts_deleted).toEqual([{ run_id: 'run-a', paths: DELETED_PATHS }]);
+    expect(dataOf(result).worktrees_skipped).toEqual([]);
+    expect(contentsUnder(older.runFolder)).toEqual(KEPT_MAP);
+    expect(eventsOf(fx.reader, 'run-a', 'retention_cleaned').map((event) => event.payload)).toEqual([
+      { run_folder: older.runFolder, paths: DELETED_PATHS },
+    ]);
+    expect(eventsOf(fx.reader, 'run-b', 'retention_cleaned')).toEqual([]);
+    expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
+    expect(fx.codeHost.calls).toEqual([]);
+    expect(result.stderr).toContain('Deleted artifacts:');
+    expect(result.stderr).toContain('run-a');
+  });
+
+  test('a run still in building keeps its worktree and its artifacts past both age limits', async () => {
+    const fx = retentionFixture();
+    const run = fx.seed({
+      runId: 'run-a',
+      ticket: 'FE-201',
+      status: 'building',
+      endedAgoMs: 31 * DAY,
+      outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }],
+    });
+    const rowsBefore = fx.eventRows();
+
+    const result = await fx.cleanCli(['--json']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(existsSync(run.worktree)).toBe(true);
+    expect(contentsUnder(run.runFolder)).toEqual(FULL_MAP);
+    expect(dataOf(result).worktrees_removed).toEqual([]);
+    expect(dataOf(result).artifacts_deleted).toEqual([]);
+    expect(dataOf(result).worktrees_skipped).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-a', 'retention_cleaned')).toEqual([]);
+    expect(fx.codeHost.calls).toEqual([]);
+    expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
+    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
   });
 });
 

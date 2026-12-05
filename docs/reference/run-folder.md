@@ -106,7 +106,7 @@ Directories are `0700` and files `0600`. Every writer sets `0600` after it write
 
 ## Retention
 
-[`factory clean`](/reference/clean) deletes `ticket.json`, everything under `prompts/` and everything under `evidence/` (including `diff.patch` and the gate logs) more than 30 days after `runs.ended_at`. `report.md`, `plan.md`, `plan.approved`, `decisions.md`, `review.md`, `frozen-tests.json`, `context/`, `verify/` and the run folder itself are kept.
+[`factory clean`](/reference/clean) deletes `ticket.json`, everything under `prompts/` and everything under `evidence/` (including `diff.patch` and the gate logs) more than 30 days after `runs.ended_at`. It leaves those files when a newer run of the same repo and ticket is in a phase, has no `ended_at`, or ended less than or exactly 30 days ago. `report.md`, `plan.md`, `plan.approved`, `decisions.md`, `review.md`, `frozen-tests.json`, `context/`, `verify/` and the run folder itself are kept.
 
 ## Errors
 
