@@ -5,7 +5,7 @@ description: What `npm run lint` runs and the rules it enforces.
 
 # Lint
 
-`npm run lint` runs `oxlint -c oxlint.config.ts src test scripts`, then `knip`. Oxlint needs Node.js `>=22.18` to load the TypeScript config.
+`npm run lint` runs `oxlint -c oxlint.config.ts src test scripts ui`, then `knip`. Oxlint needs Node.js `>=22.18` to load the TypeScript config.
 
 ## Setup
 

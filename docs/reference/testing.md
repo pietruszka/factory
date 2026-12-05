@@ -5,7 +5,7 @@ description: How tests stay isolated (temp homes, network guard, no real CLI) an
 
 # Testing
 
-Tests run with Vitest 5.1.2. Every test file sits under `test/` and ends in `.test.ts`. Test titles are plain behaviour names, grouped with `describe` blocks. `npm test` uses the `forks` pool with at most two workers (`pool: 'forks'` and `maxWorkers: 2` in `vitest.config.ts`). Vitest 5 has no min-forks option; `maxWorkers` is the cap. A unit test asserts those values through the resolved Vitest config.
+Tests run with Vitest 5.1.2. Every test file sits under `test/` and ends in `.test.ts`, except `test/inspect/run-list.test.tsx`, which renders the run list through the route table. Test titles are plain behaviour names, grouped with `describe` blocks. `npm test` uses the `forks` pool with at most two workers (`pool: 'forks'` and `maxWorkers: 2` in `vitest.config.ts`). Vitest 5 has no min-forks option; `maxWorkers` is the cap. A unit test asserts those values through the resolved Vitest config.
 
 ## Temp homes
 
@@ -40,4 +40,4 @@ Pipeline tests that drive the factory with the fake worker live in `test/l3/`: `
 
 ## The to-do sample and the network
 
-Default tests never run `npm ci` or `npm install` in the to-do sample, and need no network. `npm test` and `npm run test:l3` unpack the checked-in zip, check the manifest, config and refusals, and read `package.json` and the lockfile from git without installing. Installing the sample and running its lint, typecheck and unit tests is the opt-in `npm run test:sample-gates`; it is not part of `npm test` or `test:l3`, and the 120 s L3 budget is unchanged. See [Sandbox](/reference/sandbox).
+Default tests never run `npm ci` or `npm install` in the to-do sample, and need no network. `npm test` and `npm run test:l3` unpack the checked-in zip, check the manifest, config and refusals, and read `package.json` and the lockfile from git without installing. Installing the sample and running its lint, typecheck and unit tests is the opt-in `npm run test:sample-gates`; it is not part of `npm test` or `test:l3`, and the 120 s L3 budget is unchanged. See [Sandbox](/reference/sandbox). `npm run test:inspect-browser` is also opt-in: it builds the inspector page and opens it in system Chrome. It is not part of `npm test` or `check`.

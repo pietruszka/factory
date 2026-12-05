@@ -8,7 +8,9 @@ import { z } from 'zod';
 
 import { loadGlobalConfig } from '../config/load.js';
 import { openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.js';
+import { readListView } from '../inspect/list-view.js';
 import { readEvents, readRun, readRunList } from '../inspect/read.js';
+import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
@@ -25,6 +27,8 @@ export interface InspectCommandOptions {
   uiDir?: string;
   /** Live-process check for `stale`. Tests pass a fake table. */
   processTable?: ProcessTable;
+  /** Clock for the 7-day tile. Tests pass a fake clock. */
+  deps?: Deps;
 }
 
 const LOOPBACK = '127.0.0.1';
@@ -103,8 +107,11 @@ function listen(server: Server, port: number): Promise<number> {
 }
 
 /** `factory inspect`: read-only page on 127.0.0.1. Never writes the event log. */
+const EMPTY_LIST = { schema_version: 1, runs: [], active: { count: 0 }, week: { count: 0, cost: '\u2013' } };
+
 export function createInspectCommand(options: InspectCommandOptions = {}): CommandDef {
   const uiDir = options.uiDir ?? defaultUiDir();
+  const deps = options.deps ?? createSystemDeps();
   return {
     description: 'Serve a read-only page on 127.0.0.1.',
     skipGitCheck: true,
@@ -153,6 +160,13 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         }
         const since = z.string().optional().safeParse(req.query.since);
         res.json(readEvents({ reader, runId: id.data, since: since.success ? since.data : 'nope' }));
+      });
+      app.get('/api/list', (_req, res) => {
+        if (reader === undefined) {
+          res.json(EMPTY_LIST);
+          return;
+        }
+        res.json(readListView({ reader, env: process.env, nowMs: deps.now() }));
       });
       app.get('/api/runs/:id', (req, res, next) => {
         if (reader === undefined) {

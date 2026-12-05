@@ -26,6 +26,7 @@ Only `GET` and `HEAD` are answered. Any other method, including `OPTIONS`, is 40
 | `GET /api/runs` | `{ "schema_version": 1, "runs": [ ... ] }` |
 | `GET /api/runs/<id>` | `{ "schema_version": 1, "run": { ... } }` or `{ "schema_version": 1, "run": null }` |
 | `GET /api/runs/<id>/events?since=` | `{ "schema_version": 1, "events": [ ... ] }` |
+| `GET /api/list` | `{ "schema_version": 1, "runs": [ ... ], "active": { ... }, "week": { ... } }` |
 
 A missing `factory.db` still answers `{"schema_version":1,"runs":[]}`, `{"schema_version":1,"run":null}` and `{"schema_version":1,"events":[]}`. An unknown run id is `run: null`. `HEAD` uses the same status and an empty body.
 
@@ -49,4 +50,14 @@ Static files come from `inspector-ui/` next to `package.json`, when that directo
 
 A missing `factory.db` starts the server, creates no file, and the run list is empty. An older file is refused with `db_schema_older` (exit 4) and is not migrated. A newer file is refused with `db_schema_newer` (exit 4) and is not changed. The server never calls the event-log writers, `killRun`, or a ticket or git port.
 
-SSE and websockets are later (ADR-010). The UI files this server sends are the static half of P-10. The page itself is a later story.
+SSE and websockets are later (ADR-010). The UI files this server sends are the static half of P-10.
+
+## Run list page
+
+`npm run build` compiles the CLI, then `vite build --config ui/vite.config.ts` writes `inspector-ui/` next to `package.json`. That directory is gitignored. A missing directory still leaves `/` as 404 and the JSON routes up. How `npm link` ships the directory is still to be verified (P-8).
+
+The page is a hash router. `/` and any unknown hash path redirect to `#/runs`. Flow and status are search params on that hash: `#/runs?flow=A&status=killed`. The search box is not in the hash. The page fetches `GET /api/list` once. It does not poll.
+
+`GET /api/list` is read-only. It does not call `listRuns`, and it does not read `src/inspect/read.ts`. A missing `factory.db` returns `runs: []`, `active: { "count": 0 }`, `week: { "count": 0, "cost": "–" }` and creates nothing. Each run is `ticket`, `flow`, `status`, `summary`, `cost`, `duration`, `tokens`, `step`, `next` and `last_event_at`, newest `last_event_at` first. `summary` is `ticket.summary` from `ticket.json`, or null when that file is missing. `cost` uses the same words as `GET /api/runs`. `active` counts runs whose status is a phase, and adds `status`, `step` and `ticket` only when that count is 1. `week` counts runs whose `last_event_at` is inside the last 7 days of the server clock. `week.cost` is the merged cost text of those runs, or `–` when none of them has a priced event.
+
+The card key is the ticket. The page does not show lane state from events. Each card prints the six names `router`, `planner`, `builder`, `gates`, `verifiers`, `reviewer`. The `lanes` array from FAC-100 stays on `GET /api/runs/<id>`. No button on the page changes a run, a file, a PR or Jira.
