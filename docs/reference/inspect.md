@@ -7,7 +7,7 @@ description: The read-only inspector server on 127.0.0.1. GET and HEAD only. It 
 
 `factory inspect` serves a read-only page from this install on `127.0.0.1`. It prints the URL it bound and keeps serving. It does not check git, and it does not need a checkout or a repo config. See [The factory command](/reference/cli#factory-inspect).
 
-The server is [Express](https://expressjs.com/) `^5.3.0`, locked at 5.3.0. There is no ORM. The event log is opened with `openEventLogReadOnly` and closed again before listen, and only when `factory.db` already exists.
+The server is [Express](https://expressjs.com/) `^5.3.0`, locked at 5.3.0. There is no ORM. When `factory.db` already exists, the event log is opened with `openEventLogReadOnly` and that connection stays open until the server closes. It is not wrapped in a transaction, so a writer that stays open does not hide a committed row. The read model is `src/inspect/read.ts`. It does not call `listRuns`.
 
 ## Bind
 
@@ -23,11 +23,23 @@ Only `GET` and `HEAD` are answered. Any other method, including `OPTIONS`, is 40
 
 | Path | Body |
 | --- | --- |
-| `GET /api/runs` | `{"schema_version":1,"runs":[]}` |
-| `GET /api/runs/<id>` | `{"schema_version":1,"run":null}` |
-| `GET /api/runs/<id>/events` | `{"schema_version":1,"events":[]}` |
+| `GET /api/runs` | `{ "schema_version": 1, "runs": [ ... ] }` |
+| `GET /api/runs/<id>` | `{ "schema_version": 1, "run": { ... } }` or `{ "schema_version": 1, "run": null }` |
+| `GET /api/runs/<id>/events?since=` | `{ "schema_version": 1, "events": [ ... ] }` |
 
-Those three bodies stay empty until the read model fills them. This command does not call `listRuns`. `HEAD` uses the same status and an empty body.
+A missing `factory.db` still answers `{"schema_version":1,"runs":[]}`, `{"schema_version":1,"run":null}` and `{"schema_version":1,"events":[]}`. An unknown run id is `run: null`. `HEAD` uses the same status and an empty body.
+
+`GET /api/runs` lists every run, newest `last_event_at` first (`started_at` of the latest event, or the run's own `started_at` when it has none). A phase is not pulled in front of a newer finished run, and finished runs are not capped at 10. Each run is `run_id`, `ticket`, `repo`, `flow`, `status`, `last_event_at`, `cost`, `stale`.
+
+`cost` is text. The figure is the same sum as [`factory status`](/reference/status): events with a `cost_usd`. The words differ. Every priced event `reported` is `$1.50 reported`. A mix is `$1.25 reported + est.`. Priced events and none of them `reported` is `$0.25 est.`. A stored `0` that is `reported` is `$0.00 reported`. No priced event is `–` (U+2013), never `$0.00`. When the run also has an event with no `cost_usd`, the text gains a `≥ ` prefix, for example `≥ $1.00 reported`. `factory status` still prints `reported`, `estimated`, and `-`.
+
+`stale` is true only for a phase run whose un-ended process rows all fail `stillMatches`, including a phase run with no process row. The stored status is not written.
+
+`GET /api/runs/<id>` adds `steps`, `processes`, `approvals`, `outcomes` and `gaps` to those fields. SQL NULL is JSON `null`. Steps are in insert order: `step`, `attempt`, `role`, `status`, `started_at`, `ended_at`. Processes are `pid`, `command`, `step`, `started_at`, `ended_at`. Approvals are `plan_hash`, `approver`, `client`, `approved_at`. Outcomes are `outcome`, `reason`, `recorded_at`, oldest first.
+
+`gaps` names a bad field and the rest of the run is still returned. A payload `readPayload` rejects, or a non-JSON payload on any other type, is `events.<id>.payload` and that event's `payload` is `null`. A step whose status is `done` or `failed` with no `ended_at` is `steps.<step>.ended_at`. Event gaps come first, in id order, then step gaps in insert order. A `running` or `pending` step may omit `ended_at`.
+
+`GET /api/runs/<id>/events` returns `id`, `type`, `step`, `role`, `started_at`, `payload` for events with `id` greater than `since`, lowest id first. A missing `since` is 0. `since` that is not a string of digits returns an empty `events` array. The payload of a known type is the parsed value, or `null` when the column is null or the parse fails.
 
 Static files come from `inspector-ui/` next to `package.json`, when that directory exists. `/` serves `index.html`. There is no directory listing. Dotfiles are denied. A path that leaves the directory is 404 with the body `Not found`. A missing UI directory is not created; the JSON paths still answer and `/` is 404 `Not found`.
 

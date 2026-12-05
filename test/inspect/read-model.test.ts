@@ -1,0 +1,500 @@
+import http from 'node:http';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { createInspectCommand, openInspectServers } from '../../src/cli/inspect.js';
+import { openEventLog, type EventLog } from '../../src/event-log/open.js';
+import type { RunInput } from '../../src/event-log/schema.js';
+import { createFakeProcessTable, type FakeProcessTable } from '../../src/ports/process-table.js';
+import { runCapture } from '../support/cli-harness.js';
+import { eventLogSandbox, openRaw, runInput, track, type EventLogSandbox } from '../support/event-log.js';
+import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
+import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
+
+const EN_DASH = '\u2013';
+
+afterEach(async () => {
+  await Promise.all(openInspectServers.splice(0).map((server) => new Promise<void>((done) => server.close(() => done()))));
+  cleanupStatusTest();
+});
+
+function home(): EventLogSandbox {
+  const sb = eventLogSandbox();
+  pointEnvAt(sb);
+  return sb;
+}
+
+function openLog(sb: EventLogSandbox, start = '2026-03-01T12:00:00.000Z'): { deps: FakeDeps; log: EventLog } {
+  const deps = createFakeDeps({ start: Date.parse(start) });
+  return { deps, log: track(openEventLog({ env: sb.env, deps })) };
+}
+
+function addRun(
+  log: EventLog,
+  fields: { runId: string; ticket: string; status: RunInput['status']; startedAt: string },
+): void {
+  log.insertRun(
+    runInput({
+      run_id: fields.runId,
+      ticket: fields.ticket,
+      repo: 'example-frontend',
+      flow: 'A',
+      status: fields.status,
+      started_at: fields.startedAt,
+    }),
+  );
+}
+
+function addStatus(log: EventLog, runId: string, status: RunInput['status'], at: string): void {
+  log.appendEvent({
+    run_id: runId,
+    type: 'run_status',
+    started_at: at,
+    status,
+    payload: { from: status, to: status },
+  });
+}
+
+function addUsage(
+  log: EventLog,
+  runId: string,
+  at: string,
+  cost: { usd: number; source: 'reported' | 'estimated' },
+): void {
+  log.appendEvent({
+    run_id: runId,
+    type: 'usage',
+    started_at: at,
+    cost_usd: cost.usd,
+    usage_source: cost.source,
+  });
+}
+
+function listenInfo(server: Server): AddressInfo {
+  const info = server.address();
+  if (info === null || typeof info === 'string') throw new Error('server has no address');
+  return info;
+}
+
+async function start(processTable: FakeProcessTable): Promise<number> {
+  const run = await runCapture(['inspect'], { commands: { inspect: createInspectCommand({ processTable }) } });
+  expect(run.exitCode, run.stderr).toBe(0);
+  const server = openInspectServers[0];
+  if (!server) throw new Error('inspect did not listen');
+  return listenInfo(server).port;
+}
+
+function httpGet(port: number, path: string): Promise<{ status: number; body: unknown }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method: 'GET', path }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => {
+        resolve({ status: res.statusCode ?? 0, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown });
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function listItem(runId: string, ticket: string, status: string, last: string) {
+  return {
+    run_id: runId,
+    ticket,
+    repo: 'example-frontend',
+    flow: 'A',
+    status,
+    last_event_at: last,
+    cost: EN_DASH,
+    stale: false,
+  };
+}
+
+describe('inspect read model', () => {
+  test('lists every run, newest last event first, phase included', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    const table = createFakeProcessTable();
+    const runs = [
+      ['run-fin-new', 'FE-401', 'passed', '2026-03-04T00:00:00.000Z'],
+      ['run-fin-mid', 'FE-402', 'passed', '2026-03-03T00:00:00.000Z'],
+      ['run-fin-old', 'FE-403', 'passed', '2026-03-02T00:00:00.000Z'],
+      ['run-phase', 'FE-404', 'building', '2026-03-01T00:00:00.000Z'],
+    ] as const;
+    for (const [runId, ticket, status, at] of runs) {
+      addRun(log, { runId, ticket, status, startedAt: '2026-02-01T00:00:00.000Z' });
+      addStatus(log, runId, status, at);
+    }
+    log.appendProcess({
+      run_id: 'run-phase',
+      step: 'implement',
+      pid: 4242,
+      command: 'agent --example-flag run-phase',
+      started_at: '2026-03-01T00:00:00.000Z',
+    });
+    table.record({ pid: 4242, command: 'agent --example-flag run-phase', startedAt: 0 });
+    log.close();
+
+    const body = (await httpGet(await start(table), '/api/runs')).body;
+
+    expect(body).toEqual({
+      schema_version: 1,
+      runs: [
+        listItem('run-fin-new', 'FE-401', 'passed', '2026-03-04T00:00:00.000Z'),
+        listItem('run-fin-mid', 'FE-402', 'passed', '2026-03-03T00:00:00.000Z'),
+        listItem('run-fin-old', 'FE-403', 'passed', '2026-03-02T00:00:00.000Z'),
+        listItem('run-phase', 'FE-404', 'building', '2026-03-01T00:00:00.000Z'),
+      ],
+    });
+  });
+
+  test('cost text follows the priced rows and names a partial sum', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-mix', ticket: 'FE-601', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    addUsage(log, 'run-mix', '2026-03-04T00:00:00.000Z', { usd: 1, source: 'reported' });
+    addUsage(log, 'run-mix', '2026-03-04T00:00:01.000Z', { usd: 0.25, source: 'estimated' });
+    addRun(log, { runId: 'run-rep', ticket: 'FE-602', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    addUsage(log, 'run-rep', '2026-03-03T00:00:00.000Z', { usd: 1.5, source: 'reported' });
+    addRun(log, { runId: 'run-none', ticket: 'FE-603', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    addStatus(log, 'run-none', 'passed', '2026-03-02T00:00:00.000Z');
+    addRun(log, { runId: 'run-part', ticket: 'FE-604', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    addUsage(log, 'run-part', '2026-03-01T00:00:00.000Z', { usd: 1, source: 'reported' });
+    addStatus(log, 'run-part', 'passed', '2026-03-01T00:00:01.000Z');
+    log.close();
+
+    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs')).body;
+    const runs = (body as { runs: { run_id: string; cost: string }[] }).runs;
+
+    expect(runs.map((run) => [run.run_id, run.cost])).toEqual([
+      ['run-mix', '$1.25 reported + est.'],
+      ['run-rep', '$1.50 reported'],
+      ['run-none', EN_DASH],
+      ['run-part', '≥ $1.00 reported'],
+    ]);
+  });
+
+  test('a stored reported zero is $0.00 reported', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-zero', ticket: 'FE-610', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    addUsage(log, 'run-zero', '2026-03-01T00:00:00.000Z', { usd: 0, source: 'reported' });
+    log.close();
+
+    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs')).body;
+    const runs = (body as { runs: { cost: string }[] }).runs;
+
+    expect(runs.map((run) => run.cost)).toEqual(['$0.00 reported']);
+  });
+
+  test('an estimated-only sum is est.', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-est', ticket: 'FE-611', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    addUsage(log, 'run-est', '2026-03-01T00:00:00.000Z', { usd: 0.25, source: 'estimated' });
+    log.close();
+
+    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs')).body;
+    const runs = (body as { runs: { cost: string }[] }).runs;
+
+    expect(runs.map((run) => run.cost)).toEqual(['$0.25 est.']);
+  });
+
+  test('a phase run whose only process fails stillMatches is stale and the stored status stays', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    const table = createFakeProcessTable();
+    const command = 'agent --example-flag run-stale';
+    addRun(log, { runId: 'run-stale', ticket: 'FE-701', status: 'building', startedAt: '2026-02-01T00:00:00.000Z' });
+    addStatus(log, 'run-stale', 'building', '2026-03-01T00:00:00.000Z');
+    log.appendProcess({ run_id: 'run-stale', step: 'implement', pid: 4242, command, started_at: '2026-03-01T00:00:00.000Z' });
+    table.record({ pid: 4242, command, startedAt: 0 });
+    table.plantRecycledPid(4242, 'sleep 100');
+    log.close();
+
+    const reply = await httpGet(await start(table), '/api/runs');
+    const raw = openRaw(sb.dbPath, { readOnly: true });
+    const stored = raw.prepare("SELECT status FROM runs WHERE run_id = 'run-stale'").get()?.status;
+
+    expect(reply.body).toEqual({
+      schema_version: 1,
+      runs: [
+        {
+          run_id: 'run-stale',
+          ticket: 'FE-701',
+          repo: 'example-frontend',
+          flow: 'A',
+          status: 'building',
+          last_event_at: '2026-03-01T00:00:00.000Z',
+          cost: EN_DASH,
+          stale: true,
+        },
+      ],
+    });
+    expect(stored).toBe('building');
+  });
+
+  test('a gate payload of { is the gap events.7.payload and the ticket is still there', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-131', ticket: 'FE-131', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    openRaw(sb.dbPath)
+      .prepare(
+        "INSERT INTO events (id, run_id, type, started_at, payload_json) VALUES (7, 'run-131', 'gate', '2026-03-01T12:00:00.000Z', '{')",
+      )
+      .run();
+    log.close();
+    const port = await start(createFakeProcessTable());
+
+    const detail = await httpGet(port, '/api/runs/run-131');
+    const events = await httpGet(port, '/api/runs/run-131/events');
+
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ run: { ticket: 'FE-131', gaps: ['events.7.payload'] } });
+    expect(events.status).toBe(200);
+    expect(events.body).toEqual({
+      schema_version: 1,
+      events: [
+        {
+          id: 7,
+          type: 'gate',
+          step: null,
+          role: null,
+          started_at: '2026-03-01T12:00:00.000Z',
+          payload: null,
+        },
+      ],
+    });
+  });
+
+  test('a finished step with no ended_at is steps.implement.ended_at', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-gap', ticket: 'FE-160', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    log.upsertStep({
+      run_id: 'run-gap',
+      step: 'implement',
+      role: 'builder',
+      status: 'done',
+      started_at: '2026-03-01T10:00:00.000Z',
+    });
+    log.upsertStep({
+      run_id: 'run-gap',
+      step: 'build',
+      status: 'running',
+      started_at: '2026-03-01T10:05:00.000Z',
+    });
+    log.close();
+
+    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs/run-gap')).body as {
+      run: { gaps: string[]; steps: unknown[] };
+    };
+
+    expect(body.run.gaps).toEqual(['steps.implement.ended_at']);
+    expect(body.run.steps).toEqual([
+      {
+        step: 'implement',
+        attempt: 1,
+        role: 'builder',
+        status: 'done',
+        started_at: '2026-03-01T10:00:00.000Z',
+        ended_at: null,
+      },
+      {
+        step: 'build',
+        attempt: 1,
+        role: null,
+        status: 'running',
+        started_at: '2026-03-01T10:05:00.000Z',
+        ended_at: null,
+      },
+    ]);
+  });
+
+  test('detail returns the step, the process, the approval and the outcome', async () => {
+    const sb = home();
+    const { log } = openLog(sb, '2026-03-01T11:30:00.000Z');
+    addRun(log, { runId: 'run-detail', ticket: 'FE-145', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    addStatus(log, 'run-detail', 'passed', '2026-03-01T12:00:00.000Z');
+    log.upsertStep({
+      run_id: 'run-detail',
+      step: 'implement',
+      role: 'builder',
+      status: 'done',
+      started_at: '2026-03-01T10:00:00.000Z',
+      ended_at: '2026-03-01T11:00:00.000Z',
+    });
+    const process = log.appendProcess({
+      run_id: 'run-detail',
+      step: 'implement',
+      pid: 4242,
+      command: 'agent --example-flag run-detail',
+      started_at: '2026-03-01T10:00:00.000Z',
+    });
+    log.endProcess(process.id);
+    log.appendApproval({
+      run_id: 'run-detail',
+      plan_hash: 'abc',
+      approver: 'owner',
+      client: 'cli',
+      approved_at: '2026-03-01T11:00:00.000Z',
+    });
+    log.appendOutcome({
+      run_id: 'run-detail',
+      outcome: 'accepted',
+      reason: 'style',
+      recorded_at: '2026-03-01T12:00:00.000Z',
+    });
+    log.close();
+
+    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs/run-detail')).body;
+
+    expect(body).toEqual({
+      schema_version: 1,
+      run: {
+        run_id: 'run-detail',
+        ticket: 'FE-145',
+        repo: 'example-frontend',
+        flow: 'A',
+        status: 'passed',
+        last_event_at: '2026-03-01T12:00:00.000Z',
+        cost: EN_DASH,
+        stale: false,
+        steps: [
+          {
+            step: 'implement',
+            attempt: 1,
+            role: 'builder',
+            status: 'done',
+            started_at: '2026-03-01T10:00:00.000Z',
+            ended_at: '2026-03-01T11:00:00.000Z',
+          },
+        ],
+        processes: [
+          {
+            pid: 4242,
+            command: 'agent --example-flag run-detail',
+            step: 'implement',
+            started_at: '2026-03-01T10:00:00.000Z',
+            ended_at: '2026-03-01T11:30:00.000Z',
+          },
+        ],
+        approvals: [
+          {
+            plan_hash: 'abc',
+            approver: 'owner',
+            client: 'cli',
+            approved_at: '2026-03-01T11:00:00.000Z',
+          },
+        ],
+        outcomes: [
+          {
+            outcome: 'accepted',
+            reason: 'style',
+            recorded_at: '2026-03-01T12:00:00.000Z',
+          },
+        ],
+        gaps: [],
+      },
+    });
+  });
+
+  test('since=4 returns events 5 then 6', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-since', ticket: 'FE-501', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    const raw = openRaw(sb.dbPath);
+    raw.exec(
+      `INSERT INTO events (id, run_id, type, started_at, payload_json) VALUES
+        (4, 'run-since', 'usage', '2026-03-01T10:04:00.000Z', NULL),
+        (5, 'run-since', 'usage', '2026-03-01T10:05:00.000Z', NULL),
+        (6, 'run-since', 'usage', '2026-03-01T10:06:00.000Z', NULL)`,
+    );
+    log.close();
+
+    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs/run-since/events?since=4')).body;
+
+    expect(body).toEqual({
+      schema_version: 1,
+      events: [
+        { id: 5, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', payload: null },
+        { id: 6, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:06:00.000Z', payload: null },
+      ],
+    });
+  });
+
+  test('events with no since are 4 then 5 then 6', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-since', ticket: 'FE-501', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    openRaw(sb.dbPath).exec(
+      `INSERT INTO events (id, run_id, type, started_at, payload_json) VALUES
+        (4, 'run-since', 'usage', '2026-03-01T10:04:00.000Z', NULL),
+        (5, 'run-since', 'usage', '2026-03-01T10:05:00.000Z', NULL),
+        (6, 'run-since', 'usage', '2026-03-01T10:06:00.000Z', NULL)`,
+    );
+    log.close();
+
+    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs/run-since/events')).body;
+
+    expect(body).toEqual({
+      schema_version: 1,
+      events: [
+        { id: 4, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', payload: null },
+        { id: 5, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', payload: null },
+        { id: 6, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:06:00.000Z', payload: null },
+      ],
+    });
+  });
+
+  test('a since that is not a whole number returns no events', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-since', ticket: 'FE-501', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    openRaw(sb.dbPath).exec(
+      "INSERT INTO events (id, run_id, type, started_at) VALUES (4, 'run-since', 'usage', '2026-03-01T10:04:00.000Z')",
+    );
+    log.close();
+
+    const port = await start(createFakeProcessTable());
+    const all = await httpGet(port, '/api/runs/run-since/events');
+    const body = (await httpGet(port, '/api/runs/run-since/events?since=nope')).body;
+
+    expect(all.body).toEqual({
+      schema_version: 1,
+      events: [{ id: 4, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', payload: null }],
+    });
+    expect(body).toEqual({ schema_version: 1, events: [] });
+  });
+
+  test('an unknown run id is a null run', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-1', ticket: 'FE-1', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    log.close();
+    const port = await start(createFakeProcessTable());
+
+    const missing = await httpGet(port, '/api/runs/missing');
+    const known = await httpGet(port, '/api/runs/run-1');
+
+    expect(missing.body).toEqual({ schema_version: 1, run: null });
+    expect(known.body).toMatchObject({ run: { run_id: 'run-1', ticket: 'FE-1' } });
+  });
+
+  test('a committed row is visible while the writer is still open', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-wal-old', ticket: 'FE-801', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    addStatus(log, 'run-wal-old', 'passed', '2026-03-01T10:00:00.000Z');
+    const port = await start(createFakeProcessTable());
+    addRun(log, { runId: 'run-wal-new', ticket: 'FE-802', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    addStatus(log, 'run-wal-new', 'passed', '2026-03-01T11:00:00.000Z');
+
+    const body = (await httpGet(port, '/api/runs')).body as { runs: { run_id: string }[] };
+
+    expect(body.runs.map((run) => run.run_id)).toEqual(['run-wal-new', 'run-wal-old']);
+    log.close();
+  });
+});
