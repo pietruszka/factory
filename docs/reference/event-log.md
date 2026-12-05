@@ -15,7 +15,7 @@ The code that writes run statuses, step checkpoints and loop events through it i
 
 - **Driver.** Node's built-in `node:sqlite` (`DatabaseSync`), needs Node `>=22.13`. There is no SQLite npm dependency. Node 22 prints an `ExperimentalWarning` on stderr the first time the module loads. `@types/node` 20 has no typings for it, so `src/event-log/node-sqlite.d.ts` declares the few members used; delete that file when `@types/node` is upgraded. The module is loaded with `createRequire`, because the vitest runner cannot resolve a static `node:sqlite` import.
 - **Location.** `dbPath` from `resolveFactoryPaths` (see [Configuration](/reference/configuration)): `<home>/factory.db`, that is `~/.factory/factory.db` or `$FACTORY_HOME/factory.db`.
-- **One writer.** The event log module is the only writer. `openEventLog({ env, deps, extraSecrets?, factoryVersion? })` opens it for writing and creates or migrates it. `openEventLogReadOnly({ env })` opens the same file with `readOnly: true`, for a later inspector.
+- **One writer.** The event log module is the only writer. `openEventLog({ env, deps, extraSecrets?, factoryVersion? })` opens it for writing and creates or migrates it. `openEventLogReadOnly({ env })` opens the same file with `readOnly: true`, for `factory inspect`.
 - **No raw handle.** The `DatabaseSync` object is not part of the API. Two diagnostics exist: `pragmas()` on the writable handle reads the four settings below back, and `query(sql, ...params)` on the read-only handle runs one read statement (a write throws).
 
 ## Pragmas

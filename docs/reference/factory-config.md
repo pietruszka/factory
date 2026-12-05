@@ -105,7 +105,7 @@ A file that holds only a `models:` section, as `factory dev-init` writes it, is 
 | `caps.<flow>.fix_loops` | integer >= 0 | 2 | |
 | `rate_table` | map | `{}` | Model id to `inputPer1M`, `outputPer1M`, `cacheReadPer1M`, `cacheWritePer1M` (number or null). |
 | `secrets` | map | `{}` | Names only. See below. |
-| `inspector.host` | string | `127.0.0.1` | |
+| `inspector.host` | string | `127.0.0.1` | `inspect` refuses any other value and does not bind it. |
 | `inspector.port` | integer 0..65535 | `0` | |
 | `dev_harness.repeats` | integer >= 1 | `3` | |
 | `base_branch` | string | none | Required in the merged result. |

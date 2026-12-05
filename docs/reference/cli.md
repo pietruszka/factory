@@ -25,12 +25,13 @@ factory <command> [arguments] [--json]
 | `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>`, `--cap +$N`, and `--minutes +N`; `--approve` and `--changes` are aliases of `approve` and `revise`. See [factory resume](/reference/resume). | yes |
 | `status [ticket]` | Lists the active and the 10 most recent runs, or only the runs of one ticket, without writing anything. See [factory status](/reference/status). | no |
+| `inspect` | Serves a read-only page on 127.0.0.1. See [factory inspect](/reference/inspect). | no |
 | `outcome <ticket> <outcome>` | Records an outcomes row for the latest ended run of the ticket in this checkout. See [factory outcome](#factory-outcome). | yes |
 | `dev-init [path]` | Dev only. With a path, creates a throwaway factory home (marker and starter `config.yaml`). With `--sample <tag>`, unpacks the checked-in to-do sample under an existing throwaway home and writes a path-matched repo config. Path and `--sample` together are refused. Installs nothing. See [Sandbox and dev-init](/reference/sandbox). | no |
 | `dev-approve <ticket>` | Dev only. Records an approval of the current `plan.md` for a fake-worker run of the sandbox in a throwaway factory home. Dev only: `factory approve` is the product command. `dev-approve` stays the throwaway sandbox command (approver `agent-debug`, client `dev-harness`) and records through the same `recordApproval`. See [Agent runbook](/agent-runbook). | no |
 | `help` | Lists the commands. | no |
 
-`help`, `version`, `status`, `clean`, `dev-init` and `dev-approve` answer at once: they skip the git check. Every other command checks git once before it runs. All commands check Node first.
+`help`, `version`, `status`, `inspect`, `clean`, `dev-init` and `dev-approve` answer at once: they skip the git check. Every other command checks git once before it runs. All commands check Node first.
 
 The [agent runbook](/agent-runbook) lists the surfaces an agent may use in M1, the failure-detection loop and the stop limits. It stays on the throwaway factory home and the sandbox.
 
@@ -214,6 +215,15 @@ factory status --json
 
 When `factory.db` is missing, it prints an empty list, leaves `disk` out and exits 0 without creating anything. A ticket that is not a slug is refused as `ticket_invalid` (exit 2). Details, the text format and the JSON fields: [factory status](/reference/status).
 
+### `factory inspect`
+
+```sh
+factory inspect
+factory inspect --json
+```
+
+`inspect` serves a read-only page on `127.0.0.1` and prints `http://127.0.0.1:<port>`. Port `0` (the default) picks a free port. The process keeps serving. It does not check git and it does not write the event log. With `--json`, `data` is `{ "host": "127.0.0.1", "port": <bound> }`. A host other than `127.0.0.1` is `inspect_host_refused` (exit 2). A port already in use is `inspect_port_busy` (exit 2). Details: [factory inspect](/reference/inspect).
+
 ### `factory outcome`
 
 ```sh
@@ -351,7 +361,9 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `node_too_old` | 2 | Node.js older than 22.13 | install Node.js 22.13 or newer |
 | `git_missing` | 2 | `git --version` could not be run | install git 2.40 or newer |
 | `git_too_old` | 2 | git older than 2.40, or its version could not be read | update git to 2.40 or newer |
-| `db_schema_older` / `db_schema_newer` | 4 | `status` found an event log with another schema version; nothing was written | see [Event log](/reference/event-log) |
+| `inspect_host_refused` | 2 | `inspect` was given an `inspector.host` other than `127.0.0.1`; nothing was bound | set `inspector.host` to `127.0.0.1` |
+| `inspect_port_busy` | 2 | `inspect` found `inspector.port` already in use; nothing was written | set `inspector.port` to `0`, or stop the other process |
+| `db_schema_older` / `db_schema_newer` | 4 | `status` or `inspect` found an event log with another schema version; nothing was written | see [Event log](/reference/event-log) |
 | `internal_error` | 4 | An uncaught error, or output that failed its schema | none; report it as a bug |
 
 The path codes `factory_home_relative` and `protected_folder` (see [VitePress config](/reference/configuration#factory-paths)) use the same envelope when a command reports them.
