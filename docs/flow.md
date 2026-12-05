@@ -454,7 +454,7 @@ flowchart TB
 
 | View | What it shows |
 | --- | --- |
-| Run list | Cards with flow, ticket or PR, request summary, a per-role lane strip, status, cost, duration, and tokens. Newest first. Filter by flow and status |
+| Run list | Cards served at `#/runs?flow=&status=`. The card key is the ticket. Flow, request summary, a per-role lane strip, status, cost, duration, and tokens. Newest first. Filter by flow and status |
 | Run detail | Header totals (cost, duration, tokens in and out, fix loops) equal the sum of the steps. One swimlane per role: router, planner, builder, gates, verifiers, reviewer. Each step shows its model and timing |
 | Step | Prompt or request, plan, outputs (diff summary, files, review findings), cost, time, and tokens |
 | Gate evidence | Result, and what it looked at: command and exit code, files and paths, the AC-to-test map, item counts. A gate with zero checked items is shown as failed |

@@ -3,12 +3,15 @@
   "entry": [
     "src/cli/main.ts",
     "scripts/*.ts",
-    "test/**/*.test.ts"
+    "test/**/*.test.ts",
+    "ui/main.tsx",
+    "test/**/*.test.tsx"
   ],
   "project": [
     "src/**/*.ts",
     "test/**/*.ts",
-    "scripts/*.ts"
+    "scripts/*.ts",
+    "ui/**/*.{ts,tsx}"
   ],
   "ignore": [
     "test/support/resume-child.ts",

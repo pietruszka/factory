@@ -9,13 +9,14 @@ description: The only npm scripts in the factory repository.
 
 | Script | Command | Purpose |
 | --- | --- | --- |
-| `typecheck` | `tsc --noEmit` | Strict TypeScript check of `src/`, `test/` and `scripts/` |
-| `build` | `tsc -p tsconfig.build.json` | Compiles `src/` to `dist/` (git-ignored); `dist/src/cli/main.js` is the `factory` bin |
-| `build:watch` | `npm run build -- --watch` | Same as `build`, leaves `tsc` running and recompiles when `src/` changes |
-| `lint` | `oxlint -c oxlint.config.ts src test scripts && knip` | Oxlint over `src/`, `test/` and `scripts/` (type-aware on `src/` only), then knip for unused exports and dependencies. See [Lint](/reference/lint) |
+| `typecheck` | `tsc --noEmit && tsc --noEmit -p ui/tsconfig.json` | Strict TypeScript check of `src/`, `test/` and `scripts/`, then of `ui/` and the run-list test |
+| `build` | `tsc -p tsconfig.build.json`, then `vite build --config ui/vite.config.ts` | Compiles `src/` to `dist/` (git-ignored); `dist/src/cli/main.js` is the `factory` bin. Then writes the inspector page to `inspector-ui/`. Extra arguments go to `tsc` |
+| `build:watch` | `tsc -p tsconfig.build.json --watch` | Leaves `tsc` running and recompiles `src/` when it changes. It does not rebuild the inspector page |
+| `lint` | `oxlint -c oxlint.config.ts src test scripts ui && knip` | Oxlint over `src/`, `test/`, `scripts/` and `ui/` (type-aware on `src/` only), then knip for unused exports and dependencies. See [Lint](/reference/lint) |
 | `test` | `vitest run` | All tests |
 | `test:l3` | `tsx scripts/run-layer.ts` | Only the `test/l3/` folder, with the time printed and a 120 s budget |
 | `test:sample-gates` | `tsx scripts/sample-gates.ts` | Opt-in, needs network: installs the to-do sample in a temp folder and runs its gates. Not part of `test` or `test:l3`. See [Sandbox](/reference/sandbox) |
+| `test:inspect-browser` | `vite build --config ui/vite.config.ts && vitest run --config vitest.browser.config.ts` | Opt-in. Builds the inspector page and opens it in system Chrome. Not part of `test`, `test:l3` or `check` |
 | `check` | `typecheck && lint && test && test:l3 && build && docs:build` | All quality gates in order; stops at the first failure |
 | `sandbox:pack` | `tsx scripts/pack-todo-sandbox.ts` | Dev only: rebuilds the to-do sample zip and manifest from `scripts/sandbox/todo-app/`. See [Sandbox](/reference/sandbox) |
 | `ticket:live` | `tsx scripts/live-ticket.ts` | Opt-in, needs `FACTORY_LIVE=1`, `FACTORY_LIVE_TICKET` and a signed-in `acli`: reads one ticket twice. Not part of `test`, `test:l3` or `check` |
@@ -46,19 +47,19 @@ Runs the gates in order: `typecheck`, `lint`, `test`, `test:l3`, `build`, `docs:
 
 ## `build`
 
-Compiles `src/` with `tsconfig.build.json` into `dist/`. `package.json` points `bin.factory` at `dist/src/cli/main.js`, so after a build `npm link` (run once, by hand) installs the `factory` command. Pass `-- --outDir <dir>` to build somewhere else. `dist/` is ignored by git, lint and tests. See [The factory command](/reference/cli).
+Compiles `src/` with `tsconfig.build.json` into `dist/`, then runs `vite build --config ui/vite.config.ts` into `inspector-ui/`. `package.json` points `bin.factory` at `dist/src/cli/main.js`, so after a build `npm link` (run once, by hand) installs the `factory` command. Pass `-- --outDir <dir>` to compile the CLI somewhere else. The inspector page still writes `inspector-ui/`. `dist/` and `inspector-ui/` are ignored by git. How `npm link` ships `inspector-ui/` is still to be verified. See [The factory command](/reference/cli) and [factory inspect](/reference/inspect).
 
 ## `build:watch`
 
-Runs `npm run build -- --watch`: the same `tsc` command as `build`, with TypeScript’s `--watch` so edits under `src/` recompile into `dist/` without another manual build. Leave it running while you exercise the linked `factory` command.
+Runs `tsc -p tsconfig.build.json --watch`, so edits under `src/` recompile into `dist/` without another manual build. It does not rebuild `inspector-ui/`. Leave it running while you exercise the linked `factory` command.
 
 ## `lint`
 
-Runs `oxlint -c oxlint.config.ts src test scripts`, then knip. On `src/` Oxlint is type-aware through `oxlint-tsgolint`, and two project rules apply: outside `src/platform/deps.ts`, clock and randomness calls are errors ("use Deps (P-14)"), and string literals that hold a user-home path are errors outside `src/platform/paths.ts` (NFR-33). `test/` and `scripts/` are outside both bans. Formatting is not checked. Knip uses `knip.json` to fail on unused exports and unused dependencies (entries cover the CLI, scripts and tests; `test/support/resume-child.ts` is ignored because it is started as a child process). The rules are listed in [Lint](/reference/lint).
+Runs `oxlint -c oxlint.config.ts src test scripts ui`, then knip. On `src/` Oxlint is type-aware through `oxlint-tsgolint`, and two project rules apply: outside `src/platform/deps.ts`, clock and randomness calls are errors ("use Deps (P-14)"), and string literals that hold a user-home path are errors outside `src/platform/paths.ts` (NFR-33). `test/`, `scripts/` and `ui/` are outside both bans. Formatting is not checked. Knip uses `knip.json` to fail on unused exports and unused dependencies (entries cover the CLI, scripts and tests; `test/support/resume-child.ts` is ignored because it is started as a child process). The rules are listed in [Lint](/reference/lint).
 
 ## `test`
 
-Runs every test once with Vitest 5.1.2 on the `forks` pool, capped at two workers. Temp homes, the network guard and the L3 folder are described in [Testing](/reference/testing).
+Runs every test once with Vitest 5.1.2 on the `forks` pool, capped at two workers. `test/inspect/run-list.browser.test.ts` is excluded. Temp homes, the network guard and the L3 folder are described in [Testing](/reference/testing).
 
 ## `test:l3`
 
@@ -111,4 +112,4 @@ Reads `docs/public/favicon.svg` and writes `icon-192.png`, `icon-512.png`, `icon
 | `npm ci` | CI, and a clean local install from the lockfile |
 | `npm install` | After you change `package.json` dependencies |
 
-Runtime dependencies are `yaml` at `2.9.1`, `zod` at `4.6.7`, and `express` at `^5.3.0` (lockfile `5.3.0`). `@types/express` is a dev dependency at `^5.0.6`. Direct dev dependencies include `vitepress` at `1.6.4`, `mermaid` at `11.17.2`, `vitepress-plugin-mermaid` at `2.0.17`, `vitest` at `5.1.2`, `vite` at `8.4.1` (Vitest’s peer; VitePress keeps its own Vite 5), `tsx` at `4.23.15`, `typescript` at `5.9.3`, `@types/node` at `22.20.7`, `knip` at `6.49.0`, `oxlint` at `1.95.0`, `oxlint-tsgolint` at `7.0.2009` and `@nkzw/oxlint-config` at `4.1.0`. `engines.node` asks for Node.js `>=22.18`. npm only enforces `engines` when `engine-strict` is enabled; it is not enabled here. The workflow still installs Node.js 22 so CI matches the version used to verify the build.
+Runtime dependencies are `yaml` at `2.9.1`, `zod` at `4.6.7`, and `express` at `^5.3.0` (lockfile `5.3.0`). `@types/express` is a dev dependency at `^5.0.6`. Direct dev dependencies include `vitepress` at `1.6.4`, `mermaid` at `11.17.2`, `vitepress-plugin-mermaid` at `2.0.17`, `vitest` at `5.1.2`, `vite` at `8.4.1` (Vitest’s peer; VitePress keeps its own Vite 5), `tsx` at `4.23.15`, `typescript` at `5.9.3`, `@types/node` at `22.20.7`, `knip` at `6.49.0`, `oxlint` at `1.95.0`, `oxlint-tsgolint` at `7.0.2009`, `@nkzw/oxlint-config` at `4.1.0`, `react` at `19.3.1`, `react-dom` at `19.3.1`, `react-router` at `7.18.7`, `@types/react` at `19.3.3`, `@types/react-dom` at `19.3.0`, `@vitejs/plugin-react` at `6.3.1`, `@testing-library/react` at `16.3.3`, `jsdom` at `31.0.1` and `playwright-core` at `1.65.2`. `engines.node` asks for Node.js `>=22.18`. npm only enforces `engines` when `engine-strict` is enabled; it is not enabled here. The workflow still installs Node.js 22 so CI matches the version used to verify the build.

@@ -34,6 +34,7 @@ The repository holds the TypeScript `factory` CLI (M1 foundation), its tests, ag
 │   ├── cost/                     # caps and usage
 │   ├── dev/                      # throwaway FACTORY_HOME guards
 │   ├── event-log/                # SQLite event log
+│   ├── inspect/                  # read-only inspector JSON
 │   ├── kill/ · resume/ · status/ # command implementations
 │   ├── platform/                 # Deps, paths, errors
 │   ├── ports/                    # outside-system seams + recording fakes
@@ -48,6 +49,7 @@ The repository holds the TypeScript `factory` CLI (M1 foundation), its tests, ag
 │   ├── worktree/                 # git worktree manager
 │   └── write-scope/              # role write scopes
 ├── test/                         # Vitest suite (L3 under test/l3/)
+├── ui/                           # inspector page; Vite writes inspector-ui/
 ├── scripts/                      # L3 runner, sample gates, sandbox pack
 ├── skills/                       # front-door SKILL.md for agent clients (installed, not loaded here)
 └── docs/                         # this site (VitePress, base /factory/)

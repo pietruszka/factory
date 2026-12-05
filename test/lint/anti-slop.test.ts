@@ -215,7 +215,7 @@ describe('anti-slop lint rules', () => {
       expect(pkg.devDependencies, name).not.toHaveProperty(name);
     }
     expect(pkg.engines.node).toBe('>=22.18');
-    expect(pkg.scripts.lint).toBe('oxlint -c oxlint.config.ts src test scripts && knip');
+    expect(pkg.scripts.lint).toBe('oxlint -c oxlint.config.ts src test scripts ui && knip');
     expect(existsSync(join(repoRoot, 'eslint.config.js'))).toBe(false);
   });
 
@@ -432,7 +432,7 @@ describe('anti-slop lint rules', () => {
   );
 
   test('lint docs name the rules, the SAFETY policy and FAC-84', () => {
-    const script = 'oxlint -c oxlint.config.ts src test scripts && knip';
+    const script = 'oxlint -c oxlint.config.ts src test scripts ui && knip';
     const usersDir = ['', 'Users', ''].join('/');
     const rules = [...CURATED, 'src/platform/deps.ts', 'src/platform/paths.ts'];
     // [file, must contain, must not match]
