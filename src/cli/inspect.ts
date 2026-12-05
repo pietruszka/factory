@@ -1,5 +1,5 @@
 import { createServer, type Server } from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 import { loadGlobalConfig } from '../config/load.js';
 import { openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.js';
-import { readListView } from '../inspect/list-view.js';
+import { readListView, type ListView } from '../inspect/list-view.js';
 import { readEvents, readRun, readRunList } from '../inspect/read.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
@@ -29,6 +29,8 @@ export interface InspectCommandOptions {
   processTable?: ProcessTable;
   /** Clock for the 7-day tile. Tests pass a fake clock. */
   deps?: Deps;
+  /** `server.factory_version`. Tests pass this so they do not read `package.json`. */
+  factoryVersion?: string;
 }
 
 const LOOPBACK = '127.0.0.1';
@@ -107,7 +109,29 @@ function listen(server: Server, port: number): Promise<number> {
 }
 
 /** `factory inspect`: read-only page on 127.0.0.1. Never writes the event log. */
-const EMPTY_LIST = { schema_version: 1, runs: [], active: { count: 0 }, week: { count: 0, cost: '\u2013' } };
+const EMPTY_LIST: ListView = { schema_version: 1, runs: [], active: { count: 0 }, week: { count: 0, cost: '\u2013' } };
+
+function packageVersion(): string {
+  const parsed: unknown = JSON.parse(readFileSync(join(packageRoot(), 'package.json'), 'utf8'));
+  const version = z.object({ version: z.string().min(1) }).safeParse(parsed);
+  return version.success ? version.data.version : '0.0.0';
+}
+
+function dbSchemaVersion(reader: EventLogReadOnly): number | null {
+  const version = Number(reader.query("SELECT value FROM meta WHERE key = 'schema_version'")[0]?.value);
+  return Number.isInteger(version) && version >= 0 ? version : null;
+}
+
+function listServer(server: Server, reader: EventLogReadOnly | undefined, factoryVersion: string) {
+  const bound = BoundAddress.safeParse(server.address());
+  return {
+    host: LOOPBACK,
+    port: bound.success ? bound.data.port : 0,
+    factory_version: factoryVersion,
+    db_schema_version: reader === undefined ? null : dbSchemaVersion(reader),
+    poll_interval_ms: 1000,
+  };
+}
 
 export function createInspectCommand(options: InspectCommandOptions = {}): CommandDef {
   const uiDir = options.uiDir ?? defaultUiDir();
@@ -126,11 +150,13 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         });
       }
       const processTable = options.processTable ?? createPosixProcessTable();
+      const factoryVersion = options.factoryVersion ?? packageVersion();
       const { dbPath } = resolveFactoryPaths(process.env);
       let reader: EventLogReadOnly | undefined;
       if (existsSync(dbPath)) reader = openEventLogReadOnly({ env: process.env });
 
       const app = express();
+      const server = createServer(app);
       app.disable('x-powered-by');
       app.use((req, res, next) => {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -161,12 +187,22 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         const since = z.string().optional().safeParse(req.query.since);
         res.json(readEvents({ reader, runId: id.data, since: since.success ? since.data : 'nope' }));
       });
-      app.get('/api/list', (_req, res) => {
+      app.get('/api/list', (_req, res, next) => {
+        const send = (view: ListView): void => {
+          res.json({ ...view, server: listServer(server, reader, factoryVersion) });
+        };
         if (reader === undefined) {
-          res.json(EMPTY_LIST);
+          send(EMPTY_LIST);
           return;
         }
-        res.json(readListView({ reader, env: process.env, nowMs: deps.now() }));
+        const nowMs = deps.now();
+        void readListView({
+          reader,
+          env: process.env,
+          nowMs,
+          nowIso: deps.toIso(nowMs),
+          processTable,
+        }).then(send, next);
       });
       app.get('/api/runs/:id', (req, res, next) => {
         if (reader === undefined) {
@@ -196,7 +232,6 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         notFound(res);
       });
 
-      const server = createServer(app);
       server.on('close', () => reader?.close());
       const boundPort = await listen(server, port);
       openInspectServers.push(server);

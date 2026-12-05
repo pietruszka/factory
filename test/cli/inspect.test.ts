@@ -7,8 +7,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect.js';
+import { openEventLog } from '../../src/event-log/open.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
-import { eventLogSandbox, openRaw, type EventLogSandbox } from '../support/event-log.js';
+import { eventLogSandbox, openRaw, runInput, track, type EventLogSandbox } from '../support/event-log.js';
+import { createFakeDeps } from '../support/fake-deps.js';
 import { cleanupStatusTest, pointEnvAt, snapshotTree } from '../support/status.js';
 
 afterEach(async () => {
@@ -231,6 +233,69 @@ describe('inspect routes', () => {
       expect(reply.headers.allow).toBe('GET, HEAD');
     }
     expect(readFileSync(sb.dbPath).equals(before)).toBe(true);
+  });
+
+  test('the list body carries the server block, and a missing database is not created', async () => {
+    const sb = useHome();
+    const deps = createFakeDeps({ start: Date.parse('2026-03-09T00:00:00.000Z') });
+    const log = track(openEventLog({ env: sb.env, deps }));
+    log.insertRun(runInput({
+      run_id: 'run-1',
+      ticket: 'FE-1',
+      status: 'passed',
+      started_at: '2026-03-09T00:00:00.000Z',
+    }));
+    log.close();
+
+    const opened = await runCapture(['inspect'], {
+      commands: { inspect: createInspectCommand({ factoryVersion: '0.1.0', deps }) },
+    });
+    expect(opened.exitCode, opened.stderr).toBe(0);
+    const listening = openInspectServers[0];
+    if (!listening) throw new Error('inspect did not listen');
+    const bound = listenInfo(listening);
+    const withDb = JSON.parse((await httpCall(bound.port, 'GET', '/api/list')).body) as {
+      schema_version: number;
+      server: unknown;
+    };
+    expect(withDb.schema_version).toBe(1);
+    expect(withDb.server).toEqual({
+      host: '127.0.0.1',
+      port: bound.port,
+      factory_version: '0.1.0',
+      db_schema_version: 1,
+      poll_interval_ms: 1000,
+    });
+
+    await new Promise<void>((done) => listening.close(() => done()));
+    openInspectServers.splice(0);
+
+    const empty = eventLogSandbox();
+    pointEnvAt(empty);
+    expect(existsSync(empty.dbPath)).toBe(false);
+    const missing = await runCapture(['inspect'], {
+      commands: { inspect: createInspectCommand({ factoryVersion: '0.1.0', deps }) },
+    });
+    expect(missing.exitCode, missing.stderr).toBe(0);
+    expect(existsSync(empty.dbPath)).toBe(false);
+    const second = openInspectServers[0];
+    if (!second) throw new Error('inspect did not listen');
+    const free = listenInfo(second);
+    const body = JSON.parse((await httpCall(free.port, 'GET', '/api/list')).body) as unknown;
+    expect(existsSync(empty.dbPath)).toBe(false);
+    expect(body).toEqual({
+      schema_version: 1,
+      runs: [],
+      active: { count: 0 },
+      week: { count: 0, cost: '\u2013' },
+      server: {
+        host: '127.0.0.1',
+        port: free.port,
+        factory_version: '0.1.0',
+        db_schema_version: null,
+        poll_interval_ms: 1000,
+      },
+    });
   });
 
   test('a missing factory.db starts the server, creates no file, and the JSON routes answer empty', async () => {
