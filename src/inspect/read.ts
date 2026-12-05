@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { formatUsd } from '../cost/format.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { isKnownEventType, readPayload } from '../event-log/payloads.js';
-import { isJsonValue, type JsonValue } from '../platform/json.js';
+import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
+import { laneOf, type Lane } from './lanes.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { PHASES } from '../run-state/transition.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
@@ -66,12 +67,17 @@ interface EventJson {
   payload: JsonValue;
 }
 
+type LaneRow =
+  | { source: 'event'; id: number | null; lane: Lane | null }
+  | { source: 'step'; step: string | null; attempt: number | null; lane: Lane | null };
+
 interface RunDetail extends RunSummary {
   steps: StepJson[];
   processes: ProcessJson[];
   approvals: ApprovalJson[];
   outcomes: OutcomeJson[];
   gaps: string[];
+  lanes: LaneRow[];
 }
 
 const LIST_SQL = `SELECT r.run_id, r.ticket, r.repo, r.flow, r.status,
@@ -295,11 +301,25 @@ export async function readRun(options: {
     'SELECT id, type, step, role, started_at, payload_json FROM events WHERE run_id = ? ORDER BY id',
     runId,
   );
-  for (const event of events) eventPayload(event, gaps);
+  const lanes: LaneRow[] = [];
+  for (const event of events) {
+    const payload = eventPayload(event, gaps);
+    const type = nullableCell(event.type);
+    const parsedKind = type === 'loop' && isJsonRecord(payload) ? jsonText.safeParse(payload.kind) : undefined;
+    const kind = parsedKind?.success === true ? parsedKind.data : null;
+    lanes.push({
+      source: 'event',
+      id: wholeNumber(event.id),
+      lane: laneOf({ type, role: nullableCell(event.role), kind }),
+    });
+  }
   const steps = readSteps(reader.query(
     'SELECT step, attempt, role, status, started_at, ended_at FROM steps WHERE run_id = ? ORDER BY rowid',
     runId,
   ), gaps);
+  for (const step of steps) {
+    lanes.push({ source: 'step', step: step.step, attempt: step.attempt, lane: laneOf({ role: step.role }) });
+  }
   const processes = reader.query(
     'SELECT pid, command, step, started_at, ended_at FROM processes WHERE run_id = ? ORDER BY id',
     runId,
@@ -323,6 +343,7 @@ export async function readRun(options: {
         runId,
       )),
       gaps,
+      lanes,
     },
   };
 }
