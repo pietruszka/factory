@@ -1,10 +1,24 @@
-import { Navigate, type RouteObject } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { Navigate, Outlet, type RouteObject } from 'react-router';
 
-import { RunList } from './run-list';
+import { AppWrapper } from './app';
+import { createQueryClient } from './query-client';
+import { RunList } from './views/run-list/run-list';
+
+export function Providers({ children }: { children: ReactNode }) {
+  const [client] = useState(createQueryClient);
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
 
 /** The only route table. Later tickets add records here. */
 export const routes: RouteObject[] = [
-  { path: '/', element: <Navigate to="/runs" replace /> },
-  { path: '/runs', element: <RunList /> },
-  { path: '*', element: <Navigate to="/runs" replace /> },
+  {
+    element: <Providers><AppWrapper><Outlet /></AppWrapper></Providers>,
+    children: [
+      { path: '/', element: <Navigate to="/runs" replace /> },
+      { path: '/runs', element: <RunList /> },
+      { path: '*', element: <Navigate to="/runs" replace /> },
+    ],
+  },
 ];
