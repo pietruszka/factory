@@ -7,6 +7,7 @@ import { parseCursorAgentStepResult } from '../../src/adapters/cursor-agent.js';
 import { parseOpenCodeStepResult } from '../../src/adapters/opencode.js';
 import { recordUsage } from '../../src/cost/enforce.js';
 import { readListView } from '../../src/inspect/list-view.js';
+import { createFakeProcessTable } from '../../src/ports/process-table.js';
 import { runSteps } from '../../src/run-state/step-runner.js';
 import { toRuntimeStepResult } from '../../src/worker-runtime/map-result.js';
 import { toRawStepInput } from '../support/raw-step-input.js';
@@ -54,8 +55,15 @@ function usageRow(state: RunStateFixture): Record<string, unknown> {
   return rows[0] ?? {};
 }
 
-function tokensOf(state: RunStateFixture): string | undefined {
-  return readListView({ reader: state.context.reader, env: state.context.env, nowMs: 0 }).runs[0]?.tokens;
+async function tokensOf(state: RunStateFixture): Promise<string | undefined> {
+  const body = await readListView({
+    reader: state.context.reader,
+    env: state.context.env,
+    nowMs: 0,
+    nowIso: '1970-01-01T00:00:00.000Z',
+    processTable: createFakeProcessTable(),
+  });
+  return body.runs[0]?.tokens;
 }
 
 describe('reported token components on a priced usage event', () => {
@@ -135,13 +143,13 @@ describe('reported token components on a priced usage event', () => {
     });
   });
 
-  test('a reported cost with no token counts stores null columns', () => {
+  test('a reported cost with no token counts stores null columns', async () => {
     const state = stored({ costUsd: 0.03 }, ['cost']);
     expect(usageRow(state)).toEqual({ ...EMPTY, cost_usd: 0.03, usage_source: 'reported' });
-    expect(tokensOf(state)).toBe('\u2013');
+    expect(await tokensOf(state)).toBe('\u2013');
   });
 
-  test('reasoning stays out of output_tokens while the dollar estimate folds it in', () => {
+  test('reasoning stays out of output_tokens while the dollar estimate folds it in', async () => {
     const state = stored(
       { usage: { inputTokens: 1000000, outputTokens: 1000000, reasoningTokens: 500000 } },
       ['tokens'],
@@ -154,7 +162,7 @@ describe('reported token components on a priced usage event', () => {
       cost_usd: 14,
       usage_source: 'estimated',
     });
-    expect(tokensOf(state)).toBe('2500000');
+    expect(await tokensOf(state)).toBe('2500000');
   });
 
   test('context columns are stored only when the usage object has them', () => {

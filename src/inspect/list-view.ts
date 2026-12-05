@@ -2,22 +2,32 @@ import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
 
+import { fixLoopCap } from '../config/load.js';
 import { formatUsd } from '../cost/format.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { RUN_STATUSES, type RunStatus } from '../event-log/schema.js';
-import { jsonText } from '../platform/json.js';
+import { isJsonRecord, jsonText } from '../platform/json.js';
+import type { ProcessTable } from '../ports/process-table.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { PHASES } from '../run-state/transition.js';
-import { costByRun, type RunCostTotals } from '../status/run-facts.js';
+import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
+import { countFixLoops } from './fix-loops.js';
+import { laneOf, type Lane } from './lanes.js';
 
 const DASH = '\u2013';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const TOKEN_COLUMNS = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'reasoning_tokens'] as const;
+const LANES = ['router', 'planner', 'builder', 'gates', 'verifiers', 'reviewer'] as const;
+const STEP_STATES = ['pending', 'running', 'done', 'failed'] as const;
 
 type SqlRow = Record<string, SQLOutputValue>;
+type LaneState = (typeof STEP_STATES)[number];
 
 interface ListRun {
+  run_id: string | null;
+  repo: string | null;
+  tier: string | null;
   ticket: string | null;
   flow: string | null;
   status: RunStatus | null;
@@ -26,8 +36,17 @@ interface ListRun {
   duration: string;
   tokens: string;
   step: string | null;
+  attempt: number | null;
   next: string | null;
   last_event_at: string | null;
+  started_at: string | null;
+  stale: boolean;
+  reason: string | null;
+  cap_usd_effective: number | null;
+  spent_usd: number | null;
+  pr: { number: number; url?: string } | null;
+  fix_loops: { count: number; cap: number | null };
+  lanes: Record<Lane, LaneState>;
 }
 
 export interface ListView {
@@ -41,6 +60,15 @@ export interface ReadListViewOptions {
   reader: EventLogReadOnly;
   env: NodeJS.ProcessEnv;
   nowMs: number;
+  nowIso: string;
+  processTable: ProcessTable;
+}
+
+interface Mark {
+  at: string;
+  step: boolean;
+  seq: number;
+  state: LaneState;
 }
 
 function asText(value: SQLOutputValue | undefined): string | null {
@@ -86,6 +114,12 @@ function formatDuration(startedAt: string | null, endedAt: string | null): strin
   return hours > 0 ? `${hours}h ${minutes}m ${rest}s` : minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
 }
 
+function durationOf(startedAt: string | null, endedAt: string | null, nowIso: string): string {
+  if (startedAt !== null && !Number.isFinite(Date.parse(startedAt))) return formatDuration(startedAt, endedAt ?? nowIso);
+  if (endedAt === null && startedAt !== null) return formatDuration(startedAt, nowIso);
+  return formatDuration(startedAt, endedAt);
+}
+
 function tokenText(row: SqlRow | undefined): string {
   if (row === undefined) return DASH;
   const parts = TOKEN_COLUMNS.map((name) => asNumber(row[name]));
@@ -117,7 +151,7 @@ function indexByRun(rows: readonly SqlRow[]): Map<string, SqlRow> {
 }
 
 /** The step whose latest attempt is not done, else the last done step. Same rule as `currentStep` in `list-runs.ts`. */
-function currentStep(stepRows: readonly SqlRow[]): string | null {
+function currentStep(stepRows: readonly SqlRow[]): { step: string; attempt: number } | null {
   const latest = new Map<string, { attempt: number; status: string }>();
   for (const row of stepRows) {
     const step = asText(row.step);
@@ -128,7 +162,9 @@ function currentStep(stepRows: readonly SqlRow[]): string | null {
     if (seen === undefined || attempt > seen.attempt) latest.set(step, { attempt, status });
   }
   const steps = [...latest];
-  return (steps.find(([, step]) => step.status !== 'done') ?? steps.at(-1))?.[0] ?? null;
+  const picked = steps.find(([, step]) => step.status !== 'done') ?? steps.at(-1);
+  if (picked === undefined) return null;
+  return { step: picked[0], attempt: picked[1].attempt };
 }
 
 function nextOf(row: SqlRow | undefined): string | null {
@@ -138,6 +174,102 @@ function nextOf(row: SqlRow | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+function spentOf(row: SqlRow | undefined): number | null {
+  if (row === undefined || !jsonText.safeParse(row.payload_json).success) return null;
+  try {
+    return readPayload(row, 'run_stop').spentUsd ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function latestOf(rows: readonly SqlRow[], type: string): SqlRow | undefined {
+  let latest: SqlRow | undefined;
+  for (const row of rows) {
+    if (asText(row.type) === type) latest = row;
+  }
+  return latest;
+}
+
+function reasonOf(rows: readonly SqlRow[]): string | null {
+  const row = latestOf(rows, 'route');
+  if (row === undefined) return null;
+  try {
+    return readPayload(row, 'route').reason;
+  } catch {
+    return null;
+  }
+}
+
+function prOf(rows: readonly SqlRow[]): { number: number; url?: string } | null {
+  const row = latestOf(rows, 'draft_pr');
+  if (row === undefined) return null;
+  try {
+    const payload = readPayload(row, 'draft_pr');
+    return payload.url === undefined ? { number: payload.number } : { number: payload.number, url: payload.url };
+  } catch {
+    return null;
+  }
+}
+
+function loopKind(type: string | null, payload: SQLOutputValue | undefined): string | null {
+  const raw = jsonText.safeParse(payload);
+  if (type !== 'loop' || !raw.success) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw.data);
+    if (!isJsonRecord(parsed)) return null;
+    const kind = jsonText.safeParse(parsed.kind);
+    return kind.success ? kind.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function later(mark: Mark, seen: Mark): boolean {
+  if (mark.at !== seen.at) return mark.at > seen.at;
+  // Same started_at: a step beats an event. Two of one kind: the higher id or rowid wins.
+  if (mark.step !== seen.step) return mark.step;
+  return mark.seq > seen.seq;
+}
+
+function lanesOf(events: readonly SqlRow[], steps: readonly SqlRow[]): Record<Lane, LaneState> {
+  const marks = new Map<Lane, Mark>();
+  const consider = (lane: Lane | null, mark: Mark): void => {
+    if (lane === null) return;
+    const seen = marks.get(lane);
+    if (seen === undefined || later(mark, seen)) marks.set(lane, mark);
+  };
+  for (const row of events) {
+    const type = asText(row.type);
+    consider(laneOf({ type, role: asText(row.role), kind: loopKind(type, row.payload_json) }), {
+      at: asText(row.started_at) ?? '',
+      step: false,
+      seq: asNumber(row.id) ?? 0,
+      state: asText(row.status) === 'failed' ? 'failed' : 'done',
+    });
+  }
+  for (const row of steps) {
+    const status = asText(row.status);
+    if (status !== 'pending' && status !== 'running' && status !== 'done' && status !== 'failed') continue;
+    consider(laneOf({ role: asText(row.role) }), {
+      at: asText(row.started_at) ?? '',
+      step: true,
+      seq: asNumber(row.rowid) ?? 0,
+      state: status,
+    });
+  }
+  const lanes: Record<Lane, LaneState> = {
+    router: 'pending',
+    planner: 'pending',
+    builder: 'pending',
+    gates: 'pending',
+    verifiers: 'pending',
+    reviewer: 'pending',
+  };
+  for (const lane of LANES) lanes[lane] = marks.get(lane)?.state ?? 'pending';
+  return lanes;
 }
 
 function inWeek(lastEventAt: string | null, nowMs: number): boolean {
@@ -157,16 +289,29 @@ function mergedCost(rows: readonly RunCostTotals[]): string {
   return costText(rows.length === 0 ? undefined : totals);
 }
 
+async function staleOf(processTable: ProcessTable, status: RunStatus | null, rows: readonly SqlRow[]): Promise<boolean> {
+  if (status === null || !isPhase(status)) return false;
+  return !(await hasLiveProcess(processTable, rows));
+}
+
 /** The run list page. Own SQL. Does not import `src/inspect/read.ts` and does not call `listRuns`. */
-export function readListView({ reader, env, nowMs }: ReadListViewOptions): ListView {
+export async function readListView({ reader, env, nowMs, nowIso, processTable }: ReadListViewOptions): Promise<ListView> {
   const runs = reader.query(
-    `SELECT r.run_id, r.ticket, r.repo, r.flow, r.status, r.started_at, r.ended_at,
+    `SELECT r.run_id, r.ticket, r.repo, r.flow, r.tier, r.status, r.started_at, r.ended_at, r.cap_usd_effective,
             COALESCE((SELECT MAX(e.started_at) FROM events e WHERE e.run_id = r.run_id), r.started_at) AS last_event_at
        FROM runs r
       ORDER BY last_event_at DESC, r.started_at DESC, r.rowid DESC`,
   );
   const costs = costByRun(reader);
-  const steps = groupByRun(reader.query('SELECT run_id, step, attempt, status FROM steps ORDER BY rowid'));
+  const steps = groupByRun(reader.query(
+    'SELECT rowid, run_id, step, attempt, role, status, started_at FROM steps ORDER BY rowid',
+  ));
+  const events = groupByRun(reader.query(
+    'SELECT id, run_id, type, role, status, started_at, payload_json FROM events ORDER BY id',
+  ));
+  const processes = groupByRun(reader.query(
+    'SELECT run_id, pid, command FROM processes WHERE ended_at IS NULL ORDER BY id',
+  ));
   const tokens = indexByRun(reader.query(
     `SELECT run_id,
             SUM(input_tokens) AS input_tokens,
@@ -177,13 +322,6 @@ export function readListView({ reader, env, nowMs }: ReadListViewOptions): ListV
        FROM events
       GROUP BY run_id`,
   ));
-  const nextByRun = indexByRun(reader.query(
-    `SELECT e.run_id, e.payload_json
-       FROM events e
-       JOIN runs r ON r.run_id = e.run_id
-      WHERE e.type = 'run_stop' AND e.status = r.status
-      ORDER BY e.id`,
-  ));
 
   const listed: ListRun[] = [];
   const phase: Array<{ status: RunStatus; ticket: string | null; runId: string }> = [];
@@ -193,20 +331,42 @@ export function readListView({ reader, env, nowMs }: ReadListViewOptions): ListV
     const runId = asText(row.run_id) ?? '';
     const ticket = asText(row.ticket);
     const repo = asText(row.repo);
+    const flow = asText(row.flow);
     const status = asStatus(row.status);
     const lastEventAt = asText(row.last_event_at);
+    const eventRows = events.get(runId) ?? [];
+    const stepRows = steps.get(runId) ?? [];
+    const current = currentStep(stepRows);
+    let stop: SqlRow | undefined;
+    if (status !== null) {
+      for (const event of eventRows) {
+        if (asText(event.type) === 'run_stop' && asText(event.status) === status) stop = event;
+      }
+    }
     const snapshot = repo !== null && ticket !== null ? readTicketSnapshot({ env, repo, ticket }) : undefined;
     listed.push({
+      run_id: asText(row.run_id),
+      repo,
+      tier: asText(row.tier),
       ticket,
-      flow: asText(row.flow),
+      flow,
       status,
       summary: snapshot?.ticket.summary ?? null,
       cost: costText(costs.get(runId)),
-      duration: formatDuration(asText(row.started_at), asText(row.ended_at)),
+      duration: durationOf(asText(row.started_at), asText(row.ended_at), nowIso),
       tokens: tokenText(tokens.get(runId)),
-      step: currentStep(steps.get(runId) ?? []),
-      next: nextOf(nextByRun.get(runId)),
+      step: current?.step ?? null,
+      attempt: current?.attempt ?? null,
+      next: nextOf(stop),
       last_event_at: lastEventAt,
+      started_at: asText(row.started_at),
+      stale: await staleOf(processTable, status, processes.get(runId) ?? []),
+      reason: reasonOf(eventRows),
+      cap_usd_effective: asNumber(row.cap_usd_effective),
+      spent_usd: spentOf(stop),
+      pr: prOf(eventRows),
+      fix_loops: { count: countFixLoops(eventRows.filter((event) => asText(event.type) === 'loop')), cap: fixLoopCap(env, flow) },
+      lanes: lanesOf(eventRows, stepRows),
     });
     if (status !== null && isPhase(status)) phase.push({ status, ticket, runId });
     if (inWeek(lastEventAt, nowMs)) {
@@ -222,7 +382,7 @@ export function readListView({ reader, env, nowMs }: ReadListViewOptions): ListV
     runs: listed,
     active: only === undefined
       ? { count: phase.length }
-      : { count: 1, status: only.status, step: currentStep(steps.get(only.runId) ?? []), ticket: only.ticket },
+      : { count: 1, status: only.status, step: currentStep(steps.get(only.runId) ?? [])?.step ?? null, ticket: only.ticket },
     week: { count: weekCount, cost: mergedCost(weekTotals) },
   };
 }

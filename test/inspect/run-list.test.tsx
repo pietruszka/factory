@@ -12,6 +12,7 @@ import { createInspectCommand, openInspectServers } from '../../src/cli/inspect'
 import { openEventLog, openEventLogReadOnly, type EventLog } from '../../src/event-log/open';
 import { RUN_STATUSES } from '../../src/event-log/schema';
 import { readListView, type ListView } from '../../src/inspect/list-view';
+import { createFakeProcessTable } from '../../src/ports/process-table';
 import { runFolderPath } from '../../src/run-folder/path';
 import { runCapture } from '../support/cli-harness';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
@@ -137,14 +138,20 @@ function seedThree(log: EventLog): void {
   });
 }
 
-function fixtureView(): ListView {
+async function fixtureView(): Promise<ListView> {
   const sb = home();
   const log = openLog(sb);
   seedThree(log);
   writeTicket(sb.env);
   log.close();
   const reader = track(openEventLogReadOnly({ env: sb.env }));
-  return readListView({ reader, env: sb.env, nowMs: NOW_MS });
+  return readListView({
+    reader,
+    env: sb.env,
+    nowMs: NOW_MS,
+    nowIso: NOW,
+    processTable: createFakeProcessTable(),
+  });
 }
 
 function stubList(body: unknown): void {
@@ -182,7 +189,7 @@ function httpGet(port: number, path: string): Promise<unknown> {
 }
 
 test('lists FE-103, FE-101, FE-102 with the fixture card text', async () => {
-  renderAt(fixtureView());
+  renderAt(await fixtureView());
   const articles = await shown();
   expect(articles.map((article) => article.getAttribute('aria-label'))).toEqual(['FE-103', 'FE-101', 'FE-102']);
   const [first, second, third] = articles;
@@ -194,7 +201,7 @@ test('lists FE-103, FE-101, FE-102 with the fixture card text', async () => {
   expect(second?.textContent).toContain('A');
   expect(second?.textContent).toContain('building');
   expect(second?.textContent).toContain('$0.25 est.');
-  expect(second?.textContent).toContain('not finished (no end time recorded)');
+  expect(second?.textContent).toContain('72h 0m 0s');
   expect(second?.textContent).toContain(DASH);
   expect(second?.textContent).toContain('Add list view');
   expect(third?.textContent).toContain('H');
@@ -208,14 +215,14 @@ test('lists FE-103, FE-101, FE-102 with the fixture card text', async () => {
 });
 
 test('status filter killed leaves FE-102', async () => {
-  renderAt(fixtureView());
+  renderAt(await fixtureView());
   await shown();
   fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'killed' } });
   expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-102']);
 });
 
 test('flow filter A leaves FE-101', async () => {
-  renderAt(fixtureView());
+  renderAt(await fixtureView());
   await shown();
   fireEvent.change(screen.getByRole('combobox', { name: 'Flow' }), { target: { value: 'A' } });
   expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-101']);
@@ -244,7 +251,7 @@ test('breach badge is solid and passed badge is ok', async () => {
 });
 
 test('request summary comes from ticket.json', async () => {
-  renderAt(fixtureView());
+  renderAt(await fixtureView());
   const articles = await shown();
   expect(articles[1]?.textContent).toContain('Add list view');
   expect(articles[2]?.textContent).toContain('FE-102');
@@ -252,7 +259,7 @@ test('request summary comes from ticket.json', async () => {
 });
 
 test('the list has no kill, approve, resume or stop control', async () => {
-  renderAt(fixtureView());
+  renderAt(await fixtureView());
   await shown();
   for (const name of ['kill', 'approve', 'resume', 'stop']) {
     expect(screen.queryByRole('button', { name })).toBeNull();
@@ -262,13 +269,13 @@ test('the list has no kill, approve, resume or stop control', async () => {
 });
 
 test('nav link runs points at /runs', async () => {
-  renderAt(fixtureView());
+  renderAt(await fixtureView());
   await shown();
   expect(screen.getByRole('link', { name: 'Runs' }).getAttribute('href')).toBe('/runs');
 });
 
 test('theme root class toggles from dark to light', async () => {
-  renderAt(fixtureView());
+  renderAt(await fixtureView());
   await shown();
   expect(document.querySelector(`.${CSS.escape(darkTheme)}`)).not.toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Theme' }));
@@ -296,14 +303,20 @@ test('need you shows factory approve and has no button', async () => {
   });
   log.close();
   const reader = track(openEventLogReadOnly({ env: sb.env }));
-  renderAt(readListView({ reader, env: sb.env, nowMs: NOW_MS }));
+  renderAt(await readListView({
+    reader,
+    env: sb.env,
+    nowMs: NOW_MS,
+    nowIso: NOW,
+    processTable: createFakeProcessTable(),
+  }));
   const region = await screen.findByRole('region', { name: 'Need you' });
   expect(region.textContent).toContain('factory approve');
   expect(region.querySelector('button')).toBeNull();
 });
 
 test('active tile shows the one phase run', async () => {
-  renderAt(fixtureView());
+  renderAt(await fixtureView());
   const active = await screen.findByRole('region', { name: 'Active' });
   expect(active.textContent).toContain('1');
   expect(active.textContent).toContain('building');
@@ -341,15 +354,31 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
   writeTicket(sb.env);
   log.close();
   const reader = track(openEventLogReadOnly({ env: sb.env }));
-  const view = readListView({ reader, env: sb.env, nowMs: NOW_MS });
+  const view = await readListView({
+    reader,
+    env: sb.env,
+    nowMs: NOW_MS,
+    nowIso: NOW,
+    processTable: createFakeProcessTable(),
+  });
   const run = await runCapture(['inspect'], {
     commands: { inspect: createInspectCommand({ deps: createFakeDeps({ start: NOW_MS }) }) },
   });
   expect(run.exitCode, run.stderr).toBe(0);
   const server = openInspectServers[0];
   if (!server) throw new Error('inspect did not listen');
-  const body = await httpGet(listenInfo(server).port, '/api/list');
-  expect(body).toEqual(view);
+  const port = listenInfo(server).port;
+  const body = await httpGet(port, '/api/list');
+  expect(body).toEqual({
+    ...view,
+    server: {
+      host: '127.0.0.1',
+      port,
+      factory_version: '0.1.0',
+      db_schema_version: 1,
+      poll_interval_ms: 1000,
+    },
+  });
   renderAt(body);
   const week = await screen.findByRole('region', { name: '7 days' });
   expect(week.textContent).toContain('2');
@@ -358,7 +387,7 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
 });
 
 test('search FE-102 leaves FE-102', async () => {
-  const router = renderAt(fixtureView());
+  const router = renderAt(await fixtureView());
   await shown();
   fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: 'FE-102' } });
   expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-102']);
@@ -367,7 +396,7 @@ test('search FE-102 leaves FE-102', async () => {
 });
 
 test('flow and status filters write and read the runs hash', async () => {
-  const body = fixtureView();
+  const body = await fixtureView();
   window.location.hash = '#/runs';
   stubList(body);
   const router = createHashRouter(routes);
