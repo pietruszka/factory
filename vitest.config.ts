@@ -1,6 +1,8 @@
+import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  plugins: [vanillaExtractPlugin()],
   test: {
     // Build output and the to-do sample's own pack inputs (it has its own tests) are never test sources.
     exclude: [...configDefaults.exclude, 'dist/**', 'scripts/sandbox/todo-app/**', 'test/inspect/run-list.browser.test.ts'],

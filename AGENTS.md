@@ -18,6 +18,7 @@ Instructions for coding agents working **on this repository**. This is not the p
 | Config, event log, run folder, run state | `src/config/`, `src/event-log/`, `src/run-folder/`, `src/run-state/` |
 | Worker runtime, adapters, worktree, write-scope, cost | matching folders under `src/` |
 | Tests | `test/` (L3 under `test/l3/`) |
+| Inspector page | `ui/` |
 | Docs (VitePress, base `/factory/`) | `docs/` |
 | Docs PWA (manifest, worker, icons) | `docs/public/`, `docs/.vitepress/pwa.ts`, `scripts/render-icons.mjs` |
 | Project agent skills | `.agents/skills/` |
@@ -45,6 +46,19 @@ Instructions for coding agents working **on this repository**. This is not the p
 - `D-`, `P-`, `NFR-` and `ADR-` numbers are never renumbered or reused. The index records the ones this repo cites ([docs/reference/decisions.md](docs/reference/decisions.md)).
 - The docs service worker only deletes caches named `factory-*`. Leave `kb-wiki-*` and every other cache on the origin. `npm run docs:dev` must not register the worker.
 
+## Inspector UI
+
+The page in `ui/` is the inspector.
+
+- `ui/routes.tsx` is the route table. It mounts the query client from `ui/query-client.ts` through `Providers`.
+- `ui/app.tsx` exports `AppWrapper`. It owns the theme class and the nav. A view does not.
+- `ui/hooks/` is the only place that calls `fetch`. Each request is a React Query hook.
+- A screen is `ui/views/<name>/<name>.tsx` plus `<name>.css.ts` beside it.
+- `ui/theme.css.ts` is tokens and document resets only. It exports `vars`. Token values are copied from [design/inspector/README.md](design/inspector/README.md). Do not add another colour file.
+- Relative imports in `ui/` and `test/inspect/**/*.tsx` omit the extension. `src/` and `test/**/*.ts` keep `.js` because `NodeNext` requires the emitted filename.
+
+Do not call `fetch` in a component, and do not call React Query outside `ui/hooks/`. View styles use `vars` from `ui/theme.css.ts`. Hook tests use the exported `Providers` and the MSW server from `test/support/msw.ts`. A run `status` is `RunStatus | null` from `src/event-log/schema.ts`. Do not import `src/inspect/` into `ui/`. That folder uses `node:sqlite`.
+
 ## Definition of done
 
 1. `npm run check`
@@ -57,7 +71,7 @@ Use the project skills under `.agents/skills/` when they match the task:
 - `factory-change` — modules, ports, CLI shape
 - `factory-test` — isolation, fakes, L3
 - `factory-docs` — VitePress sync
-
+- `factory-ui` — inspector page under `ui/`
 
 ## Ponytail
 

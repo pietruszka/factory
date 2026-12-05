@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { formatUsd } from '../cost/format.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
+import { RUN_STATUSES, type RunStatus } from '../event-log/schema.js';
 import { jsonText } from '../platform/json.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { PHASES } from '../run-state/transition.js';
@@ -19,7 +20,7 @@ type SqlRow = Record<string, SQLOutputValue>;
 interface ListRun {
   ticket: string | null;
   flow: string | null;
-  status: string | null;
+  status: RunStatus | null;
   summary: string | null;
   cost: string;
   duration: string;
@@ -32,7 +33,7 @@ interface ListRun {
 export interface ListView {
   schema_version: 1;
   runs: ListRun[];
-  active: { count: number; status?: string | null; step?: string | null; ticket?: string | null };
+  active: { count: number; status?: RunStatus | null; step?: string | null; ticket?: string | null };
   week: { count: number; cost: string };
 }
 
@@ -54,7 +55,12 @@ function asNumber(value: SQLOutputValue | undefined): number | null {
   return big.success ? Number(big.data) : null;
 }
 
-function isPhase(status: string): boolean {
+function asStatus(value: SQLOutputValue | undefined): RunStatus | null {
+  const parsed = z.enum(RUN_STATUSES).safeParse(asText(value));
+  return parsed.success ? parsed.data : null;
+}
+
+function isPhase(status: RunStatus): boolean {
   for (const phase of PHASES) {
     if (phase === status) return true;
   }
@@ -180,14 +186,14 @@ export function readListView({ reader, env, nowMs }: ReadListViewOptions): ListV
   ));
 
   const listed: ListRun[] = [];
-  const phase: Array<{ status: string | null; ticket: string | null; runId: string }> = [];
+  const phase: Array<{ status: RunStatus; ticket: string | null; runId: string }> = [];
   const weekTotals: RunCostTotals[] = [];
   let weekCount = 0;
   for (const row of runs) {
     const runId = asText(row.run_id) ?? '';
     const ticket = asText(row.ticket);
     const repo = asText(row.repo);
-    const status = asText(row.status);
+    const status = asStatus(row.status);
     const lastEventAt = asText(row.last_event_at);
     const snapshot = repo !== null && ticket !== null ? readTicketSnapshot({ env, repo, ticket }) : undefined;
     listed.push({

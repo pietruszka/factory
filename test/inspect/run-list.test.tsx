@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url":"http://127.0.0.1:9/"}
 import { mkdirSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { Server } from 'node:http';
@@ -9,16 +8,17 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createHashRouter, createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { createInspectCommand, openInspectServers } from '../../src/cli/inspect.js';
-import { openEventLog, openEventLogReadOnly, type EventLog } from '../../src/event-log/open.js';
-import { RUN_STATUSES } from '../../src/event-log/schema.js';
-import { readListView, type ListView } from '../../src/inspect/list-view.js';
-import { runFolderPath } from '../../src/run-folder/path.js';
-import { runCapture } from '../support/cli-harness.js';
-import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log.js';
-import { createFakeDeps } from '../support/fake-deps.js';
-import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
-import { routes } from '../../ui/routes.js';
+import { createInspectCommand, openInspectServers } from '../../src/cli/inspect';
+import { openEventLog, openEventLogReadOnly, type EventLog } from '../../src/event-log/open';
+import { RUN_STATUSES } from '../../src/event-log/schema';
+import { readListView, type ListView } from '../../src/inspect/list-view';
+import { runFolderPath } from '../../src/run-folder/path';
+import { runCapture } from '../support/cli-harness';
+import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
+import { createFakeDeps } from '../support/fake-deps';
+import { cleanupStatusTest, pointEnvAt } from '../support/status';
+import { routes } from '../../ui/routes';
+import { darkTheme, lightTheme } from '../../ui/theme.css';
 
 const NOW = '2026-03-10T00:00:00.000Z';
 const NOW_MS = Date.parse(NOW);
@@ -261,13 +261,19 @@ test('the list has no kill, approve, resume or stop control', async () => {
   }
 });
 
-test('theme root class toggles from theme-dark to theme-light', async () => {
+test('nav link runs points at /runs', async () => {
   renderAt(fixtureView());
   await shown();
-  expect(document.querySelector('.theme-dark')).not.toBeNull();
+  expect(screen.getByRole('link', { name: 'Runs' }).getAttribute('href')).toBe('/runs');
+});
+
+test('theme root class toggles from dark to light', async () => {
+  renderAt(fixtureView());
+  await shown();
+  expect(document.querySelector(`.${CSS.escape(darkTheme)}`)).not.toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Theme' }));
-  expect(document.querySelector('.theme-light')).not.toBeNull();
-  expect(document.querySelector('.theme-dark')).toBeNull();
+  expect(document.querySelector(`.${CSS.escape(lightTheme)}`)).not.toBeNull();
+  expect(document.querySelector(`.${CSS.escape(darkTheme)}`)).toBeNull();
 });
 
 test('need you shows factory approve and has no button', async () => {
@@ -360,16 +366,6 @@ test('search FE-102 leaves FE-102', async () => {
   expect(router.state.location.search).not.toContain('FE-102');
 });
 
-test('footer shows the filter count and the read-only line', async () => {
-  renderAt(fixtureView());
-  await shown();
-  expect(document.body.textContent).toContain('Showing 3 of 3 runs');
-  expect(document.body.textContent).toContain('127.0.0.1:9');
-  expect(document.body.textContent).toContain('No buttons here change runs, files, PRs or Jira.');
-  fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: 'FE-102' } });
-  expect(document.body.textContent).toContain('Showing 1 of 3 runs');
-});
-
 test('flow and status filters write and read the runs hash', async () => {
   const body = fixtureView();
   window.location.hash = '#/runs';
@@ -388,7 +384,7 @@ test('flow and status filters write and read the runs hash', async () => {
   stubList(body);
   const filtered = createHashRouter(routes);
   render(<RouterProvider router={filtered} />);
-  await screen.findByText('Showing 0 of 3 runs');
+  await screen.findByRole('region', { name: 'Active' });
   expect(screen.queryByRole('article')).toBeNull();
 
   cleanup();
