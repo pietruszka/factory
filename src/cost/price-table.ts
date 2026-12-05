@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { isJsonRecord, jsonFinite, type JsonValue } from '../platform/json.js';
 
 interface ModelPrice {
@@ -99,6 +101,40 @@ export function normalizeUsageTokens(usage: JsonValue): NormalizedUsageTokens | 
     cacheReadTokens,
     cacheWriteTokens,
   };
+}
+
+/** Present token and context columns. A missing component is omitted, not stored as 0. Reasoning is not folded into output. */
+export interface ReportedUsageColumns {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  reasoning_tokens?: number;
+  context_used?: number;
+  context_window?: number;
+}
+
+/** Columns for a priced usage row. Present finite counts only. Does not fold reasoning into output or turn a missing count into 0. */
+export function reportedUsageColumns(usage: JsonValue): ReportedUsageColumns {
+  if (!isJsonRecord(usage)) return {};
+  const cache = isJsonRecord(usage.cache) ? usage.cache : {};
+  const columns: ReportedUsageColumns = {};
+  const input = toFiniteNumber(usage.inputTokens) ?? toFiniteNumber(usage.input);
+  const output = toFiniteNumber(usage.outputTokens) ?? toFiniteNumber(usage.output);
+  const reasoning = toFiniteNumber(usage.reasoningTokens) ?? toFiniteNumber(usage.reasoning);
+  const cacheRead = toFiniteNumber(usage.cacheReadTokens) ?? toFiniteNumber(cache.read) ?? toFiniteNumber(cache.input);
+  const cacheWrite = toFiniteNumber(usage.cacheWriteTokens) ?? toFiniteNumber(cache.write) ?? toFiniteNumber(cache.output);
+  if (input !== undefined) columns.input_tokens = input;
+  if (output !== undefined) columns.output_tokens = output;
+  if (reasoning !== undefined) columns.reasoning_tokens = reasoning;
+  if (cacheRead !== undefined) columns.cache_read_tokens = cacheRead;
+  if (cacheWrite !== undefined) columns.cache_write_tokens = cacheWrite;
+  const contextCount = z.number().int().nonnegative();
+  const used = contextCount.safeParse(usage.context_used);
+  const window = contextCount.safeParse(usage.context_window);
+  if (used.success) columns.context_used = used.data;
+  if (window.success) columns.context_window = window.data;
+  return columns;
 }
 
 function needsKnownRate(tokens: number, rate: number | null): boolean {

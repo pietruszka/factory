@@ -1,6 +1,8 @@
+import { isJsonValue } from '../platform/json.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import type { StepResult } from '../worker-runtime/types.js';
 import { checkCaps, MINUTE_MS, wallClock, type WallClock } from './caps.js';
+import { reportedUsageColumns } from './price-table.js';
 import { normaliseUsage } from './usage.js';
 import type { CostOptions } from './types.js';
 
@@ -39,6 +41,7 @@ export function recordUsage(
 ): boolean {
   const outcome = normaliseUsage({ result, model: step.model, rateTable: cost.rateTable, expectedUsage: cost.expectedUsage });
   if (outcome.kind === 'priced') {
+    const usage = isJsonValue(result.usage) ? result.usage : null;
     context.log.appendEvent({
       run_id: step.runId,
       type: 'usage',
@@ -48,6 +51,7 @@ export function recordUsage(
       model: step.model,
       cost_usd: outcome.costUsd,
       usage_source: outcome.usageSource,
+      ...reportedUsageColumns(usage),
     });
   }
   if (outcome.kind !== 'missing' || result.exitReason !== 'ok') {
