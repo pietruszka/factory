@@ -8,6 +8,7 @@ import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { PHASES } from '../run-state/transition.js';
 import { removeWorktree } from '../worktree/remove.js';
 import { runGit } from '../worktree/git.js';
 import { realPathInside } from './confine.js';
@@ -22,7 +23,12 @@ export interface RetentionRun {
   repo: string;
   ticket: string;
   ended_at: string | null;
+  /** Stored `runs.status`. A phase still needs its folder and worktree; any other status does not. */
+  status: string;
 }
+
+/** True when `status` is a phase (`preflight` through `opening_pr`). Stopped statuses are not. */
+export const isActiveRun = (status: string): boolean => PHASES.some((phase) => phase === status);
 
 type Outcome = Pick<RetentionResult, 'worktrees_removed' | 'worktrees_skipped'>;
 
@@ -119,14 +125,28 @@ function checkoutOf(env: NodeJS.ProcessEnv, path: string): { repoPath: string } 
   return existsSync(join(repoPath, '.git')) ? { repoPath } : { missing: `The work-repo checkout ${repoPath} is not there.` };
 }
 
+/** True when a newer run still has this worktree path and still needs it (a phase, or not past 7 days). */
+async function newerNeedsWorktree(options: ApplyRetentionOptions, path: string, newer: readonly RetentionRun[]): Promise<boolean> {
+  for (const other of newer) {
+    const otherPath = recordedWorktree(options.reader, other.run_id);
+    if (otherPath === undefined || !samePath(otherPath, path)) continue;
+    if (isActiveRun(other.status)) return true;
+    const verdict = await worktreeDue(options, other, otherPath);
+    if (!verdict.due) return true;
+  }
+  return false;
+}
+
 /**
  * Removes the run's worktree when it is past its limit, through `removeWorktree`. Never deletes by hand: a
- * worktree that cannot be removed that way is reported as skipped, with what to do next.
+ * worktree that cannot be removed that way is reported as skipped, with what to do next. A run in a phase,
+ * and a path a newer run still needs, are left with no skip line.
  */
-export async function retainWorktree(options: ApplyRetentionOptions, run: RetentionRun): Promise<Outcome> {
+export async function retainWorktree(options: ApplyRetentionOptions, run: RetentionRun, newer: readonly RetentionRun[]): Promise<Outcome> {
   const { env, deps, log, reader } = options;
   const path = recordedWorktree(reader, run.run_id);
   if (path === undefined || !existsSync(join(path, '.git'))) return none();
+  if (isActiveRun(run.status) || (await newerNeedsWorktree(options, path, newer))) return none();
 
   const skip = (reason: string, next: string): Outcome => ({
     worktrees_removed: [],

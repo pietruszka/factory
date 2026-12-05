@@ -39,6 +39,7 @@ function render(result: RetentionResult, disk: string): string {
 /**
  * `factory clean`: applies the retention policy to every run in the event log (worktrees 7 days after a merge or
  * an abandon, artifacts 30 days after the run ended), then prints what it removed and the disk use per area.
+ * A shared path a newer run still needs is left, and so is the folder and worktree of a run still in a phase.
  * Starts no agent and deletes no event row. A home with no event log has nothing to clean and is not created.
  */
 export function createCleanCommand(options: Partial<CleanCommandOptions> = {}): CommandDef {

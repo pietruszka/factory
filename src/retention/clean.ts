@@ -42,12 +42,13 @@ export interface RetentionResult {
  * abandon (ADR-014), and ticket.json, prompts and evidence more than 30 days after the run ended. Ages come
  * from `deps.now()` against db and code-host timestamps only. Event rows are never deleted.
  *
- * Each run is judged on its own `ended_at`, latest outcome and latest `draft_pr`. Runs of one ticket can share
- * a worktree path and a run folder: whatever an earlier run already removed is simply gone for the next one.
+ * Each run is judged on its own `ended_at`, latest outcome and latest `draft_pr`. A shared run folder (same
+ * repo and ticket) or a shared recorded worktree path is left when a newer run still needs it. Newer is later
+ * in `started_at`, `rowid` order. A run in a phase keeps its own folder and worktree.
  */
 export async function applyRetention(options: ApplyRetentionOptions): Promise<RetentionResult> {
   const runs = options.reader
-    .query('SELECT run_id, repo, ticket, ended_at FROM runs ORDER BY started_at, rowid')
+    .query('SELECT run_id, repo, ticket, status, ended_at FROM runs ORDER BY started_at, rowid')
     .map((row): RetentionRun => {
       const endedText = jsonText.safeParse(row.ended_at);
       const endedNumber = jsonNumber.safeParse(row.ended_at);
@@ -55,16 +56,19 @@ export async function applyRetention(options: ApplyRetentionOptions): Promise<Re
         run_id: String(row.run_id),
         repo: String(row.repo),
         ticket: String(row.ticket),
+        status: String(row.status),
         ended_at: endedText.success ? endedText.data : endedNumber.success ? String(endedNumber.data) : null,
       };
     });
 
   const result: RetentionResult = { worktrees_removed: [], worktrees_skipped: [], artifacts_deleted: [] };
-  for (const run of runs) {
-    const worktree = await retainWorktree(options, run);
+  for (const [index, run] of runs.entries()) {
+    // shortcut: a newer run that is itself past the age can still delete a path an older unexpired run needs; upgrade when a later run of a ticket can end before an earlier one.
+    const newer = runs.slice(index + 1);
+    const worktree = await retainWorktree(options, run, newer);
     result.worktrees_removed.push(...worktree.worktrees_removed);
     result.worktrees_skipped.push(...worktree.worktrees_skipped);
-    const artifacts = retainArtifacts(options, run);
+    const artifacts = retainArtifacts(options, run, newer);
     if (artifacts !== undefined) result.artifacts_deleted.push(artifacts);
   }
   return result;

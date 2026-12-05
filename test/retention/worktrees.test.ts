@@ -2,12 +2,20 @@ import { existsSync, mkdirSync, renameSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { DAY, retentionFixture } from '../support/retention.js';
+import { dataOf, DAY, retentionFixture } from '../support/retention.js';
 import { cleanupStatusTest } from '../support/status.js';
 import { makeTempHome } from '../support/temp-home.js';
 import { eventsOf } from '../support/worktree-fixture.js';
 
 afterEach(cleanupStatusTest);
+
+function shareWorktree(fx: ReturnType<typeof retentionFixture>, runId: string, path: string): void {
+  fx.log.appendEvent({
+    run_id: runId,
+    type: 'worktree_created',
+    payload: { path, base_commit: fx.repo.baseCommit, mode: 'linked' },
+  });
+}
 
 describe('worktree retention: only a merge or an abandoned outcome starts the 7 days', () => {
   test('a killed or budget run without an abandoned outcome keeps its worktree, however old', async () => {
@@ -93,7 +101,7 @@ describe('worktree retention: only a merge or an abandoned outcome starts the 7 
 });
 
 describe('worktree retention: every run is judged on its own', () => {
-  test('an older run whose pull request merged more than 7 days ago loses its worktree even when a newer run of the same ticket exists', async () => {
+  test('an older run whose pull request merged more than 7 days ago loses its worktree when the newer run of the same ticket has no worktree', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', pr: { number: 42, mergedAgoMs: 8 * DAY } });
     fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false, endedAgoMs: DAY });
@@ -105,7 +113,7 @@ describe('worktree retention: every run is judged on its own', () => {
     expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toHaveLength(1);
   });
 
-  test('an older run abandoned more than 7 days ago loses its worktree even when a newer run of the same ticket exists', async () => {
+  test('an older run abandoned more than 7 days ago loses its worktree when the newer run of the same ticket has no worktree', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', status: 'killed', outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }] });
     fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false });
@@ -116,7 +124,7 @@ describe('worktree retention: every run is judged on its own', () => {
     expect(existsSync(older.worktree)).toBe(false);
   });
 
-  test('two runs that record the same worktree path remove it once and the second finds it already gone', async () => {
+  test('two runs that record the same worktree path and are both abandoned more than 7 days ago remove it once, and the second finds it already gone', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', outcomes: [{ outcome: 'abandoned', agoMs: 9 * DAY }] });
     fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false, outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }] });
@@ -133,6 +141,104 @@ describe('worktree retention: every run is judged on its own', () => {
     expect(existsSync(older.worktree)).toBe(false);
     expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toHaveLength(1);
     expect(eventsOf(fx.reader, 'run-b', 'worktree_removed')).toEqual([]);
+  });
+});
+
+describe('worktree retention: a shared worktree stays while a newer run needs it', () => {
+  // `--json` leaves the human message on stderr, so `Nothing to clean.` is not on stdout.
+  test('when two runs record the same worktree path and the newer run is not past 7 days, factory clean leaves the worktree', async () => {
+    const fx = retentionFixture();
+    const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }] });
+    fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false });
+    shareWorktree(fx, 'run-b', older.worktree);
+    const rowsBefore = fx.eventRows();
+
+    const result = await fx.cleanCli(['--json']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(existsSync(older.worktree)).toBe(true);
+    expect(dataOf(result).worktrees_removed).toEqual([]);
+    expect(dataOf(result).artifacts_deleted).toEqual([]);
+    expect(dataOf(result).worktrees_skipped).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-b', 'worktree_removed')).toEqual([]);
+    expect(fx.codeHost.calls).toEqual([]);
+    expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
+    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+  });
+
+  test('when two runs record the same worktree path and only the older pull request merged more than 7 days ago, factory clean leaves the worktree and does not read the merge time', async () => {
+    const fx = retentionFixture();
+    const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', pr: { number: 42, mergedAgoMs: 8 * DAY } });
+    fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false });
+    shareWorktree(fx, 'run-b', older.worktree);
+    const rowsBefore = fx.eventRows();
+
+    const result = await fx.cleanCli(['--json']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(existsSync(older.worktree)).toBe(true);
+    expect(dataOf(result).worktrees_removed).toEqual([]);
+    expect(dataOf(result).artifacts_deleted).toEqual([]);
+    expect(dataOf(result).worktrees_skipped).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-b', 'worktree_removed')).toEqual([]);
+    expect(fx.codeHost.calls).toEqual([]);
+    expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
+    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+  });
+
+  test('when two runs record the same worktree path and the newer run is still building, factory clean leaves the worktree', async () => {
+    const fx = retentionFixture();
+    const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }] });
+    fx.seed({
+      runId: 'run-b',
+      ticket: 'FE-201',
+      worktree: false,
+      status: 'building',
+      outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }],
+    });
+    shareWorktree(fx, 'run-b', older.worktree);
+    const rowsBefore = fx.eventRows();
+
+    const result = await fx.cleanCli(['--json']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(existsSync(older.worktree)).toBe(true);
+    expect(dataOf(result).worktrees_removed).toEqual([]);
+    expect(dataOf(result).worktrees_skipped).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-b', 'worktree_removed')).toEqual([]);
+    expect(fx.codeHost.calls).toEqual([]);
+    expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
+    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+  });
+
+  test('when two runs record the same worktree path and the newer run is killed and was abandoned more than 7 days ago, factory clean removes the worktree', async () => {
+    const fx = retentionFixture();
+    const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }] });
+    fx.seed({
+      runId: 'run-b',
+      ticket: 'FE-201',
+      worktree: false,
+      status: 'killed',
+      outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }],
+    });
+    shareWorktree(fx, 'run-b', older.worktree);
+    const rowsBefore = fx.eventRows();
+
+    const result = await fx.cleanCli(['--json']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(dataOf(result).worktrees_removed).toEqual([{ run_id: 'run-a', path: older.worktree }]);
+    expect(existsSync(older.worktree)).toBe(false);
+    expect(dataOf(result).worktrees_skipped).toEqual([]);
+    expect(eventsOf(fx.reader, 'run-a', 'worktree_removed').map((event) => event.payload)).toEqual([
+      { path: older.worktree, mode: 'linked' },
+    ]);
+    expect(eventsOf(fx.reader, 'run-b', 'worktree_removed')).toEqual([]);
+    expect(fx.codeHost.calls).toEqual([]);
+    expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
   });
 });
 
