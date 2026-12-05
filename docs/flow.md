@@ -5,7 +5,7 @@ description: Intended MVP flow of the Personal Software Factory. Only the CLI sh
 
 # End-to-end flow
 
-This is the MVP flow from the product requirements (draft v0.1, 14 November 2026). This repository does not contain the CLI, the run folders, or the inspector. Commands and paths below are the ones in those requirements.
+This is the MVP flow from the product requirements (draft v0.1, 14 November 2026). This page is the requirements. The factory command, the run folders and `factory inspect` are in this repository. Commands and paths below are the ones in those requirements.
 
 1. [Overview](#overview)
 2. [Actors and components](#actors-and-components)
@@ -439,7 +439,7 @@ Every event is a row in `factory.db` with run id, role, model, step, start, end,
 
 `factory clean` applies two fixed rules. A worktree is removed more than 7 days after its pull request merged or the run was abandoned. `ticket.json`, `prompts/` and `evidence/` are deleted more than 30 days after the run ended (`ended_at`). `report.md`, `plan.md` and the event rows are kept. It takes no `--older-than` flag, and nothing runs it on a schedule: it applies the rules when you run it.
 
-`factory inspect` serves a read-only UI on localhost. It reads the event log and the run folders. It has no control that changes a run, a file, a PR, or Jira, and it is not reachable from other machines.
+`factory inspect` serves the UI from the factory install on `127.0.0.1`, answers GET and HEAD only, prints the URL it bound, and does not change a run, a file, a PR or Jira.
 
 ```mermaid
 flowchart TB

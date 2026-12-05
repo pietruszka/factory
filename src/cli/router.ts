@@ -13,6 +13,7 @@ import { planCommand } from './plan.js';
 import { resumeCommand } from './resume.js';
 import { reviseCommand } from './revise.js';
 import { runCommand } from './run.js';
+import { inspectCommand } from './inspect.js';
 import { statusCommand } from './status.js';
 
 type ParsedValues = ReturnType<typeof parseArgs>['values'];
@@ -103,6 +104,7 @@ export const defaultCommands: CommandTable = {
   revise: reviseCommand,
   resume: resumeCommand,
   status: statusCommand,
+  inspect: inspectCommand,
   outcome: outcomeCommand,
   help: {
     description: 'Show this help.',

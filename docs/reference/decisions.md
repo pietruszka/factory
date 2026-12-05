@@ -10,6 +10,7 @@ Every `D-`, `P-`, `NFR-` and `ADR-` number cited under `docs/`, `src/` or `AGENT
 | Number | Cited as | Pages |
 | --- | --- | --- |
 | ADR-007 | At most two runs may be active at once. A second is allowed only when its paths cannot overlap the first. There is no queue. | [Architecture](/architecture), [End-to-end flow](/flow) |
+| ADR-010 | The inspector binds `127.0.0.1` only. SSE and websockets are later. | [factory inspect](/reference/inspect) |
 | ADR-014 | A worktree goes 7 days after the merge or the abandon. Large artifacts go 30 days after the run ended. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | D-6 | Headless image input on Cursor agent is still open. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | D-15 | The private sibling of a factory home is `<home>-private`, next to the home. | [Architecture](/architecture), [End-to-end flow](/flow) |
@@ -42,6 +43,7 @@ Every `D-`, `P-`, `NFR-` and `ADR-` number cited under `docs/`, `src/` or `AGENT
 | P-5 | There is no queue when a run cannot start. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | P-8 | The install method is `npm link` of the package built from this repo. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | P-9 | `--json` is one envelope, with `exit_code` and `next_command`. | [Architecture](/architecture), [End-to-end flow](/flow) |
+| P-10 | The inspector serves static files from the built UI directory. | [factory inspect](/reference/inspect) |
 | P-14 | Clock, timers, ids and randomness go through `Deps`. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | P-22 | Resuming a live Cursor, OpenCode or Copilot session is not in this tree. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | P-23 | Exit codes are 0 ok, 1 needs attention, 2 refused, 3 breach, 4 internal. | [Architecture](/architecture), [End-to-end flow](/flow) |
