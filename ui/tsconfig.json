@@ -16,5 +16,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["./**/*.ts", "./**/*.tsx", "../test/inspect/run-list.test.tsx"]
+  "include": ["./**/*.ts", "./**/*.tsx", "../test/inspect/**/*.tsx"]
 }
