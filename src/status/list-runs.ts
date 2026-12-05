@@ -7,6 +7,7 @@ import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { PHASES } from '../run-state/transition.js';
+import { costByRun, hasLiveProcess, statusCost } from './run-facts.js';
 
 /** One run as `factory status` shows it. */
 export interface StatusRow {
@@ -114,12 +115,6 @@ function currentStep(stepRows: readonly Row[]): string | null {
   return (steps.find(([, { status }]) => status !== 'done') ?? steps.at(-1))?.[0] ?? null;
 }
 
-/** The summed cost of a run's events, or nothing when no event carries one. Anything not reported counts as estimated. */
-function cost(row: Row | undefined): Pick<StatusRow, 'cost_usd' | 'cost_source'> {
-  if (row === undefined || Number(row.n) === 0) return {};
-  return { cost_usd: Number(row.usd), cost_source: Number(row.reported) === Number(row.n) ? 'reported' : 'estimated' };
-}
-
 /** The rule and next action of a run from its `route` event, or its latest `run_stop` that is still the run status. */
 function routeNotes(reader: EventLogReadOnly, runId: string, status: string): Pick<StatusRow, 'rule' | 'next'> {
   const events = reader.query(
@@ -157,14 +152,6 @@ function outcomeNotes(reader: EventLogReadOnly, runId: string): Pick<StatusRow, 
   return row.reason === null ? { outcome: String(row.outcome) } : { outcome: String(row.outcome), outcome_reason: String(row.reason) };
 }
 
-/** True when some un-ended process row of the run still runs the command it was recorded with. */
-async function hasLiveProcess(processTable: ProcessTable, rows: readonly Row[]): Promise<boolean> {
-  for (const row of rows) {
-    if (await processTable.stillMatches(Number(row.pid), String(row.command))) return true;
-  }
-  return false;
-}
-
 /**
  * Active runs (stored status is a phase) first, newest last event first, then the 10 most recent
  * finished runs. Reads only: a run whose process is gone is marked `stale` in the result, and its
@@ -186,14 +173,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
   const finished = runs.filter((run) => !active.includes(run)).slice(0, RECENT_RUNS);
   const shown = [...active, ...finished];
 
-  const costs = new Map(
-    reader
-      .query(
-        `SELECT run_id, SUM(cost_usd) AS usd, COUNT(cost_usd) AS n, SUM(usage_source = 'reported') AS reported
-           FROM events WHERE cost_usd IS NOT NULL GROUP BY run_id`,
-      )
-      .map((row) => [String(row.run_id), row]),
-  );
+  const costs = costByRun(reader);
   const steps = groupBy(reader.query('SELECT run_id, step, attempt, status FROM steps ORDER BY rowid'));
   const processes = groupBy(
     reader.query(`SELECT run_id, pid, command FROM processes WHERE ended_at IS NULL ORDER BY id`),
@@ -216,7 +196,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
       flow: String(run.flow),
       status: String(run.status),
       current_step: currentStep(steps.get(runId) ?? []),
-      ...cost(costs.get(runId)),
+      ...statusCost(costs.get(runId)),
       ...notes,
       ...shadow,
       ...outcome,

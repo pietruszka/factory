@@ -7,9 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import { loadGlobalConfig } from '../config/load.js';
-import { openEventLogReadOnly } from '../event-log/open.js';
+import { openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.js';
+import { readEvents, readRun, readRunList } from '../inspect/read.js';
 import { refused } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
 import type { CommandDef } from './router.js';
 
 // SAFETY: createRequire loads the CJS express package, and this cast is the type @types/express gives that package.
@@ -21,6 +23,8 @@ export const openInspectServers: Server[] = [];
 export interface InspectCommandOptions {
   /** Directory of built UI files. Missing is fine: JSON routes still answer. */
   uiDir?: string;
+  /** Live-process check for `stale`. Tests pass a fake table. */
+  processTable?: ProcessTable;
 }
 
 const LOOPBACK = '127.0.0.1';
@@ -114,11 +118,10 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           next: 'Set inspector.host to 127.0.0.1.',
         });
       }
+      const processTable = options.processTable ?? createPosixProcessTable();
       const { dbPath } = resolveFactoryPaths(process.env);
-      if (existsSync(dbPath)) {
-        const reader = openEventLogReadOnly({ env: process.env });
-        reader.close();
-      }
+      let reader: EventLogReadOnly | undefined;
+      if (existsSync(dbPath)) reader = openEventLogReadOnly({ env: process.env });
 
       const app = express();
       app.disable('x-powered-by');
@@ -129,15 +132,41 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         }
         next();
       });
-      // shortcut: those three JSON bodies stay empty until FAC-105; this story does not call listRuns.
-      app.get('/api/runs', (_req, res) => {
-        res.json({ schema_version: 1, runs: [] });
+      app.get('/api/runs', (_req, res, next) => {
+        if (reader === undefined) {
+          res.json({ schema_version: 1, runs: [] });
+          return;
+        }
+        void readRunList({ reader, processTable }).then((body) => {
+          res.json(body);
+        }, next);
       });
-      app.get('/api/runs/:id/events', (_req, res) => {
-        res.json({ schema_version: 1, events: [] });
+      app.get('/api/runs/:id/events', (req, res) => {
+        if (reader === undefined) {
+          res.json({ schema_version: 1, events: [] });
+          return;
+        }
+        const id = z.string().min(1).safeParse(req.params.id);
+        if (!id.success) {
+          res.json({ schema_version: 1, events: [] });
+          return;
+        }
+        const since = z.string().optional().safeParse(req.query.since);
+        res.json(readEvents({ reader, runId: id.data, since: since.success ? since.data : 'nope' }));
       });
-      app.get('/api/runs/:id', (_req, res) => {
-        res.json({ schema_version: 1, run: null });
+      app.get('/api/runs/:id', (req, res, next) => {
+        if (reader === undefined) {
+          res.json({ schema_version: 1, run: null });
+          return;
+        }
+        const id = z.string().min(1).safeParse(req.params.id);
+        if (!id.success) {
+          res.json({ schema_version: 1, run: null });
+          return;
+        }
+        void readRun({ reader, processTable, runId: id.data }).then((body) => {
+          res.json(body);
+        }, next);
       });
       app.use((req, res, next) => {
         if (unsafePath(req.originalUrl || req.url)) {
@@ -154,6 +183,7 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
       });
 
       const server = createServer(app);
+      server.on('close', () => reader?.close());
       const boundPort = await listen(server, port);
       openInspectServers.push(server);
       return { message: `http://${LOOPBACK}:${boundPort}`, data: { host: LOOPBACK, port: boundPort } };
