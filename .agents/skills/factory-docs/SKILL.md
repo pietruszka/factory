@@ -30,6 +30,7 @@ Any user-visible or CLI/behaviour change → update the matching page under `doc
 | Test isolation / L3 | `docs/reference/testing.md` |
 | Tree / contributor entry | `docs/architecture.md`, `docs/index.md` “Current state”, `README.md` |
 | Sandbox agent loop | `docs/agent-runbook.md` |
+| Inspector page stack | `docs/reference/inspect.md` and the Inspector UI section of `AGENTS.md` |
 
 ## Check
 
