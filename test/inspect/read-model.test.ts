@@ -397,6 +397,10 @@ describe('inspect read model', () => {
           },
         ],
         gaps: [],
+        lanes: [
+          { source: 'event', id: 1, lane: null },
+          { source: 'step', step: 'implement', attempt: 1, lane: 'builder' },
+        ],
       },
     });
   });
