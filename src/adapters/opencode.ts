@@ -11,20 +11,24 @@ import {
   type StepResult,
 } from './step-result.js';
 
+interface OpenCodeCache {
+  read?: number;
+  write?: number;
+}
+
 interface OpenCodeUsage {
-  input: number;
-  output: number;
-  reasoning: number;
-  cache: { read: number; write: number };
+  input?: number;
+  output?: number;
+  reasoning?: number;
+  cache?: OpenCodeCache;
 }
 
 interface OpenCodeTokenTotals {
-  input: number;
-  output: number;
-  reasoning: number;
-  cacheRead: number;
-  cacheWrite: number;
-  hasAny: boolean;
+  input?: number;
+  output?: number;
+  reasoning?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
 }
 
 function toFiniteNumber(value: JsonValue | undefined): number | undefined {
@@ -32,46 +36,36 @@ function toFiniteNumber(value: JsonValue | undefined): number | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
+function addToken(total: number | undefined, value: number | undefined): number | undefined {
+  if (value === undefined) return total;
+  return (total ?? 0) + value;
+}
+
 function readStepTokens(tokens: JsonValue): OpenCodeTokenTotals {
-  if (!isJsonRecord(tokens)) {
-    return {
-      input: 0,
-      output: 0,
-      reasoning: 0,
-      cacheRead: 0,
-      cacheWrite: 0,
-      hasAny: false,
-    };
-  }
-
-  const tokenRecord = tokens;
-  const cache = isJsonRecord(tokenRecord.cache) ? tokenRecord.cache : {};
-
-  const inputValue = toFiniteNumber(tokenRecord.input);
-  const outputValue = toFiniteNumber(tokenRecord.output);
-  const reasoningValue = toFiniteNumber(tokenRecord.reasoning);
-  const cacheReadValue = toFiniteNumber(cache.read);
-  const cacheWriteValue = toFiniteNumber(cache.write);
-
-  const input = inputValue ?? 0;
-  const output = outputValue ?? 0;
-  const reasoning = reasoningValue ?? 0;
-  const cacheRead = cacheReadValue ?? 0;
-  const cacheWrite = cacheWriteValue ?? 0;
-
+  if (!isJsonRecord(tokens)) return {};
+  const cache = isJsonRecord(tokens.cache) ? tokens.cache : {};
   return {
-    input,
-    output,
-    reasoning,
-    cacheRead,
-    cacheWrite,
-    hasAny:
-      inputValue !== undefined ||
-      outputValue !== undefined ||
-      reasoningValue !== undefined ||
-      cacheReadValue !== undefined ||
-      cacheWriteValue !== undefined,
+    input: toFiniteNumber(tokens.input),
+    output: toFiniteNumber(tokens.output),
+    reasoning: toFiniteNumber(tokens.reasoning),
+    cacheRead: toFiniteNumber(cache.read),
+    cacheWrite: toFiniteNumber(cache.write),
   };
+}
+
+function usageFromTotals(totals: OpenCodeTokenTotals): OpenCodeUsage | undefined {
+  const usage: OpenCodeUsage = {};
+  if (totals.input !== undefined) usage.input = totals.input;
+  if (totals.output !== undefined) usage.output = totals.output;
+  if (totals.reasoning !== undefined) usage.reasoning = totals.reasoning;
+  const cache: OpenCodeCache = {};
+  if (totals.cacheRead !== undefined) cache.read = totals.cacheRead;
+  if (totals.cacheWrite !== undefined) cache.write = totals.cacheWrite;
+  if (totals.cacheRead !== undefined || totals.cacheWrite !== undefined) usage.cache = cache;
+  if (usage.input === undefined && usage.output === undefined && usage.reasoning === undefined && usage.cache === undefined) {
+    return undefined;
+  }
+  return usage;
 }
 
 export function parseOpenCodeStepResult(input: JsonValue, modelId?: string): StepResult {
@@ -92,7 +86,6 @@ export function parseOpenCodeStepResult(input: JsonValue, modelId?: string): Ste
   const raw = parsedRaw.data;
   const baseStatus = statusFromExit(raw);
   let status: StepResult['status'] = baseStatus;
-  let usage: OpenCodeUsage | undefined;
   // Text is tracked per step: multi-step runs (e.g. cursor-acp/ tool calls) emit tool-call JSON as
   // text in earlier steps, so the result text is the last step that produced any text.
   let text = '';
@@ -104,14 +97,7 @@ export function parseOpenCodeStepResult(input: JsonValue, modelId?: string): Ste
   let sawStepFinish = false;
   let totalCost = 0;
   let hasCost = false;
-  const usageTotals: OpenCodeTokenTotals = {
-    input: 0,
-    output: 0,
-    reasoning: 0,
-    cacheRead: 0,
-    cacheWrite: 0,
-    hasAny: false,
-  };
+  const usageTotals: OpenCodeTokenTotals = {};
 
   const lines = raw.stdout
     .split('\n')
@@ -161,12 +147,11 @@ export function parseOpenCodeStepResult(input: JsonValue, modelId?: string): Ste
         sawStepFinish = true;
         if (part.tokens !== undefined) {
           const stepTokens = readStepTokens(part.tokens);
-          usageTotals.input += stepTokens.input;
-          usageTotals.output += stepTokens.output;
-          usageTotals.reasoning += stepTokens.reasoning;
-          usageTotals.cacheRead += stepTokens.cacheRead;
-          usageTotals.cacheWrite += stepTokens.cacheWrite;
-          usageTotals.hasAny = usageTotals.hasAny || stepTokens.hasAny;
+          usageTotals.input = addToken(usageTotals.input, stepTokens.input);
+          usageTotals.output = addToken(usageTotals.output, stepTokens.output);
+          usageTotals.reasoning = addToken(usageTotals.reasoning, stepTokens.reasoning);
+          usageTotals.cacheRead = addToken(usageTotals.cacheRead, stepTokens.cacheRead);
+          usageTotals.cacheWrite = addToken(usageTotals.cacheWrite, stepTokens.cacheWrite);
         }
         const parsedCost = toFiniteNumber(part.cost);
         if (parsedCost !== undefined) {
@@ -192,17 +177,7 @@ export function parseOpenCodeStepResult(input: JsonValue, modelId?: string): Ste
   if (hasCost) {
     cost = totalCost;
   }
-  if (usageTotals.hasAny) {
-    usage = {
-      input: usageTotals.input,
-      output: usageTotals.output,
-      reasoning: usageTotals.reasoning,
-      cache: {
-        read: usageTotals.cacheRead,
-        write: usageTotals.cacheWrite,
-      },
-    };
-  }
+  const usage = usageFromTotals(usageTotals);
 
   return finalizeStepResult(
     withEstimatedCost(
