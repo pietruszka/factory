@@ -41,7 +41,7 @@
     "oxlint-tsgolint": "7.0.2009",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
-    "vite": "6.4.6",
+    "vite": "8.4.1",
     "vitepress": "1.6.4",
     "vitepress-plugin-mermaid": "2.0.17",
     "vitest": "5.1.2"
