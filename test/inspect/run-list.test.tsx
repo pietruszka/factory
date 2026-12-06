@@ -26,7 +26,6 @@ import { darkTheme, lightTheme } from '../../ui/theme.css';
 
 const NOW = '2026-03-10T00:00:00.000Z';
 const NOW_MS = Date.parse(NOW);
-const LANES = ['router', 'planner', 'builder', 'gates', 'verifiers', 'reviewer'] as const;
 const DASH = '\u2013';
 
 const VARIANTS: Record<(typeof RUN_STATUSES)[number], string> = {
@@ -274,36 +273,45 @@ test('lists FE-103, FE-101, FE-102 with the fixture card text', async () => {
   const [first, second, third] = articles;
   expect(first?.textContent).toContain('E');
   expect(first?.textContent).toContain('passed');
-  expect(first?.textContent).toContain('$1.00 reported');
+  expect(first?.textContent).toContain('$1.00');
+  expect(first?.textContent).toContain('reported');
   expect(first?.textContent).toContain('1h 0m 0s');
-  expect(first?.textContent).toContain('1050');
+  expect(first?.textContent).toContain('1.05k');
   expect(second?.textContent).toContain('A');
   expect(second?.textContent).toContain('building');
-  expect(second?.textContent).toContain('$0.25 est.');
+  expect(second?.textContent).toContain('$0.25');
+  expect(second?.textContent).toContain('est.');
   expect(second?.textContent).toContain('72h 0m 0s');
   expect(second?.textContent).toContain(DASH);
   expect(second?.textContent).toContain('Add list view');
   expect(third?.textContent).toContain('H');
   expect(third?.textContent).toContain('killed');
-  expect(third?.textContent).toContain('$5.00 reported');
+  expect(third?.textContent).toContain('$5.00');
+  expect(third?.textContent).toContain('reported');
   expect(third?.textContent).toContain('30s');
   expect(third?.textContent).toContain(DASH);
   for (const article of articles) {
-    for (const lane of LANES) expect(article.textContent).toContain(lane);
+    for (const label of ['router', 'planner', 'builder', 'gates', 'verify', 'review']) {
+      expect(article.textContent).toContain(label);
+    }
   }
 });
 
-test('status filter killed leaves FE-102', async () => {
+function chip(group: string, name: string): HTMLElement {
+  return within(screen.getByRole('group', { name: group })).getByRole('button', { name });
+}
+
+test('status filter stopped leaves FE-102', async () => {
   renderAt(await fixtureView());
   await shown();
-  fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'killed' } });
+  fireEvent.click(chip('Status', 'stopped'));
   expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-102']);
 });
 
 test('flow filter A leaves FE-101', async () => {
   renderAt(await fixtureView());
   await shown();
-  fireEvent.change(screen.getByRole('combobox', { name: 'Flow' }), { target: { value: 'A' } });
+  fireEvent.click(chip('Flow', 'A'));
   expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-101']);
 });
 
@@ -355,7 +363,7 @@ test('theme root class toggles from dark to light', async () => {
   expect(document.querySelector(`.${CSS.escape(darkTheme)}`)).toBeNull();
 });
 
-test('need you shows factory approve and has no button', async () => {
+test('need you counts the approval run and has no button', async () => {
   const sb = home();
   const log = openLog(sb);
   log.insertRun(runInput({
@@ -383,7 +391,8 @@ test('need you shows factory approve and has no button', async () => {
     processTable: createFakeProcessTable(),
   }));
   const region = await screen.findByRole('region', { name: 'Need you' });
-  expect(region.textContent).toContain('factory approve');
+  expect(region.textContent).toContain('1');
+  expect(region.textContent).toContain('approval 1 · needs_human 0');
   expect(region.querySelector('button')).toBeNull();
 });
 
@@ -392,8 +401,8 @@ test('active tile shows the one phase run', async () => {
   const active = await screen.findByRole('region', { name: 'Active' });
   expect(active.textContent).toContain('1');
   expect(active.textContent).toContain('building');
-  expect(active.textContent).toContain('implement');
   expect(active.textContent).toContain('FE-101');
+  expect(active.textContent).not.toContain('implement');
 
   cleanup();
   vi.unstubAllGlobals();
@@ -458,7 +467,8 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
   renderAt(body);
   const week = await screen.findByRole('region', { name: '7 days' });
   expect(week.textContent).toContain('2');
-  expect(week.textContent).toContain('$1.25 reported + est.');
+  expect(week.textContent).toContain('$1.25');
+  expect(week.textContent).toContain('reported + est.');
   expect(week.textContent).not.toContain('$5.00');
 });
 
@@ -479,9 +489,9 @@ test('flow and status filters write and read the runs hash', async () => {
   render(<RouterProvider router={router} />);
   await shown();
   expect(window.location.hash).toBe('#/runs');
-  fireEvent.change(screen.getByRole('combobox', { name: 'Flow' }), { target: { value: 'A' } });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'killed' } });
-  expect(window.location.hash).toBe('#/runs?flow=A&status=killed');
+  fireEvent.click(chip('Flow', 'A'));
+  fireEvent.click(chip('Status', 'stopped'));
+  expect(window.location.hash).toBe('#/runs?flow=A&status=stopped');
 
   cleanup();
   router.dispose();
@@ -504,10 +514,10 @@ test('flow and status filters write and read the runs hash', async () => {
   all.dispose();
 });
 
-function laneText(article: HTMLElement, name: string): string {
-  const item = within(article).getAllByRole('listitem').find((li) => li.textContent?.startsWith(name));
-  if (item === undefined) throw new Error(`missing lane ${name}`);
-  return item.textContent ?? '';
+function laneItem(article: HTMLElement, label: string): HTMLElement {
+  const item = within(article).getAllByRole('listitem').find((li) => li.textContent === label);
+  if (item === undefined) throw new Error(`missing lane ${label}`);
+  return item;
 }
 
 test('FE-101 shows repo, tier, start, duration, fix loops and the draft PR', async () => {
@@ -531,9 +541,9 @@ test('FE-101 shows repo, tier, start, duration, fix loops and the draft PR', asy
   const first = await screen.findByRole('article', { name: 'FE-101' });
   expect(first.textContent).toContain('example-frontend');
   expect(first.textContent).toContain('T1');
-  expect(first.textContent).toContain('17:02 \u00b7 9h ago');
+  expect(first.textContent).toContain('started 17:02 \u00b7 9h ago');
   expect(first.textContent).toContain('9m 12s');
-  expect(first.textContent).toContain('1 / 2');
+  expect(first.textContent).toContain('fix loops 1/2');
   expect(first.textContent).toContain('PR #214');
   const second = screen.getByRole('article', { name: 'FE-102' });
   expect(second.textContent).not.toContain('T1');
@@ -542,7 +552,7 @@ test('FE-101 shows repo, tier, start, duration, fix loops and the draft PR', asy
   expect(second.textContent).not.toMatch(/\d{2}:\d{2}/);
 });
 
-test('lane status is the word on that lane', async () => {
+test('lane bar state is on the lane', async () => {
   renderAt(listPayload([
     runCard({
       ticket: 'FE-301',
@@ -555,14 +565,39 @@ test('lane status is the word on that lane', async () => {
     }),
   ]));
   const first = await screen.findByRole('article', { name: 'FE-301' });
-  for (const name of LANES) expect(laneText(first, name)).toContain(name);
-  expect(laneText(first, 'router')).toContain('done');
-  expect(laneText(first, 'builder')).toContain('running');
-  for (const name of ['planner', 'gates', 'verifiers', 'reviewer'] as const) {
-    expect(laneText(first, name)).toContain('pending');
+  expect(laneItem(first, 'router').getAttribute('data-state')).toBe('done');
+  expect(laneItem(first, 'builder').getAttribute('data-state')).toBe('running');
+  for (const label of ['planner', 'gates', 'verify', 'review']) {
+    expect(laneItem(first, label).getAttribute('data-state')).toBe('pending');
   }
   const second = screen.getByRole('article', { name: 'FE-302' });
-  expect(laneText(second, 'gates')).toContain('failed');
+  expect(laneItem(second, 'gates').getAttribute('data-state')).toBe('failed');
+});
+
+test('flow F title is the PR and the ticket sits on the started line', async () => {
+  vi.setSystemTime(new Date('2026-03-10T02:02:00.000Z'));
+  renderAt(listPayload([
+    runCard({
+      ticket: 'FE-140',
+      flow: 'F',
+      started_at: '2026-03-09T17:02:00.000Z',
+      pr: { number: 213 },
+    }),
+  ]));
+  const card = await screen.findByRole('article', { name: 'FE-140' });
+  expect(within(card).getByRole('heading', { level: 2 }).textContent).toBe('PR #213');
+  expect(card.textContent).toContain('ticket FE-140');
+  expect(card.textContent).toContain('started 17:02 \u00b7 9h ago');
+});
+
+test('search PR 214 leaves that run', async () => {
+  renderAt(listPayload([
+    runCard({ ticket: 'FE-101', pr: { number: 214 } }),
+    runCard({ run_id: 'run-2', ticket: 'FE-102' }),
+  ]));
+  await shown();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: '214' } });
+  expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-101']);
 });
 
 test('status subline is budget, reason, live step, stale step, then next', async () => {
