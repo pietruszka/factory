@@ -10,6 +10,9 @@ import { server } from '../support/msw';
 const body = {
   schema_version: 1,
   runs: [{
+    run_id: 'run-1',
+    repo: null,
+    tier: null,
     ticket: 'FE-101',
     flow: 'A',
     status: 'passed',
@@ -18,11 +21,34 @@ const body = {
     duration: '30s',
     tokens: '\u2013',
     step: null,
+    attempt: null,
     next: null,
     last_event_at: '2026-03-08T00:00:00.000Z',
+    started_at: null,
+    stale: false,
+    reason: null,
+    cap_usd_effective: null,
+    spent_usd: null,
+    pr: null,
+    fix_loops: { count: 0, cap: null },
+    lanes: {
+      router: 'pending',
+      planner: 'pending',
+      builder: 'pending',
+      gates: 'pending',
+      verifiers: 'pending',
+      reviewer: 'pending',
+    },
   }],
   active: { count: 0 },
   week: { count: 0, cost: '\u2013' },
+  server: {
+    host: '127.0.0.1',
+    port: 4317,
+    factory_version: '0.1.0',
+    db_schema_version: 1,
+    poll_interval_ms: 1000,
+  },
 };
 
 test('useRunList returns runs from GET /api/list', async () => {

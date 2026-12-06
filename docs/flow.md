@@ -444,7 +444,7 @@ Every event is a row in `factory.db` with run id, role, model, step, start, end,
 ```mermaid
 flowchart TB
   I1["factory inspect\nreads the event log and run folders"]
-  I2["Run list: flow, ticket, status,\ncost, duration, tokens"]
+  I2["Run list: repo, tier, start, lane states,\nstatus line, cost, duration, tokens,\nfix loops, draft PR, polls"]
   I3["Run detail: header totals and\none timeline lane per role"]
   I4["Step detail, gate evidence,\nfilterable event log"]
   I1 --> I2 --> I3 --> I4
@@ -454,7 +454,7 @@ flowchart TB
 
 | View | What it shows |
 | --- | --- |
-| Run list | Cards served at `#/runs?flow=&status=`. The card key is the ticket. Flow, request summary, a per-role lane strip, status, cost, duration, and tokens. Newest first. Filter by flow and status |
+| Run list | Cards served at `#/runs?flow=&status=`. The card key is the ticket. Repo, tier, flow, request summary, start, six lane states, status line, cost, duration, tokens, fix loops, and the draft PR number. The list polls. Newest first. Filter by flow and status. Search stays out of the hash |
 | Run detail | Header totals (cost, duration, tokens in and out, fix loops) equal the sum of the steps. One swimlane per role: router, planner, builder, gates, verifiers, reviewer. Each step shows its model and timing |
 | Step | Prompt or request, plan, outputs (diff summary, files, review findings), cost, time, and tokens |
 | Gate evidence | Result, and what it looked at: command and exit code, files and paths, the AC-to-test map, item counts. A gate with zero checked items is shown as failed |

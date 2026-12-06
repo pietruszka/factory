@@ -4,7 +4,9 @@ import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { notifyManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { HttpResponse } from 'msw';
 import { createHashRouter, createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -17,6 +19,7 @@ import { runFolderPath } from '../../src/run-folder/path';
 import { runCapture } from '../support/cli-harness';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { createFakeDeps } from '../support/fake-deps';
+import { mockRunList, server as mockServer } from '../support/msw';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
 import { routes } from '../../ui/routes';
 import { darkTheme, lightTheme } from '../../ui/theme.css';
@@ -49,8 +52,29 @@ const VARIANTS: Record<(typeof RUN_STATUSES)[number], string> = {
   interrupted: 'neutral',
 };
 
+const LANE_PENDING = {
+  router: 'pending',
+  planner: 'pending',
+  builder: 'pending',
+  gates: 'pending',
+  verifiers: 'pending',
+  reviewer: 'pending',
+} as const;
+
+const FIXTURE_SERVER = {
+  host: '127.0.0.1',
+  port: 4317,
+  factory_version: '0.1.0',
+  db_schema_version: 1 as number | null,
+  poll_interval_ms: 1000,
+};
+
 afterEach(async () => {
   cleanup();
+  vi.useRealTimers();
+  notifyManager.setScheduler((callback) => {
+    setTimeout(callback, 0);
+  });
   vi.unstubAllGlobals();
   window.location.hash = '';
   await Promise.all(openInspectServers.splice(0).map((server) => new Promise<void>((done) => server.close(() => done()))));
@@ -158,11 +182,66 @@ function stubList(body: unknown): void {
   vi.stubGlobal('fetch', () => Promise.resolve({ ok: true, json: () => Promise.resolve(body) }));
 }
 
+function withServer(body: unknown): unknown {
+  if (typeof body === 'object' && body !== null && !('server' in body)) return { ...body, server: FIXTURE_SERVER };
+  return body;
+}
+
 function renderAt(body: unknown, entry = '/runs') {
-  stubList(body);
+  stubList(withServer(body));
   const router = createMemoryRouter(routes, { initialEntries: [entry] });
   render(<RouterProvider router={router} />);
   return router;
+}
+
+function runCard(over: Record<string, unknown> = {}) {
+  return {
+    run_id: 'run-1',
+    repo: null,
+    tier: null,
+    ticket: 'FE-101',
+    flow: 'A',
+    status: 'passed',
+    summary: null,
+    cost: DASH,
+    duration: '30s',
+    tokens: DASH,
+    step: null,
+    attempt: null,
+    next: null,
+    last_event_at: '2026-03-08T00:00:00.000Z',
+    started_at: null,
+    stale: false,
+    reason: null,
+    cap_usd_effective: null,
+    spent_usd: null,
+    pr: null,
+    fix_loops: { count: 0, cap: null },
+    lanes: { ...LANE_PENDING },
+    ...over,
+  };
+}
+
+function listPayload(runs: unknown[], server: typeof FIXTURE_SERVER = FIXTURE_SERVER) {
+  return { schema_version: 1, runs, active: { count: 0 }, week: { count: 0, cost: DASH }, server };
+}
+
+function usePollClock(): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+  // React Query notifies on a real setTimeout(0). Run that inside act so the page paints.
+  notifyManager.setScheduler((callback) => {
+    act(() => {
+      callback();
+    });
+  });
+}
+
+async function advance(ms: number): Promise<void> {
+  await act(async () => {
+    // tickAsync runs an interval twice at the boundary. A sync tick fires it once; the 0ms async tick flushes the fetch.
+    if (ms > 0) vi.advanceTimersByTime(ms);
+    await vi.advanceTimersByTimeAsync(0);
+  });
 }
 
 async function shown(): Promise<HTMLElement[]> {
@@ -229,17 +308,10 @@ test('flow filter A leaves FE-101', async () => {
 });
 
 test('breach badge is solid and passed badge is ok', async () => {
-  const runs = RUN_STATUSES.map((status) => ({
+  const runs = RUN_STATUSES.map((status) => runCard({
+    run_id: `run-${status}`,
     ticket: `T-${status}`,
-    flow: 'A',
     status,
-    summary: null,
-    cost: DASH,
-    duration: '30s',
-    tokens: DASH,
-    step: null,
-    next: null,
-    last_event_at: '2026-03-08T00:00:00.000Z',
   }));
   renderAt({ schema_version: 1, runs, active: { count: 0 }, week: { count: 0, cost: DASH } });
   await shown();
@@ -327,18 +399,15 @@ test('active tile shows the one phase run', async () => {
   vi.unstubAllGlobals();
   renderAt({
     schema_version: 1,
-    runs: [{
+    runs: [runCard({
+      run_id: 'run-103',
       ticket: 'FE-103',
       flow: 'E',
       status: 'passed',
-      summary: null,
       cost: '$1.00 reported',
       duration: '1h 0m 0s',
       tokens: '1050',
-      step: null,
-      next: null,
-      last_event_at: '2026-03-08T00:00:00.000Z',
-    }],
+    })],
     active: { count: 0 },
     week: { count: 1, cost: '$1.00 reported' },
   });
@@ -368,7 +437,14 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
   const server = openInspectServers[0];
   if (!server) throw new Error('inspect did not listen');
   const port = listenInfo(server).port;
-  const body = await httpGet(port, '/api/list');
+  // The list page tests start MSW. This request is the real inspect server.
+  mockServer.close();
+  let body: unknown;
+  try {
+    body = await httpGet(port, '/api/list');
+  } finally {
+    mockServer.listen({ onUnhandledFrame: 'error' });
+  }
   expect(body).toEqual({
     ...view,
     server: {
@@ -398,7 +474,7 @@ test('search FE-102 leaves FE-102', async () => {
 test('flow and status filters write and read the runs hash', async () => {
   const body = await fixtureView();
   window.location.hash = '#/runs';
-  stubList(body);
+  stubList(withServer(body));
   const router = createHashRouter(routes);
   render(<RouterProvider router={router} />);
   await shown();
@@ -410,7 +486,7 @@ test('flow and status filters write and read the runs hash', async () => {
   cleanup();
   router.dispose();
   window.location.hash = '#/runs?flow=A&status=killed';
-  stubList(body);
+  stubList(withServer(body));
   const filtered = createHashRouter(routes);
   render(<RouterProvider router={filtered} />);
   await screen.findByRole('region', { name: 'Active' });
@@ -419,11 +495,209 @@ test('flow and status filters write and read the runs hash', async () => {
   cleanup();
   filtered.dispose();
   window.location.hash = '#/runs?flow=all&status=all';
-  stubList(body);
+  stubList(withServer(body));
   const all = createHashRouter(routes);
   render(<RouterProvider router={all} />);
   const articles = await shown();
   expect(articles.map((article) => article.getAttribute('aria-label'))).toEqual(['FE-103', 'FE-101', 'FE-102']);
   expect(window.location.hash).toBe('#/runs?flow=all&status=all');
   all.dispose();
+});
+
+function laneText(article: HTMLElement, name: string): string {
+  const item = within(article).getAllByRole('listitem').find((li) => li.textContent?.startsWith(name));
+  if (item === undefined) throw new Error(`missing lane ${name}`);
+  return item.textContent ?? '';
+}
+
+test('FE-101 shows repo, tier, start, duration, fix loops and the draft PR', async () => {
+  vi.setSystemTime(new Date('2026-03-10T02:02:00.000Z'));
+  renderAt(listPayload([
+    runCard({
+      ticket: 'FE-101',
+      repo: 'example-frontend',
+      tier: 'T1',
+      started_at: '2026-03-09T17:02:00.000Z',
+      duration: '9m 12s',
+      fix_loops: { count: 1, cap: 2 },
+      pr: { number: 214, url: 'https://example.invalid/pull/214' },
+    }),
+    runCard({
+      run_id: 'run-2',
+      ticket: 'FE-102',
+      fix_loops: { count: 3, cap: null },
+    }),
+  ]));
+  const first = await screen.findByRole('article', { name: 'FE-101' });
+  expect(first.textContent).toContain('example-frontend');
+  expect(first.textContent).toContain('T1');
+  expect(first.textContent).toContain('17:02 \u00b7 9h ago');
+  expect(first.textContent).toContain('9m 12s');
+  expect(first.textContent).toContain('1 / 2');
+  expect(first.textContent).toContain('PR #214');
+  const second = screen.getByRole('article', { name: 'FE-102' });
+  expect(second.textContent).not.toContain('T1');
+  expect(second.textContent).not.toContain('PR #');
+  expect(second.textContent).not.toContain('3 /');
+  expect(second.textContent).not.toMatch(/\d{2}:\d{2}/);
+});
+
+test('lane status is the word on that lane', async () => {
+  renderAt(listPayload([
+    runCard({
+      ticket: 'FE-301',
+      lanes: { ...LANE_PENDING, router: 'done', builder: 'running' },
+    }),
+    runCard({
+      run_id: 'run-2',
+      ticket: 'FE-302',
+      lanes: { ...LANE_PENDING, gates: 'failed' },
+    }),
+  ]));
+  const first = await screen.findByRole('article', { name: 'FE-301' });
+  for (const name of LANES) expect(laneText(first, name)).toContain(name);
+  expect(laneText(first, 'router')).toContain('done');
+  expect(laneText(first, 'builder')).toContain('running');
+  for (const name of ['planner', 'gates', 'verifiers', 'reviewer'] as const) {
+    expect(laneText(first, name)).toContain('pending');
+  }
+  const second = screen.getByRole('article', { name: 'FE-302' });
+  expect(laneText(second, 'gates')).toContain('failed');
+});
+
+test('status subline is budget, reason, live step, stale step, then next', async () => {
+  renderAt(listPayload([
+    runCard({ ticket: 'FE-401', status: 'budget', cap_usd_effective: 6 }),
+    runCard({ run_id: 'run-2', ticket: 'FE-402', status: 'refused', reason: 'Tier T2 is refused.' }),
+    runCard({
+      run_id: 'run-3',
+      ticket: 'FE-403',
+      status: 'building',
+      step: 'implement',
+      attempt: 2,
+      stale: false,
+    }),
+    runCard({
+      run_id: 'run-4',
+      ticket: 'FE-404',
+      status: 'building',
+      step: 'implement',
+      attempt: 2,
+      stale: true,
+    }),
+    runCard({ run_id: 'run-5', ticket: 'FE-405', status: 'killed', next: 'factory resume' }),
+  ]));
+  await screen.findByRole('article', { name: 'FE-401' });
+  expect(within(screen.getByRole('article', { name: 'FE-401' })).getByText('cap $6.00 reached').textContent).toBe('cap $6.00 reached');
+  expect(within(screen.getByRole('article', { name: 'FE-402' })).getByText('Tier T2 is refused.').textContent).toBe('Tier T2 is refused.');
+  expect(within(screen.getByRole('article', { name: 'FE-403' })).getByText('implement #2 \u00b7 live').textContent).toBe('implement #2 \u00b7 live');
+  const stale = within(screen.getByRole('article', { name: 'FE-404' })).getByText('implement #2');
+  expect(stale.textContent).toBe('implement #2');
+  expect(stale.textContent).not.toContain('live');
+  expect(within(screen.getByRole('article', { name: 'FE-405' })).getByText('factory resume').textContent).toBe('factory resume');
+});
+
+test('footer shows the count, version, schema, address and poll interval', async () => {
+  renderAt(listPayload([runCard({ ticket: 'FE-501' }), runCard({ run_id: 'run-2', ticket: 'FE-502' }), runCard({ run_id: 'run-3', ticket: 'FE-503' })]));
+  const footer = await screen.findByRole('contentinfo');
+  expect(footer.textContent).toContain('Showing 3 of 3 runs');
+  expect(footer.textContent).toContain('factory 0.1.0');
+  expect(footer.textContent).toContain('schema v1');
+  expect(footer.textContent).toContain('127.0.0.1:4317');
+  expect(footer.textContent).toContain('polling every 1 s');
+  expect(footer.textContent).toContain('No buttons here change runs, files, PRs or Jira.');
+  cleanup();
+  vi.unstubAllGlobals();
+  renderAt(listPayload(
+    [runCard({ ticket: 'FE-501' })],
+    { ...FIXTURE_SERVER, db_schema_version: null },
+  ));
+  const missing = await screen.findByRole('contentinfo');
+  expect(missing.textContent).not.toContain('schema v');
+  expect(missing.textContent).toContain('factory 0.1.0');
+  expect(missing.textContent).toContain('127.0.0.1:4317');
+  expect(missing.textContent).toContain('polling every 1 s');
+  expect(missing.textContent).not.toContain('default port');
+});
+
+test('the list polls once per interval', async () => {
+  usePollClock();
+  const poll = mockRunList([
+    listPayload([runCard({ ticket: 'FE-101' })]),
+    listPayload([runCard({ ticket: 'FE-101' }), runCard({ run_id: 'run-2', ticket: 'FE-102' })]),
+  ]);
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
+  await advance(0);
+  expect(screen.getByRole('article', { name: 'FE-101' })).toBeTruthy();
+  await advance(1000);
+  expect(screen.getByRole('article', { name: 'FE-102' })).toBeTruthy();
+  expect(poll.requests()).toBe(2);
+  expect(screen.getByRole('article', { name: 'FE-102' })).toBeTruthy();
+  expect(poll.requests()).toBe(2);
+});
+
+test('a poll does not start while the previous poll is in flight', async () => {
+  usePollClock();
+  let release: (response: Response) => void = () => {};
+  const held = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  const poll = mockRunList([
+    listPayload([runCard({ ticket: 'FE-101' })]),
+    held,
+    listPayload([runCard({ ticket: 'FE-101' }), runCard({ run_id: 'run-2', ticket: 'FE-102' })]),
+  ]);
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
+  await advance(0);
+  expect(screen.getByRole('article', { name: 'FE-101' })).toBeTruthy();
+  const started = poll.requests();
+  await advance(1000);
+  expect(poll.requests()).toBe(started + 1);
+  await advance(1000);
+  expect(poll.requests()).toBe(started + 1);
+  release(HttpResponse.json(listPayload([
+    runCard({ ticket: 'FE-101' }),
+    runCard({ run_id: 'run-2', ticket: 'FE-102' }),
+  ])));
+  await advance(0);
+  await advance(1000);
+  expect(poll.requests()).toBe(started + 2);
+});
+
+test('a failed poll keeps the last list', async () => {
+  usePollClock();
+  mockRunList([
+    listPayload([runCard({ ticket: 'FE-101' })]),
+    new HttpResponse(null, { status: 500 }),
+  ]);
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
+  await advance(0);
+  expect(screen.getByRole('article', { name: 'FE-101' })).toBeTruthy();
+  expect(screen.getByRole('contentinfo').textContent).toContain('factory 0.1.0');
+  await advance(1000);
+  expect(screen.getByRole('article', { name: 'FE-101' })).toBeTruthy();
+  expect(screen.queryAllByRole('article')).not.toHaveLength(0);
+  expect(screen.getByRole('contentinfo').textContent).toContain('factory 0.1.0');
+});
+
+test('a poll keeps the hash, the flow filter and the search box', async () => {
+  usePollClock();
+  window.location.hash = '#/runs?flow=A&status=all';
+  mockRunList([
+    listPayload([runCard({ ticket: 'FE-101', flow: 'A' })]),
+    listPayload([
+      runCard({ ticket: 'FE-101', flow: 'A' }),
+      runCard({ run_id: 'run-2', ticket: 'FE-102', flow: 'E' }),
+    ]),
+  ]);
+  const router = createHashRouter(routes);
+  render(<RouterProvider router={router} />);
+  await advance(0);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: 'FE-101' } });
+  await advance(1000);
+  expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-101']);
+  expect(screen.getByRole('contentinfo').textContent).toContain('Showing 1 of 2 runs');
+  expect(window.location.hash).toBe('#/runs?flow=A&status=all');
+  expect(screen.getByRole('textbox', { name: 'Search' })).toHaveProperty('value', 'FE-101');
+  router.dispose();
 });
