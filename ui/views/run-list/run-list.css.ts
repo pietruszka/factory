@@ -107,6 +107,13 @@ export const lanes = style({
   color: vars.color.muted,
 });
 
+export const footer = style({
+  marginTop: '1.25rem',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
 export const status = style({
   borderRadius: vars.radius.badge,
   borderStyle: 'solid',
