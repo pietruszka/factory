@@ -8,9 +8,9 @@ import { darkTheme, lightTheme } from './theme.css';
 
 export function AppWrapper({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState(darkTheme);
-  const { data } = useRunList();
+  const runList = useRunList();
   const light = theme === lightTheme;
-  const host = data === undefined ? null : `${data.server.host}:${data.server.port}`;
+  const host = runList.data === undefined ? null : `${runList.data.server.host}:${runList.data.server.port}`;
   return (
     <div className={`${theme} ${page}`}>
       <header className={top}>
@@ -18,12 +18,12 @@ export function AppWrapper({ children }: { children: ReactNode }) {
           <p className={wordmark}>factory</p>
           <p className={product}>inspect</p>
           <nav className={nav} aria-label="Inspector">
-            <Link className={navLink} to="/runs">Runs</Link>
+            <Link className={navLink} to="/runs" data-testid="app.nav.runs">Runs</Link>
           </nav>
         </div>
         <div className={barTools}>
           <p className={readOnly}>{host === null ? 'read-only' : `read-only · ${host}`}</p>
-          <button type="button" className={themeButton} aria-label="Theme" onClick={() => setTheme(light ? darkTheme : lightTheme)}>
+          <button type="button" className={themeButton} aria-label="Theme" data-testid="app.theme" onClick={() => setTheme(light ? darkTheme : lightTheme)}>
             {light ? <LuSun size={12} aria-hidden /> : <LuMoon size={12} aria-hidden />}
           </button>
         </div>

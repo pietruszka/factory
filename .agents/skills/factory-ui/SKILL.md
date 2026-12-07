@@ -13,7 +13,26 @@ Relative imports in `ui/` and `test/inspect/**/*.tsx` omit the extension. `src/`
 
 ## New screen
 
-1. Add a React Query hook in `ui/hooks/`. It is the only `fetch` for that request. `queryFn` throws when the response is not ok, then parses the body with zod.
+1. Add a React Query hook in `ui/hooks/`. It is the only `fetch` for that request. `queryFn` throws when the response is not ok, then parses the body with zod. Name the result after the hook, without `use`: `const runList = useRunList()`. Do not destructure `data`.
 2. Add one route record in `ui/routes.tsx`. The query client stays the one from `ui/query-client.ts`, mounted by `Providers`. `AppWrapper` from `ui/app.tsx` owns the theme class and the nav. A view does not.
 3. Add `ui/views/<name>/<name>.tsx` and `<name>.css.ts` beside it. Styles use `vars` from `ui/theme.css.ts`. New token values go in that theme file, copied from `design/inspector/README.md`. Do not add another colour file.
 4. Add a test under `test/inspect/`. Hook tests use React Testing Library, `Providers` from `ui/routes.tsx`, and the MSW server from `test/support/msw.ts`. Render tests go through `routes`. The jsdom URL must use a port Node fetch accepts (not a blocked port such as 9).
+
+## Composition
+
+The route mounts one screen, `ui/views/<name>/<name>.tsx`. A block a person can name (the run list tiles, the filters, one card) is a file beside it. The screen passes data and callbacks in. A piece does not call `fetch` or React Query. Leave a one-element block in the screen. Do not add `ui/components` until a second screen needs the same piece. Styles stay in `<name>.css.ts` until then.
+
+## Test ids
+
+`data-testid` is `<screen>.<block>.<instance>`. The instance is a domain id (ticket, flow letter, chip id), not the visible label and not the index.
+
+- `run-list.tiles.active`, `run-list.tiles.need-you`, `run-list.tiles.week`
+- `run-list.filters.flow.A`, `run-list.filters.flow.all`, `run-list.filters.status.stopped`, `run-list.filters.search`
+- `run-list.card.FE-101` and a field on it: `title`, `status`, `flow`, `cost`, `cost-label`, `duration`, `tokens`, `repo`, `tier`, `summary`, `meta`, `fix-loops`, `subline`, `lane.router`
+- `run-list.tiles.active.count`, `run-list.tiles.active.sub`, `run-list.tiles.need-you.count`, `run-list.tiles.need-you.sub`, `run-list.tiles.week.heading`, `run-list.tiles.week.cost`, `run-list.tiles.week.cost-label`
+- `run-list.footer.line`, `run-list.footer.note`
+- Shell controls use `app`: `app.nav.runs`, `app.theme`
+
+A card id is the ticket, otherwise `run_id`, otherwise `last_event_at`. The React key prefers `run_id`. A lane keeps `data-state` and is `run-list.card.<id>.lane.<name>`.
+
+A field a test reads has its own id. Assert it with `text('run-list.card.FE-101.flow')` from `test/support/text.ts` and `toBe`, not `toContain` on an ancestor. Pass the full id. Click a control with `click('app.theme')` from `test/support/click.ts`. Pass the full id. A missing field is `queryByTestId` returning null. Tests use `getByTestId`, `findByTestId`, and `queryByTestId` for these nodes. A role query is for a control that must be absent, because that control has no id. Do not add an id to every node. Do not add a test whose only assertion is that a node exists.
