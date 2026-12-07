@@ -127,3 +127,95 @@ export const chooserLink = style({
   borderRadius: vars.radius.card,
   fontFamily: vars.font.mono,
 });
+
+export const timeline = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px',
+});
+
+export const timelineMeta = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '8px 16px',
+  margin: 0,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
+export const plot = style({
+  position: 'relative',
+});
+
+export const lanes = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '6px',
+});
+
+export const lane = style({
+  display: 'grid',
+  gridTemplateColumns: '120px 1fr',
+  alignItems: 'center',
+  gap: '8px',
+  minHeight: '28px',
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
+export const track = style({
+  position: 'relative',
+  height: '22px',
+});
+
+export const bar = style({
+  position: 'absolute',
+  top: '2px',
+  height: '18px',
+  overflow: 'hidden',
+  borderRadius: vars.radius.chip,
+  fontSize: '11px',
+  selectors: {
+    '&[data-state="done"]': { background: vars.color.accentSoft, color: vars.color.accentText },
+    '&[data-state="running"]': { background: vars.color.accentSoft, color: vars.color.accentText },
+    '&[data-state="failed"]': { background: vars.color.errSoft, color: vars.color.err },
+  },
+});
+
+export const marker = style({
+  position: 'absolute',
+  top: 0,
+  color: vars.color.muted,
+  whiteSpace: 'nowrap',
+  selectors: {
+    '&[data-tone="failed"]': { color: vars.color.err },
+  },
+});
+
+export const contextLine = style({
+  display: 'block',
+  height: '2px',
+  background: vars.color.accent,
+});
+
+export const band = style({
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  zIndex: 1,
+  width: '12%',
+  color: vars.color.violetText,
+  background: vars.color.violetSoft,
+  border: `1px dashed ${vars.color.violetBorder}`,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
+export const note = style({
+  margin: 0,
+  color: vars.color.violetText,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});

@@ -751,6 +751,8 @@ function detailBody(ticket: string, runId: string) {
       ended_at: '2026-12-01T00:01:00.000Z',
       duration: '1m 0s',
       approval_wait: null,
+      approval_from: null,
+      marks: [],
       cost: DASH,
       stale: false,
       last_event_at: '2026-12-01T00:01:00.000Z',

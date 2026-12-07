@@ -5,6 +5,7 @@ import { useRunList } from '../../hooks/use-run-list';
 import { Chooser } from './chooser';
 import { Header } from './header';
 import { Steps } from './steps';
+import { Timeline } from './timeline';
 
 export function RunDetail() {
   const { ticket = '' } = useParams();
@@ -23,6 +24,7 @@ export function RunDetail() {
   return (
     <>
       <Header run={run} />
+      <Timeline run={run} />
       <Steps run={run} />
     </>
   );
