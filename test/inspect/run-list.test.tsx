@@ -5,7 +5,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { notifyManager } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { HttpResponse } from 'msw';
 import { createHashRouter, createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -16,11 +16,13 @@ import { RUN_STATUSES } from '../../src/event-log/schema';
 import { readListView, type ListView } from '../../src/inspect/list-view';
 import { createFakeProcessTable } from '../../src/ports/process-table';
 import { runFolderPath } from '../../src/run-folder/path';
+import { click } from '../support/click';
 import { runCapture } from '../support/cli-harness';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { createFakeDeps } from '../support/fake-deps';
 import { mockRunList, server as mockServer } from '../support/msw';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
+import { text } from '../support/text';
 import { routes } from '../../ui/routes';
 import { darkTheme, lightTheme } from '../../ui/theme.css';
 
@@ -243,9 +245,19 @@ async function advance(ms: number): Promise<void> {
   });
 }
 
+const CARD_FIELD = /\.(title|status|flow|cost-label|cost|duration|tokens|repo|tier|summary|meta|fix-loops|subline|lane\.[^.]+)$/;
+
+function isCard(id: string): boolean {
+  return id.startsWith('run-list.card.') && !CARD_FIELD.test(id);
+}
+
 async function shown(): Promise<HTMLElement[]> {
-  await screen.findByRole('region', { name: 'Active' });
-  return screen.queryAllByRole('article');
+  await screen.findByTestId('run-list.tiles.active');
+  return screen.queryAllByTestId(isCard);
+}
+
+function cardIds(): string[] {
+  return screen.queryAllByTestId(isCard).map((card) => card.getAttribute('data-testid') ?? '');
 }
 
 function listenInfo(server: Server): AddressInfo {
@@ -269,50 +281,48 @@ function httpGet(port: number, path: string): Promise<unknown> {
 test('lists FE-103, FE-101, FE-102 with the fixture card text', async () => {
   renderAt(await fixtureView());
   const articles = await shown();
-  expect(articles.map((article) => article.getAttribute('aria-label'))).toEqual(['FE-103', 'FE-101', 'FE-102']);
-  const [first, second, third] = articles;
-  expect(first?.textContent).toContain('E');
-  expect(first?.textContent).toContain('passed');
-  expect(first?.textContent).toContain('$1.00');
-  expect(first?.textContent).toContain('reported');
-  expect(first?.textContent).toContain('1h 0m 0s');
-  expect(first?.textContent).toContain('1.05k');
-  expect(second?.textContent).toContain('A');
-  expect(second?.textContent).toContain('building');
-  expect(second?.textContent).toContain('$0.25');
-  expect(second?.textContent).toContain('est.');
-  expect(second?.textContent).toContain('72h 0m 0s');
-  expect(second?.textContent).toContain(DASH);
-  expect(second?.textContent).toContain('Add list view');
-  expect(third?.textContent).toContain('H');
-  expect(third?.textContent).toContain('killed');
-  expect(third?.textContent).toContain('$5.00');
-  expect(third?.textContent).toContain('reported');
-  expect(third?.textContent).toContain('30s');
-  expect(third?.textContent).toContain(DASH);
-  for (const article of articles) {
-    for (const label of ['router', 'planner', 'builder', 'gates', 'verify', 'review']) {
-      expect(article.textContent).toContain(label);
-    }
+  expect(articles.map((article) => article.getAttribute('data-testid'))).toEqual(['run-list.card.FE-103', 'run-list.card.FE-101', 'run-list.card.FE-102']);
+  expect(text('run-list.card.FE-103.flow')).toBe('E');
+  expect(text('run-list.card.FE-103.status')).toBe('passed');
+  expect(text('run-list.card.FE-103.cost')).toBe('$1.00');
+  expect(text('run-list.card.FE-103.cost-label')).toBe('reported');
+  expect(text('run-list.card.FE-103.duration')).toBe('1h 0m 0s');
+  expect(text('run-list.card.FE-103.tokens')).toBe('1.05k');
+  expect(text('run-list.card.FE-101.flow')).toBe('A');
+  expect(text('run-list.card.FE-101.status')).toBe('building');
+  expect(text('run-list.card.FE-101.cost')).toBe('$0.25');
+  expect(text('run-list.card.FE-101.cost-label')).toBe('est.');
+  expect(text('run-list.card.FE-101.duration')).toBe('72h 0m 0s');
+  expect(text('run-list.card.FE-101.tokens')).toBe(DASH);
+  expect(text('run-list.card.FE-101.summary')).toBe('Add list view');
+  expect(text('run-list.card.FE-102.flow')).toBe('H');
+  expect(text('run-list.card.FE-102.status')).toBe('killed');
+  expect(text('run-list.card.FE-102.cost')).toBe('$5.00');
+  expect(text('run-list.card.FE-102.cost-label')).toBe('reported');
+  expect(text('run-list.card.FE-102.duration')).toBe('30s');
+  expect(text('run-list.card.FE-102.tokens')).toBe(DASH);
+  for (const ticket of ['FE-103', 'FE-101', 'FE-102']) {
+    expect(text(`run-list.card.${ticket}.lane.router`)).toBe('router');
+    expect(text(`run-list.card.${ticket}.lane.planner`)).toBe('planner');
+    expect(text(`run-list.card.${ticket}.lane.builder`)).toBe('builder');
+    expect(text(`run-list.card.${ticket}.lane.gates`)).toBe('gates');
+    expect(text(`run-list.card.${ticket}.lane.verifiers`)).toBe('verify');
+    expect(text(`run-list.card.${ticket}.lane.reviewer`)).toBe('review');
   }
 });
-
-function chip(group: string, name: string): HTMLElement {
-  return within(screen.getByRole('group', { name: group })).getByRole('button', { name });
-}
 
 test('status filter stopped leaves FE-102', async () => {
   renderAt(await fixtureView());
   await shown();
-  fireEvent.click(chip('Status', 'stopped'));
-  expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-102']);
+  click('run-list.filters.status.stopped');
+  expect(cardIds()).toEqual(['run-list.card.FE-102']);
 });
 
 test('flow filter A leaves FE-101', async () => {
   renderAt(await fixtureView());
   await shown();
-  fireEvent.click(chip('Flow', 'A'));
-  expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-101']);
+  click('run-list.filters.flow.A');
+  expect(cardIds()).toEqual(['run-list.card.FE-101']);
 });
 
 test('breach badge is solid and passed badge is ok', async () => {
@@ -324,18 +334,18 @@ test('breach badge is solid and passed badge is ok', async () => {
   renderAt({ schema_version: 1, runs, active: { count: 0 }, week: { count: 0, cost: DASH } });
   await shown();
   for (const status of RUN_STATUSES) {
-    const badge = screen.getByRole('article', { name: `T-${status}` }).querySelector('[data-variant]');
-    expect(badge?.getAttribute('data-variant')).toBe(VARIANTS[status]);
-    expect(badge?.textContent).toBe(status);
+    const badge = screen.getByTestId(`run-list.card.T-${status}.status`);
+    expect(badge.getAttribute('data-variant')).toBe(VARIANTS[status]);
+    expect(text(`run-list.card.T-${status}.status`)).toBe(status);
   }
 });
 
 test('request summary comes from ticket.json', async () => {
   renderAt(await fixtureView());
-  const articles = await shown();
-  expect(articles[1]?.textContent).toContain('Add list view');
-  expect(articles[2]?.textContent).toContain('FE-102');
-  expect(articles[2]?.textContent).not.toContain('Add list view');
+  await shown();
+  expect(text('run-list.card.FE-101.summary')).toBe('Add list view');
+  expect(text('run-list.card.FE-102.title')).toBe('FE-102');
+  expect(screen.queryByTestId('run-list.card.FE-102.summary')).toBeNull();
 });
 
 test('the list has no kill, approve, resume or stop control', async () => {
@@ -351,14 +361,14 @@ test('the list has no kill, approve, resume or stop control', async () => {
 test('nav link runs points at /runs', async () => {
   renderAt(await fixtureView());
   await shown();
-  expect(screen.getByRole('link', { name: 'Runs' }).getAttribute('href')).toBe('/runs');
+  expect(screen.getByTestId('app.nav.runs').getAttribute('href')).toBe('/runs');
 });
 
 test('theme root class toggles from dark to light', async () => {
   renderAt(await fixtureView());
   await shown();
   expect(document.querySelector(`.${CSS.escape(darkTheme)}`)).not.toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Theme' }));
+  click('app.theme');
   expect(document.querySelector(`.${CSS.escape(lightTheme)}`)).not.toBeNull();
   expect(document.querySelector(`.${CSS.escape(darkTheme)}`)).toBeNull();
 });
@@ -390,19 +400,17 @@ test('need you counts the approval run and has no button', async () => {
     nowIso: NOW,
     processTable: createFakeProcessTable(),
   }));
-  const region = await screen.findByRole('region', { name: 'Need you' });
-  expect(region.textContent).toContain('1');
-  expect(region.textContent).toContain('approval 1 · needs_human 0');
-  expect(region.querySelector('button')).toBeNull();
+  await screen.findByTestId('run-list.tiles.need-you');
+  expect(text('run-list.tiles.need-you.count')).toBe('1');
+  expect(text('run-list.tiles.need-you.sub')).toBe('approval 1 \u00b7 needs_human 0');
+  expect(screen.getByTestId('run-list.tiles.need-you').querySelector('button')).toBeNull();
 });
 
 test('active tile shows the one phase run', async () => {
   renderAt(await fixtureView());
-  const active = await screen.findByRole('region', { name: 'Active' });
-  expect(active.textContent).toContain('1');
-  expect(active.textContent).toContain('building');
-  expect(active.textContent).toContain('FE-101');
-  expect(active.textContent).not.toContain('implement');
+  await screen.findByTestId('run-list.tiles.active');
+  expect(text('run-list.tiles.active.count')).toBe('1');
+  expect(text('run-list.tiles.active.sub')).toBe('building \u00b7 FE-101');
 
   cleanup();
   vi.unstubAllGlobals();
@@ -420,9 +428,9 @@ test('active tile shows the one phase run', async () => {
     active: { count: 0 },
     week: { count: 1, cost: '$1.00 reported' },
   });
-  const empty = await screen.findByRole('region', { name: 'Active' });
-  expect(empty.textContent).toContain('0');
-  expect(empty.textContent).not.toContain('implement');
+  await screen.findByTestId('run-list.tiles.active');
+  expect(text('run-list.tiles.active.count')).toBe('0');
+  expect(screen.queryByTestId('run-list.tiles.active.sub')).toBeNull();
 });
 
 test('seven day tile counts two runs and 1.25 reported plus est', async () => {
@@ -465,18 +473,17 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
     },
   });
   renderAt(body);
-  const week = await screen.findByRole('region', { name: '7 days' });
-  expect(week.textContent).toContain('2');
-  expect(week.textContent).toContain('$1.25');
-  expect(week.textContent).toContain('reported + est.');
-  expect(week.textContent).not.toContain('$5.00');
+  await screen.findByTestId('run-list.tiles.week');
+  expect(text('run-list.tiles.week.heading')).toBe('2 runs \u00b7 7 days');
+  expect(text('run-list.tiles.week.cost')).toBe('$1.25');
+  expect(text('run-list.tiles.week.cost-label')).toBe('reported + est.');
 });
 
 test('search FE-102 leaves FE-102', async () => {
   const router = renderAt(await fixtureView());
   await shown();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: 'FE-102' } });
-  expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-102']);
+  fireEvent.change(screen.getByTestId('run-list.filters.search'), { target: { value: 'FE-102' } });
+  expect(cardIds()).toEqual(['run-list.card.FE-102']);
   expect(router.state.location.pathname).toBe('/runs');
   expect(router.state.location.search).not.toContain('FE-102');
 });
@@ -489,8 +496,8 @@ test('flow and status filters write and read the runs hash', async () => {
   render(<RouterProvider router={router} />);
   await shown();
   expect(window.location.hash).toBe('#/runs');
-  fireEvent.click(chip('Flow', 'A'));
-  fireEvent.click(chip('Status', 'stopped'));
+  click('run-list.filters.flow.A');
+  click('run-list.filters.status.stopped');
   expect(window.location.hash).toBe('#/runs?flow=A&status=stopped');
 
   cleanup();
@@ -499,8 +506,8 @@ test('flow and status filters write and read the runs hash', async () => {
   stubList(withServer(body));
   const filtered = createHashRouter(routes);
   render(<RouterProvider router={filtered} />);
-  await screen.findByRole('region', { name: 'Active' });
-  expect(screen.queryByRole('article')).toBeNull();
+  await screen.findByTestId('run-list.tiles.active');
+  expect(cardIds()).toEqual([]);
 
   cleanup();
   filtered.dispose();
@@ -509,16 +516,10 @@ test('flow and status filters write and read the runs hash', async () => {
   const all = createHashRouter(routes);
   render(<RouterProvider router={all} />);
   const articles = await shown();
-  expect(articles.map((article) => article.getAttribute('aria-label'))).toEqual(['FE-103', 'FE-101', 'FE-102']);
+  expect(articles.map((article) => article.getAttribute('data-testid'))).toEqual(['run-list.card.FE-103', 'run-list.card.FE-101', 'run-list.card.FE-102']);
   expect(window.location.hash).toBe('#/runs?flow=all&status=all');
   all.dispose();
 });
-
-function laneItem(article: HTMLElement, label: string): HTMLElement {
-  const item = within(article).getAllByRole('listitem').find((li) => li.textContent === label);
-  if (item === undefined) throw new Error(`missing lane ${label}`);
-  return item;
-}
 
 test('FE-101 shows repo, tier, start, duration, fix loops and the draft PR', async () => {
   vi.setSystemTime(new Date('2026-03-10T02:02:00.000Z'));
@@ -538,18 +539,15 @@ test('FE-101 shows repo, tier, start, duration, fix loops and the draft PR', asy
       fix_loops: { count: 3, cap: null },
     }),
   ]));
-  const first = await screen.findByRole('article', { name: 'FE-101' });
-  expect(first.textContent).toContain('example-frontend');
-  expect(first.textContent).toContain('T1');
-  expect(first.textContent).toContain('started 17:02 \u00b7 9h ago');
-  expect(first.textContent).toContain('9m 12s');
-  expect(first.textContent).toContain('fix loops 1/2');
-  expect(first.textContent).toContain('PR #214');
-  const second = screen.getByRole('article', { name: 'FE-102' });
-  expect(second.textContent).not.toContain('T1');
-  expect(second.textContent).not.toContain('PR #');
-  expect(second.textContent).not.toContain('3 /');
-  expect(second.textContent).not.toMatch(/\d{2}:\d{2}/);
+  await screen.findByTestId('run-list.card.FE-101');
+  expect(text('run-list.card.FE-101.repo')).toBe('example-frontend');
+  expect(text('run-list.card.FE-101.tier')).toBe('T1');
+  expect(text('run-list.card.FE-101.meta')).toBe('started 17:02 \u00b7 9h ago \u00b7 PR #214');
+  expect(text('run-list.card.FE-101.duration')).toBe('9m 12s');
+  expect(text('run-list.card.FE-101.fix-loops')).toBe('fix loops 1/2');
+  expect(screen.queryByTestId('run-list.card.FE-102.tier')).toBeNull();
+  expect(screen.queryByTestId('run-list.card.FE-102.meta')).toBeNull();
+  expect(screen.queryByTestId('run-list.card.FE-102.fix-loops')).toBeNull();
 });
 
 test('lane bar state is on the lane', async () => {
@@ -564,14 +562,13 @@ test('lane bar state is on the lane', async () => {
       lanes: { ...LANE_PENDING, gates: 'failed' },
     }),
   ]));
-  const first = await screen.findByRole('article', { name: 'FE-301' });
-  expect(laneItem(first, 'router').getAttribute('data-state')).toBe('done');
-  expect(laneItem(first, 'builder').getAttribute('data-state')).toBe('running');
-  for (const label of ['planner', 'gates', 'verify', 'review']) {
-    expect(laneItem(first, label).getAttribute('data-state')).toBe('pending');
+  await screen.findByTestId('run-list.card.FE-301');
+  expect(screen.getByTestId('run-list.card.FE-301.lane.router').getAttribute('data-state')).toBe('done');
+  expect(screen.getByTestId('run-list.card.FE-301.lane.builder').getAttribute('data-state')).toBe('running');
+  for (const name of ['planner', 'gates', 'verifiers', 'reviewer']) {
+    expect(screen.getByTestId(`run-list.card.FE-301.lane.${name}`).getAttribute('data-state')).toBe('pending');
   }
-  const second = screen.getByRole('article', { name: 'FE-302' });
-  expect(laneItem(second, 'gates').getAttribute('data-state')).toBe('failed');
+  expect(screen.getByTestId('run-list.card.FE-302.lane.gates').getAttribute('data-state')).toBe('failed');
 });
 
 test('flow F title is the PR and the ticket sits on the started line', async () => {
@@ -584,10 +581,9 @@ test('flow F title is the PR and the ticket sits on the started line', async () 
       pr: { number: 213 },
     }),
   ]));
-  const card = await screen.findByRole('article', { name: 'FE-140' });
-  expect(within(card).getByRole('heading', { level: 2 }).textContent).toBe('PR #213');
-  expect(card.textContent).toContain('ticket FE-140');
-  expect(card.textContent).toContain('started 17:02 \u00b7 9h ago');
+  await screen.findByTestId('run-list.card.FE-140');
+  expect(text('run-list.card.FE-140.title')).toBe('PR #213');
+  expect(text('run-list.card.FE-140.meta')).toBe('started 17:02 \u00b7 9h ago \u00b7 ticket FE-140');
 });
 
 test('search PR 214 leaves that run', async () => {
@@ -596,8 +592,8 @@ test('search PR 214 leaves that run', async () => {
     runCard({ run_id: 'run-2', ticket: 'FE-102' }),
   ]));
   await shown();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: '214' } });
-  expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-101']);
+  fireEvent.change(screen.getByTestId('run-list.filters.search'), { target: { value: '214' } });
+  expect(cardIds()).toEqual(['run-list.card.FE-101']);
 });
 
 test('status subline is budget, reason, live step, stale step, then next', async () => {
@@ -622,37 +618,27 @@ test('status subline is budget, reason, live step, stale step, then next', async
     }),
     runCard({ run_id: 'run-5', ticket: 'FE-405', status: 'killed', next: 'factory resume' }),
   ]));
-  await screen.findByRole('article', { name: 'FE-401' });
-  expect(within(screen.getByRole('article', { name: 'FE-401' })).getByText('cap $6.00 reached').textContent).toBe('cap $6.00 reached');
-  expect(within(screen.getByRole('article', { name: 'FE-402' })).getByText('Tier T2 is refused.').textContent).toBe('Tier T2 is refused.');
-  expect(within(screen.getByRole('article', { name: 'FE-403' })).getByText('implement #2 \u00b7 live').textContent).toBe('implement #2 \u00b7 live');
-  const stale = within(screen.getByRole('article', { name: 'FE-404' })).getByText('implement #2');
-  expect(stale.textContent).toBe('implement #2');
-  expect(stale.textContent).not.toContain('live');
-  expect(within(screen.getByRole('article', { name: 'FE-405' })).getByText('factory resume').textContent).toBe('factory resume');
+  await screen.findByTestId('run-list.card.FE-401');
+  expect(text('run-list.card.FE-401.subline')).toBe('cap $6.00 reached');
+  expect(text('run-list.card.FE-402.subline')).toBe('Tier T2 is refused.');
+  expect(text('run-list.card.FE-403.subline')).toBe('implement #2 \u00b7 live');
+  expect(text('run-list.card.FE-404.subline')).toBe('implement #2');
+  expect(text('run-list.card.FE-405.subline')).toBe('factory resume');
 });
 
 test('footer shows the count, version, schema, address and poll interval', async () => {
   renderAt(listPayload([runCard({ ticket: 'FE-501' }), runCard({ run_id: 'run-2', ticket: 'FE-502' }), runCard({ run_id: 'run-3', ticket: 'FE-503' })]));
-  const footer = await screen.findByRole('contentinfo');
-  expect(footer.textContent).toContain('Showing 3 of 3 runs');
-  expect(footer.textContent).toContain('factory 0.1.0');
-  expect(footer.textContent).toContain('schema v1');
-  expect(footer.textContent).toContain('127.0.0.1:4317');
-  expect(footer.textContent).toContain('polling every 1 s');
-  expect(footer.textContent).toContain('No buttons here change runs, files, PRs or Jira.');
+  await screen.findByTestId('run-list.footer');
+  expect(text('run-list.footer.line')).toBe('Showing 3 of 3 runs \u00b7 factory 0.1.0 \u00b7 schema v1 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
+  expect(text('run-list.footer.note')).toBe('No buttons here change runs, files, PRs or Jira.');
   cleanup();
   vi.unstubAllGlobals();
   renderAt(listPayload(
     [runCard({ ticket: 'FE-501' })],
     { ...FIXTURE_SERVER, db_schema_version: null },
   ));
-  const missing = await screen.findByRole('contentinfo');
-  expect(missing.textContent).not.toContain('schema v');
-  expect(missing.textContent).toContain('factory 0.1.0');
-  expect(missing.textContent).toContain('127.0.0.1:4317');
-  expect(missing.textContent).toContain('polling every 1 s');
-  expect(missing.textContent).not.toContain('default port');
+  await screen.findByTestId('run-list.footer');
+  expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs \u00b7 factory 0.1.0 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
 });
 
 test('the list polls once per interval', async () => {
@@ -663,11 +649,9 @@ test('the list polls once per interval', async () => {
   ]);
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
   await advance(0);
-  expect(screen.getByRole('article', { name: 'FE-101' })).toBeTruthy();
+  expect(cardIds()).toEqual(['run-list.card.FE-101']);
   await advance(1000);
-  expect(screen.getByRole('article', { name: 'FE-102' })).toBeTruthy();
-  expect(poll.requests()).toBe(2);
-  expect(screen.getByRole('article', { name: 'FE-102' })).toBeTruthy();
+  expect(cardIds()).toEqual(['run-list.card.FE-101', 'run-list.card.FE-102']);
   expect(poll.requests()).toBe(2);
 });
 
@@ -684,7 +668,7 @@ test('a poll does not start while the previous poll is in flight', async () => {
   ]);
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
   await advance(0);
-  expect(screen.getByRole('article', { name: 'FE-101' })).toBeTruthy();
+  expect(cardIds()).toEqual(['run-list.card.FE-101']);
   const started = poll.requests();
   await advance(1000);
   expect(poll.requests()).toBe(started + 1);
@@ -707,12 +691,11 @@ test('a failed poll keeps the last list', async () => {
   ]);
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
   await advance(0);
-  expect(screen.getByRole('article', { name: 'FE-101' })).toBeTruthy();
-  expect(screen.getByRole('contentinfo').textContent).toContain('factory 0.1.0');
+  expect(cardIds()).toEqual(['run-list.card.FE-101']);
+  expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs \u00b7 factory 0.1.0 \u00b7 schema v1 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
   await advance(1000);
-  expect(screen.getByRole('article', { name: 'FE-101' })).toBeTruthy();
-  expect(screen.queryAllByRole('article')).not.toHaveLength(0);
-  expect(screen.getByRole('contentinfo').textContent).toContain('factory 0.1.0');
+  expect(cardIds()).toEqual(['run-list.card.FE-101']);
+  expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs \u00b7 factory 0.1.0 \u00b7 schema v1 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
 });
 
 test('a poll keeps the hash, the flow filter and the search box', async () => {
@@ -728,11 +711,11 @@ test('a poll keeps the hash, the flow filter and the search box', async () => {
   const router = createHashRouter(routes);
   render(<RouterProvider router={router} />);
   await advance(0);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: 'FE-101' } });
+  fireEvent.change(screen.getByTestId('run-list.filters.search'), { target: { value: 'FE-101' } });
   await advance(1000);
-  expect(screen.getAllByRole('article').map((article) => article.getAttribute('aria-label'))).toEqual(['FE-101']);
-  expect(screen.getByRole('contentinfo').textContent).toContain('Showing 1 of 2 runs');
+  expect(cardIds()).toEqual(['run-list.card.FE-101']);
+  expect(text('run-list.footer.line')).toBe('Showing 1 of 2 runs \u00b7 factory 0.1.0 \u00b7 schema v1 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
   expect(window.location.hash).toBe('#/runs?flow=A&status=all');
-  expect(screen.getByRole('textbox', { name: 'Search' })).toHaveProperty('value', 'FE-101');
+  expect(screen.getByTestId('run-list.filters.search')).toHaveProperty('value', 'FE-101');
   router.dispose();
 });
