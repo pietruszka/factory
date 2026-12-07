@@ -1,8 +1,10 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import type { StepRequest } from '../../src/worker-runtime/types.js';
 import { runSteps, type RunStepsOptions } from '../../src/run-state/step-runner.js';
+import { cappedBuilding, costOptions } from '../support/cost.js';
 import {
   childRecorded,
   cleanupRunStateTest,
@@ -171,5 +173,69 @@ describe('a repeated library command does not duplicate state or side effects: s
     expect(worker.requests).toHaveLength(1);
     expect(state.rows("SELECT id FROM processes WHERE step = 'implement'")).toEqual(processRows);
     expect(state.rows(STEP_ROWS)).toHaveLength(1);
+  });
+});
+
+describe('the default step timeout is 15 minutes and never longer than the run has left', () => {
+  test('a step that runs past 60 seconds and under 15 minutes is not stopped', async () => {
+    const { state, worker, options } = cappedBuilding('latch', {
+      cost: costOptions({ minutes: 30, expectedUsage: [] }),
+    });
+    const pending = runSteps(options([stepSpec('implement')]));
+    pending.catch(() => undefined);
+
+    await Promise.race([pending, childRecorded(state)]);
+    state.fx.deps.advance(120_000);
+    await new Promise((resolve) => setImmediate(resolve));
+    writeFileSync(join(state.worktree, 'latch.txt'), 'go\n');
+    const outcome = await pending;
+
+    expect(worker.requests[0]?.timeoutMs).toBe(900_000);
+    expect(outcome.status).toBe('building');
+    expect(state.status()).toBe('building');
+    expect(state.rows(STEP_ROWS).at(-1)).toMatchObject({ step: 'implement', status: 'done', exit_reason: 'ok' });
+  });
+
+  test('a step that runs past 15 minutes is killed, the run stops as timeout, and the worktree is kept', async () => {
+    const { state, worker, options } = cappedBuilding('hang', {
+      cost: costOptions({ minutes: 30, expectedUsage: [] }),
+    });
+    const pending = runSteps(options([stepSpec('implement')]));
+    pending.catch(() => undefined);
+
+    await Promise.race([pending, childRecorded(state)]);
+    state.fx.deps.advance(900_000);
+    const outcome = await pending;
+
+    expect(worker.requests[0]?.timeoutMs).toBe(900_000);
+    expect(outcome.status).toBe('timeout');
+    expect(state.status()).toBe('timeout');
+    expect(state.rows(STEP_ROWS).at(-1)).toMatchObject({
+      step: 'implement',
+      status: 'failed',
+      exit_reason: 'timeout',
+    });
+    expect(existsSync(state.worktree)).toBe(true);
+  });
+
+  test('a step is not given more time than the run has left', async () => {
+    const { state, worker, options } = cappedBuilding('session-id', {
+      cost: costOptions({ minutes: 30, expectedUsage: [] }),
+    });
+    state.fx.deps.advance(1_200_000);
+
+    await runSteps(options([stepSpec('implement')]));
+
+    expect(worker.requests[0]?.timeoutMs).toBe(600_000);
+  });
+
+  test('a step spec timeoutMs replaces the 15 minute default', async () => {
+    const { worker, options } = cappedBuilding('session-id', {
+      cost: costOptions({ minutes: 30, expectedUsage: [] }),
+    });
+
+    await runSteps(options([stepSpec('implement', { timeoutMs: 120_000 })]));
+
+    expect(worker.requests[0]?.timeoutMs).toBe(120_000);
   });
 });
