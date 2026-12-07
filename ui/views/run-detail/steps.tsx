@@ -1,6 +1,6 @@
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { compactTokens } from '../run-list/display';
-import { cell, head, heading, table } from './run-detail.css';
+import { badge, cell, head, heading, stepsCard, stepsHead, stepsNote, table, tableWrap, total } from './run-detail.css';
 
 const DASH = '\u2013';
 
@@ -53,6 +53,13 @@ function labelOf(step: string, attempt: number | null): string {
   return attempt !== null && attempt > 1 ? `${step} #${attempt}` : step;
 }
 
+function stepTone(status: string | null): 'live' | 'ok' | 'attention' | 'neutral' {
+  if (status === 'running') return 'live';
+  if (status === 'done') return 'ok';
+  if (status === 'failed') return 'attention';
+  return 'neutral';
+}
+
 export function Steps({ run }: { run: DetailRun }) {
   const count = `${run.steps.length} steps`;
   const latest = run.approvals[run.approvals.length - 1];
@@ -60,50 +67,55 @@ export function Steps({ run }: { run: DetailRun }) {
     ? `${latest.approver} \u00b7 ${latest.client}`
     : null;
   return (
-    <section>
-      <h2 className={heading} data-testid="run-detail.steps.heading">Steps</h2>
-      <table className={table}>
-        <thead>
-          <tr>
-            {['Step', 'Role', 'Model', 'Start', 'Duration', 'Cost', 'Tokens', 'Context', 'Status', 'Purpose'].map((name) => (
-              <th key={name} className={`${cell} ${head}`}>{name}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {run.steps.map((step) => {
-            const id = step.step ?? 'step';
-            const attempt = step.attempt ?? 1;
-            const prefix = `run-detail.steps.${id}-${attempt}`;
-            return (
-              <tr key={prefix}>
-                <td className={cell} data-testid={`${prefix}.label`}>{labelOf(id, step.attempt)}</td>
-                <td className={cell} data-testid={`${prefix}.role`}>{step.role ?? DASH}</td>
-                <td className={cell} data-testid={`${prefix}.model`}>{step.model ?? DASH}</td>
-                <td className={cell} data-testid={`${prefix}.start`}>{offset(run.started_at, step.started_at)}</td>
-                <td className={cell} data-testid={`${prefix}.duration`}>{span(step.started_at, step.ended_at)}</td>
-                <td className={cell} data-testid={`${prefix}.cost`}>{step.usage.cost}</td>
-                <td className={cell} data-testid={`${prefix}.tokens`}>{`${side(step.usage.input_tokens)} / ${side(step.usage.output_tokens)}`}</td>
-                <td className={cell} data-testid={`${prefix}.context`}>{contextCell(step.usage.context_used, step.usage.context_window)}</td>
-                <td className={cell} data-testid={`${prefix}.status`}>{step.status ?? DASH}</td>
-                <td className={cell} data-testid={`${prefix}.purpose`}>{purposeOf(id, step.purpose)}</td>
-              </tr>
-            );
-          })}
-          <tr>
-            <td className={cell} data-testid="run-detail.steps.total.label">{count}</td>
-            <td className={cell} />
-            <td className={cell} />
-            <td className={cell} />
-            <td className={cell} data-testid="run-detail.steps.total.duration">{run.duration}</td>
-            <td className={cell} data-testid="run-detail.steps.total.cost">{run.totals.cost}</td>
-            <td className={cell} data-testid="run-detail.steps.total.tokens">{`${side(run.totals.input_tokens)} / ${side(run.totals.output_tokens)}`}</td>
-            <td className={cell} />
-            <td className={cell} />
-            <td className={cell}>{approval === null ? null : <span data-testid="run-detail.steps.total.approval">{approval}</span>}</td>
-          </tr>
-        </tbody>
-      </table>
+    <section className={stepsCard}>
+      <div className={stepsHead}>
+        <h2 className={heading} data-testid="run-detail.steps.heading">Steps</h2>
+        <p className={stepsNote}>attempts in order · the Σ row equals the header</p>
+      </div>
+      <div className={tableWrap}>
+        <table className={table}>
+          <thead>
+            <tr>
+              {['Step', 'Role', 'Model', 'Start', 'Duration', 'Cost', 'In / out', 'Context', 'Status', 'Purpose'].map((name) => (
+                <th key={name} className={`${cell} ${head}`}>{name}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {run.steps.map((step) => {
+              const id = step.step ?? 'step';
+              const attempt = step.attempt ?? 1;
+              const prefix = `run-detail.steps.${id}-${attempt}`;
+              return (
+                <tr key={prefix}>
+                  <td className={cell} data-testid={`${prefix}.label`}>{labelOf(id, step.attempt)}</td>
+                  <td className={cell} data-testid={`${prefix}.role`}>{step.role ?? DASH}</td>
+                  <td className={cell} data-testid={`${prefix}.model`}>{step.model ?? DASH}</td>
+                  <td className={cell} data-testid={`${prefix}.start`}>{offset(run.started_at, step.started_at)}</td>
+                  <td className={cell} data-testid={`${prefix}.duration`}>{span(step.started_at, step.ended_at)}</td>
+                  <td className={cell} data-testid={`${prefix}.cost`}>{step.usage.cost}</td>
+                  <td className={cell} data-testid={`${prefix}.tokens`}>{`${side(step.usage.input_tokens)} / ${side(step.usage.output_tokens)}`}</td>
+                  <td className={cell} data-testid={`${prefix}.context`}>{contextCell(step.usage.context_used, step.usage.context_window)}</td>
+                  <td className={cell} data-testid={`${prefix}.status`}><span className={badge} data-variant={stepTone(step.status)}>{step.status ?? DASH}</span></td>
+                  <td className={cell} data-testid={`${prefix}.purpose`}>{purposeOf(id, step.purpose)}</td>
+                </tr>
+              );
+            })}
+            <tr className={total}>
+              <td className={cell} data-testid="run-detail.steps.total.label">{count}</td>
+              <td className={cell} />
+              <td className={cell} />
+              <td className={cell} />
+              <td className={cell} data-testid="run-detail.steps.total.duration">{run.duration}</td>
+              <td className={cell} data-testid="run-detail.steps.total.cost">{run.totals.cost}</td>
+              <td className={cell} data-testid="run-detail.steps.total.tokens">{`${side(run.totals.input_tokens)} / ${side(run.totals.output_tokens)}`}</td>
+              <td className={cell} />
+              <td className={cell} />
+              <td className={cell}>{approval === null ? null : <span data-testid="run-detail.steps.total.approval">{approval}</span>}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

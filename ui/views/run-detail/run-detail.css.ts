@@ -212,9 +212,36 @@ export const badge = style({
   },
 });
 
+export const stepsCard = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '10px',
+  marginTop: '22px',
+});
+
+export const stepsHead = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '12px',
+});
+
 export const heading = style({
-  margin: '0 0 8px',
+  margin: 0,
   fontSize: '16px',
+  fontWeight: 600,
+});
+
+export const stepsNote = style({
+  margin: 0,
+  color: vars.color.muted,
+  fontSize: '13px',
+});
+
+export const tableWrap = style({
+  overflow: 'auto',
+  background: vars.color.panel,
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: '12px',
 });
 
 export const table = style({
@@ -224,18 +251,25 @@ export const table = style({
 });
 
 export const cell = style({
-  padding: '8px 10px',
+  padding: '10px 12px',
   borderBottom: `1px solid ${vars.color.border}`,
   textAlign: 'left',
   fontFamily: vars.font.mono,
-  verticalAlign: 'top',
+  verticalAlign: 'middle',
+  whiteSpace: 'nowrap',
 });
 
 export const head = style({
   color: vars.color.muted,
   fontFamily: vars.font.text,
-  fontSize: '12px',
+  fontSize: '11px',
   fontWeight: 500,
+  letterSpacing: '0.08em',
+  textTransform: 'uppercase',
+});
+
+export const total = style({
+  fontWeight: 600,
 });
 
 export const chooser = style({
