@@ -2,45 +2,158 @@ import { style } from '@vanilla-extract/css';
 
 import { vars } from '../../theme.css';
 
+const sheen = `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`;
+
 export const page = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '20px',
+  gap: '18px',
+});
+
+export const crumb = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '8px',
+  margin: 0,
+  color: vars.color.muted,
+  fontSize: '13px',
+});
+
+export const crumbLink = style({
+  color: vars.color.accentText,
+  textDecoration: 'none',
+});
+
+export const titleRow = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  flexWrap: 'wrap',
+  gap: '14px',
 });
 
 export const title = style({
   margin: 0,
-  fontSize: '22px',
+  fontSize: '34px',
   fontWeight: 600,
+  letterSpacing: '-0.8px',
+  lineHeight: 1.15,
+});
+
+export const summary = style({
+  margin: 0,
+  color: vars.color.text2,
+  fontSize: '22px',
+  fontWeight: 500,
+  lineHeight: 1.2,
 });
 
 export const meta = style({
   display: 'flex',
   flexWrap: 'wrap',
-  gap: '8px 16px',
+  alignItems: 'center',
+  gap: '8px 14px',
   margin: 0,
   color: vars.color.text2,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
 });
 
-export const summary = style({
-  margin: 0,
-  color: vars.color.text2,
+export const identity = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  height: '24px',
+  padding: '0 8px',
+  borderRadius: vars.radius.badge,
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.panel,
+});
+
+export const identityKey = style({
+  color: vars.color.muted,
+});
+
+export const metaItem = style({
+  display: 'inline-flex',
+  alignItems: 'baseline',
+  gap: '6px',
+});
+
+export const metaKey = style({
+  color: vars.color.muted,
+});
+
+export const prLink = style({
+  color: vars.color.accentText,
+});
+
+export const draft = style({
+  color: vars.color.muted,
+});
+
+export const tabs = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '22px',
+  borderBottom: `1px solid ${vars.color.border}`,
+});
+
+export const tab = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '8px',
+  height: '40px',
+  color: vars.color.muted,
+  fontSize: '14px',
+});
+
+export const tabOn = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '40px',
+  color: vars.color.text,
+  fontSize: '14px',
+  boxShadow: `inset 0 -2px 0 ${vars.color.accent}`,
+});
+
+export const count = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '18px',
+  padding: '0 6px',
+  borderRadius: vars.radius.badge,
+  background: vars.color.panel2,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
+});
+
+export const later = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '18px',
+  padding: '0 6px',
+  borderRadius: vars.radius.badge,
+  border: `1px dashed ${vars.color.borderStrong}`,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '10.5px',
 });
 
 export const tiles = style({
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+  gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
   gap: '12px',
 });
 
 export const tile = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '4px',
-  padding: '12px 14px',
-  background: vars.color.panel,
+  gap: '2px',
+  minHeight: '96px',
+  padding: '14px 16px',
+  backgroundColor: vars.color.panel,
+  backgroundImage: sheen,
   border: `1px solid ${vars.color.border}`,
   borderRadius: vars.radius.card,
 });
@@ -48,29 +161,46 @@ export const tile = style({
 export const tileLabel = style({
   margin: 0,
   color: vars.color.muted,
-  fontSize: '12px',
+  fontSize: '11px',
+  fontWeight: 500,
+  letterSpacing: '0.08em',
+  textTransform: 'uppercase',
 });
 
 export const figure = style({
-  margin: 0,
+  margin: '4px 0 0',
   fontFamily: vars.font.mono,
-  fontSize: '18px',
+  fontSize: '28px',
+  fontWeight: 600,
+  lineHeight: 1.15,
 });
 
 export const sub = style({
-  margin: 0,
+  margin: '2px 0 0',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
   fontSize: '12px',
+  whiteSpace: 'nowrap',
 });
 
 export const badge = style({
   display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  height: '24px',
   margin: 0,
-  padding: '2px 8px',
+  padding: '0 8px',
   borderRadius: vars.radius.badge,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
+  '::before': {
+    content: '""',
+    width: '6px',
+    height: '6px',
+    borderRadius: '50%',
+    background: 'currentColor',
+    flexShrink: 0,
+  },
   selectors: {
     '&[data-variant="live"]': { color: vars.color.accentText, background: vars.color.accentSoft },
     '&[data-variant="human"]': { color: vars.color.violetText, background: vars.color.violetSoft },

@@ -1,7 +1,12 @@
+import { Link } from 'react-router';
+
 import type { DetailRun } from '../../hooks/use-run-detail';
 // shortcut: token, cost and badge display live in the run-list folder, move them when a third screen needs them
 import { compactTokens, splitCost, variant } from '../run-list/display';
-import { badge, figure, meta, page, sub, summary, tile, tileLabel, tiles, title } from './run-detail.css';
+import {
+  badge, count, crumb, crumbLink, draft, figure, identity, identityKey, later, meta, metaItem, metaKey,
+  page, prLink, sub, summary, tab, tabOn, tabs, tile, tileLabel, tiles, title, titleRow,
+} from './run-detail.css';
 
 const DASH = '\u2013';
 
@@ -14,22 +19,56 @@ export function Header({ run }: { run: DetailRun }) {
   const latest = run.approvals[run.approvals.length - 1];
   const planHash = run.status === 'awaiting_approval' ? latest?.plan_hash ?? null : null;
   const cap = run.fix_loops.cap === null ? DASH : String(run.fix_loops.cap);
+  const ticket = run.ticket ?? DASH;
   return (
     <header className={page}>
-      <h1 className={title} data-testid="run-detail.header.title">{run.ticket ?? DASH}</h1>
-      {run.summary === null ? null : <p className={summary} data-testid="run-detail.header.summary">{run.summary}</p>}
+      <p className={crumb}>
+        <Link className={crumbLink} to="/runs">Runs</Link>
+        <span>/</span>
+        <span>{ticket}</span>
+      </p>
+      <div className={titleRow}>
+        <h1 className={title} data-testid="run-detail.header.title">{ticket}</h1>
+        {run.summary === null ? null : <p className={summary} data-testid="run-detail.header.summary">{run.summary}</p>}
+      </div>
       <div className={meta}>
-        <span data-testid="run-detail.header.flow">{run.flow ?? DASH}</span>
-        <span data-testid="run-detail.header.tier">{run.tier ?? DASH}</span>
+        <span className={identity}>
+          <span className={identityKey}>flow</span>
+          <span data-testid="run-detail.header.flow">{run.flow ?? DASH}</span>
+        </span>
+        <span className={identity} data-testid="run-detail.header.tier">{run.tier ?? DASH}</span>
         <span className={badge} data-variant={variant(run.status)} data-testid="run-detail.header.status">{run.status ?? DASH}</span>
-        <span data-testid="run-detail.header.repo">{run.repo ?? DASH}</span>
-        <span data-testid="run-detail.header.run">{run.run_id ?? DASH}</span>
-        <span data-testid="run-detail.header.base">{run.base_commit ?? DASH}</span>
-        <span data-testid="run-detail.header.config">{run.config_hash ?? DASH}</span>
-        {run.pr === null ? null : run.pr.url === undefined
-          ? <span data-testid="run-detail.header.pr">{`PR #${run.pr.number}`}</span>
-          : <a data-testid="run-detail.header.pr" href={run.pr.url}>{`PR #${run.pr.number}`}</a>}
+        <span className={metaItem}>
+          <span className={metaKey}>repo</span>
+          <span data-testid="run-detail.header.repo">{run.repo ?? DASH}</span>
+        </span>
+        <span className={metaItem}>
+          <span className={metaKey}>run</span>
+          <span data-testid="run-detail.header.run">{run.run_id ?? DASH}</span>
+        </span>
+        <span className={metaItem}>
+          <span className={metaKey}>base</span>
+          <span data-testid="run-detail.header.base">{run.base_commit ?? DASH}</span>
+        </span>
+        <span className={metaItem}>
+          <span className={metaKey}>config</span>
+          <span data-testid="run-detail.header.config">{run.config_hash ?? DASH}</span>
+        </span>
+        {run.pr === null ? null : (
+          <span className={metaItem}>
+            {run.pr.url === undefined
+              ? <span data-testid="run-detail.header.pr">{`PR #${run.pr.number}`}</span>
+              : <a className={prLink} data-testid="run-detail.header.pr" href={run.pr.url}>{`PR #${run.pr.number}`}</a>}
+            <span className={draft}>draft</span>
+          </span>
+        )}
         {planHash === null ? null : <span data-testid="run-detail.header.plan-hash">{planHash}</span>}
+      </div>
+      <div className={tabs}>
+        <span className={tabOn}>Timeline</span>
+        <span className={tab}>Steps <span className={count}>{run.steps.length}</span></span>
+        <span className={tab}>Gates & verifiers <span className={later}>later</span></span>
+        <span className={tab}>Event log <span className={later}>later</span></span>
       </div>
       <div className={tiles}>
         <section className={tile}>
