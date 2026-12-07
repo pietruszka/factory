@@ -3,10 +3,13 @@ import type { SQLOutputValue } from 'node:sqlite';
 import { z } from 'zod';
 
 import { formatUsd } from '../cost/format.js';
+import { fixLoopCap } from '../config/load.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { isKnownEventType, readPayload } from '../event-log/payloads.js';
 import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
+import { readTicketSnapshot } from '../run-folder/intake.js';
 import { laneOf, type Lane } from './lanes.js';
+import { countFixLoops } from './fix-loops.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { PHASES } from '../run-state/transition.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
@@ -28,13 +31,31 @@ interface RunSummary {
   stale: boolean;
 }
 
+interface UsageJson {
+  cost: string;
+  detail: string | null;
+  reported_usd: number;
+  estimated_usd: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cache_read_tokens: number | null;
+  cache_write_tokens: number | null;
+  reasoning_tokens: number | null;
+  context_used: number | null;
+  context_window: number | null;
+}
+
 interface StepJson {
   step: string | null;
   attempt: number | null;
   role: string | null;
+  model: string | null;
+  purpose: string | null;
+  exit_reason: string | null;
   status: string | null;
   started_at: string | null;
   ended_at: string | null;
+  usage: UsageJson;
 }
 
 interface ProcessJson {
@@ -72,6 +93,17 @@ type LaneRow =
   | { source: 'step'; step: string | null; attempt: number | null; lane: Lane | null };
 
 interface RunDetail extends RunSummary {
+  started_at: string | null;
+  ended_at: string | null;
+  tier: string | null;
+  base_commit: string | null;
+  config_hash: string | null;
+  summary: string | null;
+  pr: { number: number; url?: string } | null;
+  fix_loops: { count: number; cap: number | null };
+  duration: string;
+  approval_wait: string | null;
+  totals: UsageJson;
   steps: StepJson[];
   processes: ProcessJson[];
   approvals: ApprovalJson[];
@@ -113,6 +145,132 @@ function costText(totals: RunCostTotals | undefined): string {
   const label = totals.reported === totals.priced ? 'reported' : totals.reported === 0 ? 'est.' : 'reported + est.';
   const figure = `${formatUsd(totals.usd)} ${label}`;
   return totals.unpriced > 0 ? `≥ ${figure}` : figure;
+}
+
+const TOKEN_COLUMNS = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'reasoning_tokens'] as const;
+
+function finiteNumber(value: SQLOutputValue | undefined): number | null {
+  const parsed = z.number().finite().safeParse(value);
+  if (parsed.success) return parsed.data;
+  const big = z.bigint().safeParse(value);
+  return big.success ? Number(big.data) : null;
+}
+
+function emptyUsage(): UsageJson {
+  return {
+    cost: NO_COST,
+    detail: null,
+    reported_usd: 0,
+    estimated_usd: 0,
+    input_tokens: null,
+    output_tokens: null,
+    cache_read_tokens: null,
+    cache_write_tokens: null,
+    reasoning_tokens: null,
+    context_used: null,
+    context_window: null,
+  };
+}
+
+function usageOf(rows: readonly SqlRow[]): UsageJson {
+  const usageRows = rows.filter((row) => nullableCell(row.type) === 'usage');
+  if (usageRows.length === 0) return emptyUsage();
+  let priced = 0;
+  let reportedCount = 0;
+  let unpriced = 0;
+  let usd = 0;
+  let reportedUsd = 0;
+  let estimatedUsd = 0;
+  const tokens: Record<(typeof TOKEN_COLUMNS)[number], number | null> = {
+    input_tokens: null,
+    output_tokens: null,
+    cache_read_tokens: null,
+    cache_write_tokens: null,
+    reasoning_tokens: null,
+  };
+  let contextUsed: number | null = null;
+  let contextWindow: number | null = null;
+  for (const row of usageRows) {
+    const cost = finiteNumber(row.cost_usd);
+    if (cost === null) unpriced += 1;
+    else {
+      priced += 1;
+      usd += cost;
+      if (nullableCell(row.usage_source) === 'reported') {
+        reportedCount += 1;
+        reportedUsd += cost;
+      } else estimatedUsd += cost;
+    }
+    for (const name of TOKEN_COLUMNS) {
+      const value = finiteNumber(row[name]);
+      if (value !== null) tokens[name] = (tokens[name] ?? 0) + value;
+    }
+    contextUsed = finiteNumber(row.context_used);
+    contextWindow = finiteNumber(row.context_window);
+  }
+  const estimatedCount = priced - reportedCount;
+  const label = priced === 0 ? null : reportedCount === priced ? 'reported' : reportedCount === 0 ? 'est.' : 'reported + est.';
+  const figure = label === null ? NO_COST : `${formatUsd(usd)} ${label}`;
+  return {
+    cost: label === null ? NO_COST : unpriced > 0 ? `≥ ${figure}` : figure,
+    detail: reportedCount > 0 && estimatedCount > 0 ? `${formatUsd(reportedUsd)} reported + ${formatUsd(estimatedUsd)} est.` : null,
+    reported_usd: reportedUsd,
+    estimated_usd: estimatedUsd,
+    input_tokens: tokens.input_tokens,
+    output_tokens: tokens.output_tokens,
+    cache_read_tokens: tokens.cache_read_tokens,
+    cache_write_tokens: tokens.cache_write_tokens,
+    reasoning_tokens: tokens.reasoning_tokens,
+    context_used: contextUsed,
+    context_window: contextWindow,
+  };
+}
+
+/** Same words as the private formatter in `list-view.ts` and `src/run-folder/report.ts`. */
+function clockWords(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  return hours > 0 ? `${hours}h ${minutes}m ${rest}s` : minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
+}
+
+function formatSpan(startedAt: string | null, endedAt: string | null): string {
+  if (startedAt === null || endedAt === null) return 'not finished (no end time recorded)';
+  const ms = Date.parse(endedAt) - Date.parse(startedAt);
+  if (!Number.isFinite(ms) || ms < 0) return 'unknown (the start and end times do not form a duration)';
+  return clockWords(ms);
+}
+
+function durationOf(status: string | null, startedAt: string | null, endedAt: string | null, nowIso: string): string {
+  if (endedAt !== null) return formatSpan(startedAt, endedAt);
+  if (status !== null && isPhase(status)) return formatSpan(startedAt, nowIso);
+  return formatSpan(startedAt, null);
+}
+
+function approvalWait(from: string | null, approvedAt: string | null): string | null {
+  if (from === null || approvedAt === null) return null;
+  const ms = Date.parse(approvedAt) - Date.parse(from);
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  return clockWords(ms);
+}
+
+function stepKey(step: string | null, attempt: number | null): string {
+  return `${step ?? ''}\0${attempt ?? ''}`;
+}
+
+function prOf(rows: readonly SqlRow[]): { number: number; url?: string } | null {
+  let latest: SqlRow | undefined;
+  for (const row of rows) {
+    if (nullableCell(row.type) === 'draft_pr') latest = row;
+  }
+  if (latest === undefined) return null;
+  try {
+    const payload = readPayload(latest, 'draft_pr');
+    return payload.url === undefined ? { number: payload.number } : { number: payload.number, url: payload.url };
+  } catch {
+    return null;
+  }
 }
 
 function groupByRun(rows: readonly SqlRow[]): Map<string, SqlRow[]> {
@@ -205,9 +363,13 @@ function readSteps(rows: readonly SqlRow[], gaps: string[]): StepJson[] {
       step,
       attempt: wholeNumber(row.attempt),
       role: nullableCell(row.role),
+      model: nullableCell(row.model),
+      purpose: nullableCell(row.purpose),
+      exit_reason: nullableCell(row.exit_reason),
       status,
       started_at: nullableCell(row.started_at),
       ended_at: endedAt,
+      usage: emptyUsage(),
     });
   }
   return steps;
@@ -290,21 +452,60 @@ export async function readRun(options: {
   reader: EventLogReadOnly;
   processTable: ProcessTable;
   runId: string;
+  env: NodeJS.ProcessEnv;
+  nowIso: string;
 }): Promise<RunPage> {
-  const { reader, processTable, runId } = options;
-  const row = reader.query(`${LIST_SQL} WHERE r.run_id = ?`, runId)[0];
+  const { reader, processTable, runId, env, nowIso } = options;
+  const row = reader.query(
+    `SELECT r.run_id, r.ticket, r.repo, r.flow, r.status, r.started_at, r.ended_at, r.tier, r.base_commit, r.config_hash,
+            COALESCE((SELECT MAX(e.started_at) FROM events e WHERE e.run_id = r.run_id), r.started_at) AS last_event_at
+       FROM runs r
+      WHERE r.run_id = ?`,
+    runId,
+  )[0];
   if (row === undefined) return { schema_version: 1, run: null };
   const fieldGaps: string[] = [];
   const summary = summaryOf(row, fieldGaps);
-  const gaps: string[] = [];
+  const startedAt = nullableCell(row.started_at);
+  const endedAt = nullableCell(row.ended_at);
   const events = reader.query(
-    'SELECT id, type, step, role, started_at, payload_json FROM events WHERE run_id = ? ORDER BY id',
+    `SELECT id, type, step, attempt, role, started_at, payload_json, cost_usd, usage_source,
+            input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
+            context_used, context_window
+       FROM events
+      WHERE run_id = ?
+      ORDER BY id`,
     runId,
   );
+  const endGaps: string[] = [];
+  const steps = readSteps(reader.query(
+    'SELECT step, attempt, role, model, purpose, exit_reason, status, started_at, ended_at FROM steps WHERE run_id = ? ORDER BY rowid',
+    runId,
+  ), endGaps);
+  const known = new Set(steps.map((step) => stepKey(step.step, step.attempt)));
+  const gaps: string[] = [];
   const lanes: LaneRow[] = [];
+  const approvals = readApprovals(reader.query(
+    'SELECT plan_hash, approver, client, approved_at FROM approvals WHERE run_id = ? ORDER BY id',
+    runId,
+  ));
+  const approvedAt = approvals.length === 0 ? null : approvals[approvals.length - 1]?.approved_at ?? null;
+  const approvedMs = approvedAt === null ? Number.NaN : Date.parse(approvedAt);
+  let waitFrom: string | null = null;
   for (const event of events) {
     const payload = eventPayload(event, gaps);
     const type = nullableCell(event.type);
+    const stepName = nullableCell(event.step);
+    const attempt = wholeNumber(event.attempt);
+    if (type === 'usage' && (stepName === null || attempt === null || !known.has(stepKey(stepName, attempt)))) {
+      const id = wholeNumber(event.id);
+      gaps.push(`events.${id === null ? 'unknown' : String(id)}.step`);
+    }
+    if (type === 'run_status' && isJsonRecord(payload) && Number.isFinite(approvedMs)) {
+      const to = jsonText.safeParse(payload.to);
+      const at = nullableCell(event.started_at);
+      if (to.success && to.data === 'awaiting_approval' && at !== null && Date.parse(at) <= approvedMs) waitFrom = at;
+    }
     const parsedKind = type === 'loop' && isJsonRecord(payload) ? jsonText.safeParse(payload.kind) : undefined;
     const kind = parsedKind?.success === true ? parsedKind.data : null;
     lanes.push({
@@ -313,31 +514,53 @@ export async function readRun(options: {
       lane: laneOf({ type, role: nullableCell(event.role), kind }),
     });
   }
-  const steps = readSteps(reader.query(
-    'SELECT step, attempt, role, status, started_at, ended_at FROM steps WHERE run_id = ? ORDER BY rowid',
-    runId,
-  ), gaps);
   for (const step of steps) {
     lanes.push({ source: 'step', step: step.step, attempt: step.attempt, lane: laneOf({ role: step.role }) });
   }
+  const usageByStep = new Map<string, SqlRow[]>();
+  for (const event of events) {
+    if (nullableCell(event.type) !== 'usage') continue;
+    const key = stepKey(nullableCell(event.step), wholeNumber(event.attempt));
+    if (!known.has(key)) continue;
+    const list = usageByStep.get(key);
+    if (list === undefined) usageByStep.set(key, [event]);
+    else list.push(event);
+  }
+  const withUsage = steps.map((step) => ({
+    ...step,
+    usage: usageOf(usageByStep.get(stepKey(step.step, step.attempt)) ?? []),
+  }));
+  for (const gap of endGaps) gaps.push(gap);
+  for (const gap of fieldGaps) gaps.push(gap);
+  const snapshot = summary.repo !== null && summary.ticket !== null
+    ? readTicketSnapshot({ env, repo: summary.repo, ticket: summary.ticket })
+    : undefined;
   const processes = reader.query(
     'SELECT pid, command, step, started_at, ended_at FROM processes WHERE run_id = ? ORDER BY id',
     runId,
   );
   const live = processes.filter((process) => process.ended_at === null);
-  for (const gap of fieldGaps) gaps.push(gap);
+  const loops = events.filter((event) => nullableCell(event.type) === 'loop');
   return {
     schema_version: 1,
     run: {
       ...summary,
+      started_at: startedAt,
+      ended_at: endedAt,
+      tier: nullableCell(row.tier),
+      base_commit: nullableCell(row.base_commit),
+      config_hash: nullableCell(row.config_hash),
+      summary: snapshot?.ticket.summary ?? null,
+      pr: prOf(events),
+      fix_loops: { count: countFixLoops(loops), cap: fixLoopCap(env, summary.flow) },
+      duration: durationOf(summary.status, startedAt, endedAt, nowIso),
+      approval_wait: approvalWait(waitFrom, approvedAt),
       cost: costText(costByRun(reader).get(runId)),
       stale: await staleOf(processTable, summary.status, live),
-      steps,
+      totals: usageOf(events),
+      steps: withUsage,
       processes: readProcesses(processes),
-      approvals: readApprovals(reader.query(
-        'SELECT plan_hash, approver, client, approved_at FROM approvals WHERE run_id = ? ORDER BY id',
-        runId,
-      )),
+      approvals,
       outcomes: readOutcomes(reader.query(
         'SELECT outcome, reason, recorded_at FROM outcomes WHERE run_id = ? ORDER BY id',
         runId,

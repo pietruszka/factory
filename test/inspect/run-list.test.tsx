@@ -719,3 +719,90 @@ test('a poll keeps the hash, the flow filter and the search box', async () => {
   expect(screen.getByTestId('run-list.filters.search')).toHaveProperty('value', 'FE-101');
   router.dispose();
 });
+
+const EMPTY_TOTALS = {
+  cost: DASH,
+  detail: null,
+  reported_usd: 0,
+  estimated_usd: 0,
+  input_tokens: null,
+  output_tokens: null,
+  cache_read_tokens: null,
+  cache_write_tokens: null,
+  reasoning_tokens: null,
+  context_used: null,
+  context_window: null,
+};
+
+function detailBody(ticket: string, runId: string) {
+  return {
+    schema_version: 1,
+    run: {
+      run_id: runId,
+      ticket,
+      repo: 'example-frontend',
+      flow: 'A',
+      status: 'passed',
+      tier: null,
+      base_commit: 'abc1234',
+      config_hash: '0123456789abcdef',
+      summary: null,
+      started_at: '2026-12-01T00:00:00.000Z',
+      ended_at: '2026-12-01T00:01:00.000Z',
+      duration: '1m 0s',
+      approval_wait: null,
+      cost: DASH,
+      stale: false,
+      last_event_at: '2026-12-01T00:01:00.000Z',
+      pr: null,
+      fix_loops: { count: 0, cap: 2 },
+      totals: EMPTY_TOTALS,
+      steps: [],
+      approvals: [],
+      gaps: [],
+    },
+  };
+}
+
+function stubListAndDetail(list: unknown, detail: unknown): void {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const path = new URL(raw, 'http://127.0.0.1').pathname;
+    const body = path.startsWith('/api/runs/') ? detail : withServer(list);
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+  });
+}
+
+test('the run card opens FE-123', async () => {
+  window.location.hash = '#/runs';
+  stubListAndDetail(listPayload([runCard({ ticket: 'FE-123', run_id: 'run-123' })]), detailBody('FE-123', 'run-123'));
+  const router = createHashRouter(routes);
+  render(<RouterProvider router={router} />);
+  await screen.findByTestId('run-list.card.FE-123');
+  click('run-list.card.FE-123');
+  expect(window.location.hash).toBe('#/FE-123');
+  await screen.findByTestId('run-detail.header.title');
+  expect(text('run-detail.header.title')).toBe('FE-123');
+  router.dispose();
+});
+
+test('a flow F card still links to the ticket', async () => {
+  window.location.hash = '#/runs';
+  stubListAndDetail(
+    listPayload([runCard({ ticket: 'FE-123', run_id: 'run-123', flow: 'F', pr: { number: 212 } })]),
+    detailBody('FE-123', 'run-123'),
+  );
+  const router = createHashRouter(routes);
+  render(<RouterProvider router={router} />);
+  await screen.findByTestId('run-list.card.FE-123.title');
+  expect(text('run-list.card.FE-123.title')).toBe('PR #212');
+  click('run-list.card.FE-123');
+  expect(window.location.hash).toBe('#/FE-123');
+  router.dispose();
+});
+
+test('a card with no ticket is not a link', async () => {
+  renderAt(listPayload([runCard({ ticket: null, run_id: 'run-x' })]));
+  await screen.findByTestId('run-list.card.run-x');
+  expect(screen.getByTestId('run-list.card.run-x').tagName).toBe('ARTICLE');
+});

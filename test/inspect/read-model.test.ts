@@ -14,6 +14,22 @@ import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
 
 const EN_DASH = '\u2013';
 
+function emptyUsage() {
+  return {
+    cost: EN_DASH,
+    detail: null,
+    reported_usd: 0,
+    estimated_usd: 0,
+    input_tokens: null,
+    output_tokens: null,
+    cache_read_tokens: null,
+    cache_write_tokens: null,
+    reasoning_tokens: null,
+    context_used: null,
+    context_window: null,
+  };
+}
+
 afterEach(async () => {
   await Promise.all(openInspectServers.splice(0).map((server) => new Promise<void>((done) => server.close(() => done()))));
   cleanupStatusTest();
@@ -77,8 +93,10 @@ function listenInfo(server: Server): AddressInfo {
   return info;
 }
 
-async function start(processTable: FakeProcessTable): Promise<number> {
-  const run = await runCapture(['inspect'], { commands: { inspect: createInspectCommand({ processTable }) } });
+async function start(processTable: FakeProcessTable, deps?: FakeDeps): Promise<number> {
+  const run = await runCapture(['inspect'], {
+    commands: { inspect: createInspectCommand(deps === undefined ? { processTable } : { processTable, deps }) },
+  });
   expect(run.exitCode, run.stderr).toBe(0);
   const server = openInspectServers[0];
   if (!server) throw new Error('inspect did not listen');
@@ -298,17 +316,25 @@ describe('inspect read model', () => {
         step: 'implement',
         attempt: 1,
         role: 'builder',
+        model: null,
+        purpose: null,
+        exit_reason: null,
         status: 'done',
         started_at: '2026-03-01T10:00:00.000Z',
         ended_at: null,
+        usage: emptyUsage(),
       },
       {
         step: 'build',
         attempt: 1,
         role: null,
+        model: null,
+        purpose: null,
+        exit_reason: null,
         status: 'running',
         started_at: '2026-03-01T10:05:00.000Z',
         ended_at: null,
+        usage: emptyUsage(),
       },
     ]);
   });
@@ -349,7 +375,10 @@ describe('inspect read model', () => {
     });
     log.close();
 
-    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs/run-detail')).body;
+    const body = (await httpGet(
+      await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-02-01T00:00:00.000Z') })),
+      '/api/runs/run-detail',
+    )).body;
 
     expect(body).toEqual({
       schema_version: 1,
@@ -362,14 +391,30 @@ describe('inspect read model', () => {
         last_event_at: '2026-03-01T12:00:00.000Z',
         cost: EN_DASH,
         stale: false,
+        started_at: '2026-02-01T00:00:00.000Z',
+        ended_at: null,
+        tier: null,
+        base_commit: 'abc1234',
+        config_hash: '0123456789abcdef'.repeat(4),
+        summary: null,
+        pr: null,
+        fix_loops: { count: 0, cap: 2 },
+        // passed is not a phase and ended_at is null, so the clock is not a duration.
+        duration: 'not finished (no end time recorded)',
+        approval_wait: null,
+        totals: emptyUsage(),
         steps: [
           {
             step: 'implement',
             attempt: 1,
             role: 'builder',
+            model: null,
+            purpose: null,
+            exit_reason: null,
             status: 'done',
             started_at: '2026-03-01T10:00:00.000Z',
             ended_at: '2026-03-01T11:00:00.000Z',
+            usage: emptyUsage(),
           },
         ],
         processes: [
