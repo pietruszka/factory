@@ -214,7 +214,13 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           res.json({ schema_version: 1, run: null });
           return;
         }
-        void readRun({ reader, processTable, runId: id.data }).then((body) => {
+        void readRun({
+          reader,
+          processTable,
+          runId: id.data,
+          env: process.env,
+          nowIso: deps.toIso(deps.now()),
+        }).then((body) => {
           res.json(body);
         }, next);
       });
