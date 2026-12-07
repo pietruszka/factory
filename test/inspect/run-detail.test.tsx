@@ -756,6 +756,7 @@ test('the axis starts at 0m and the subtitle is the header duration', async () =
   const port = await start(createFakeProcessTable());
   await show('#/FE-412', port);
   expect(await see('run-detail.timeline.axis.start')).toBe('0m');
+  expect(await see('run-detail.timeline.axis.8')).toBe('8m');
   expect(await see('run-detail.timeline.axis.end')).toBe('18m 40s');
   expect(await see('run-detail.timeline.subtitle')).toBe('18m 40s');
   expect(await see('run-detail.header.duration')).toBe('18m 40s');
