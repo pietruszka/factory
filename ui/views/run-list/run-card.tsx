@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+
 import {
   cardKey,
   cardTestId,
@@ -52,13 +54,9 @@ function RunCard({ run }: { run: ListRun }) {
   const cost = splitCost(run.cost);
   const kind = variant(run.status);
   const id = cardTestId(run);
-  return (
-    <article
-      className={card}
-      aria-label={run.ticket ?? ''}
-      data-testid={id}
-      data-live={kind === 'live' ? 'true' : undefined}
-    >
+  const live = kind === 'live' ? 'true' : undefined;
+  const body = (
+    <>
       <div className={flowCol}>
         <p className={run.flow === null ? `${flow} ${flowEmpty}` : flow} data-testid={`${id}.flow`}>{run.flow ?? '\u2013'}</p>
         {run.tier !== null ? <p className={tier} data-tier={run.tier} data-testid={`${id}.tier`}>{run.tier}</p> : null}
@@ -92,6 +90,18 @@ function RunCard({ run }: { run: ListRun }) {
       </div>
       <p className={metric} data-testid={`${id}.duration`}>{run.duration}</p>
       <p className={metric} data-testid={`${id}.tokens`}>{compactTokens(run.tokens)}</p>
-    </article>
+    </>
+  );
+  if (run.ticket === null) {
+    return (
+      <article className={card} aria-label="" data-testid={id} data-live={live}>
+        {body}
+      </article>
+    );
+  }
+  return (
+    <Link className={card} to={`/${run.ticket}`} aria-label={run.ticket} data-testid={id} data-live={live}>
+      {body}
+    </Link>
   );
 }

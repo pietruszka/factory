@@ -209,6 +209,8 @@ export const card = style({
   backgroundImage: `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`,
   border: `1px solid ${vars.color.border}`,
   borderRadius: vars.radius.card,
+  color: 'inherit',
+  textDecoration: 'none',
   selectors: {
     '&[data-live="true"]': {
       borderColor: vars.color.accentBorder,

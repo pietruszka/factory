@@ -4,6 +4,7 @@ import { Navigate, Outlet, type RouteObject } from 'react-router';
 
 import { AppWrapper } from './app';
 import { createQueryClient } from './query-client';
+import { RunDetail } from './views/run-detail/run-detail';
 import { RunList } from './views/run-list/run-list';
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -18,6 +19,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', element: <Navigate to="/runs" replace /> },
       { path: '/runs', element: <RunList /> },
+      { path: '/:ticket', element: <RunDetail /> },
       { path: '*', element: <Navigate to="/runs" replace /> },
     ],
   },
