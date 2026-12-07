@@ -287,4 +287,18 @@ describe('inspector lanes', () => {
       ],
     });
   });
+
+  test('a draft_pr event maps to the router lane', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    passed(log, 'run-pr', 'FE-217');
+    log.appendEvent({ run_id: 'run-pr', type: 'draft_pr', started_at: '2026-03-01T10:01:00.000Z', payload: { number: 212 } });
+    log.close();
+
+    const detail = await httpGet(await start(createFakeProcessTable()), '/api/runs/run-pr');
+    const run = (detail.body as { run: { lanes: unknown } }).run;
+
+    expect(detail.status).toBe(200);
+    expect(run.lanes).toEqual([{ source: 'event', id: 1, lane: 'router' }]);
+  });
 });

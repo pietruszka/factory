@@ -402,6 +402,8 @@ describe('inspect read model', () => {
         // passed is not a phase and ended_at is null, so the clock is not a duration.
         duration: 'not finished (no end time recorded)',
         approval_wait: null,
+        approval_from: null,
+        marks: [],
         totals: emptyUsage(),
         steps: [
           {
