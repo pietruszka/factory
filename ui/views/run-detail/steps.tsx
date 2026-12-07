@@ -12,7 +12,7 @@ function words(ms: number): string {
   return hours > 0 ? `${hours}h ${minutes}m ${rest}s` : minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
 }
 
-function span(startedAt: string | null, endedAt: string | null): string {
+export function span(startedAt: string | null, endedAt: string | null): string {
   if (startedAt === null || endedAt === null) return DASH;
   const ms = Date.parse(endedAt) - Date.parse(startedAt);
   if (!Number.isFinite(ms) || ms < 0) return DASH;
@@ -37,7 +37,7 @@ function contextCell(used: number | null, window: number | null): string {
 }
 
 // shortcut: purpose phrases are fixed in the UI, remove them when a writer stores steps.purpose
-function purposeOf(step: string, stored: string | null): string {
+export function purposeOf(step: string, stored: string | null): string {
   if (stored !== null) return stored;
   if (step === 'plan') return 'Write the plan';
   if (step === 'write_tests') return 'Write the frozen tests';

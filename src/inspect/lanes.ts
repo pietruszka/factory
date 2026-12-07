@@ -5,7 +5,7 @@ export function laneOf(row: {
   role?: string | null;
   kind?: string | null;
 }): Lane | null {
-  if (row.type === 'route') return 'router';
+  if (row.type === 'route' || row.type === 'draft_pr') return 'router';
   if (row.type === 'gate') return 'gates';
   if (row.type === 'verifier') return 'verifiers';
   if (row.type === 'review') return 'reviewer';

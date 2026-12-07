@@ -548,6 +548,246 @@ test('the sigma row shows the latest approver and client', async () => {
   expect(await see('run-detail.steps.total.approval')).toBe('operator \u00b7 cli');
 });
 
+const MARK = '\u00b7';
+const ARROW = '\u2192';
+const TYPECHECK = { command: 'npm run typecheck', exit_code: 1, timed_out: false, log_path: 'evidence/gates/typecheck-1.log' };
+
+test('a builder step shows its model, step id and derived purpose, and the other lanes are empty', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-bar', ticket: 'FE-401' });
+  log.upsertStep({
+    run_id: 'run-bar',
+    step: 'build',
+    role: 'builder',
+    model: 'gpt-5.3-codex-high',
+    status: 'done',
+    started_at: '2026-12-01T00:08:00.000Z',
+    ended_at: '2026-12-01T00:12:00.000Z',
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-401', port);
+  expect(await see('run-detail.timeline.bar.build-1.step')).toBe('build');
+  expect(await see('run-detail.timeline.bar.build-1.model')).toBe('gpt-5.3-codex-high');
+  expect(await see('run-detail.timeline.bar.build-1.purpose')).toBe('Implement the plan');
+  expect(await see('run-detail.timeline.bar.build-1.duration')).toBe('4m 0s');
+  expect(screen.getByTestId('run-detail.timeline.lane.builder').getAttribute('data-kind')).toBe('agent');
+  expect(text('run-detail.timeline.lane.router')).toBe('routercode');
+  expect(text('run-detail.timeline.lane.planner')).toBe('planneragent');
+  expect(text('run-detail.timeline.lane.gates')).toBe('gatescode');
+  expect(text('run-detail.timeline.lane.verifiers')).toBe('verifierscode');
+  expect(text('run-detail.timeline.lane.reviewer')).toBe('revieweragent');
+});
+
+test('a null context window draws no line, and 50000 of 200000 does', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-fill', ticket: 'FE-402' });
+  log.upsertStep({ run_id: 'run-fill', step: 'build', role: 'builder', status: 'done', started_at: '2026-12-01T00:08:00.000Z', ended_at: '2026-12-01T00:12:00.000Z' });
+  log.appendEvent({ run_id: 'run-fill', type: 'usage', step: 'build', attempt: 1, started_at: '2026-12-01T00:12:00.000Z', cost_usd: 0.1, usage_source: 'reported' });
+  log.upsertStep({ run_id: 'run-fill', step: 'review-1', role: 'reviewer', status: 'done', started_at: '2026-12-01T00:13:00.000Z', ended_at: '2026-12-01T00:14:00.000Z' });
+  log.appendEvent({
+    run_id: 'run-fill',
+    type: 'usage',
+    step: 'review-1',
+    attempt: 1,
+    started_at: '2026-12-01T00:14:00.000Z',
+    cost_usd: 0.1,
+    usage_source: 'reported',
+    context_used: 50000,
+    context_window: 200000,
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-402', port);
+  await screen.findByTestId('run-detail.timeline.bar.build-1');
+  expect(screen.queryByTestId('run-detail.timeline.bar.build-1.context')).toBeNull();
+  expect(await see('run-detail.timeline.bar.review-1-1.context')).toBe('50000 / 200000');
+});
+
+test('a failed step is the only bar with state failed', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-fail', ticket: 'FE-403' });
+  log.upsertStep({ run_id: 'run-fail', step: 'plan', role: 'planner', status: 'done', started_at: '2026-12-01T00:01:00.000Z', ended_at: '2026-12-01T00:02:00.000Z' });
+  log.upsertStep({ run_id: 'run-fail', step: 'build', role: 'builder', status: 'failed', started_at: '2026-12-01T00:03:00.000Z', ended_at: '2026-12-01T00:04:00.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-403', port);
+  await screen.findByTestId('run-detail.timeline.bar.build-1');
+  expect(screen.getByTestId('run-detail.timeline.bar.build-1').getAttribute('data-state')).toBe('failed');
+  expect(screen.getByTestId('run-detail.timeline.bar.plan-1').getAttribute('data-state')).toBe('done');
+});
+
+test('gate, route and verifier events are point markers on their lanes', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-marks', ticket: 'FE-404' });
+  const gate = log.appendEvent({ run_id: 'run-marks', type: 'gate', started_at: '2026-12-01T00:12:00.000Z', status: 'failed', payload: TYPECHECK });
+  const route = log.appendEvent({ run_id: 'run-marks', type: 'route', started_at: '2026-12-01T00:00:06.000Z', payload: ROUTE });
+  const verifier = log.appendEvent({
+    run_id: 'run-marks',
+    type: 'verifier',
+    started_at: '2026-12-01T00:16:00.000Z',
+    payload: { verifier: 'plan_conformance', status: 'pass' },
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-404', port);
+  expect(await see(`run-detail.timeline.marker.${gate.id}.label`)).toBe(`gate npm run typecheck ${MARK} failed`);
+  expect(await see(`run-detail.timeline.marker.${route.id}.label`)).toBe(`route ${MARK} A ${MARK} T1`);
+  expect(await see(`run-detail.timeline.marker.${verifier.id}.label`)).toBe(`verifier plan_conformance ${MARK} pass`);
+  expect(screen.getByTestId(`run-detail.timeline.marker.${gate.id}`).getAttribute('data-state')).toBe('point');
+  expect(screen.getByTestId(`run-detail.timeline.marker.${route.id}`).getAttribute('data-state')).toBe('point');
+  expect(screen.getByTestId(`run-detail.timeline.marker.${verifier.id}`).getAttribute('data-state')).toBe('point');
+  expect(screen.getByTestId('run-detail.timeline.lane.gates').contains(screen.getByTestId(`run-detail.timeline.marker.${gate.id}`))).toBe(true);
+  expect(screen.getByTestId('run-detail.timeline.lane.router').contains(screen.getByTestId(`run-detail.timeline.marker.${route.id}`))).toBe(true);
+  expect(screen.getByTestId('run-detail.timeline.lane.verifiers').contains(screen.getByTestId(`run-detail.timeline.marker.${verifier.id}`))).toBe(true);
+});
+
+test('a code marker shows no duration when the event has an end', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-point', ticket: 'FE-405' });
+  const gate = log.appendEvent({
+    run_id: 'run-point',
+    type: 'gate',
+    started_at: '2026-12-01T00:12:00.000Z',
+    ended_at: '2026-12-01T00:12:53.000Z',
+    status: 'failed',
+    payload: TYPECHECK,
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-405', port);
+  expect(await see(`run-detail.timeline.marker.${gate.id}.label`)).toBe(`gate npm run typecheck ${MARK} failed`);
+  expect(screen.queryByTestId(`run-detail.timeline.marker.${gate.id}.duration`)).toBeNull();
+});
+
+test('a draft_pr number 212 is the router marker', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-open', ticket: 'FE-406' });
+  const drafted = log.appendEvent({ run_id: 'run-open', type: 'draft_pr', started_at: '2026-12-01T00:17:00.000Z', payload: { number: 212 } });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-406', port);
+  expect(await see(`run-detail.timeline.marker.${drafted.id}.label`)).toBe(`open_pr ${ARROW} PR #212`);
+  expect(screen.getByTestId(`run-detail.timeline.marker.${drafted.id}`).getAttribute('data-state')).toBe('point');
+  expect(screen.getByTestId('run-detail.timeline.lane.router').contains(screen.getByTestId(`run-detail.timeline.marker.${drafted.id}`))).toBe(true);
+});
+
+test('an approved wait shows the duration and axis compressed', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-band', ticket: 'FE-407' });
+  log.appendEvent({
+    run_id: 'run-band',
+    type: 'run_status',
+    started_at: '2026-12-01T00:01:00.000Z',
+    status: 'awaiting_approval',
+    payload: { from: 'planning', to: 'awaiting_approval' },
+  });
+  log.appendApproval({ run_id: 'run-band', plan_hash: 'abc123', approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-407', port);
+  expect(await see('run-detail.timeline.band')).toBe(`awaiting approval 4m 12s`);
+  expect(await see('run-detail.timeline.axis.note')).toBe('axis compressed');
+});
+
+test('an open wait has no duration', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-open-wait', ticket: 'FE-408', status: 'awaiting_approval' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-408', port);
+  expect(await see('run-detail.timeline.band')).toBe('awaiting approval');
+  expect(await see('run-detail.timeline.axis.note')).toBe('axis compressed');
+});
+
+test('a run that never waited has no band', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-none', ticket: 'FE-409' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-409', port);
+  await screen.findByTestId('run-detail.timeline.lanes');
+  expect(screen.queryByTestId('run-detail.timeline.band')).toBeNull();
+  expect(screen.queryByTestId('run-detail.timeline.axis.note')).toBeNull();
+});
+
+test('planner bars follow insert order', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-order', ticket: 'FE-410' });
+  log.upsertStep({ run_id: 'run-order', step: 'plan', role: 'planner', status: 'done', started_at: '2026-12-01T00:01:00.000Z', ended_at: '2026-12-01T00:02:00.000Z' });
+  log.upsertStep({ run_id: 'run-order', step: 'write_tests', role: 'planner', status: 'done', started_at: '2026-12-01T00:03:00.000Z', ended_at: '2026-12-01T00:04:00.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-410', port);
+  const plan = await screen.findByTestId('run-detail.timeline.bar.plan-1');
+  const tests = screen.getByTestId('run-detail.timeline.bar.write_tests-1');
+  expect(plan.compareDocumentPosition(tests) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(text('run-detail.timeline.bar.plan-1.purpose')).toBe('Write the plan');
+  expect(text('run-detail.timeline.bar.write_tests-1.purpose')).toBe('Write the frozen tests');
+  expect(screen.queryByTestId('run-detail.timeline.bar.plan-1.model')).toBeNull();
+  expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.model')).toBeNull();
+});
+
+test('six lanes render empty when the run has no steps and no events', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-empty', ticket: 'FE-411' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-411', port);
+  expect(await see('run-detail.timeline.lanes')).toBe('routercodeplanneragentbuilderagentgatescodeverifierscoderevieweragent');
+});
+
+test('the axis starts at 0m and the subtitle is the header duration', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-axis', ticket: 'FE-412' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-412', port);
+  expect(await see('run-detail.timeline.axis.start')).toBe('0m');
+  expect(await see('run-detail.timeline.axis.end')).toBe('18m 40s');
+  expect(await see('run-detail.timeline.subtitle')).toBe('18m 40s');
+  expect(await see('run-detail.header.duration')).toBe('18m 40s');
+});
+
+test('the legend lists the five names', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-legend', ticket: 'FE-413' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-413', port);
+  expect(await see('run-detail.timeline.legend.agent-step')).toBe('agent step');
+  expect(await see('run-detail.timeline.legend.code-step')).toBe('code step');
+  expect(await see('run-detail.timeline.legend.failed')).toBe('failed');
+  expect(await see('run-detail.timeline.legend.human-wait')).toBe('human wait');
+  expect(await see('run-detail.timeline.legend.context-used')).toBe('context used');
+});
+
+test('a running step is open and shows no duration', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-live', ticket: 'FE-414', status: 'building', ended_at: undefined });
+  log.upsertStep({ run_id: 'run-live', step: 'build', role: 'builder', status: 'running', started_at: '2026-12-01T00:08:00.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-414', port);
+  await screen.findByTestId('run-detail.timeline.bar.build-1');
+  expect(screen.getByTestId('run-detail.timeline.bar.build-1').getAttribute('data-state')).toBe('running');
+  expect(screen.queryByTestId('run-detail.timeline.bar.build-1.duration')).toBeNull();
+});
+
 test('a step hash is not this route', async () => {
   const sb = home();
   const log = openLog(sb);

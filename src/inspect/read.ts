@@ -73,6 +73,20 @@ interface ApprovalJson {
   approved_at: string | null;
 }
 
+interface MarkJson {
+  id: number | null;
+  type: string;
+  started_at: string | null;
+  ended_at: string | null;
+  status: string | null;
+  command: string | null;
+  flow: string | null;
+  tier: string | null;
+  verifier: string | null;
+  outcome: string | null;
+  number: number | null;
+}
+
 interface OutcomeJson {
   outcome: string | null;
   reason: string | null;
@@ -103,7 +117,9 @@ interface RunDetail extends RunSummary {
   fix_loops: { count: number; cap: number | null };
   duration: string;
   approval_wait: string | null;
+  approval_from: string | null;
   totals: UsageJson;
+  marks: MarkJson[];
   steps: StepJson[];
   processes: ProcessJson[];
   approvals: ApprovalJson[];
@@ -257,6 +273,50 @@ function approvalWait(from: string | null, approvedAt: string | null): string | 
 
 function stepKey(step: string | null, attempt: number | null): string {
   return `${step ?? ''}\0${attempt ?? ''}`;
+}
+
+function markFrom(row: SqlRow, type: string | null, payload: JsonValue): MarkJson | null {
+  if (type !== 'route' && type !== 'gate' && type !== 'verifier' && type !== 'draft_pr') return null;
+  if (!isJsonRecord(payload)) return null;
+  const mark: MarkJson = {
+    id: wholeNumber(row.id),
+    type,
+    started_at: nullableCell(row.started_at),
+    ended_at: nullableCell(row.ended_at),
+    status: nullableCell(row.status),
+    command: null,
+    flow: null,
+    tier: null,
+    verifier: null,
+    outcome: null,
+    number: null,
+  };
+  if (type === 'gate') {
+    const command = jsonText.safeParse(payload.command);
+    if (!command.success) return null;
+    mark.command = command.data;
+    return mark;
+  }
+  if (type === 'route') {
+    const flow = jsonText.safeParse(payload.flow);
+    const tier = jsonText.safeParse(payload.tier);
+    if (!flow.success || !tier.success) return null;
+    mark.flow = flow.data;
+    mark.tier = tier.data;
+    return mark;
+  }
+  if (type === 'verifier') {
+    const name = jsonText.safeParse(payload.verifier);
+    const outcome = jsonText.safeParse(payload.status);
+    if (!name.success || !outcome.success) return null;
+    mark.verifier = name.data;
+    mark.outcome = outcome.data;
+    return mark;
+  }
+  const number = z.number().int().safeParse(payload.number);
+  if (!number.success) return null;
+  mark.number = number.data;
+  return mark;
 }
 
 function prOf(rows: readonly SqlRow[]): { number: number; url?: string } | null {
@@ -469,7 +529,7 @@ export async function readRun(options: {
   const startedAt = nullableCell(row.started_at);
   const endedAt = nullableCell(row.ended_at);
   const events = reader.query(
-    `SELECT id, type, step, attempt, role, started_at, payload_json, cost_usd, usage_source,
+    `SELECT id, type, step, attempt, role, started_at, ended_at, status, payload_json, cost_usd, usage_source,
             input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
             context_used, context_window
        FROM events
@@ -492,6 +552,8 @@ export async function readRun(options: {
   const approvedAt = approvals.length === 0 ? null : approvals[approvals.length - 1]?.approved_at ?? null;
   const approvedMs = approvedAt === null ? Number.NaN : Date.parse(approvedAt);
   let waitFrom: string | null = null;
+  let latestAwaiting: string | null = null;
+  const marks: MarkJson[] = [];
   for (const event of events) {
     const payload = eventPayload(event, gaps);
     const type = nullableCell(event.type);
@@ -501,11 +563,16 @@ export async function readRun(options: {
       const id = wholeNumber(event.id);
       gaps.push(`events.${id === null ? 'unknown' : String(id)}.step`);
     }
-    if (type === 'run_status' && isJsonRecord(payload) && Number.isFinite(approvedMs)) {
+    if (type === 'run_status' && isJsonRecord(payload)) {
       const to = jsonText.safeParse(payload.to);
       const at = nullableCell(event.started_at);
-      if (to.success && to.data === 'awaiting_approval' && at !== null && Date.parse(at) <= approvedMs) waitFrom = at;
+      if (to.success && to.data === 'awaiting_approval' && at !== null) {
+        latestAwaiting = at;
+        if (Number.isFinite(approvedMs) && Date.parse(at) <= approvedMs) waitFrom = at;
+      }
     }
+    const mark = markFrom(event, type, payload);
+    if (mark !== null) marks.push(mark);
     const parsedKind = type === 'loop' && isJsonRecord(payload) ? jsonText.safeParse(payload.kind) : undefined;
     const kind = parsedKind?.success === true ? parsedKind.data : null;
     lanes.push({
@@ -555,6 +622,8 @@ export async function readRun(options: {
       fix_loops: { count: countFixLoops(loops), cap: fixLoopCap(env, summary.flow) },
       duration: durationOf(summary.status, startedAt, endedAt, nowIso),
       approval_wait: approvalWait(waitFrom, approvedAt),
+      approval_from: approvedAt === null ? latestAwaiting : waitFrom,
+      marks,
       cost: costText(costByRun(reader).get(runId)),
       stale: await staleOf(processTable, summary.status, live),
       totals: usageOf(events),
