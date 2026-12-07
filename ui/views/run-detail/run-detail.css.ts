@@ -4,6 +4,9 @@ import { vars } from '../../theme.css';
 
 const sheen = `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`;
 
+/** Label column shared by the axis and the lanes. The band's left offset uses the same length. */
+export const laneGutter = '110px';
+
 export const page = style({
   display: 'flex',
   flexDirection: 'column',
@@ -295,67 +298,217 @@ export const chooserLink = style({
 export const timeline = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '8px',
+  gap: '12px',
+  marginTop: '16px',
+  padding: '18px 20px 8px',
+  backgroundColor: vars.color.panel,
+  backgroundImage: sheen,
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.panel,
+});
+
+export const timelineHead = style({
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  gap: '16px',
+  flexWrap: 'wrap',
+});
+
+export const timelineTitle = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '12px',
+  margin: 0,
 });
 
 export const timelineMeta = style({
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: '8px 16px',
   margin: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+const swatch = {
+  content: '""',
+  width: '16px',
+  height: '10px',
+  borderRadius: '3px',
+  flexShrink: 0,
+} as const;
+
+const legendItem = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '8px',
+  color: vars.color.text2,
   fontSize: '12px',
+} as const;
+
+export const legend = style({
+  display: 'flex',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  gap: '14px',
+});
+
+export const legendAgent = style({
+  ...legendItem,
+  '::before': { ...swatch, background: vars.color.accentSoft, border: `1px solid ${vars.color.accentBorder}` },
+});
+
+export const legendCode = style({
+  ...legendItem,
+  '::before': { ...swatch, background: vars.color.panel2, border: `1px solid ${vars.color.borderStrong}` },
+});
+
+export const legendFailed = style({
+  ...legendItem,
+  '::before': { ...swatch, background: vars.color.errSoft, border: `1px solid ${vars.color.err}` },
+});
+
+export const legendHuman = style({
+  ...legendItem,
+  '::before': { ...swatch, background: vars.color.violetSoft, border: `1px dashed ${vars.color.violetBorder}` },
+});
+
+export const legendContext = style({
+  ...legendItem,
+  '::before': {
+    ...swatch,
+    height: '3px',
+    borderRadius: '1px',
+    background: vars.color.accent,
+  },
 });
 
 export const plot = style({
   position: 'relative',
 });
 
+export const axisRow = style({
+  display: 'grid',
+  gridTemplateColumns: `${laneGutter} 1fr`,
+  height: '18px',
+});
+
+export const axisTrack = style({
+  position: 'relative',
+});
+
+export const tick = style({
+  position: 'absolute',
+  top: 0,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
+  whiteSpace: 'nowrap',
+});
+
+export const tickEnd = style({
+  transform: 'translateX(-100%)',
+});
+
+export const gridline = style({
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  width: '1px',
+  background: vars.color.border,
+  pointerEvents: 'none',
+});
+
 export const lanes = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '6px',
 });
 
 export const lane = style({
   display: 'grid',
-  gridTemplateColumns: '120px 1fr',
-  alignItems: 'center',
-  gap: '8px',
-  minHeight: '28px',
-  color: vars.color.text2,
+  gridTemplateColumns: `${laneGutter} 1fr`,
+  alignItems: 'start',
+  minHeight: '56px',
+  padding: '6px 0',
+  borderTop: `1px solid ${vars.color.border}`,
+  color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: '13px',
+});
+
+export const laneName = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '2px',
+  paddingTop: '4px',
+});
+
+export const laneKind = style({
+  color: vars.color.muted,
+  fontSize: '11px',
 });
 
 export const track = style({
   position: 'relative',
-  height: '22px',
+  height: '48px',
 });
+
+const pillBase = {
+  position: 'relative' as const,
+  display: 'flex',
+  alignItems: 'center',
+  gap: '4px',
+  width: '100%',
+  minWidth: 0,
+  height: '24px',
+  padding: '0 8px',
+  boxSizing: 'border-box' as const,
+  overflow: 'hidden',
+  borderRadius: '6px',
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+  whiteSpace: 'nowrap' as const,
+};
 
 export const bar = style({
   position: 'absolute',
   top: '2px',
-  height: '18px',
-  overflow: 'hidden',
-  borderRadius: vars.radius.chip,
+  zIndex: 2,
+  minWidth: 0,
+});
+
+export const pill = style({
+  ...pillBase,
+  color: vars.color.accentText,
+  background: vars.color.accentSoft,
+  border: `1px solid ${vars.color.accentBorder}`,
+});
+
+export const pillFailed = style({
+  ...pillBase,
+  color: vars.color.err,
+  background: vars.color.errSoft,
+  border: `1px solid ${vars.color.err}`,
+});
+
+export const caption = style({
+  display: 'block',
+  marginTop: '2px',
+  color: vars.color.muted,
   fontSize: '11px',
+  lineHeight: 1.2,
+  whiteSpace: 'nowrap',
   selectors: {
-    '&[data-state="done"]': { background: vars.color.accentSoft, color: vars.color.accentText },
-    '&[data-state="running"]': { background: vars.color.accentSoft, color: vars.color.accentText },
-    '&[data-state="failed"]': { background: vars.color.errSoft, color: vars.color.err },
+    [`${bar}[data-edge="end"] &`]: { textAlign: 'right' },
   },
 });
 
-export const marker = style({
+export const contextTrack = style({
   position: 'absolute',
-  top: 0,
-  color: vars.color.muted,
-  whiteSpace: 'nowrap',
-  selectors: {
-    '&[data-tone="failed"]': { color: vars.color.err },
-  },
+  left: '4px',
+  right: '4px',
+  bottom: '2px',
+  height: '2px',
+  background: vars.color.borderStrong,
 });
 
 export const contextLine = style({
@@ -364,22 +517,59 @@ export const contextLine = style({
   background: vars.color.accent,
 });
 
+export const marker = style({
+  position: 'absolute',
+  top: '8px',
+  zIndex: 2,
+  display: 'flex',
+  alignItems: 'center',
+  gap: '6px',
+  color: vars.color.muted,
+  fontSize: '11px',
+  whiteSpace: 'nowrap',
+  '::before': {
+    content: '""',
+    width: '6px',
+    height: '6px',
+    background: 'currentColor',
+    transform: 'rotate(45deg)',
+    flexShrink: 0,
+  },
+  selectors: {
+    '&[data-tone="failed"]': { color: vars.color.err },
+    '&[data-edge="end"]': { flexDirection: 'row-reverse', transform: 'translateX(-100%)' },
+  },
+});
+
 export const band = style({
   position: 'absolute',
   top: 0,
   bottom: 0,
   zIndex: 1,
-  width: '12%',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '8px 4px 28px',
+  boxSizing: 'border-box',
   color: vars.color.violetText,
   background: vars.color.violetSoft,
   border: `1px dashed ${vars.color.violetBorder}`,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: '11px',
+  lineHeight: 1.35,
+  textAlign: 'center',
+  pointerEvents: 'none',
 });
 
 export const note = style({
+  position: 'absolute',
+  bottom: '10px',
+  zIndex: 1,
   margin: 0,
   color: vars.color.violetText,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: '11px',
+  lineHeight: 1.3,
+  textAlign: 'center',
+  pointerEvents: 'none',
 });
