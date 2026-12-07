@@ -1,6 +1,10 @@
 # Factory Inspector mockups (FAC-32)
 
-First mockups of the read-only inspector that `factory inspect` serves on `127.0.0.1` (PRD FR-13, MVP inspector; see `docs/flow.md` › Run folders and inspect). They were drawn in FigCraft, use the Factory design-system tokens from the landing and docs prototype, and use field names from this repo's event log, run state and run folder docs.
+Mockups of the read-only inspector that `factory inspect` serves on `127.0.0.1` (PRD FR-13, MVP inspector; see `docs/flow.md` › Run folders and inspect, and `docs/reference/inspect.md`). They were drawn in FigCraft, use the Factory design-system tokens from the landing and docs prototype, and use field names from this repo's event log, run state, run folder and inspect docs.
+
+Updated 2026-12-07 to match `main` at `521146b` (FAC-135 merged) and the owner's decisions on the open mockup questions. Items marked **Proposed** are drawn that way but are not decided yet.
+
+The previous frames, FigCraft files and README are kept unchanged in `deprecated/` for comparison (FAC-138).
 
 These are design files, not code. They live outside `docs/` on purpose: `docs/` is the VitePress site and these should not be published with it.
 
@@ -11,18 +15,20 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `inspector.figcraft` | FigCraft source, 8 frames on one page. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
-| `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, tokens). Newest first, filters by flow and status. |
-| `02-run-detail-timeline.png` | Run detail (FE-145): header totals equal the sum of steps, timeline with one lane per role, steps table with a Σ row. |
-| `03-step-detail.png` | Step detail (FE-145 implement #2): request and exact prompt, outputs (diff summary, files), plan slice, time, cost, token split, context window, worker process, identifiers. |
-| `04-gate-evidence-mockup-check.png` | Gate evidence (FE-147 verify #3): code gates with command, exit code, item count and evidence path; a gate that checked nothing fails; verifiers; AC-to-test map; mockup-vs-UI with mockup, screenshot, diff overlay and regions. |
-| `05-live-run.png` | Live run (FE-148): 1 s polling, a "now" line, cost and wall clock against the caps, worker process (pid, command, start), event log filtered by role, step and type. |
-| `06-broken-events-gaps.png` | A run with gaps (FE-131): missing `ended_at`, invalid `payload_json`, DB-vs-files mismatches, an expired prompt. The page stays up and names every gap. |
+| `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
+| `02-run-detail-timeline.png` | Run detail (FE-145), one stacked page: header and six tiles, then the timeline, then the Steps table. No Timeline / Steps tabs. Bars are worker steps; router, gates and verifiers are point markers. The header equals the Σ row. |
+| `03-step-detail.png` | Step detail (FE-145 `fix-1`): request and exact prompt (`prompts/fix-1.md`), outputs, plan slice, time, cost, token split, context window, worker process, identifiers. Not built yet (INS-6, INS-10). |
+| `04-gate-evidence-mockup-check.png` | Gate evidence (FE-147, gate round 3) on the `Gates & verifiers` run tab: gates with command, exit code, check row and log path; verifiers with check rows; a failed check and `inspected_nothing` as different states; the AC-to-test map. The mockup-vs-UI panel is muted and tagged **later** (FR-25, M4). Not built yet (INS-8). |
+| `05-live-run.png` | Live run (FE-148): the same page as 02 while a step runs, with the FAC-108 process row, an open bar for the running step and the event log. Live chip, cap lines and the `now` line are tagged **later**. |
+| `06-broken-events-gaps.png` | A run with gaps (FE-131): `steps.build.ended_at`, `events.4131.payload`, `events.4127.step`, a DB-vs-files mismatch and an expired prompt. The page stays up and names every gap. Not built yet (INS-11). |
 | `07-run-list-light.png` | The run list in the light theme. |
-| `08-status-tokens.png` | The approved status, lane, tier, cost-label and link tokens. |
+| `08-status-tokens.png` | The approved status, check-state, lane, tier, cost-label and link tokens. |
 
-All PNGs are 1440 px wide at 1x.
+All frame PNGs are 1440 px wide at 1x. `00-overview.png` is 2760 × 1612.
 
-## Approved design decisions (Piotr, 2026-11-23)
+The muted dashed **`later`** tag marks a part of a frame that no filed acceptance criterion builds yet. Build it only when a ticket names it.
+
+## Approved design decisions (2026-11-23, updated 2026-12-07)
 
 1. **Status colours** (frame 08):
    - Phases (`preflight` … `opening_pr`): cyan with a live dot.
@@ -33,16 +39,23 @@ All PNGs are 1440 px wide at 1x.
    - `budget`, `timeout`, `cost_missing`, `cannot_reproduce`, `config_drift`: amber.
    - `refused`, `killed`, `interrupted`: neutral.
    - Step statuses: `pending` neutral, `running` cyan, `done` green, `failed` red.
-2. **Timeline bars:** agent steps (planner, builder, reviewer) are cyan-tinted. Code steps (router, gates, verifiers) are neutral. Failures are red. Bars are not coloured per role.
-3. **Approval wait:** shown as a fixed-width violet band (96 px) with a compressed time axis, so a long human wait does not dwarf the work.
-4. **Violet** means human or compare only: the approval wait, approval events, and mockup diff regions. T2 tiers use amber.
+   - **Proposed:** check states `pass` green, `fail` red, `inspected_nothing` amber. `inspected_nothing` is its own state, never shown as a failed check (FAC-111).
+2. **Timeline:** agent steps (planner, builder, reviewer) are cyan-tinted bars. A bar shows the step id, the model (builder and reviewer only), the purpose and the duration; the context line and `used / window` appear only when the step has a context window. Router, gates and verifiers are **point markers**, one per `route`, `gate`, `verifier` and `draft_pr` event, with no duration (FAC-135). Failures are red. Bars are not coloured per role. `preflight` is not drawn. A running step is an open bar that ends at the latest stored time. Dense marker clusters list their labels stacked next to the cluster (**Proposed**: the merged page does not stack them yet).
+3. **Approval wait:** a violet band that takes a fixed **12% share of the axis** (FAC-135; 12% was a Proposed answer the owner accepted). The band reads `awaiting approval` and the wait (`4m 12s`); the timeline heading says `axis compressed`. While a run is still `awaiting_approval` the band is open and shows no time.
+4. **Violet** means human or compare only: the approval wait, approval rows, the approver, and mockup diff regions. T2 tiers use amber.
 5. **Dense tables:** 38–42 px rows, 12–12.5 px JetBrains Mono for values, numbers right-aligned.
 6. **Themes:** dark is the default and light sits behind the toggle. In light, pending lanes use `border-strong`.
 7. **Background:** the grid and glow sit only in the top 760 px. The noise texture from the site is not rendered in FigCraft.
-8. **Links:** the inspector has a fixed default port (shown as `127.0.0.1:4317`). Routes use the hash format `#/FE-123/<step>/<attempt>`, for example `#/FE-145/implement/2` and `#/FE-147/verify/3`.
-9. **Lanes:** six lanes (router, planner, builder, gates, verifiers, reviewer). The mockup check and its vision-judge model sit under verifiers.
-10. **Cost labels:** cost is always labelled `reported` or `est.` (or `reported + est.`). A partial total gets `≥`. No recorded cost is shown as `–`, never `$0.00`.
-11. **Flow F:** the run key is the PR (`PR #213`), and the linked ticket goes in the subtitle.
+8. **Links:** `inspector.port` defaults to `0`, so the OS picks a free port and `factory inspect` prints the bound URL (FAC-103 D2). The mockups show a sample bound port, `127.0.0.1:52817`. Hash routes (D3, D17, FAC-107 AC13):
+   - `#/runs?flow=<flow|all>&status=<status|all>`, the run list;
+   - `#/<ticket>`, the run page, and `#/<ticket>?run=<run_id>` when the ticket has several runs;
+   - `#/<ticket>/<step>/<attempt>`, one step, for example `#/FE-145/fix-1`, where a missing attempt is the latest (INS-10, not built);
+   - **Proposed:** `#/<ticket>?tab=gates&round=<n>`, the gate round on the `Gates & verifiers` run tab, for example `#/FE-147?tab=gates&round=3` (frame 04).
+9. **Lanes:** six lanes (router, planner, builder, gates, verifiers, reviewer). The run-list strip labels them `router`, `planner`, `builder`, `gates`, `verify`, `review`, and each bar is `pending`, `running`, `done` or `failed`. A vision judge on verifiers is M4; `laneOf` has no vision-judge rule yet (D11).
+10. **Cost labels:** cost is always labelled `reported` or `est.` (or `reported + est.`). A run cost with an unpriced usage event gets `≥` (`≥ $3.12 reported`). No recorded cost is `–`, never `$0.00`. The run-detail cost tile shows `$X reported + $Y est.` only when both sources exist. Tokens never get `≥`.
+11. **Flow F:** on the run list the card title is the PR (`PR #213`, `titleOf`) and the ticket goes on the start line. The run detail header shows the ticket.
+12. **Run page layout** (owner's decision, 2026-12-07): header and tiles, then the timeline, then the Steps table, stacked on one page. `Gates & verifiers` (INS-8) and `Event log` (INS-9) are later run tabs and are tagged **later** on 02, 05 and 06.
+13. **Gate rounds** (owner's decision, 2026-12-07): the chips on 04 are gate rounds (round 1, 2, 3): one pass of the gates, then the verifiers. There is no `verify` step. Fix loops are steps of their own (`fix-1`, `fix-2`), not attempts of `build`.
 
 ## Tokens
 
@@ -85,43 +98,53 @@ Type, sizes and radii:
 - **Labels:** 11 px Medium uppercase, letter-spacing 0.08em, muted. Kicker: 12 px, 0.12em, accent-text.
 - **Sizes:** page title 34 px Semi Bold; key title 28 px mono Bold; section 16 px Semi Bold; body 14–16 px; code 12.5 px with 20–21 px line height.
 - **Radii:** panels 16, cards and stat tiles 14, tables, code and callouts 12, chips and inputs 8, badges full pill (24 px high, 22 px in tables).
-- **Top bar:** 56 px, bg at 78%, 1 px bottom border.
+- **Top bar:** 56 px, bg at 78%, 1 px bottom border. The nav has one item, `Runs`.
 - **Callouts:** 3 px left bar in the tone colour on its soft fill.
+- **`later` tag:** 18 px pill, 10.5 px mono, muted text, dashed `border-strong` outline.
+
+## What each frame matches
+
+**Built at `521146b`** (the page should match these frames):
+- **01 / 07 run list** (`ui/views/run-list/`): nav `Runs` only; tiles Active (`building · FE-148`), Need you (`approval N · needs_human N`), `N runs · 7 days`; status chips with counts; card subline `<step> #<attempt> · live`; cost figure with its label; one summed token figure; `fix loops <count>/<cap>` on every card whose flow has a cap (it counts only `loop` events of kind `fix`); footer with the bound address and no "default port".
+- **02 run detail** (`ui/views/run-detail/`): header chips (flow, tier, status, repo, run id, base, config hash, draft PR; the plan hash appears only while `awaiting_approval`); six tiles (cost with label and the reported + est. split, wall-clock duration with `incl. <wait> approval wait`, tokens in, tokens out, `fix loops <n> / <cap>`, `<n> steps`); the timeline; the Steps table with columns Step, Role, Model, Start, Duration, Cost, Tokens, Context (`used / window` or `–`), Status, Purpose, and a Σ row (`<n> steps`, wall-clock duration, total cost, total tokens, approver `operator · cli`).
+- **05 live run**: the 02 page while `building`, plus the FAC-108 process row (pid, step, start, command) and polling.
+
+**Not built yet** (the frames are the target for these stories): 03 step detail (INS-6, INS-10), 04 gate evidence (INS-8), the event log on 05 (INS-9 via INS-5), 06 gaps (INS-11).
+
+**Later** (tagged in the frames, no filed AC): the `Gates & verifiers` and `Event log` run tabs before INS-8 and INS-9; on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the mockup-vs-UI panel and verifier (FR-25, M4).
 
 ## Real data vs sample data
 
-**Real**, from this repo at FAC-28 (`3c3e0b8`):
+**Real**, from this repo at `521146b`:
 - **Run statuses:** the 20 `runs.status` values and the legal phase order.
-- **Tables:**
-  - `steps` columns: step, attempt, role, model, purpose, status, exit_reason, input_hash, cli_session_id, started_at, ended_at.
-  - `events` token and cost columns: input, output, cache read, cache write, reasoning, `cost_usd`, `usage_source` reported or estimated, `context_used`, `context_window`, `payload_json`.
-  - `check_rows`, `processes` (pid, command, started_at) and `approvals` (plan_hash, approver, client).
-- **Event types:** `run_status`, `loop`, `usage`, `preflight`, `started`, `output`, `retention_cleaned`, `draft_pr`.
-- **Run folder:** `prompts/<step>.md`, `evidence/diff.patch`, `evidence/gates/`, `verify/`, `report.md`.
+- **Step ids:** `plan`, `write_tests`, `build`, `fix-<n>`, `verify-fix-<n>`, `review-<n>`, `review-fix-<n>`. The Steps table lists worker steps only. `preflight`, `route`, gates and verifiers are events, not steps.
+- **Derived purposes** when `steps.purpose` is null: `Write the plan`, `Write the frozen tests`, `Implement the plan`, `Fix gate failure <n>`, `Fix verifier failure <n>`, `Fix review findings <n>`, `Review the diff`. A stored purpose wins. **Proposed:** the wording (`purposeOf` marks it a shortcut).
+- **Tables:** `steps` (step, attempt, role, model, purpose, status, exit_reason, input_hash, cli_session_id, started_at, ended_at); the `events` token and cost columns; `check_rows`; `processes` (pid, command, step, started_at, ended_at); `approvals` (plan_hash, approver, client, approved_at).
+- **Event types on the timeline:** `route` (flow, tier), `gate` (command, exit code, log path; status `ok` or `failed`), `verifier` (`plan_conformance` or `ac_check`; `pass`, `fail` or `inspected_nothing`), `draft_pr` (`open_pr → PR #<n>`). An approval is an `approvals` row, never an event of type `approval`.
+- **Gap names:** `events.<id>.payload`, `events.<id>.step`, `steps.<step>.ended_at`. The header always equals the sum; a usage row with no matching step is a gap and still counts.
+- **Run folder:** `prompts/<step>.md`, `evidence/diff.patch`, `evidence/gates/<gate>-<n>.log`, `verify/`, `report.md`.
 - **Retention:** `factory clean` removes prompts, `ticket.json` and evidence 30 days after `ended_at`.
-- **Gates:** the config keys `gates.lint`, `typecheck`, `test`, `build`, `e2e`.
-- **Caps:** A $5/30 min, E $6/45 min, F and H $2/15 min.
-- **Models:** `gpt-5.3-codex-high` (planner, builder) and `claude-opus-5-5-high` (reviewer, visionJudge).
-- **Inspector config:** `inspector.host 127.0.0.1`, and `openEventLogReadOnly` for the inspector.
-- **Other:** `factory status` cost rules (sum of `cost_usd`, `-` when nothing is recorded), and the repo name `example-frontend`.
+- **Gates:** the config keys `gates.lint`, `typecheck`, `test`, `build`, `e2e`, run in that order; the first failure ends the round.
+- **Caps:** A $5/30 min, E $6/45 min, F and H $2/15 min; fix-loop cap 2 for A, E, F and H.
+- **Models:** `gpt-5.3-codex-high` (planner, builder) and `claude-opus-5-5-high` (reviewer).
+- **Formats:** clock words `2m 2s`, `18m 40s` (no zero padding); compact tokens `845.2k`, `61k`, `2.14M`.
 
 **Sample**, made up for the mockups:
-- Ticket keys and titles, PR numbers, every cost, token count, time and pid.
-- The step names `ac_tests`, `repro_test` and `verify`, and the event types `route` and `approval`.
-- Port `4317`. Config `inspector.port` still defaults to `0`, a random port.
-- The "Need you" tiles, the dev "Baselines" nav item, and the mockup images.
+- Ticket keys and titles, run ids, PR numbers, every cost, token count, context number, time, pid and hash.
+- The bound port `52817`, the approver `operator`, the repo `example-frontend`.
+- The gate-round story on 04 and the gap list on 06.
 
-**Not in the repo yet:**
-- The inspector itself.
-- `factory run`, `plan` and `approve`.
-- The router, real gates and verifiers, the reviewer and mockup-vs-UI.
-- Router, gates and verifiers as roles. `MODEL_ROLES` is only planner, builder, reviewer and visionJudge.
-
-There is also a cost gap. `gpt-5.3-codex-high` has no price in `src/cost/price-table.ts`, so real Cursor runs need a `rate_table` entry, or they end as `cost_missing`.
+**Proposed** (drawn, not decided):
+- The `?tab=gates&round=<n>` route and the round chips on 04.
+- `–` in the gate Duration column on 04 until FAC-136 stores gate durations.
+- The `inspected_nothing` amber tone.
+- The derived purpose wording.
+- Stacked marker labels on dense gate clusters.
+- The `Run` / `Gates & verifiers` / `Event log` tab row.
 
 ## Editing
 
-The mockups are edited directly in `inspector.figcraft` with FigCraft (the app or its MCP server). PNGs are exported from that file.
+The mockups are edited in `inspector.figcraft` with FigCraft (the app or its MCP server). PNGs are exported from that file. `00-overview.png` is composed from the eight frame PNGs.
 
 `.figcraft` and `.fig` files are zip archives. To keep git from diffing them as text, add these lines to `.gitattributes`:
 
