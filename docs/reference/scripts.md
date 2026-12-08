@@ -83,7 +83,7 @@ Each pass has its own subhome, `run-1`, `run-2` and `run-3`, under the throwaway
 - `repos/todo-app.yaml`, copied from the parent, with `match.path` rewritten to this pass's checkout when the parent file has one
 - `cache/sandbox/todo-app`, a clone of the checkout the script was started from, with `origin` set to that checkout's origin URL
 
-`factory plan`, `factory dev-approve` and `factory run` run in that checkout with `FACTORY_HOME` set to the subhome. `factory run` pushes `factory/<ticket>-<run id>` to that origin URL. The copied gates, `base_branch` and `install` are used as they stand. `factory dev-approve` approves that run when `FACTORY_LIVE=1`, which this script already requires and passes to the child. Without that exact value it still refuses a run whose worker is not the fake worker. `npm test`, `npm run test:l3` and `npm run check` do not run it. The live pass is not recorded. See [M2 exit report (FAC-81)](/reference/m2-exit-report).
+`factory plan`, `factory dev-approve` and `factory run` run in that checkout with `FACTORY_HOME` set to the subhome. `factory run` pushes `factory/<ticket>-<run id>` to that origin URL. The copied gates, `base_branch` and `install` are used as they stand. `factory dev-approve` approves that run when `FACTORY_LIVE=1`, which this script already requires and passes to the child. Without that exact value it still refuses a run whose worker is not the fake worker. `npm test`, `npm run test:l3` and `npm run check` do not run it. The 2026-12-08 live pass is recorded on [M2 exit report (FAC-81)](/reference/m2-exit-report). The OpenCode smoke (M2-13) was not run and is deferred. See [M2 exit report (FAC-81)](/reference/m2-exit-report).
 
 Do not run it without the owner's approval.
 
