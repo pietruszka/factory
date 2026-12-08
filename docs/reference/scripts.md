@@ -20,6 +20,7 @@ description: The only npm scripts in the factory repository.
 | `check` | `typecheck && lint && test && test:l3 && build && docs:build` | All quality gates in order; stops at the first failure |
 | `sandbox:pack` | `tsx scripts/pack-todo-sandbox.ts` | Dev only: rebuilds the to-do sample zip and manifest from `scripts/sandbox/todo-app/`. See [Sandbox](/reference/sandbox) |
 | `ticket:live` | `tsx scripts/live-ticket.ts` | Opt-in, needs `FACTORY_LIVE=1`, `FACTORY_LIVE_TICKET` and a signed-in `acli`: reads one ticket twice. Not part of `test`, `test:l3` or `check` |
+| `m2:exit` | `tsx scripts/live-m2-exit.ts` | Opt-in, needs `FACTORY_LIVE=1` and a throwaway home whose roles are all `grok-4.7` with a numeric rate. Not part of `test`, `test:l3` or `check`. See [M2 exit report](/reference/m2-exit-report) |
 | `skill:install` | `tsx scripts/install-skill.ts` | Copies the front-door skill to `<home>/.agents/skills/factory/SKILL.md`, or to the absolute folder given after `--`. Not part of `check`. See [The factory command](/reference/cli) |
 | `probe` | `tsx src/probe/probe.ts` | Live CLI probe (needs `FACTORY_LIVE`) |
 | `preflight` | `tsx src/preflight/models.ts` | Model preflight |
@@ -70,6 +71,12 @@ Runs `scripts/run-layer.ts`, which starts `vitest run test/l3/`, prints `L3 took
 Reads one real Jira ticket twice through `acli` and prints whether the two reads match, plus the ticket key, status, summary and the lengths of the description and criteria (never their text). It needs `FACTORY_LIVE=1` and `FACTORY_LIVE_TICKET=<one Jira key>`; without them it stops before starting anything. It writes no file and does not touch a factory home. Exit 0 when the reads match, 1 when they differ. `npm test` and `npm run check` do not run it.
 
 Run only with Piotr's approval.
+
+## `m2:exit`
+
+Runs flow A three times from the sample checkout and stops when the dollar budget is reached. It needs `FACTORY_LIVE=1`. Before any command it refuses unless the throwaway home has planner, builder and reviewer on `cursor-agent` / `grok-4.7` / `grok`, visionJudge on `cli: null` / `grok-4.7` / `grok`, and a finite numeric `rate_table` entry for `grok-4.7` (`inputPer1M`, `outputPer1M`, `cacheReadPer1M`, `cacheWritePer1M`; zero is allowed). The default budget is 15 dollars. `FACTORY_LIVE_BUDGET` overrides it. `FACTORY_LIVE_TICKET` is one Jira key. Each pass copies that config into its own subhome (`run-1`, `run-2`, `run-3`) and runs `factory plan`, `factory dev-approve` and `factory run`. The checkout must already have an origin; the script refuses before `factory plan` when it does not. `factory dev-approve` only approves a fake-worker run, so this sequence cannot approve a live model run until that guard changes. `npm test`, `npm run test:l3` and `npm run check` do not run it. The live pass is not recorded. See [M2 exit report (FAC-81)](/reference/m2-exit-report).
+
+Do not run it without the owner's approval.
 
 ## `docs:dev`
 

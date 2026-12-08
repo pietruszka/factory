@@ -30,6 +30,8 @@ This page captures FAC-6 `[M0-5]` for home-level `config.yaml` `models:` default
 
 A different family for the reviewer and vision judge than for the planner and builder is recommended. It is not a preflight error. One model for every role is valid, including `grok-4.7` for budget or testing. Defaults stay on two families.
 
+`npm run m2:exit` refuses unless planner, builder and reviewer are `cursor-agent` / `grok-4.7` / `grok`, and visionJudge is `cli: null` / `grok-4.7` / `grok`. It also refuses unless the throwaway home `rate_table` has finite numeric `inputPer1M`, `outputPer1M`, `cacheReadPer1M` and `cacheWritePer1M` for `grok-4.7` (zero is allowed). No grok-4.7 price is shipped in `src/cost/price-table.ts`. FAC-40 is not a dependency of this script. See [M2 exit report (FAC-81)](/reference/m2-exit-report).
+
 When any check fails, preflight exits non-zero and prints each violation.
 
 `npm run preflight` stays the model-only entry. The unified `preflight` library in [Preflight](/reference/preflight) runs the same checks (with an injected model catalog) together with the Node and git versions, config drift and the OpenCode protected-folder check.

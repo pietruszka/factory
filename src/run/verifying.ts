@@ -278,6 +278,7 @@ async function rerunGates({ options, context, gates, cwd }: VerifyShared): Promi
   for (const gate of gates) {
     const result = await runGate({
       env,
+      deps: options.deps,
       log,
       reader,
       repo,

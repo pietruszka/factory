@@ -81,6 +81,7 @@ export async function installWorktree(options: InstallWorktreeOptions): Promise<
     options.log.appendEvent({
       run_id: runId,
       type: 'worktree_install',
+      purpose: 'orchestrator',
       started_at: deps.toIso(startedAt),
       ended_at: deps.toIso(deps.now()),
       status: exitCode === 0 ? 'ok' : 'failed',

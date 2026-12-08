@@ -17,6 +17,6 @@
     "test/support/resume-child.ts",
     "scripts/sandbox/**"
   ],
-  "ignoreBinaries": ["agent"],
+  "ignoreBinaries": ["agent", "factory"],
   "ignoreDependencies": ["vue"]
 }

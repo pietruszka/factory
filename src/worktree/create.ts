@@ -143,10 +143,15 @@ export function createWorktree(options: CreateWorktreeOptions): CreatedWorktree 
   const mode = chooseMode(options);
 
   try {
+    // shortcut: span is 0 on a fake clock because runGit does not take Deps; upgrade when git goes through an injected runner.
+    const startedAt = options.deps.now();
     addWorktree(env, mode, repoPath, path, baseCommit);
     options.log.appendEvent({
       run_id: options.runId,
       type: 'worktree_created',
+      purpose: 'orchestrator',
+      started_at: options.deps.toIso(startedAt),
+      ended_at: options.deps.toIso(options.deps.now()),
       payload: { path, base_commit: baseCommit, mode, allowed_paths: allowedPaths },
     });
   } catch (error) {

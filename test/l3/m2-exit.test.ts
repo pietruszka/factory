@@ -1,0 +1,349 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { renderModelsSectionYaml, type CompleteModelsSection } from '../../src/config/models.js';
+import { renderM2ExitReport } from '../../src/cost/exit-report.js';
+import { overheadSummary } from '../../src/cost/overhead.js';
+import { createDevHome } from '../../src/dev/home.js';
+import { Budget, BudgetExceeded } from '../../src/dev/live-guard.js';
+import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
+import { runGate, type GateRunner } from '../../src/gates/gate.js';
+import { createRecordingCodeHost } from '../../src/ports/code-host.js';
+import { createPosixProcessTable } from '../../src/ports/process-table.js';
+import { createPosixSpawner } from '../../src/ports/spawner.js';
+import { preflight } from '../../src/preflight/preflight.js';
+import { createRunFolder } from '../../src/run-folder/create.js';
+import type { RunStateContext } from '../../src/run-state/context.js';
+import { runSteps } from '../../src/run-state/step-runner.js';
+import { startRun } from '../../src/run-state/start.js';
+import { transition } from '../../src/run-state/transition.js';
+import { createWorktree } from '../../src/worktree/create.js';
+import { installWorktree } from '../../src/worktree/install.js';
+import { liveM2Exit } from '../../scripts/live-m2-exit.js';
+import { eventLogSandbox, runInput, track } from '../support/event-log.js';
+import { createFakeDeps } from '../support/fake-deps.js';
+import { createFakeWorkerRuntime, loadScenario } from '../support/fake-worker.js';
+import { catalogSpy, probe } from '../support/preflight.js';
+import { cleanupRunStateTest, instrument } from '../support/run-state.js';
+import { makeWorkRepo } from '../support/work-repo.js';
+
+const CLOCK_START = '2023-11-14T22:13:20.000Z';
+const AFTER_PREFLIGHT = '2023-11-14T22:13:24.000Z';
+
+const REPORT = `# M2 exit report (FAC-81)
+
+## Runs
+
+| Run | Cost USD | Duration ms | Status | Draft PR |
+| --- | --- | --- | --- | --- |
+| run_0001 | 1.25 | 100000 | passed | 41 |
+| run_0002 | 2.50 | 120000 | passed | 42 |
+| run_0003 | 6.00 | 90000 | budget | none |
+
+## NFR-13
+
+Mid-step cap enforcement is deferred. Cursor agent is started with --output-format json and usage is read from the final result object, so a mid-step dollar cap cannot fire.
+
+| Run | Cap USD | Spent USD | Overshoot USD |
+| --- | --- | --- | --- |
+| run_0001 | 5.00 | 1.25 | 0.00 |
+| run_0002 | 5.00 | 2.50 | 0.00 |
+| run_0003 | 5.00 | 6.00 | 1.00 |
+
+Cursor agent streams usage: no
+
+## NFR-18
+
+Orchestrator time excludes model steps, gate commands and waiting in awaiting_approval. Startup is preflight plus worktree creation and excludes install. Limits: 30000 ms, 5 percent of duration, startup 20000 ms.
+
+| Run | Total ms | Orchestrator ms | Startup ms | Result |
+| --- | --- | --- | --- | --- |
+| run_0001 | 100000 | 10000 | 5000 | over |
+| run_0002 | 120000 | 4000 | 2000 | within |
+| run_0003 | 90000 | 2000 | 1000 | within |
+
+## OpenCode smoke (M2-13)
+
+not run
+`;
+
+const GROK_ROLE = { cli: 'cursor-agent' as const, model: 'grok-4.7', family: 'grok' };
+
+afterEach(cleanupRunStateTest);
+
+describe('orchestrator overhead from a fake-worker run', () => {
+  test('reports orchestrator time and total time from the scripted clock', async () => {
+    const sb = eventLogSandbox();
+    const repo = makeWorkRepo(join(sb.tmp, 'work', 'example-frontend'));
+    writeFileSync(join(repo.path, 'package.json'), '{"name":"example-frontend","private":true,"scripts":{"lint":"eslint .","typecheck":"tsc --noEmit","test":"vitest run"}}\n');
+    writeFileSync(join(repo.path, 'package-lock.json'), '');
+    mkdirSync(join(sb.home, 'repos'), { recursive: true });
+    writeFileSync(join(sb.home, 'config.yaml'), `version: 1\n${renderModelsSectionYaml()}\n`);
+    writeFileSync(
+      join(sb.home, 'repos', 'example-frontend.yaml'),
+      ['match:', `  path: ${repo.path}`, 'base_branch: main', 'package_manager: npm', 'install: npm ci', 'gates:', '  lint: npm run lint', '  typecheck: npm run typecheck', '  test: npm test', ''].join('\n'),
+    );
+
+    const deps = createFakeDeps({ start: 1700000000000 });
+    const log = track(openEventLog({ env: sb.env, deps }));
+    const reader = track(openEventLogReadOnly({ env: sb.env }));
+    const context: RunStateContext = { env: sb.env, deps, log, reader };
+    startRun(context, runInput({ base_commit: repo.baseCommit, started_at: CLOCK_START }));
+    const codeHost = createRecordingCodeHost({});
+
+    await preflight({
+      env: sb.env,
+      repoPath: repo.path,
+      originUrl: null,
+      deps,
+      probe: probe('v24.1.0', async () => {
+        deps.advance(4000);
+        return 'git version 2.47.1';
+      }),
+      loadCatalog: catalogSpy().loadCatalog,
+      run: { context, runId: 'run-1' },
+    });
+    const created = createWorktree({
+      env: sb.env,
+      deps,
+      log,
+      reader,
+      runId: 'run-1',
+      repo: 'example-frontend',
+      ticket: 'FE-123',
+      repoPath: repo.path,
+      baseCommit: repo.baseCommit,
+      mode: 'linked',
+    });
+    await installWorktree({
+      env: sb.env,
+      deps,
+      log,
+      reader,
+      runId: 'run-1',
+      repoPath: repo.path,
+      path: created.path,
+      run: () => {
+        deps.advance(3000);
+        return Promise.resolve({ exitCode: 0 });
+      },
+    });
+    transition(context, 'run-1', 'routing');
+    transition(context, 'run-1', 'planning');
+    const inner = createFakeWorkerRuntime({
+      scenario: loadScenario(join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios', 'final-json.json')),
+      spawner: createPosixSpawner({ processTable: createPosixProcessTable(), deps }),
+      processTable: createPosixProcessTable(),
+      deps,
+    });
+    const wrapped = instrument({
+      ...inner,
+      start: (request) => {
+        deps.advance(70000);
+        return inner.start(request);
+      },
+    });
+    await runSteps({
+      ...context,
+      runtime: wrapped.runtime,
+      runId: 'run-1',
+      phase: 'planning',
+      cwd: created.path,
+      steps: [{ stepId: 'plan', role: 'planner', model: 'gpt-5.3-codex-high', prompt: 'Write the plan.' }],
+    });
+    createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
+    const gateRun: GateRunner = () => {
+      deps.advance(8000);
+      return Promise.resolve({ exitCode: 0, output: 'ok', timedOut: false });
+    };
+    await runGate({
+      env: sb.env,
+      deps,
+      log,
+      reader,
+      repo: 'example-frontend',
+      ticket: 'FE-123',
+      runId: 'run-1',
+      gate: 'lint',
+      command: 'npm run lint',
+      cwd: created.path,
+      timeoutMs: 1000,
+      run: gateRun,
+    });
+    transition(context, 'run-1', 'awaiting_approval');
+    deps.advance(20000);
+    transition(context, 'run-1', 'building');
+    transition(context, 'run-1', 'needs_human');
+
+    expect(overheadSummary(reader, 'run-1')).toEqual({
+      total_ms: 105000,
+      orchestrator_ms: 7000,
+      startup_ms: 4000,
+      model_ms: 70000,
+      gate_ms: 8000,
+      operator_ms: 20000,
+      nfr18: 'over',
+    });
+    const preflightEvent = reader.query('SELECT purpose, started_at, ended_at FROM events WHERE run_id = ? AND type = ?', 'run-1', 'preflight')[0];
+    expect(preflightEvent).toMatchObject({ purpose: 'orchestrator', started_at: CLOCK_START, ended_at: AFTER_PREFLIGHT });
+    const createdEvent = reader.query('SELECT purpose, started_at, ended_at FROM events WHERE run_id = ? AND type = ?', 'run-1', 'worktree_created')[0];
+    expect(createdEvent).toMatchObject({ purpose: 'orchestrator', started_at: AFTER_PREFLIGHT, ended_at: AFTER_PREFLIGHT });
+    expect(codeHost.calls).toEqual([]);
+  });
+});
+
+function grokModels(plannerModel = 'grok-4.7'): CompleteModelsSection {
+  const planner = plannerModel === 'grok-4.7' ? GROK_ROLE : { cli: 'cursor-agent' as const, model: plannerModel, family: 'gpt' };
+  return {
+    planner,
+    builder: GROK_ROLE,
+    reviewer: GROK_ROLE,
+    visionJudge: { cli: null, model: 'grok-4.7', family: 'grok' },
+  };
+}
+
+function throwawayHome(models: CompleteModelsSection, rate: boolean): NodeJS.ProcessEnv {
+  const sb = eventLogSandbox();
+  createDevHome(sb.home, sb.env);
+  const rates = rate
+    ? 'rate_table:\n  grok-4.7:\n    inputPer1M: 1\n    outputPer1M: 1\n    cacheReadPer1M: 1\n    cacheWritePer1M: 1\n'
+    : '';
+  writeFileSync(join(sb.home, 'config.yaml'), `version: 1\n${renderModelsSectionYaml(models)}\n${rates}`);
+  return sb.env;
+}
+
+describe('the opt-in M2 exit script', () => {
+  test('refuses without FACTORY_LIVE=1 and starts nothing', async () => {
+    let calls = 0;
+
+    await expect(
+      liveM2Exit({
+        env: {},
+        budget: new Budget(1),
+        runOnce: () => {
+          calls += 1;
+          return Promise.resolve(2);
+        },
+        stdout: () => undefined,
+      }),
+    ).rejects.toThrow('FACTORY_LIVE=1 is required for live runs.');
+    expect(calls).toBe(0);
+  });
+
+  test('refuses when the throwaway home has no grok-4.7 rate and starts nothing', async () => {
+    let calls = 0;
+
+    await expect(
+      liveM2Exit({
+        env: { ...throwawayHome(grokModels(), false), FACTORY_LIVE: '1' },
+        budget: new Budget(1),
+        runOnce: () => {
+          calls += 1;
+          return Promise.resolve(2);
+        },
+        stdout: () => undefined,
+      }),
+    ).rejects.toThrow('grok-4.7 has no rate in the throwaway home rate_table.');
+    expect(calls).toBe(0);
+  });
+
+  test('refuses when a role is not grok-4.7 and starts nothing', async () => {
+    let calls = 0;
+
+    await expect(
+      liveM2Exit({
+        env: { ...throwawayHome(grokModels('gpt-5.3-codex-high'), true), FACTORY_LIVE: '1' },
+        budget: new Budget(1),
+        runOnce: () => {
+          calls += 1;
+          return Promise.resolve(2);
+        },
+        stdout: () => undefined,
+      }),
+    ).rejects.toThrow('Throwaway home models are not all grok-4.7.');
+    expect(calls).toBe(0);
+  });
+
+  test('stops after a run whose cost reaches the scripted budget and does not start the next run', async () => {
+    let calls = 0;
+
+    await expect(
+      liveM2Exit({
+        env: { ...throwawayHome(grokModels(), true), FACTORY_LIVE: '1' },
+        budget: new Budget(1),
+        runOnce: () => {
+          calls += 1;
+          return Promise.resolve(2);
+        },
+        stdout: () => undefined,
+      }),
+    ).rejects.toThrow(BudgetExceeded);
+    expect(calls).toBe(1);
+  });
+});
+
+describe('M2 exit report from a scripted 3-run log', () => {
+  test('lists cost, duration, status, draft PR number and the NFR-13 and NFR-18 results', () => {
+    const sb = eventLogSandbox();
+    const deps = createFakeDeps({ start: 1700000000000 });
+    const log = track(openEventLog({ env: sb.env, deps }));
+    const reader = track(openEventLogReadOnly({ env: sb.env }));
+
+    const addRun = (runId: string, status: 'passed' | 'budget', startedAt: string, endedAt: string, cost: number, draft: number | undefined, spans: { preflightEnd: string; stepStart: string; stepEnd: string; gateEnd: string; approval: string; building: string }): void => {
+      log.insertRun(runInput({ run_id: runId, status, started_at: startedAt, ended_at: endedAt, cap_usd_effective: 5 }));
+      log.appendEvent({
+        run_id: runId,
+        type: 'preflight',
+        purpose: 'orchestrator',
+        started_at: startedAt,
+        ended_at: spans.preflightEnd,
+        status: 'ok',
+        payload: { ok: true, checks: ['toolchain'] },
+      });
+      log.upsertStep({ run_id: runId, step: 'plan', role: 'planner', status: 'done', started_at: spans.stepStart, ended_at: spans.stepEnd });
+      log.appendEvent({
+        run_id: runId,
+        type: 'gate',
+        started_at: spans.stepEnd,
+        ended_at: spans.gateEnd,
+        status: 'ok',
+        payload: { command: 'npm test', exit_code: 0, timed_out: false, log_path: 'evidence/gates/test-1.log' },
+      });
+      log.appendEvent({ run_id: runId, type: 'run_status', started_at: spans.approval, payload: { from: 'planning', to: 'awaiting_approval' } });
+      log.appendEvent({ run_id: runId, type: 'run_status', started_at: spans.building, payload: { from: 'awaiting_approval', to: 'building' } });
+      log.appendEvent({ run_id: runId, type: 'usage', cost_usd: cost });
+      if (draft !== undefined) {
+        log.appendEvent({ run_id: runId, type: 'draft_pr', payload: { number: draft } });
+      }
+    };
+
+    addRun('run_0001', 'passed', '2023-11-14T22:13:20.000Z', '2023-11-14T22:15:00.000Z', 1.25, 41, {
+      preflightEnd: '2023-11-14T22:13:25.000Z',
+      stepStart: '2023-11-14T22:13:25.000Z',
+      stepEnd: '2023-11-14T22:14:35.000Z',
+      gateEnd: '2023-11-14T22:14:45.000Z',
+      approval: '2023-11-14T22:14:45.000Z',
+      building: '2023-11-14T22:14:55.000Z',
+    });
+    addRun('run_0002', 'passed', '2023-11-14T23:00:00.000Z', '2023-11-14T23:02:00.000Z', 2.5, 42, {
+      preflightEnd: '2023-11-14T23:00:02.000Z',
+      stepStart: '2023-11-14T23:00:02.000Z',
+      stepEnd: '2023-11-14T23:01:42.000Z',
+      gateEnd: '2023-11-14T23:01:52.000Z',
+      approval: '2023-11-14T23:01:52.000Z',
+      building: '2023-11-14T23:01:58.000Z',
+    });
+    addRun('run_0003', 'budget', '2023-11-15T00:00:00.000Z', '2023-11-15T00:01:30.000Z', 6, undefined, {
+      preflightEnd: '2023-11-15T00:00:01.000Z',
+      stepStart: '2023-11-15T00:00:01.000Z',
+      stepEnd: '2023-11-15T00:01:21.000Z',
+      gateEnd: '2023-11-15T00:01:26.000Z',
+      approval: '2023-11-15T00:01:26.000Z',
+      building: '2023-11-15T00:01:29.000Z',
+    });
+
+    expect(renderM2ExitReport(reader, { smoke: 'not run' })).toBe(REPORT);
+  });
+});

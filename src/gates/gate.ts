@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
+import type { Deps } from '../platform/deps.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { existingRunFolder, writeSecureFile } from '../run-folder/files.js';
 
@@ -41,6 +42,7 @@ interface GateResult {
 
 interface RunGateOptions {
   env: NodeJS.ProcessEnv;
+  deps: Deps;
   log: EventLog;
   reader: EventLogReadOnly;
   repo: string;
@@ -62,7 +64,8 @@ export function judgeGate(rows: readonly CheckRow[]): GateJudgement {
 
 /** Runs one gate command, writes its redacted log, then stores one `gate` event and one check row. */
 export async function runGate(options: RunGateOptions): Promise<GateResult> {
-  const { env, log, reader, repo, ticket, runId, gate, command } = options;
+  const { env, deps, log, reader, repo, ticket, runId, gate, command } = options;
+  const startedAt = deps.now();
   const ran = await options.run(command, { cwd: options.cwd, timeoutMs: options.timeoutMs });
   const output = redactText(ran.output, collectSecretValues(env));
   const note = ran.timedOut ? `timeout after ${options.timeoutMs} ms` : `exit ${ran.exitCode ?? 127}`;
@@ -81,6 +84,8 @@ export async function runGate(options: RunGateOptions): Promise<GateResult> {
   const { id } = log.appendEvent({
     run_id: runId,
     type: 'gate',
+    started_at: deps.toIso(startedAt),
+    ended_at: deps.toIso(deps.now()),
     status: judgement.ok ? 'ok' : 'failed',
     payload: { command, exit_code: ran.exitCode, timed_out: ran.timedOut, log_path: logPath },
   });

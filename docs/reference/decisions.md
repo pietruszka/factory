@@ -27,6 +27,7 @@ Every `D-`, `P-`, `NFR-` and `ADR-` number cited under `docs/`, `src/` or `AGENT
 | NFR-2 | The work repo gets no factory branch and no leftover worktree metadata. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | NFR-13 | Usage and cost are reported at the end of the call or the step, not in partial output. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | NFR-17 | Disk use of the factory home warns above 10 GiB and never refuses on that warning. | [Architecture](/architecture), [End-to-end flow](/flow) |
+| NFR-18 | Orchestrator overhead is at most 30 s and at most 5 percent of run duration, excluding model time, gates and operator wait. Preflight plus worktree creation, excluding install, is at most 20 s. Estimates. | [M2 exit report (FAC-81)](/reference/m2-exit-report), [Caps and cost](/reference/caps), [Event log](/reference/event-log) |
 | NFR-20 | A command that must answer at once skips the git check. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | NFR-21 | A run that would overlap another is refused. There is no queue. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | NFR-23 | A run can pass only when that flow's required report paths are on disk. | [Architecture](/architecture), [End-to-end flow](/flow) |
