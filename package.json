@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p ui/tsconfig.json",
     "build": "sh -c 'tsc -p tsconfig.build.json \"$@\" && vite build --config ui/vite.config.ts' sh",
     "build:watch": "tsc -p tsconfig.build.json --watch",
+    "ui:dev": "vite --config ui/vite.config.ts",
     "lint": "oxlint -c oxlint.config.ts src test scripts ui && knip",
     "test:inspect-browser": "vite build --config ui/vite.config.ts && vitest run --config vitest.browser.config.ts",
     "test": "vitest run",
