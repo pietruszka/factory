@@ -105,6 +105,14 @@ describe('inspect socket', () => {
     const head = await httpCall(info.port, 'HEAD', '/');
     expect(head.status).toBe(200);
     expect(head.body).toBe('');
+    for (const path of ['/runs', '/runs/run-1']) {
+      const reply = await httpCall(info.port, 'GET', path);
+      expect(reply.status).toBe(200);
+      expect(reply.headers['content-type']).toBe('text/html; charset=utf-8');
+      expect(reply.body).toBe('inspect-fixture');
+    }
+    const list = await httpCall(info.port, 'GET', '/api/list');
+    expect(list.headers['content-type']).toBe('application/json; charset=utf-8');
   });
 
   test('a non-loopback inspector.host is refused before listen and the message names that host', async () => {

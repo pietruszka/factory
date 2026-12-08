@@ -56,11 +56,11 @@ The muted dashed **`later`** tag marks a part of a frame that no filed acceptanc
 5. **Dense tables:** 38–42 px rows, 12–12.5 px JetBrains Mono for values, numbers right-aligned.
 6. **Themes:** dark is the default and light sits behind the toggle. In light, pending lanes use `border-strong`.
 7. **Background:** the grid and glow sit only in the top 760 px. The noise texture from the site is not rendered in FigCraft.
-8. **Links:** `inspector.port` defaults to `0`, so the OS picks a free port and `factory inspect` prints the bound URL (FAC-103 D2). The mockups show a sample bound port, `127.0.0.1:52817`. Hash routes (D3, D17, FAC-107 AC13):
-   - `#/runs?flow=<flow|all>&status=<status|all>`, the run list;
-   - `#/<ticket>`, the run page, and `#/<ticket>?run=<run_id>` when the ticket has several runs;
-   - `#/<ticket>/<step>/<attempt>`, one step, for example `#/FE-145/fix-1`, where a missing attempt is the latest (INS-10, not built);
-   - **Proposed:** `#/<ticket>?tab=gates&round=<n>`, the gate round on the `Gates & verifiers` run tab, for example `#/FE-147?tab=gates&round=3` (frame 04).
+8. **Links:** `inspector.port` defaults to `0`, so the OS picks a free port and `factory inspect` prints the bound URL (FAC-103 D2). The mockups show a sample bound port, `127.0.0.1:52817`. Browser routes (D3, D17, FAC-107 AC13, FAC-148):
+   - `/runs?flow=<flow|all>&status=<status|all>`, the run list;
+   - `/runs/<run_id>`, the run page. An unknown id shows `run not found`;
+   - one step, where a missing attempt is the latest (INS-10, not built);
+   - **Proposed:** the gate round on the `Gates & verifiers` run tab (frame 04, not built).
 9. **Lanes:** six lanes (router, planner, builder, gates, verifiers, reviewer). The run-list strip labels them `router`, `planner`, `builder`, `gates`, `verify`, `review`, and each bar is `pending`, `running`, `done` or `failed`. A vision judge on verifiers is M4; `laneOf` has no vision-judge rule yet (D11).
 10. **Cost labels:** cost is always labelled `reported` or `est.` (or `reported + est.`). A run cost with an unpriced usage event gets `≥` (`≥ $3.12 reported`). No recorded cost is `–`, never `$0.00`. The run-detail cost tile shows `$X reported + $Y est.` only when both sources exist. Tokens never get `≥`.
 11. **Flow F:** on the run list the card title is the PR (`PR #213`, `titleOf`) and the ticket goes on the start line. The run detail header shows the ticket.

@@ -232,7 +232,14 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         next();
       });
       if (existsSync(uiDir)) {
+        const indexHtml = join(uiDir, 'index.html');
         app.use(express.static(uiDir, { index: 'index.html', dotfiles: 'deny', redirect: false, fallthrough: true }));
+        // Browser routes are not files. index.html lets /runs and /runs/<id> reload.
+        if (existsSync(indexHtml)) {
+          app.use((_req, res) => {
+            res.sendFile(indexHtml);
+          });
+        }
       }
       app.use((_req, res) => {
         notFound(res);

@@ -366,26 +366,6 @@ export const total = style({
   fontWeight: 600,
 });
 
-export const chooser = style({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '8px',
-  margin: 0,
-  padding: 0,
-  listStyle: 'none',
-});
-
-export const chooserLink = style({
-  display: 'block',
-  padding: '12px 14px',
-  color: 'inherit',
-  textDecoration: 'none',
-  background: vars.color.panel,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
-  fontFamily: vars.font.mono,
-});
-
 export const timeline = style({
   display: 'flex',
   flexDirection: 'column',

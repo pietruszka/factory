@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { notifyManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { HttpResponse } from 'msw';
-import { createHashRouter, createMemoryRouter, RouterProvider } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect';
@@ -77,7 +77,7 @@ afterEach(async () => {
     setTimeout(callback, 0);
   });
   vi.unstubAllGlobals();
-  window.location.hash = '';
+  window.history.pushState({}, '', '/');
   await Promise.all(openInspectServers.splice(0).map((server) => new Promise<void>((done) => server.close(() => done()))));
   cleanupStatusTest();
 });
@@ -488,36 +488,39 @@ test('search FE-102 leaves FE-102', async () => {
   expect(router.state.location.search).not.toContain('FE-102');
 });
 
-test('flow and status filters write and read the runs hash', async () => {
+test('flow and status filters write and read the runs search', async () => {
   const body = await fixtureView();
-  window.location.hash = '#/runs';
+  window.history.pushState({}, '', '/runs');
   stubList(withServer(body));
-  const router = createHashRouter(routes);
+  const router = createBrowserRouter(routes);
   render(<RouterProvider router={router} />);
   await shown();
-  expect(window.location.hash).toBe('#/runs');
+  expect(window.location.pathname).toBe('/runs');
+  expect(window.location.search).toBe('');
   click('run-list.filters.flow.A');
   click('run-list.filters.status.stopped');
-  expect(window.location.hash).toBe('#/runs?flow=A&status=stopped');
+  expect(window.location.pathname).toBe('/runs');
+  expect(window.location.search).toBe('?flow=A&status=stopped');
 
   cleanup();
   router.dispose();
-  window.location.hash = '#/runs?flow=A&status=killed';
+  window.history.pushState({}, '', '/runs?flow=A&status=killed');
   stubList(withServer(body));
-  const filtered = createHashRouter(routes);
+  const filtered = createBrowserRouter(routes);
   render(<RouterProvider router={filtered} />);
   await screen.findByTestId('run-list.tiles.active');
   expect(cardIds()).toEqual([]);
 
   cleanup();
   filtered.dispose();
-  window.location.hash = '#/runs?flow=all&status=all';
+  window.history.pushState({}, '', '/runs?flow=all&status=all');
   stubList(withServer(body));
-  const all = createHashRouter(routes);
+  const all = createBrowserRouter(routes);
   render(<RouterProvider router={all} />);
   const articles = await shown();
   expect(articles.map((article) => article.getAttribute('data-testid'))).toEqual(['run-list.card.FE-103', 'run-list.card.FE-101', 'run-list.card.FE-102']);
-  expect(window.location.hash).toBe('#/runs?flow=all&status=all');
+  expect(window.location.pathname).toBe('/runs');
+  expect(window.location.search).toBe('?flow=all&status=all');
   all.dispose();
 });
 
@@ -698,9 +701,9 @@ test('a failed poll keeps the last list', async () => {
   expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs \u00b7 factory 0.1.0 \u00b7 schema v1 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
 });
 
-test('a poll keeps the hash, the flow filter and the search box', async () => {
+test('a poll keeps the search, the flow filter and the search box', async () => {
   usePollClock();
-  window.location.hash = '#/runs?flow=A&status=all';
+  window.history.pushState({}, '', '/runs?flow=A&status=all');
   mockRunList([
     listPayload([runCard({ ticket: 'FE-101', flow: 'A' })]),
     listPayload([
@@ -708,14 +711,15 @@ test('a poll keeps the hash, the flow filter and the search box', async () => {
       runCard({ run_id: 'run-2', ticket: 'FE-102', flow: 'E' }),
     ]),
   ]);
-  const router = createHashRouter(routes);
+  const router = createBrowserRouter(routes);
   render(<RouterProvider router={router} />);
   await advance(0);
   fireEvent.change(screen.getByTestId('run-list.filters.search'), { target: { value: 'FE-101' } });
   await advance(1000);
   expect(cardIds()).toEqual(['run-list.card.FE-101']);
   expect(text('run-list.footer.line')).toBe('Showing 1 of 2 runs \u00b7 factory 0.1.0 \u00b7 schema v1 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
-  expect(window.location.hash).toBe('#/runs?flow=A&status=all');
+  expect(window.location.pathname).toBe('/runs');
+  expect(window.location.search).toBe('?flow=A&status=all');
   expect(screen.getByTestId('run-list.filters.search')).toHaveProperty('value', 'FE-101');
   router.dispose();
 });
@@ -775,36 +779,42 @@ function stubListAndDetail(list: unknown, detail: unknown): void {
   });
 }
 
-test('the run card opens FE-123', async () => {
-  window.location.hash = '#/runs';
+test('the run card opens run-123', async () => {
+  window.history.pushState({}, '', '/runs');
   stubListAndDetail(listPayload([runCard({ ticket: 'FE-123', run_id: 'run-123' })]), detailBody('FE-123', 'run-123'));
-  const router = createHashRouter(routes);
+  const router = createBrowserRouter(routes);
   render(<RouterProvider router={router} />);
   await screen.findByTestId('run-list.card.FE-123');
   click('run-list.card.FE-123');
-  expect(window.location.hash).toBe('#/FE-123');
+  expect(window.location.pathname).toBe('/runs/run-123');
   await screen.findByTestId('run-detail.header.title');
   expect(text('run-detail.header.title')).toBe('FE-123');
   router.dispose();
 });
 
-test('a flow F card still links to the ticket', async () => {
-  window.location.hash = '#/runs';
+test('a flow F card links to its run id', async () => {
+  window.history.pushState({}, '', '/runs');
   stubListAndDetail(
     listPayload([runCard({ ticket: 'FE-123', run_id: 'run-123', flow: 'F', pr: { number: 212 } })]),
     detailBody('FE-123', 'run-123'),
   );
-  const router = createHashRouter(routes);
+  const router = createBrowserRouter(routes);
   render(<RouterProvider router={router} />);
   await screen.findByTestId('run-list.card.FE-123.title');
   expect(text('run-list.card.FE-123.title')).toBe('PR #212');
   click('run-list.card.FE-123');
-  expect(window.location.hash).toBe('#/FE-123');
+  expect(window.location.pathname).toBe('/runs/run-123');
   router.dispose();
 });
 
-test('a card with no ticket is not a link', async () => {
+test('a card with no ticket links to its run id', async () => {
   renderAt(listPayload([runCard({ ticket: null, run_id: 'run-x' })]));
   await screen.findByTestId('run-list.card.run-x');
-  expect(screen.getByTestId('run-list.card.run-x').tagName).toBe('ARTICLE');
+  expect(screen.getByTestId('run-list.card.run-x').getAttribute('href')).toBe('/runs/run-x');
+});
+
+test('a card with no run id is not a link', async () => {
+  renderAt(listPayload([runCard({ ticket: 'FE-101', run_id: null })]));
+  await screen.findByTestId('run-list.card.FE-101');
+  expect(screen.getByTestId('run-list.card.FE-101').tagName).toBe('ARTICLE');
 });

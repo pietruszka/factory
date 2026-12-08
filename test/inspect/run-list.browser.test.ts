@@ -127,16 +127,20 @@ test('chrome opens the served list in fixture order', async () => {
   try {
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${port}/`);
-    await page.waitForSelector('text=FE-103');
-    // The Active tile also names FE-101, so the card order is the article text.
-    const text = (await page.locator('article').allInnerTexts()).join('\n');
+    await page.waitForSelector('[data-testid="run-list.card.FE-103"]');
+    const text = (await page.locator('a[data-testid^="run-list.card."]').allInnerTexts()).join('\n');
     const first = text.indexOf('FE-103');
     const second = text.indexOf('FE-101');
     const third = text.indexOf('FE-102');
     expect(first).toBeGreaterThanOrEqual(0);
     expect(first).toBeLessThan(second);
     expect(second).toBeLessThan(third);
-    expect(page.url()).toContain('#/runs');
+    expect(page.url()).toContain('/runs');
+    await page.locator('[data-testid="run-list.card.FE-103"]').click();
+    await page.waitForURL(/\/runs\/run-103$/);
+    await page.reload();
+    await page.waitForSelector('[data-testid="run-detail.header.run"]');
+    expect(await page.locator('[data-testid="run-detail.header.run"]').innerText()).toBe('run-103');
   } finally {
     await browser.close();
   }

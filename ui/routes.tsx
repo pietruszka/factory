@@ -19,7 +19,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', element: <Navigate to="/runs" replace /> },
       { path: '/runs', element: <RunList /> },
-      { path: '/:ticket', element: <RunDetail /> },
+      { path: '/runs/:runId', element: <RunDetail /> },
       { path: '*', element: <Navigate to="/runs" replace /> },
     ],
   },
