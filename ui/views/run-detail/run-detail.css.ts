@@ -418,6 +418,53 @@ export const gridline = style({
   pointerEvents: 'none',
 });
 
+export const gap = style({
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  zIndex: 1,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '8px 6px',
+  boxSizing: 'border-box',
+  overflow: 'hidden',
+  color: vars.color.muted,
+  backgroundImage: `repeating-linear-gradient(-45deg, transparent, transparent 5px, ${vars.color.border} 5px, ${vars.color.border} 6px)`,
+  borderLeft: `1px solid ${vars.color.borderStrong}`,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
+  lineHeight: 1.35,
+  textAlign: 'center',
+  pointerEvents: 'none',
+});
+
+export const endMark = style({
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  zIndex: 3,
+  width: 0,
+  borderLeft: `1px solid ${vars.color.warn}`,
+  pointerEvents: 'none',
+  selectors: {
+    '&[data-tone="refused"]': { borderLeftColor: vars.color.err },
+  },
+});
+
+export const endWord = style({
+  position: 'absolute',
+  right: '8px',
+  bottom: '28px',
+  color: vars.color.warn,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
+  whiteSpace: 'nowrap',
+  selectors: {
+    [`${endMark}[data-tone="refused"] &`]: { color: vars.color.err },
+  },
+});
+
 export const lanes = style({
   display: 'flex',
   flexDirection: 'column',

@@ -26,6 +26,16 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 All frame PNGs are 1440 px wide at 1x. `00-overview.png` is 2760 × 1612.
 
+## Edge cases (FAC-139)
+
+Now-versus-suggested sketches for runs that make the timeline unreadable. They are not frames of `inspector.figcraft`. The built axis has no ticks between the ends, which is the owner's decision of 2026-12-07, so it does not draw the in-between ticks these sketches show.
+
+| File | What it shows |
+| --- | --- |
+| `edge-cases/sketch-BL-1.png` | A 1m 48s timeout. The start label should match the end, and the end of the axis can say `timeout`. |
+| `edge-cases/sketch-FAC-45.png` | A 16ms routing refusal. The route marker belongs on the left of a 0–1s axis, and the label says `· refused`. |
+| `edge-cases/sketch-FAC-66.png` | A 24s plan whose `ended_at` is days later. The axis stops at the last event and the tail is a hatched strip. |
+
 The muted dashed **`later`** tag marks a part of a frame that no filed acceptance criterion builds yet. Build it only when a ticket names it.
 
 ## Approved design decisions (2026-11-23, updated 2026-12-07)
