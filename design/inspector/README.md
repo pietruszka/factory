@@ -119,7 +119,7 @@ Type, sizes and radii:
 - **02 run detail** (`ui/views/run-detail/`): header chips (flow, tier, status, repo, run id, base, config hash, draft PR; the plan hash appears only while `awaiting_approval`); six tiles (cost with label and the reported + est. split, wall-clock duration with `incl. <wait> approval wait`, tokens in, tokens out, `fix loops <n> / <cap>`, `<n> steps`); the timeline; the Steps table with columns Step, Role, Model, Start, Duration, Cost, Tokens, Context (`used / window` or `–`), Status, Purpose, and a Σ row (`<n> steps`, wall-clock duration, total cost, total tokens, approver `operator · cli`).
 - **05 live run**: the 02 page while `building`, plus the FAC-108 process row (pid, step, start, command) and polling.
 
-The event log under the steps table follows the table on frame 05: role chips, step and type filters, follow newest, and a one-line detail from the payload. The live chip, cap bars, process row and `now` line on that frame stay later.
+The event log under the steps table follows the table on frame 05: role chips, step and type filters, follow newest, and a one-line detail from the payload. The process strip is part of the built page. The live chip, the cap lines, and the `now` line stay later.
 
 **Not built yet** (the frames are the target for these stories): 03 step detail (INS-6, INS-10), 04 gate evidence (INS-8), 06 gaps (INS-11).
 
