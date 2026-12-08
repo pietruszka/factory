@@ -1,6 +1,9 @@
+import type { SQLOutputValue } from 'node:sqlite';
+
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
+import { jsonText } from '../platform/json.js';
 
 export interface OverheadSummary {
   total_ms: number;
@@ -15,14 +18,19 @@ export interface OverheadSummary {
 const ORCHESTRATOR_LIMIT_MS = 30_000;
 const STARTUP_LIMIT_MS = 20_000;
 
-function epoch(value: unknown): number | undefined {
-  if (typeof value !== 'string') return undefined;
-  const parsed = Date.parse(value);
+function asText(value: SQLOutputValue | undefined): string | undefined {
+  return jsonText.safeParse(value).data;
+}
+
+function epoch(value: SQLOutputValue | undefined): number | undefined {
+  const text = asText(value);
+  if (text === undefined) return undefined;
+  const parsed = Date.parse(text);
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 /** A missing end, or an end before the start, adds nothing. */
-function span(start: unknown, end: unknown): number {
+function span(start: SQLOutputValue | undefined, end: SQLOutputValue | undefined): number {
   const from = epoch(start);
   const to = epoch(end);
   if (from === undefined || to === undefined || to < from) return 0;
@@ -61,7 +69,7 @@ export function overheadSummary(reader: EventLogReadOnly, runId: string): Overhe
       exitCode: 2,
     });
   }
-  if (typeof run.ended_at !== 'string') {
+  if (asText(run.ended_at) === undefined) {
     throw new FactoryError({
       code: 'run_not_ended',
       message: `Run ${runId} has no ended_at, so overhead cannot be measured.`,

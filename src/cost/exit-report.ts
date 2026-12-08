@@ -1,5 +1,8 @@
+import type { SQLOutputValue } from 'node:sqlite';
+
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
+import { jsonFinite, jsonText } from '../platform/json.js';
 import { spentUsdOf } from './caps.js';
 import { overheadSummary } from './overhead.js';
 
@@ -12,8 +15,8 @@ function money(value: number): string {
   return value.toFixed(2);
 }
 
-function asNumber(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+function asNumber(value: SQLOutputValue | undefined): number {
+  return jsonFinite.safeParse(value).data ?? 0;
 }
 
 function draftOf(reader: EventLogReadOnly, runId: string): string {
@@ -22,7 +25,7 @@ function draftOf(reader: EventLogReadOnly, runId: string): string {
     runId,
     'draft_pr',
   )[0];
-  if (row === undefined || typeof row.payload_json !== 'string') return 'none';
+  if (row === undefined || !jsonText.safeParse(row.payload_json).success) return 'none';
   return String(readPayload(row, 'draft_pr').number);
 }
 
