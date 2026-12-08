@@ -256,7 +256,7 @@ export const logLabel = style({
 });
 
 export const logChip = style({
-  height: '28px',
+  height: '30px',
   padding: '0 10px',
   borderRadius: vars.radius.chip,
   border: `1px solid ${vars.color.border}`,
@@ -274,7 +274,7 @@ export const logChip = style({
 });
 
 export const logSelect = style({
-  height: '28px',
+  height: '30px',
   padding: '0 8px',
   borderRadius: vars.radius.chip,
   border: `1px solid ${vars.color.border}`,
@@ -287,11 +287,18 @@ export const logSelect = style({
 export const logFollow = style({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '6px',
+  gap: '8px',
   marginLeft: 'auto',
   color: vars.color.text2,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
+});
+
+export const logCheck = style({
+  width: '16px',
+  height: '16px',
+  margin: 0,
+  accentColor: vars.color.accent,
 });
 
 export const logApproval = style({
@@ -327,6 +334,32 @@ export const head = style({
   fontWeight: 500,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
+});
+
+export const logTable = style({
+  fontSize: '12.5px',
+});
+
+export const logHead = style({
+  background: vars.color.panel2,
+  selectors: {
+    '&:first-child': { borderTopLeftRadius: '11px' },
+    '&:last-child': { borderTopRightRadius: '11px' },
+  },
+});
+
+export const logId = style({
+  color: vars.color.muted,
+});
+
+export const logDetail = style({
+  fontFamily: vars.font.text,
+  fontSize: '13px',
+});
+
+export const logBadge = style({
+  height: '22px',
+  fontSize: '12px',
 });
 
 export const total = style({

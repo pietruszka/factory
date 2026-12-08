@@ -83,7 +83,7 @@ function eventRowIds(): string[] {
 type Fixture = typeof ROW4 | typeof ROW5 | typeof ROW6 | typeof ROW7 | typeof ROW12;
 
 function show(
-  events: readonly Fixture[],
+  events: readonly (Fixture & { payload?: unknown })[],
   gaps: readonly string[] = [],
   approvals: readonly (typeof APPROVAL)[] = [],
 ): ReturnType<typeof render> {
@@ -130,6 +130,43 @@ test('a payload that is not JSON is named and event 6 stays', () => {
   expect(text('run-detail.log.row.6.time')).toBe('10:06:00');
 });
 
+test('a known payload is one line and a named gap still wins', () => {
+  show([
+    { ...ROW4, id: 2, type: 'run_status', payload: { from: 'planning', to: 'awaiting_approval' } },
+    { ...ROW4, id: 1, type: 'route', payload: { flow: 'A', tier: 'T1', rule: 'label story' } },
+    { ...ROW4, id: 9, type: 'gate', payload: { command: 'npm run typecheck', exit_code: 2, timed_out: false } },
+    { ...ROW4, id: 15, type: 'draft_pr', payload: { number: 212 } },
+    { ...ROW4, id: 6, type: 'write_scope', payload: { changes: [{ path: 'plan.md', kind: 'added' }], restored: [] } },
+    {
+      ...ROW4,
+      id: 13,
+      type: 'write_scope',
+      payload: {
+        changes: [
+          { path: 'node_modules/.vite/deps/react.js', kind: 'added' },
+          { path: 'src/App.tsx', kind: 'modified' },
+          { path: 'src/index.css', kind: 'modified' },
+        ],
+        restored: [],
+      },
+    },
+    { ...ROW4, id: 8, type: 'plan_contract', payload: { valid: true, approvable: true, questions: [] } },
+    { ...ROW4, id: 11, type: 'worktree_install', payload: { path: '/tmp/worktrees/todo-app/BL-1', exit_code: 0 } },
+    { ...ROW7, id: 7, type: 'gate', payload: { command: 'npm test', exit_code: 1, timed_out: false } },
+    ROW4,
+  ], ['events.7.payload']);
+  expect(text('run-detail.log.row.2.detail')).toBe('planning \u2192 awaiting_approval');
+  expect(text('run-detail.log.row.1.detail')).toBe('A \u00b7 T1 \u00b7 rule: label story');
+  expect(text('run-detail.log.row.9.detail')).toBe('npm run typecheck \u00b7 exit 2');
+  expect(text('run-detail.log.row.15.detail')).toBe('PR #212');
+  expect(text('run-detail.log.row.6.detail')).toBe('plan.md added');
+  expect(text('run-detail.log.row.13.detail')).toBe('src/App.tsx modified, src/index.css modified \u00b7 1 more');
+  expect(text('run-detail.log.row.8.detail')).toBe('approvable');
+  expect(text('run-detail.log.row.11.detail')).toBe('todo-app/BL-1 \u00b7 exit 0');
+  expect(text('run-detail.log.row.7.detail')).toBe('events.7.payload');
+  expect(text('run-detail.log.row.4.detail')).toBe(DASH);
+});
+
 test('follow newest puts 12 first and holds the first id when off', () => {
   const on = show(ROWS);
   expect(eventRowIds()).toEqual(['6', '5', '4']);
@@ -147,8 +184,10 @@ test('follow newest puts 12 first and holds the first id when off', () => {
 });
 
 test('an approvals row shows its plan hash and is not type approval', () => {
-  show(ROWS, [], [APPROVAL]);
+  const long = '4d96104fd0b2ebdceba6ca47fc751bdaab39f50a85fafbcccd1d62c3efec5c28';
+  show(ROWS, [], [APPROVAL, { ...APPROVAL, plan_hash: long }]);
   expect(text('run-detail.log.row.approval.abc123.detail')).toBe('approvals row \u00b7 plan abc123 \u00b7 operator \u00b7 cli');
+  expect(text(`run-detail.log.row.approval.${long}.detail`)).toBe('approvals row \u00b7 plan 4d96104f\u20265c28 \u00b7 operator \u00b7 cli');
   expect(text('run-detail.log.row.approval.abc123.type')).toBe(DASH);
   expect(text('run-detail.log.row.6.type')).toBe('output');
   expect(text('run-detail.log.row.5.type')).toBe('usage');
