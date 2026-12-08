@@ -68,7 +68,7 @@ export function Header({ run }: { run: DetailRun }) {
         <span className={tabOn}>Timeline</span>
         <span className={tab}>Steps <span className={count}>{run.steps.length}</span></span>
         <span className={tab}>Gates & verifiers <span className={later}>later</span></span>
-        <span className={tab}>Event log <span className={later}>later</span></span>
+        <span className={tab} data-testid="run-detail.tabs.event-log">Event log</span>
       </div>
       <div className={tiles}>
         <section className={tile}>

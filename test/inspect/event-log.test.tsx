@@ -80,7 +80,13 @@ function eventRowIds(): string[] {
   });
 }
 
-function show(events: typeof ROWS, gaps: string[] = [], approvals: typeof APPROVAL[] = []): ReturnType<typeof render> {
+type Fixture = typeof ROW4 | typeof ROW5 | typeof ROW6 | typeof ROW7 | typeof ROW12;
+
+function show(
+  events: readonly Fixture[],
+  gaps: readonly string[] = [],
+  approvals: readonly (typeof APPROVAL)[] = [],
+): ReturnType<typeof render> {
   return render(<EventLog events={events} gaps={gaps} approvals={approvals} />);
 }
 

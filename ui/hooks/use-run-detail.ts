@@ -66,6 +66,7 @@ const runSchema = z.object({
     client: z.string().nullable(),
     approved_at: z.string().nullable(),
   })),
+  gaps: z.array(z.string()),
 });
 
 const runDetailSchema = z.object({
