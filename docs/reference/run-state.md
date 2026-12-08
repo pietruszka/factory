@@ -42,6 +42,7 @@ A run ends when it is `passed` or in a stop status. It is never left in a phase 
 `runSteps({ ...context, runtime, runId, phase, cwd, steps })` moves the run into `phase`, then starts each step through `WorkerRuntime.start`.
 
 - Before a step starts, a `steps` row is written as `running` with its `input_hash` (SHA-256 of role, model, prompt, read-only flag and output schema).
+- Before `WorkerRuntime.start`, a non-empty prompt is written with `savePrompt` (redaction stays in that function), using `repo` and `ticket` from the run row. Attempt 1 is `prompts/<step>.md`. Attempt 2 and later, including the malformed retry, are `prompts/<step>-<attempt>.md`. A skipped step and an empty prompt write nothing. Gate commands and verifier checks do not go through `runSteps`.
 - When it finishes, the same row is written with `done` or `failed`, its `exit_reason`, its `cli_session_id` when the worker reported one, and `ended_at`. This happens before the next step starts. No column was added.
 - A step that already has a `done` row is skipped on a later call (continue), so the worker is not started again and no second `processes` row is added for it. The skip does not compare input hashes. A step that did not finish gets a new attempt number.
 - The result is `{ status, ran, skipped }`.

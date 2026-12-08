@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { enforceCaps, recordUsage, remainingMs } from '../cost/enforce.js';
 import type { CostOptions } from '../cost/types.js';
+import { savePrompt } from '../run-folder/prompts.js';
 import type { StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { checkAfter, markBefore, type ScopedAttempt } from '../write-scope/enforce.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -139,6 +140,12 @@ async function startAttempt(
       ? undefined
       : { context: options, runId, writeScope: options.writeScope, cwd, role: spec.role, stepId: spec.stepId, attempt };
   try {
+    if (prompt !== '') {
+      const { repo, ticket } = readRun(options, runId);
+      // Attempt 1 is prompts/<step>.md; a later attempt is prompts/<step>-<n>.md so the earlier file stays.
+      const step = attempt === 1 ? spec.stepId : `${spec.stepId}-${attempt}`;
+      savePrompt({ env: options.env, repo, ticket, step, prompt });
+    }
     const mark = scoped === undefined ? undefined : markBefore(scoped);
     const result = await runtime.start(request).result;
     // A breach outranks every other exit reason: the step is recorded as failed and the run stops.

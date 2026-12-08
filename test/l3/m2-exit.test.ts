@@ -152,6 +152,7 @@ describe('orchestrator overhead from a fake-worker run', () => {
         return inner.start(request);
       },
     });
+    createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
     await runSteps({
       ...context,
       runtime: wrapped.runtime,
@@ -160,7 +161,6 @@ describe('orchestrator overhead from a fake-worker run', () => {
       cwd: created.path,
       steps: [{ stepId: 'plan', role: 'planner', model: 'gpt-5.3-codex-high', prompt: 'Write the plan.' }],
     });
-    createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
     const gateRun: GateRunner = () => {
       deps.advance(8000);
       return Promise.resolve({ exitCode: 0, output: 'ok', timedOut: false });
