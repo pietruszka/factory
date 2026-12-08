@@ -160,6 +160,7 @@ describe('orchestrator overhead from a fake-worker run', () => {
     };
     await runGate({
       env: sb.env,
+      deps,
       log,
       reader,
       repo: 'example-frontend',

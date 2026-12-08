@@ -105,6 +105,7 @@ export async function runGating(options: RunGatingOptions): Promise<{ fixed: boo
     for (const gate of gates) {
       const result = await runGate({
         env,
+        deps,
         log,
         reader,
         repo,

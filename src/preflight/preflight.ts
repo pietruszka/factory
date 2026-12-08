@@ -74,7 +74,13 @@ function assertOutsideProtectedFolder(path: string, options: PreflightOptions, c
 }
 
 /** Appends the result to the run, then moves it to the status the failed check stops it in. */
-function record(run: NonNullable<PreflightOptions['run']>, passed: string[], failure: FactoryError | { other: true } | undefined, stopsAs?: RunStatus): void {
+function record(
+  run: NonNullable<PreflightOptions['run']>,
+  passed: string[],
+  failure: FactoryError | { other: true } | undefined,
+  startedAt: string,
+  stopsAs?: RunStatus,
+): void {
   const { context, runId } = run;
   const failed = failure instanceof FactoryError ? { code: failure.code, where: failure.where } : undefined;
   type PreflightEventPayload = { ok: boolean; checks: string[]; failed?: { code: string; where: string } };
@@ -83,6 +89,9 @@ function record(run: NonNullable<PreflightOptions['run']>, passed: string[], fai
   context.log.appendEvent({
     run_id: runId,
     type: EVENT_TYPE,
+    purpose: 'orchestrator',
+    started_at: startedAt,
+    ended_at: context.deps.toIso(context.deps.now()),
     status: failure === undefined ? 'ok' : 'failed',
     payload,
   });
@@ -101,6 +110,7 @@ function record(run: NonNullable<PreflightOptions['run']>, passed: string[], fai
  * `config_drift`, and a version, model or protected-folder failure to `refused`.
  */
 export async function preflight(options: PreflightOptions): Promise<PreflightResult> {
+  const startedAt = options.deps.toIso(options.deps.now());
   let loaded: LoadedConfig | undefined;
   const config = (): LoadedConfig => {
     if (loaded === undefined) throw new Error('preflight config is not loaded yet');
@@ -155,13 +165,13 @@ export async function preflight(options: PreflightOptions): Promise<PreflightRes
     try {
       await check.run();
     } catch (error) {
-      if (options.run !== undefined) record(options.run, passed, error instanceof FactoryError ? error : { other: true }, check.stopsAs);
+      if (options.run !== undefined) record(options.run, passed, error instanceof FactoryError ? error : { other: true }, startedAt, check.stopsAs);
       throw error;
     }
     passed.push(check.name);
   }
   // The OpenCode path check only counts as passed when it applied.
   const result = passed.filter((name) => name !== 'protected_folder' || usesOpencode());
-  if (options.run !== undefined) record(options.run, result, undefined);
+  if (options.run !== undefined) record(options.run, result, undefined, startedAt);
   return { ok: true, checks: result };
 }
