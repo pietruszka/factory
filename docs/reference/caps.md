@@ -81,5 +81,5 @@ Each cap or `cost_missing` stop writes an `events` row of type `run_stop` whose 
 
 ## Overhead (NFR-18)
 
-Orchestrator overhead is the run's wall duration minus model step time, gate command time and time spent in `awaiting_approval`. It is at most 30 s and at most 5 percent of that duration. Startup is preflight plus worktree creation, excluding install, and is at most 20 s. These are estimates. `overheadSummary` computes them from the event log and does not read the clock. A run with no `ended_at` is `run_not_ended`. The [M2 exit report (FAC-81)](/reference/m2-exit-report) is the template; the live pass is not recorded.
+Orchestrator overhead is the run's wall duration minus model step time, gate command time and time spent in `awaiting_approval`. It is at most 30 s and at most 5 percent of that duration. Startup is preflight plus worktree creation, excluding install, and is at most 20 s. These are estimates. `overheadSummary` computes them from the event log and does not read the clock. A run with no `ended_at` is `run_not_ended`. The [M2 exit report (FAC-81)](/reference/m2-exit-report) records the 2026-12-08 live pass. Orchestrator time and startup were within these limits on all three passes. NFR-13 overshoot was 0.00.
 - The rate-table age warning (FAC-26), Copilot CLI and the Admin API.
