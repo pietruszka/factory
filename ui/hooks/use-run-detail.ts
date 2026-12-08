@@ -67,6 +67,13 @@ const runSchema = z.object({
     approved_at: z.string().nullable(),
   })),
   gaps: z.array(z.string()),
+  processes: z.array(z.object({
+    pid: z.number().nullable(),
+    command: z.string().nullable(),
+    step: z.string().nullable(),
+    started_at: z.string().nullable(),
+    ended_at: z.string().nullable(),
+  })).default([]),
 });
 
 const runDetailSchema = z.object({

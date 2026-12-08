@@ -691,3 +691,25 @@ export const note = style({
   textAlign: 'center',
   pointerEvents: 'none',
 });
+
+export const processLine = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  flexWrap: 'wrap',
+  gap: '8px 14px',
+  margin: 0,
+  padding: '10px 14px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: vars.color.panel,
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const processLabel = style({
+  color: vars.color.muted,
+  fontSize: '11px',
+  letterSpacing: '0.08em',
+  textTransform: 'uppercase',
+});

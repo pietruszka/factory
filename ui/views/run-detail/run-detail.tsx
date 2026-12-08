@@ -4,6 +4,7 @@ import { useRunDetail } from '../../hooks/use-run-detail';
 import { useRunEvents } from '../../hooks/use-run-events';
 import { EventLog } from './event-log';
 import { Header } from './header';
+import { LiveProcesses } from './process';
 import { Steps } from './steps';
 import { Timeline } from './timeline';
 
@@ -18,6 +19,7 @@ export function RunDetail() {
   return (
     <>
       <Header run={run} />
+      <LiveProcesses processes={run.processes} />
       <Timeline run={run} />
       <Steps run={run} />
       {runEvents.data === undefined ? <p>Loading</p> : (
