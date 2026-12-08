@@ -333,7 +333,7 @@ Flow H, the chore-specific steps. Plan approval still happens. A major bump, a r
 
 ## 7. Outputs
 
-A draft PR opens only when the gates, the verifiers, and the reviewer pass. `factory run` then commits in the worktree, pushes only `factory/<ticket>` to the work repo's origin, opens one draft pull request, records `draft_pr`, and moves the run to `passed`. A failed commit, push, or open stops `needs_human` and records no `draft_pr`.
+A draft PR opens only when the gates, the verifiers, and the reviewer pass. `factory run` then commits in the worktree, pushes only `factory/<ticket>-<run-id>` (the whole run id) to the work repo's origin, opens one draft pull request, records `draft_pr`, and moves the run to `passed`. A failed commit, push, or open stops `needs_human` and records no `draft_pr`.
 
 | Output | What the Developer gets |
 | --- | --- |

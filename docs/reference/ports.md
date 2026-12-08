@@ -51,7 +51,7 @@ await host.push({
 
 The result carries `number`, `title`, `url`, `headBranch` and `mergedAt`. `mergedAt` is the merge time, or null when the pull request is not merged. The number in the response has to be the number that was asked for; anything else is `pull_request_unreadable` and the merge time is not used.
 
-`push` runs `git -C <worktree> push <remote> HEAD:refs/heads/<branch>` with no force flag. `openDraftPr` runs `gh pr create --repo <repo> --draft --head <branch> --base <base> --title <title> --body-file -` and sends the body on stdin. The branch must start with `factory/`, or the call is refused as `code_host_branch_refused` before anything starts. There is no merge, review, comment or approve method.
+`push` runs `git -C <worktree> push <remote> HEAD:refs/heads/<branch>` with no force flag. The factory passes `factory/<ticket>-<run-id>`, the whole run id. `deleteBranch` runs `git -C <worktree> push <remote> :refs/heads/<branch>` with no force flag. `openDraftPr` runs `gh pr create --repo <repo> --draft --head <branch> --base <base> --title <title> --body-file -` and sends the body on stdin. The branch must start with `factory/`, or the call is refused as `code_host_branch_refused` before anything starts. There is no merge, review, comment or approve method.
 
 `run` defaults to the real runner. Tests inject one, so nothing in `npm test` starts `gh`. The recording fake is unchanged: a write that is not on its allow-list still throws `write_not_allowed`.
 

@@ -130,14 +130,19 @@ function ghDraftArgs(input: DraftPrInput): readonly string[] {
   return ['pr', 'create', '--repo', input.repo, '--draft', '--head', input.branch, '--base', input.base, '--title', input.title, '--body-file', '-'];
 }
 
+function gitDeleteArgs(input: PushInput): readonly string[] {
+  return ['-C', input.worktree, 'push', input.remote, `:refs/heads/${input.branch}`];
+}
+
 function writeFailure(code: string, message: string, where: string): FactoryError {
   return refused({ code, message, where, next: WRITE_NEXT });
 }
 
 /** Refuses a branch outside `factory/` and a repo that is not a slug, before any process starts. Returns the repo slug. */
-function guardWrite(method: 'push' | 'openDraftPr', repo: string, branch: string): string {
+function guardWrite(method: 'push' | 'openDraftPr' | 'deleteBranch', repo: string, branch: string): string {
   if (!FACTORY_BRANCH.test(branch)) {
-    const action = method === 'push' ? 'pushes a branch' : 'opens a draft pull request for a branch';
+    const action =
+      method === 'push' ? 'pushes a branch' : method === 'deleteBranch' ? 'deletes a branch' : 'opens a draft pull request for a branch';
     throw refused({
       code: 'code_host_branch_refused',
       message: `The gh code host only ${action} that starts with factory/. Refused ${branch}.`,
@@ -168,6 +173,17 @@ function pushFailure(branch: string, result: CommandResult): FactoryError | unde
   return writeFailure('code_host_failed', `git exited ${result.exitCode} while pushing ${branch}.`, 'git');
 }
 
+function deleteFailure(branch: string, result: CommandResult): FactoryError | undefined {
+  if (result.errorCode === 'ENOENT') {
+    return writeFailure('code_host_missing', `git is not installed, so factory cannot delete ${branch}.`, 'git');
+  }
+  if (result.errorCode !== undefined) {
+    return writeFailure('code_host_spawn_failed', `git could not be started (${result.errorCode}), so factory cannot delete ${branch}.`, 'git');
+  }
+  if (result.exitCode === 0) return undefined;
+  return writeFailure('code_host_failed', `git exited ${result.exitCode} while deleting ${branch}.`, 'git');
+}
+
 function openFailure(repo: string, branch: string, result: CommandResult): FactoryError | undefined {
   const what = `open a draft pull request for ${branch} in ${repo}`;
   if (result.errorCode === 'ENOENT') {
@@ -184,8 +200,8 @@ function openFailure(repo: string, branch: string, result: CommandResult): Facto
 }
 
 /**
- * GitHub code host: one `gh pr view` for the merge time, one `git push` of HEAD to a `factory/` branch, and one
- * `gh pr create --draft`. No force flag, merge, review, comment or approve exists here.
+ * GitHub code host: one `gh pr view` for the merge time, one `git push` of HEAD to a `factory/` branch, one
+ * `git push :refs/heads/<branch>` to delete that branch, and one `gh pr create --draft`. No force flag, merge, review, comment or approve exists here.
  * `run` defaults to the real runner; tests inject one, so nothing in `npm test` starts git or gh.
  */
 export function createGhCodeHost(options: { run?: RunCommand } = {}): CodeHost {
@@ -232,6 +248,12 @@ export function createGhCodeHost(options: { run?: RunCommand } = {}): CodeHost {
         throw writeFailure('draft_pr_unreadable', `gh printed no pull request URL for ${input.branch} in ${slug}.`, 'gh');
       }
       return { number: Number(digits), title: input.title, url, headBranch: input.branch };
+    },
+    deleteBranch: async (input) => {
+      guardWrite('deleteBranch', input.repo, input.branch);
+      const deleted = await run('git', gitDeleteArgs(input));
+      const failure = deleteFailure(input.branch, deleted);
+      if (failure) throw failure;
     },
   };
 }

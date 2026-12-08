@@ -35,7 +35,7 @@ The mode is the `mode` argument when given, else the optional config key `worktr
 
 ## The work repo stays untouched (NFR-1, NFR-2)
 
-After `createWorktree` and again after `removeWorktree`, the work-repo checkout has the same working tree, index and branches. Both modes use a detached HEAD, so no `factory/<ticket>` branch is created in the work repo. A later ticket creates the publishable branch. While a linked worktree exists, git keeps its bookkeeping under the work repo's `.git/worktrees/`; `removeWorktree` uses `git worktree remove`, so that is gone afterwards. The factory writes no file into the work repo.
+After `createWorktree` and again after `removeWorktree`, the work-repo checkout has the same working tree, index and branches. Both modes use a detached HEAD, so no `factory/<ticket>` branch is created in the work repo. The publishable branch is `factory/<ticket>-<run-id>`, the whole run id, pushed when the draft pull request opens. While a linked worktree exists, git keeps its bookkeeping under the work repo's `.git/worktrees/`; `removeWorktree` uses `git worktree remove`, so that is gone afterwards. The factory writes no file into the work repo.
 
 `removeWorktree` refuses a path that is not an existing worktree, a folder that is not a clone of `repoPath`, and `repoPath` itself.
 
@@ -94,4 +94,4 @@ Role write scopes are checked by a snapshot diff of the worktree; see [Write sco
 
 ## Not in this ticket
 
-A factory command to create a worktree, the run state machine and marking a run `passed`, preflight (the git version floor), `WorkerRuntime`, cap enforcement, stale-pid marking, a live OpenCode run, creating `factory/<ticket>` in the work repo.
+A factory command to create a worktree, the run state machine and marking a run `passed`, preflight (the git version floor), `WorkerRuntime`, cap enforcement, stale-pid marking, a live OpenCode run, creating the publishable branch in the work repo.

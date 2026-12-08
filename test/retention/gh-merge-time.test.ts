@@ -55,7 +55,10 @@ describe('factory clean reads the merge time from gh', () => {
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(existsSync(seeded.worktree)).toBe(false);
-    expect(calls).toEqual([['gh', VIEW_ARGS]]);
+    expect(calls).toEqual([
+      ['gh', VIEW_ARGS],
+      ['git', ['-C', seeded.worktree, 'push', ORIGIN, ':refs/heads/factory/FE-201-run-a']],
+    ]);
     expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toHaveLength(1);
   });
 

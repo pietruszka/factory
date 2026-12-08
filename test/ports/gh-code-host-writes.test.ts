@@ -91,7 +91,7 @@ describe('gh code host: writes', () => {
   test('the host has no merge, review, comment, or approve method', () => {
     const { run } = scriptedRun([]);
 
-    expect(Object.keys(createGhCodeHost({ run })).sort()).toEqual(['fetchPullRequest', 'openDraftPr', 'push']);
+    expect(Object.keys(createGhCodeHost({ run })).sort()).toEqual(['deleteBranch', 'fetchPullRequest', 'openDraftPr', 'push']);
   });
 
   test('push reports a missing git and starts nothing further', async () => {
