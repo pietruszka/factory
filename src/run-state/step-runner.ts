@@ -15,7 +15,7 @@ export interface StepSpec {
   prompt: string;
   readOnly?: boolean;
   outputSchema?: unknown;
-  /** Defaults to 60 seconds. */
+  /** Defaults to 15 minutes. */
   timeoutMs?: number;
   /** The CLI session of an earlier attempt, passed to the first new attempt of this step (resume). */
   resumeSessionId?: string;
@@ -46,7 +46,7 @@ export interface RunStepsOutcome {
   skipped: readonly string[];
 }
 
-const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_TIMEOUT_MS = 15 * 60_000;
 
 /** The run status for a step that ended with this exit reason. Anything else needs a human. */
 interface StopForExit {

@@ -144,7 +144,6 @@ export function stepSpec(stepId: string, overrides: Partial<StepSpec> = {}): Ste
     role: 'implementer',
     model: 'example-model',
     prompt: `Do the ${stepId} step for the example page.`,
-    timeoutMs: 60_000,
     ...overrides,
   };
 }
