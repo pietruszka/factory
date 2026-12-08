@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 
 import { spentUsdOf } from '../src/cost/caps.js';
 import { createDevHome, resolveFactoryHome } from '../src/dev/home.js';
@@ -93,29 +93,88 @@ function spentOfLatest(env: NodeJS.ProcessEnv): number {
   }
 }
 
+const TICKET_MESSAGE = 'Set FACTORY_LIVE_TICKET to one Jira key.';
+const ORIGIN_MESSAGE = 'The sample checkout has no origin.';
+
+/** The live ticket. Throws the same message `readyForPass` uses when it is missing. */
+function liveTicket(env: NodeJS.ProcessEnv): string {
+  const ticket = env.FACTORY_LIVE_TICKET;
+  if (!ticket) throw new Error(TICKET_MESSAGE);
+  return ticket;
+}
+
+/** Refuses before a home is created when the ticket or the checkout origin is missing. Returns the origin URL. */
+export function readyForPass(env: NodeJS.ProcessEnv, checkout: string): string {
+  liveTicket(env);
+  const origin = runGit(env, checkout, ['remote', 'get-url', 'origin'], { profile: 'isolated' });
+  if (!origin.ok || origin.stdout.trim() === '') throw new Error(ORIGIN_MESSAGE);
+  return origin.stdout.trim();
+}
+
+function gitOrThrow(env: NodeJS.ProcessEnv, cwd: string, args: readonly string[]): string {
+  const result = runGit(env, cwd, args, { profile: 'isolated' });
+  if (!result.ok) throw new Error(result.stderr || `git ${args.join(' ')} failed`);
+  return result.stdout;
+}
+
+interface PassHome {
+  home: string;
+  checkout: string;
+  env: NodeJS.ProcessEnv;
+}
+
+/**
+ * One pass's throwaway home: the parent config, a repo config that matches this pass's checkout, and a
+ * sandbox cloned from the parent checkout with the parent's origin URL.
+ */
+export function preparePassHome(options: {
+  env: NodeJS.ProcessEnv;
+  parentHome: string;
+  parentCheckout: string;
+  origin: string;
+  index: number;
+}): PassHome {
+  const { env, parentHome, parentCheckout, origin, index } = options;
+  const repoSource = readFileSync(join(parentHome, 'repos', 'todo-app.yaml'), 'utf8');
+  const home = createDevHome(join(parentHome, `run-${index + 1}`), env);
+  copyFileSync(join(parentHome, 'config.yaml'), join(home, 'config.yaml'));
+  const checkout = join(home, 'cache', 'sandbox', 'todo-app');
+  mkdirSync(join(home, 'cache', 'sandbox'), { recursive: true });
+  gitOrThrow(env, parentHome, ['clone', '--quiet', '--no-hardlinks', parentCheckout, checkout]);
+  gitOrThrow(env, checkout, ['remote', 'set-url', 'origin', origin]);
+  const head = gitOrThrow(env, parentCheckout, ['rev-parse', 'HEAD']);
+  gitOrThrow(env, checkout, ['checkout', '--quiet', '--detach', head]);
+  mkdirSync(join(home, 'repos'), { recursive: true });
+  const parsed: unknown = parse(repoSource);
+  const dest = join(home, 'repos', 'todo-app.yaml');
+  if (isRecord(parsed) && isRecord(parsed.match) && typeof parsed.match.path === 'string') {
+    parsed.match.path = checkout;
+    writeFileSync(dest, stringify(parsed));
+  } else {
+    writeFileSync(dest, repoSource);
+  }
+  return { home, checkout, env: { ...env, FACTORY_HOME: home } };
+}
+
 /**
  * One live pass in its own subhome. Tests never call this.
  */
 async function realRunOnce(index: number): Promise<number> {
   const env = process.env;
-  const ticket = env.FACTORY_LIVE_TICKET;
-  if (!ticket) throw new Error('Set FACTORY_LIVE_TICKET to one Jira key.');
-  const checkout = process.cwd();
-  const origin = runGit(env, checkout, ['remote', 'get-url', 'origin'], { profile: 'isolated' });
-  if (!origin.ok || origin.stdout.trim() === '') throw new Error('The sample checkout has no origin.');
+  const parentCheckout = process.cwd();
+  const ticket = liveTicket(env);
+  const origin = readyForPass(env, parentCheckout);
   const parent = resolveFactoryHome(env);
-  const home = createDevHome(join(parent, `run-${index + 1}`), env);
-  writeFileSync(join(home, 'config.yaml'), readFileSync(join(parent, 'config.yaml')));
-  const childEnv = { ...env, FACTORY_HOME: home };
+  const pass = preparePassHome({ env, parentHome: parent, parentCheckout, origin, index });
   for (const args of [
     ['plan', ticket, '--json'],
     ['dev-approve', ticket],
     ['run', ticket, '--json'],
   ] as const) {
-    const result = await runFactory(args, checkout, childEnv);
+    const result = await runFactory(args, pass.checkout, pass.env);
     if (result.exitCode !== 0) throw new Error(result.stderr.trim() || `factory ${args[0]} exited ${result.exitCode}.`);
   }
-  return spentOfLatest(childEnv);
+  return spentOfLatest(pass.env);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

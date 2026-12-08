@@ -1,9 +1,13 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { parse, stringify } from 'yaml';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { createPlanCommand, type PlanCommandOptions } from '../../src/cli/plan.js';
+import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml, type CompleteModelsSection } from '../../src/config/models.js';
+import { STARTER_RISK_TIERS } from '../../src/config/starter.js';
 import { renderM2ExitReport } from '../../src/cost/exit-report.js';
 import { overheadSummary } from '../../src/cost/overhead.js';
 import { createDevHome } from '../../src/dev/home.js';
@@ -11,6 +15,7 @@ import { Budget, BudgetExceeded } from '../../src/dev/live-guard.js';
 import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
 import { runGate, type GateRunner } from '../../src/gates/gate.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
+import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { createPosixProcessTable } from '../../src/ports/process-table.js';
 import { createPosixSpawner } from '../../src/ports/spawner.js';
 import { preflight } from '../../src/preflight/preflight.js';
@@ -19,15 +24,17 @@ import type { RunStateContext } from '../../src/run-state/context.js';
 import { runSteps } from '../../src/run-state/step-runner.js';
 import { startRun } from '../../src/run-state/start.js';
 import { transition } from '../../src/run-state/transition.js';
+import type { WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { installWorktree } from '../../src/worktree/install.js';
-import { liveM2Exit } from '../../scripts/live-m2-exit.js';
+import { liveM2Exit, preparePassHome, readyForPass } from '../../scripts/live-m2-exit.js';
+import { parseEnvelope, runCapture } from '../support/cli-harness.js';
 import { eventLogSandbox, runInput, track } from '../support/event-log.js';
 import { createFakeDeps } from '../support/fake-deps.js';
 import { createFakeWorkerRuntime, loadScenario } from '../support/fake-worker.js';
 import { catalogSpy, probe } from '../support/preflight.js';
 import { cleanupRunStateTest, instrument } from '../support/run-state.js';
-import { makeWorkRepo } from '../support/work-repo.js';
+import { git, makeWorkRepo } from '../support/work-repo.js';
 
 const CLOCK_START = '2023-11-14T22:13:20.000Z';
 const AFTER_PREFLIGHT = '2023-11-14T22:13:24.000Z';
@@ -345,5 +352,197 @@ describe('M2 exit report from a scripted 3-run log', () => {
     });
 
     expect(renderM2ExitReport(reader, { smoke: 'not run' })).toBe(REPORT);
+  });
+});
+
+const ORIGIN = 'https://example.invalid/sandbox.git';
+const TICKET_KEY = 'APP-1';
+const PLAN_BODY = [
+  '---',
+  'allowed_paths:',
+  '  - src/app.ts',
+  '  - src/new-file.ts',
+  'deny_paths: []',
+  'ac_checks:',
+  '  - ac: 1',
+  '    manual: "checked by hand"',
+  'open_questions: []',
+  '---',
+  '',
+  '# Plan',
+  '',
+  'Example plan.',
+  '',
+].join('\n');
+const PASS_COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
+const SCENARIOS = join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios');
+const STEP_FILE: Record<string, string> = {
+  'review-1': 'review-approve',
+  'review-2': 'review-approve',
+  'review-3': 'review-approve',
+  'review-fix-1': 'fix-ok',
+  'review-fix-2': 'fix-ok',
+  'fix-1': 'fix-ok',
+  'fix-2': 'fix-ok',
+  'verify-fix-1': 'fix-ok',
+  'verify-fix-2': 'fix-ok',
+};
+
+const TICKET = {
+  key: TICKET_KEY,
+  summary: 'Example summary',
+  description: 'Example description `src/app.ts`.',
+  acceptanceCriteria: 'Example criteria',
+  status: 'To Do',
+  labels: ['flow-a'],
+};
+
+function passRuntime(planScenario: string): NonNullable<PlanCommandOptions['runtime']> {
+  return ({ deps, log, spawner, processTable }) => {
+    const workers = new Map<string, WorkerRuntime>();
+    const workerFor = (stepId: string): WorkerRuntime => {
+      const cached = workers.get(stepId);
+      if (cached) return cached;
+      const named = STEP_FILE[stepId] ?? 'build-edit';
+      const created = createFakeWorkerRuntime({
+        scenario: loadScenario(stepId === 'plan' ? planScenario : join(SCENARIOS, `${named}.json`)),
+        spawner,
+        processTable,
+        deps,
+        eventLog: log,
+      });
+      workers.set(stepId, created);
+      return created;
+    };
+    return {
+      id: 'fake-worker',
+      capabilities: () => workerFor('plan').capabilities(),
+      detectVersion: () => workerFor('plan').detectVersion(),
+      start: (request) => workerFor(request.stepId).start(request),
+    };
+  };
+}
+
+describe('one m2 exit pass in its own subhome', () => {
+  test('refuses before any command when the ticket or the origin is missing', () => {
+    expect(() => readyForPass({ FACTORY_LIVE: '1' }, join('unused', 'checkout'))).toThrow(
+      'Set FACTORY_LIVE_TICKET to one Jira key.',
+    );
+    const sb = eventLogSandbox();
+    const checkout = join(sb.tmp, 'checkout');
+    mkdirSync(checkout);
+    git(checkout, 'init', '-q', '-b', 'main');
+    expect(() => readyForPass({ HOME: sb.tmp, FACTORY_LIVE_TICKET: TICKET_KEY }, checkout)).toThrow(
+      'The sample checkout has no origin.',
+    );
+  });
+
+  test('plans, dev-approves and runs one pass in the subhome the script prepares', async () => {
+    const sb = eventLogSandbox();
+    createDevHome(sb.home, sb.env);
+    const parentCheckout = join(sb.home, 'cache', 'sandbox', 'todo-app');
+    mkdirSync(parentCheckout, { recursive: true });
+    git(parentCheckout, 'init', '-q', '-b', 'main');
+    mkdirSync(join(parentCheckout, 'src'));
+    writeFileSync(join(parentCheckout, 'src', 'app.ts'), 'export const app = 1;\n');
+    writeFileSync(join(parentCheckout, 'package.json'), `${JSON.stringify({ name: 'sandbox-app', private: true })}\n`);
+    writeFileSync(join(parentCheckout, 'package-lock.json'), '');
+    git(parentCheckout, 'add', '.');
+    git(parentCheckout, 'commit', '-q', '-m', 'first');
+    git(parentCheckout, 'remote', 'add', 'origin', ORIGIN);
+    writeFileSync(join(sb.home, 'config.yaml'), `version: 1\n${renderModelsSectionYaml()}\n`);
+    mkdirSync(join(sb.home, 'repos'), { recursive: true });
+    writeFileSync(
+      join(sb.home, 'repos', 'todo-app.yaml'),
+      stringify({
+        match: { path: parentCheckout },
+        base_branch: 'main',
+        package_manager: 'npm',
+        install: 'npm ci',
+        gates: { lint: 'node --check src/todo.js', typecheck: 'node --check src/todo.js', test: 'node --test' },
+        risk_tiers: STARTER_RISK_TIERS,
+      }),
+    );
+    const planScenario = join(sb.tmp, 'plan-scenario.json');
+    writeFileSync(planScenario, `${JSON.stringify({ edits: [{ path: 'plan.md', content: PLAN_BODY }], costUsd: 1 })}\n`);
+
+    const pass = preparePassHome({
+      env: sb.env,
+      parentHome: sb.home,
+      parentCheckout,
+      origin: ORIGIN,
+      index: 0,
+    });
+    const subCheckout = join(sb.home, 'run-1', 'cache', 'sandbox', 'todo-app');
+    expect(pass.checkout).toBe(subCheckout);
+    expect(git(subCheckout, 'remote', 'get-url', 'origin')).toBe(ORIGIN);
+    const written = parse(readFileSync(join(sb.home, 'run-1', 'repos', 'todo-app.yaml'), 'utf8')) as {
+      match: { path: string };
+      gates: { lint: string; test: string };
+    };
+    expect(written.match.path).toBe(subCheckout);
+    expect(written.gates.test).toBe('node --test');
+    expect(written.gates.lint).toBe('node --check src/todo.js');
+
+    const previousHome = process.env.HOME;
+    const previousFactoryHome = process.env.FACTORY_HOME;
+    process.env.HOME = sb.tmp;
+    process.env.FACTORY_HOME = pass.home;
+    writeFileSync(join(sb.tmp, '.gitconfig'), '[user]\n\tname = example-dev\n\temail = dev@example.test\n');
+    try {
+      const deps = createFakeDeps();
+      const source = createRecordingTicketSource({ tickets: { [TICKET_KEY]: TICKET } });
+      const runtime = passRuntime(planScenario);
+      const shared = {
+        deps,
+        source,
+        runtime,
+        probe: probe(),
+        loadCatalog: catalogSpy().loadCatalog,
+        cost: PASS_COST,
+      };
+      const planned = await runCapture(['plan', TICKET_KEY, '--json'], {
+        cwd: pass.checkout,
+        commands: { plan: createPlanCommand(shared) },
+      });
+      expect(planned.exitCode, planned.stderr).toBe(0);
+      expect(parseEnvelope(planned).message).toBe('Planned APP-1 (run run_0001); it is awaiting_approval.');
+
+      const approved = await runCapture(['dev-approve', TICKET_KEY, '--json'], { cwd: pass.checkout });
+      expect(approved.exitCode, approved.stderr).toBe(0);
+      expect(parseEnvelope(approved)).toMatchObject({ command: 'dev-approve', ok: true, exit_code: 0 });
+
+      const host = createRecordingCodeHost({});
+      host.allow('push');
+      host.allow('openDraftPr');
+      const ran = await runCapture(['run', TICKET_KEY, '--json'], {
+        cwd: pass.checkout,
+        commands: {
+          run: createRunCommand({
+            ...shared,
+            installRun: () => Promise.resolve({ exitCode: 0 }),
+            gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
+            codeHost: host,
+          }),
+        },
+      });
+      expect(ran.exitCode, `${ran.stderr}\n${ran.stdout}`).toBe(0);
+      expect(parseEnvelope(ran).data).toMatchObject({ status: 'passed', ticket: 'APP-1', branch: 'factory/APP-1-run_0001' });
+      expect(host.calls.find((call) => call.method === 'push')?.args).toEqual({
+        repo: 'example.invalid/sandbox',
+        branch: 'factory/APP-1-run_0001',
+        worktree: join(pass.home, 'cache', 'worktrees', 'todo-app', 'APP-1'),
+        remote: ORIGIN,
+      });
+      expect(host.calls.find((call) => call.method === 'openDraftPr')?.args).toMatchObject({
+        base: 'main',
+        title: 'APP-1: Example summary',
+      });
+    } finally {
+      if (previousHome === undefined) delete process.env.HOME;
+      else process.env.HOME = previousHome;
+      if (previousFactoryHome === undefined) delete process.env.FACTORY_HOME;
+      else process.env.FACTORY_HOME = previousFactoryHome;
+    }
   });
 });
