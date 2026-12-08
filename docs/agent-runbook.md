@@ -11,7 +11,7 @@ This page is for a coding agent that debugs the factory against the sandbox only
 
 Use a throwaway factory home. `factory dev-init <path>` writes the marker file `.factory-dev-home` and a starter `config.yaml` in that home. Set `FACTORY_HOME` to the throwaway factory home before any other factory command. A home without that marker is refused.
 
-Work in the sandbox only. The unpacked sample repo is `todo-app`, under the cache sandbox folder of that home. `factory dev-approve` records an approval only for a fake-worker run of that sandbox repo.
+Work in the sandbox only. The unpacked sample repo is `todo-app`, under the cache sandbox folder of that home. `factory dev-approve` records an approval for a run of that sandbox repo, and refuses a non-fake worker unless `FACTORY_LIVE=1`.
 
 Never use the real factory home. Never use the private sibling. Never call live `gh`. Never call `acli`. Never write a ticket or a pull request on a live host. Never point a run at a real work repo.
 

@@ -95,7 +95,6 @@ function spentOfLatest(env: NodeJS.ProcessEnv): number {
 
 /**
  * One live pass in its own subhome. Tests never call this.
- * shortcut: `dev-approve` refuses a worker that is not the fake worker, so a live model run cannot be approved until that guard changes.
  */
 async function realRunOnce(index: number): Promise<number> {
   const env = process.env;

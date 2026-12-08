@@ -19,6 +19,98 @@ async function awaiting(options: DevRunOptions = {}): Promise<DevRun> {
 /** The stub plan.md text the stub pipeline writes, as a literal. */
 const STUB_PLAN = '# Plan\n\nA stub plan.\n';
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+const PLAN_HASH = 'de80afa4fdc2364c7d2fb7e38fd28454b2daf81e1f0b9ff8d8d1fcee218637c0';
+
+const SUCCESS_ENVELOPE = {
+  schema_version: 1,
+  command: 'dev-approve',
+  ok: true,
+  exit_code: 0,
+  message:
+    'Approved FE-123 (run run-1) with plan hash de80afa4fdc2364c7d2fb7e38fd28454b2daf81e1f0b9ff8d8d1fcee218637c0. Approver agent-debug, client dev-harness.',
+  errors: [],
+  next_command: null,
+  data: {
+    run_id: 'run-1',
+    ticket: 'FE-123',
+    repo: 'todo-app',
+    plan_hash: PLAN_HASH,
+    hash_algo: 'sha256',
+    approver: 'agent-debug',
+    client: 'dev-harness',
+  },
+};
+
+const REFUSAL_ENVELOPE = {
+  schema_version: 1,
+  command: 'dev-approve',
+  ok: false,
+  exit_code: 2,
+  message: 'Run run-1 has a process that is not the fake worker, so dev-approve will not approve it.',
+  errors: [
+    {
+      code: 'dev_worker_not_fake',
+      message: 'Run run-1 has a process that is not the fake worker, so dev-approve will not approve it.',
+      where: 'processes (run-1)',
+      next: 'dev-approve only works for runs whose worker is the fake worker.',
+    },
+  ],
+  next_command: null,
+};
+
+/** Sets FACTORY_LIVE for one call and puts the previous value back, including when the call throws. */
+async function withFactoryLive(value: string | undefined, body: () => Promise<void>): Promise<void> {
+  const previous = process.env.FACTORY_LIVE;
+  if (value === undefined) delete process.env.FACTORY_LIVE;
+  else process.env.FACTORY_LIVE = value;
+  try {
+    await body();
+  } finally {
+    if (previous === undefined) delete process.env.FACTORY_LIVE;
+    else process.env.FACTORY_LIVE = previous;
+  }
+}
+
+/** The approval dev-approve writes: the same envelope, approvals row and plan.approved for either worker. */
+async function expectApproved(run: DevRun): Promise<void> {
+  const eventsBefore = run.eventCount();
+  const result = await run.devApprove();
+
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(parseEnvelope(result)).toEqual(SUCCESS_ENVELOPE);
+  expect(run.status()).toBe('awaiting_approval');
+  expect(run.eventCount()).toBe(eventsBefore);
+  const approvals = run.approvals();
+  expect(approvals).toHaveLength(1);
+  expect(approvals[0]).toMatchObject({
+    run_id: 'run-1',
+    plan_hash: PLAN_HASH,
+    hash_algo: 'sha256',
+    approver: 'agent-debug',
+    client: 'dev-harness',
+  });
+  const approvedAt = String(approvals[0]?.approved_at);
+  expect(readFileSync(join(run.runFolder, 'plan.approved'), 'utf8')).toBe(
+    `hash: ${PLAN_HASH}\napprover: agent-debug\nclient: dev-harness\napproved_at: ${approvedAt}\n`,
+  );
+}
+
+/** A non-fake process row, with FACTORY_LIVE set to `value` (`undefined` deletes it). */
+async function expectRealWorkerRefused(value: string | undefined): Promise<void> {
+  const run = await awaiting();
+  run.recordOtherWorker();
+  const eventsBefore = run.eventCount();
+
+  await withFactoryLive(value, async () => {
+    const result = await run.devApprove();
+
+    expect(result.exitCode, result.stderr).toBe(2);
+    expect(parseEnvelope(result)).toEqual(REFUSAL_ENVELOPE);
+  });
+  expect(run.approvals()).toEqual([]);
+  expect(run.eventCount()).toBe(eventsBefore);
+  expect(run.status()).toBe('awaiting_approval');
+}
 
 /** Runs dev-approve and checks it was refused with exit 2, with no approvals row and no new event row. */
 async function expectRefused(run: DevRun, expectedCode?: string): Promise<void> {
@@ -66,10 +158,7 @@ describe('factory dev-approve refuses outside a throwaway home and the sandbox',
   });
 
   test('refuses a run whose worker is not the fake worker', async () => {
-    const run = await awaiting();
-    run.recordOtherWorker();
-
-    await expectRefused(run);
+    await expectRealWorkerRefused(undefined);
   });
 
   test('refuses a ticket that is not a slug and a missing ticket, with exit 2', async () => {
@@ -137,5 +226,28 @@ describe('factory dev-approve records an approval in a throwaway home', () => {
     appendFileSync(planPath, '\nAn extra step.\n');
     expect(approvedContent(readFileSync(planPath, 'utf8'))).not.toBe(STUB_PLAN);
     expect(approvalHash(readFileSync(planPath, 'utf8'))).not.toBe(stored);
+  });
+});
+
+describe('factory dev-approve live opt-in', () => {
+  test('approves a real-worker run when FACTORY_LIVE is 1', async () => {
+    const run = await awaiting();
+    run.recordOtherWorker();
+
+    await withFactoryLive('1', () => expectApproved(run));
+  });
+
+  test('refuses a real-worker run when FACTORY_LIVE is not 1', async () => {
+    await expectRealWorkerRefused('true');
+    await expectRealWorkerRefused('');
+  });
+
+  test('records the same approval row for a fake worker and a real worker', async () => {
+    const fake = await awaiting();
+    await withFactoryLive(undefined, () => expectApproved(fake));
+
+    const real = await awaiting();
+    real.recordOtherWorker();
+    await withFactoryLive('1', () => expectApproved(real));
   });
 });

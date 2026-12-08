@@ -21,8 +21,9 @@ const APPROVER = 'agent-debug';
 const CLIENT = 'dev-harness';
 
 /**
- * `factory dev-approve <ticket>`: dev only. Records an approval for a fake-worker run of the sandbox repo in a
- * throwaway factory home (D-18). It is not `factory approve`. Every guard runs before anything is written.
+ * `factory dev-approve <ticket>`: dev only. Records an approval for a run of the sandbox repo in a throwaway
+ * factory home (D-18). A run whose worker is not the fake worker is refused unless `FACTORY_LIVE` is `1`.
+ * It is not `factory approve`. Every guard runs before anything is written.
  */
 export const devApproveCommand: CommandDef = {
   description: 'Dev only: approve the plan of a sandbox run in a throwaway factory home.',
@@ -66,7 +67,7 @@ export const devApproveCommand: CommandDef = {
       if (runId === undefined) throw notFound;
 
       const commands = reader.query('SELECT command FROM processes WHERE run_id = ?', runId).map((row) => String(row.command));
-      if (commands.some((command) => !command.includes(FAKE_WORKER_SCRIPT))) {
+      if (env.FACTORY_LIVE !== '1' && commands.some((command) => !command.includes(FAKE_WORKER_SCRIPT))) {
         throw refused({
           code: 'dev_worker_not_fake',
           message: `Run ${runId} has a process that is not the fake worker, so dev-approve will not approve it.`,
