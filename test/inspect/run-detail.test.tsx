@@ -12,7 +12,7 @@ import type { RunInput } from '../../src/event-log/schema';
 import { createFakeProcessTable, type FakeProcessTable } from '../../src/ports/process-table';
 import { click } from '../support/click';
 import { runCapture } from '../support/cli-harness';
-import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
+import { eventLogSandbox, openRaw, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
 import { text } from '../support/text';
@@ -878,6 +878,40 @@ test('a running step is open and shows no duration', async () => {
   await screen.findByTestId('run-detail.timeline.bar.build-1');
   expect(screen.getByTestId('run-detail.timeline.bar.build-1').getAttribute('data-state')).toBe('running');
   expect(screen.queryByTestId('run-detail.timeline.bar.build-1.duration')).toBeNull();
+});
+
+test('the event log sits on the run screen', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-log', ticket: 'FE-210' });
+  openRaw(sb.dbPath).exec(
+    `INSERT INTO events (id, run_id, type, role, step, started_at, payload_json) VALUES
+      (4, 'run-log', 'usage', 'builder', 'build', '2026-03-01T10:04:00.000Z', NULL),
+      (5, 'run-log', 'usage', 'reviewer', 'review-1', '2026-03-01T10:05:00.000Z', NULL),
+      (6, 'run-log', 'usage', 'builder', 'fix-1', '2026-03-01T10:06:00.000Z', NULL),
+      (7, 'run-log', 'gate', NULL, NULL, '2026-03-01T10:07:00.000Z', '{')`,
+  );
+  log.appendApproval({
+    run_id: 'run-log',
+    plan_hash: 'abc123',
+    approver: 'operator',
+    client: 'cli',
+    approved_at: '2026-03-01T10:03:00.000Z',
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-210', port);
+  expect(await see('run-detail.log.row.6.time')).toBe('10:06:00');
+  expect(text('run-detail.log.row.5.time')).toBe('10:05:00');
+  expect(text('run-detail.log.row.4.time')).toBe('10:04:00');
+  expect(text('run-detail.log.row.7.detail')).toBe('events.7.payload');
+  expect(text('run-detail.log.row.approval.abc123.detail')).toBe('approvals row \u00b7 plan abc123 \u00b7 operator \u00b7 cli');
+  expect(text('run-detail.tabs.event-log')).toBe('Event log');
+  const ids = screen.getAllByTestId(/^run-detail\.log\.row\.\d+$/).map((node) => {
+    const id = node.getAttribute('data-testid');
+    return id === null ? '' : id.slice('run-detail.log.row.'.length);
+  });
+  expect(ids).toEqual(['7', '6', '5', '4']);
 });
 
 test('a step hash is not this route', async () => {

@@ -240,6 +240,64 @@ export const stepsNote = style({
   fontSize: '13px',
 });
 
+export const logFilters = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: '8px 12px',
+});
+
+export const logLabel = style({
+  color: vars.color.muted,
+  fontSize: '11px',
+  fontWeight: 500,
+  letterSpacing: '0.08em',
+  textTransform: 'uppercase',
+});
+
+export const logChip = style({
+  height: '28px',
+  padding: '0 10px',
+  borderRadius: vars.radius.chip,
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.panel,
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  selectors: {
+    '&[aria-pressed="true"]': {
+      borderColor: vars.color.accentBorder,
+      background: vars.color.accentSoft,
+      color: vars.color.accentText,
+    },
+  },
+});
+
+export const logSelect = style({
+  height: '28px',
+  padding: '0 8px',
+  borderRadius: vars.radius.chip,
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.panel2,
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const logFollow = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  marginLeft: 'auto',
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const logApproval = style({
+  color: vars.color.violetText,
+});
+
 export const tableWrap = style({
   overflow: 'auto',
   background: vars.color.panel,

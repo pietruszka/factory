@@ -282,6 +282,10 @@ describe('inspect read model', () => {
           role: null,
           started_at: '2026-03-01T12:00:00.000Z',
           payload: null,
+          status: null,
+          input_tokens: null,
+          output_tokens: null,
+          cost: EN_DASH,
         },
       ],
     });
@@ -470,8 +474,8 @@ describe('inspect read model', () => {
     expect(body).toEqual({
       schema_version: 1,
       events: [
-        { id: 5, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', payload: null },
-        { id: 6, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:06:00.000Z', payload: null },
+        { id: 5, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
+        { id: 6, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:06:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
       ],
     });
   });
@@ -493,9 +497,9 @@ describe('inspect read model', () => {
     expect(body).toEqual({
       schema_version: 1,
       events: [
-        { id: 4, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', payload: null },
-        { id: 5, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', payload: null },
-        { id: 6, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:06:00.000Z', payload: null },
+        { id: 4, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
+        { id: 5, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
+        { id: 6, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:06:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
       ],
     });
   });
@@ -515,9 +519,40 @@ describe('inspect read model', () => {
 
     expect(all.body).toEqual({
       schema_version: 1,
-      events: [{ id: 4, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', payload: null }],
+      events: [{ id: 4, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH }],
     });
     expect(body).toEqual({ schema_version: 1, events: [] });
+  });
+
+  test('a usage row returns status, tokens and cost', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-usage', ticket: 'FE-502', status: 'passed', startedAt: '2026-02-01T00:00:00.000Z' });
+    openRaw(sb.dbPath).exec(
+      `INSERT INTO events (id, run_id, type, started_at, status, input_tokens, output_tokens, cost_usd, usage_source)
+       VALUES (5, 'run-usage', 'usage', '2026-03-01T10:05:00.000Z', 'done', 92400, 6100, 0.21, 'estimated')`,
+    );
+    log.close();
+
+    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs/run-usage/events')).body;
+
+    expect(body).toEqual({
+      schema_version: 1,
+      events: [
+        {
+          id: 5,
+          type: 'usage',
+          step: null,
+          role: null,
+          started_at: '2026-03-01T10:05:00.000Z',
+          payload: null,
+          status: 'done',
+          input_tokens: 92400,
+          output_tokens: 6100,
+          cost: '$0.21 est.',
+        },
+      ],
+    });
   });
 
   test('an unknown run id is a null run', async () => {

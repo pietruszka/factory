@@ -99,6 +99,10 @@ interface EventJson {
   step: string | null;
   role: string | null;
   started_at: string | null;
+  status: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cost: string;
   payload: JsonValue;
 }
 
@@ -400,6 +404,15 @@ function eventPayload(row: SqlRow, gaps: string[]): JsonValue {
   }
 }
 
+function eventCost(row: SqlRow): string {
+  const usd = finiteNumber(row.cost_usd);
+  if (usd === null) return NO_COST;
+  const source = nullableCell(row.usage_source);
+  if (source === 'reported') return `${formatUsd(usd)} reported`;
+  if (source === 'estimated') return `${formatUsd(usd)} est.`;
+  return NO_COST;
+}
+
 function readEvent(row: SqlRow, gaps: string[]): EventJson {
   return {
     id: wholeNumber(row.id),
@@ -407,6 +420,10 @@ function readEvent(row: SqlRow, gaps: string[]): EventJson {
     step: nullableCell(row.step),
     role: nullableCell(row.role),
     started_at: nullableCell(row.started_at),
+    status: nullableCell(row.status),
+    input_tokens: finiteNumber(row.input_tokens),
+    output_tokens: finiteNumber(row.output_tokens),
+    cost: eventCost(row),
     payload: eventPayload(row, gaps),
   };
 }
@@ -651,7 +668,8 @@ export function readEvents(options: {
   const gaps: string[] = [];
   const events = options.reader
     .query(
-      'SELECT id, type, step, role, started_at, payload_json FROM events WHERE run_id = ? AND id > ? ORDER BY id',
+      `SELECT id, type, step, role, started_at, status, input_tokens, output_tokens, cost_usd, usage_source, payload_json
+         FROM events WHERE run_id = ? AND id > ? ORDER BY id`,
       options.runId,
       since,
     )
