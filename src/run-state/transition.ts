@@ -1,23 +1,12 @@
 import { readPayload } from '../event-log/payloads.js';
-import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
+import { NON_RESUMABLE_RUN_STATUSES, PHASES } from '../event-log/schema.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { runFolderPath } from '../run-folder/path.js';
 import { canPassFromReport } from '../run-folder/report.js';
 import { isoNow, readRun, type RunStateContext, type RunStatus } from './context.js';
 
-/** The phases in happy-path order. A run that finishes the last one is `passed`. */
-export const PHASES = [
-  'preflight',
-  'routing',
-  'planning',
-  'awaiting_approval',
-  'building',
-  'gating',
-  'verifying',
-  'reviewing',
-  'opening_pr',
-] as const satisfies readonly RunStatus[];
+export { PHASES };
 
 /** Statuses a run can stop in from any phase. */
 const STOP_STATUSES = [

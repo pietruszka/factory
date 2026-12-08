@@ -11,7 +11,7 @@ export function RunDetail() {
   const { runId = '' } = useParams();
   const id = runId === '' ? null : runId;
   const runDetail = useRunDetail(id);
-  const runEvents = useRunEvents(id);
+  const runEvents = useRunEvents(id, runDetail.data?.run?.status ?? null);
   if (runDetail.data === undefined) return <p>Loading</p>;
   const run = runDetail.data.run;
   if (run == null) return <p data-testid="run-detail.empty">run not found</p>;
