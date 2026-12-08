@@ -74,7 +74,16 @@ Run only with Piotr's approval.
 
 ## `m2:exit`
 
-Runs flow A three times from the sample checkout and stops when the dollar budget is reached. It needs `FACTORY_LIVE=1`. Before any command it refuses unless the throwaway home has planner, builder and reviewer on `cursor-agent` / `grok-4.7` / `grok`, visionJudge on `cli: null` / `grok-4.7` / `grok`, and a finite numeric `rate_table` entry for `grok-4.7` (`inputPer1M`, `outputPer1M`, `cacheReadPer1M`, `cacheWritePer1M`; zero is allowed). The default budget is 15 dollars. `FACTORY_LIVE_BUDGET` overrides it. `FACTORY_LIVE_TICKET` is one Jira key. Each pass copies that config into its own subhome (`run-1`, `run-2`, `run-3`) and runs `factory plan`, `factory dev-approve` and `factory run`. The checkout must already have an origin; the script refuses before `factory plan` when it does not. `factory dev-approve` approves that run when `FACTORY_LIVE=1`, which this script already requires and passes to the child. Without that exact value it still refuses a run whose worker is not the fake worker. `npm test`, `npm run test:l3` and `npm run check` do not run it. The live pass is not recorded. See [M2 exit report (FAC-81)](/reference/m2-exit-report).
+Runs flow A three times and stops when the dollar budget is reached. It needs `FACTORY_LIVE=1`. Start it from the sandbox checkout, a clone of the sandbox origin. Before any command it refuses unless the throwaway home has planner, builder and reviewer on `cursor-agent` / `grok-4.7` / `grok`, visionJudge on `cli: null` / `grok-4.7` / `grok`, and a finite numeric `rate_table` entry for `grok-4.7` (`inputPer1M`, `outputPer1M`, `cacheReadPer1M`, `cacheWritePer1M`; zero is allowed). The default budget is 15 dollars. `FACTORY_LIVE_BUDGET` overrides it. `FACTORY_LIVE_TICKET` is one Jira key. The checkout must already have an origin; the script refuses before `factory plan` when the ticket or the origin is missing.
+
+Each pass has its own subhome, `run-1`, `run-2` and `run-3`, under the throwaway home. A subhome contains:
+
+- `.factory-dev-home`
+- a byte copy of the parent `config.yaml`
+- `repos/todo-app.yaml`, copied from the parent, with `match.path` rewritten to this pass's checkout when the parent file has one
+- `cache/sandbox/todo-app`, a clone of the checkout the script was started from, with `origin` set to that checkout's origin URL
+
+`factory plan`, `factory dev-approve` and `factory run` run in that checkout with `FACTORY_HOME` set to the subhome. `factory run` pushes `factory/<ticket>-<run id>` to that origin URL. The copied gates, `base_branch` and `install` are used as they stand. `factory dev-approve` approves that run when `FACTORY_LIVE=1`, which this script already requires and passes to the child. Without that exact value it still refuses a run whose worker is not the fake worker. `npm test`, `npm run test:l3` and `npm run check` do not run it. The live pass is not recorded. See [M2 exit report (FAC-81)](/reference/m2-exit-report).
 
 Do not run it without the owner's approval.
 
