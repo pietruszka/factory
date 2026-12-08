@@ -2,8 +2,8 @@ import { useState } from 'react';
 
 import { compactTokens } from '../run-list/display';
 import {
-  badge, cell, head, heading, logApproval, logChip, logFilters, logFollow, logLabel, logSelect,
-  stepsCard, stepsHead, stepsNote, table, tableWrap,
+  badge, cell, head, heading, logApproval, logBadge, logCheck, logChip, logDetail, logFilters, logFollow,
+  logHead, logId, logLabel, logSelect, logTable, stepsCard, stepsHead, stepsNote, table, tableWrap,
 } from './run-detail.css';
 
 const DASH = '\u2013';
@@ -278,16 +278,16 @@ export function EventLog({
           {types.map((name) => <option key={name} value={name}>{name}</option>)}
         </select>
         <label className={logFollow}>
-          <input type="checkbox" checked={follow} data-testid="run-detail.log.follow" onChange={(event) => onFollow(event.currentTarget.checked)} />
+          <input className={logCheck} type="checkbox" checked={follow} data-testid="run-detail.log.follow" onChange={(event) => onFollow(event.currentTarget.checked)} />
           follow newest
         </label>
       </div>
       <div className={tableWrap}>
-        <table className={table}>
+        <table className={`${table} ${logTable}`}>
           <thead>
             <tr>
               {['#', 'Time', 'Step', 'Role', 'Type', 'Status', 'Tokens in / out', 'Cost', 'Detail'].map((name) => (
-                <th key={name} className={`${cell} ${head}`}>{name}</th>
+                <th key={name} className={`${cell} ${head} ${logHead}`}>{name}</th>
               ))}
             </tr>
           </thead>
@@ -306,17 +306,17 @@ function EventRow({ event, gaps }: { event: LogEvent; gaps: readonly string[] })
   const prefix = `run-detail.log.row.${String(event.id)}`;
   return (
     <tr data-testid={prefix}>
-      <td className={cell}>{cellText(event.id === null ? null : String(event.id))}</td>
+      <td className={`${cell} ${logId}`}>{cellText(event.id === null ? null : String(event.id))}</td>
       <td className={cell} data-testid={`${prefix}.time`}>{clock(event.started_at)}</td>
       <td className={cell} data-testid={`${prefix}.step`}>{cellText(event.step)}</td>
       <td className={cell} data-testid={`${prefix}.role`}>{cellText(event.role)}</td>
       <td className={cell} data-testid={`${prefix}.type`}>{cellText(event.type)}</td>
       <td className={cell} data-testid={`${prefix}.status`}>
-        {event.status === null ? DASH : <span className={badge} data-variant={tone(event.status)}>{event.status}</span>}
+        {event.status === null ? DASH : <span className={`${badge} ${logBadge}`} data-variant={tone(event.status)}>{event.status}</span>}
       </td>
       <td className={cell} data-testid={`${prefix}.tokens`}>{tokens(event.input_tokens, event.output_tokens)}</td>
       <td className={cell} data-testid={`${prefix}.cost`}>{event.cost}</td>
-      <td className={cell} data-testid={`${prefix}.detail`}>{eventDetail(event, gaps)}</td>
+      <td className={`${cell} ${logDetail}`} data-testid={`${prefix}.detail`}>{eventDetail(event, gaps)}</td>
     </tr>
   );
 }
@@ -325,7 +325,7 @@ function ApprovalRow({ approval }: { approval: LogApproval }) {
   const prefix = `run-detail.log.row.approval.${approval.plan_hash ?? 'none'}`;
   return (
     <tr data-testid={prefix}>
-      <td className={cell}>{DASH}</td>
+      <td className={`${cell} ${logId}`}>{DASH}</td>
       <td className={cell}>{clock(approval.approved_at)}</td>
       <td className={cell}>{DASH}</td>
       <td className={cell}>{DASH}</td>
@@ -333,7 +333,7 @@ function ApprovalRow({ approval }: { approval: LogApproval }) {
       <td className={cell}>{DASH}</td>
       <td className={cell}>{DASH}</td>
       <td className={cell}>{DASH}</td>
-      <td className={`${cell} ${logApproval}`} data-testid={`${prefix}.detail`}>{approvalDetail(approval)}</td>
+      <td className={`${cell} ${logDetail} ${logApproval}`} data-testid={`${prefix}.detail`}>{approvalDetail(approval)}</td>
     </tr>
   );
 }
