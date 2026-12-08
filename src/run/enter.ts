@@ -75,6 +75,7 @@ async function planTicket(options: EnterTicketOptions) {
   const baseCommit = head.stdout;
 
   const fetched = await source.fetchTicket(ticket);
+  const routeStartedAt = deps.toIso(deps.now());
   const result = route(fetched, config.risk_tiers);
 
   // The writer creates the event log, so it opens first.
@@ -129,6 +130,8 @@ async function planTicket(options: EnterTicketOptions) {
       log.appendEvent({
         run_id: runId,
         type: 'route',
+        started_at: routeStartedAt,
+        ended_at: deps.toIso(deps.now()),
         payload: {
           flow: result.flow,
           tier: result.tier,

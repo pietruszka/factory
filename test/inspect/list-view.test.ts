@@ -175,7 +175,13 @@ test('a route event and a running builder step set the six lane states', async (
   const sb = home();
   const { log } = openLog(sb);
   addRun(log, { runId: 'run-lanes', ticket: 'FE-301', status: 'building', startedAt: CLOCK });
-  log.appendEvent({ run_id: 'run-lanes', type: 'route', started_at: '2026-03-09T00:01:00.000Z', payload: ROUTE });
+  log.appendEvent({
+    run_id: 'run-lanes',
+    type: 'route',
+    started_at: '2026-03-09T00:01:00.000Z',
+    ended_at: '2026-03-09T00:01:03.000Z',
+    payload: ROUTE,
+  });
   log.upsertStep({
     run_id: 'run-lanes',
     step: 'implement',
