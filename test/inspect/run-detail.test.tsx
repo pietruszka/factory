@@ -748,18 +748,109 @@ test('six lanes render empty when the run has no steps and no events', async () 
   expect(await see('run-detail.timeline.lanes')).toBe('routercodeplanneragentbuilderagentgatescodeverifierscoderevieweragent');
 });
 
-test('the axis starts at 0m and the subtitle is the header duration', async () => {
+test('the axis has matching ends and no ticks between them', async () => {
   const sb = home();
   const log = openLog(sb);
   insertRun(log, { run_id: 'run-axis', ticket: 'FE-412' });
   log.close();
   const port = await start(createFakeProcessTable());
   await show('#/FE-412', port);
-  expect(await see('run-detail.timeline.axis.start')).toBe('0m');
-  expect(await see('run-detail.timeline.axis.8')).toBe('8m');
+  expect(await see('run-detail.timeline.axis.start')).toBe('0m 0s');
+  expect(screen.queryByTestId('run-detail.timeline.axis.8')).toBeNull();
   expect(await see('run-detail.timeline.axis.end')).toBe('18m 40s');
   expect(await see('run-detail.timeline.subtitle')).toBe('18m 40s');
   expect(await see('run-detail.header.duration')).toBe('18m 40s');
+  expect(screen.queryByTestId('run-detail.timeline.gap')).toBeNull();
+  expect(screen.queryByTestId('run-detail.timeline.end')).toBeNull();
+});
+
+test('a 16ms refusal sits on a one-second axis and the route says refused', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, {
+    run_id: 'run-short',
+    ticket: 'FE-415',
+    status: 'refused',
+    tier: 'T2',
+    started_at: '2026-11-29T11:08:41.180Z',
+    ended_at: '2026-11-29T11:08:41.196Z',
+  });
+  const route = log.appendEvent({
+    run_id: 'run-short',
+    type: 'route',
+    started_at: '2026-11-29T11:08:41.195Z',
+    payload: { ...ROUTE, tier: 'T2', decision: 'refused', reason: 'Tier T2 is refused.' },
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-415', port);
+  expect(await see('run-detail.timeline.axis.start')).toBe('0s');
+  expect(await see('run-detail.timeline.axis.end')).toBe('1s');
+  expect(await see(`run-detail.timeline.marker.${route.id}.label`)).toBe(`route ${MARK} A ${MARK} T2 ${MARK} refused`);
+  const marker = screen.getByTestId(`run-detail.timeline.marker.${route.id}`);
+  expect(Number.parseFloat(marker.style.left)).toBeLessThan(20);
+  expect(marker.getAttribute('data-edge')).toBeNull();
+  expect(screen.queryByTestId('run-detail.timeline.end')).toBeNull();
+  expect(screen.queryByTestId('run-detail.timeline.gap')).toBeNull();
+});
+
+test('a timeout of 1m 48s marks the end and uses one unit shape', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, {
+    run_id: 'run-timeout',
+    ticket: 'FE-416',
+    status: 'timeout',
+    started_at: '2026-12-04T16:42:53.000Z',
+    ended_at: '2026-12-04T16:44:41.000Z',
+  });
+  log.upsertStep({
+    run_id: 'run-timeout',
+    step: 'plan',
+    role: 'planner',
+    status: 'failed',
+    started_at: '2026-12-04T16:42:55.000Z',
+    ended_at: '2026-12-04T16:44:40.000Z',
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-416', port);
+  expect(await see('run-detail.timeline.axis.start')).toBe('0m 0s');
+  expect(await see('run-detail.timeline.axis.end')).toBe('1m 48s');
+  expect(await see('run-detail.timeline.end')).toBe('timeout');
+  expect(screen.getByTestId('run-detail.timeline.end').getAttribute('data-tone')).toBe('timeout');
+  expect(screen.queryByTestId('run-detail.timeline.gap')).toBeNull();
+});
+
+test('a run that ends days after its last step stops the axis there', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, {
+    run_id: 'run-gap',
+    ticket: 'FE-417',
+    status: 'refused',
+    started_at: '2026-11-29T11:10:52.000Z',
+    ended_at: '2026-12-04T03:02:17.000Z',
+  });
+  log.appendEvent({ run_id: 'run-gap', type: 'route', started_at: '2026-11-29T11:10:53.000Z', payload: ROUTE });
+  log.upsertStep({
+    run_id: 'run-gap',
+    step: 'plan',
+    role: 'planner',
+    status: 'done',
+    started_at: '2026-11-29T11:10:53.000Z',
+    ended_at: '2026-11-29T11:11:16.000Z',
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('#/FE-417', port);
+  expect(await see('run-detail.timeline.axis.start')).toBe('0s');
+  expect(await see('run-detail.timeline.axis.end')).toBe('24s');
+  expect(await see('run-detail.timeline.subtitle')).toBe('24s');
+  expect(await see('run-detail.timeline.gap')).toBe('ended 4d 15h later, no events');
+  expect(screen.queryByTestId('run-detail.timeline.axis.2')).toBeNull();
+  expect(screen.queryByTestId('run-detail.timeline.end')).toBeNull();
+  expect(Number.parseFloat(screen.getByTestId('run-detail.timeline.bar.plan-1').style.width)).toBeGreaterThan(50);
 });
 
 test('the legend lists the five names', async () => {

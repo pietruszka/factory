@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { purposeOf, span } from './steps';
 import {
-  axisRow, axisTrack, band, bar, caption, contextLine, contextTrack, gridline, heading, lane, laneGutter, laneKind, laneName,
+  axisRow, axisTrack, band, bar, caption, contextLine, contextTrack, endMark, endWord, gap, gridline, heading, lane, laneGutter, laneKind, laneName,
   lanes, legend, legendAgent, legendCode, legendContext, legendFailed, legendHuman, marker, note, pill, pillFailed,
   plot, tick, tickEnd, timeline, timelineHead, timelineMeta, timelineTitle, track,
 } from './run-detail.css';
@@ -11,6 +11,8 @@ import {
 const DASH = '\u2013';
 const DOT = '\u00b7';
 const BAND = 0.12;
+const HATCH = 0.18;
+const MIN_AXIS_MS = 1000;
 
 const LANE_ROWS = [
   { id: 'router', kind: 'code' },
@@ -28,6 +30,8 @@ type Step = DetailRun['steps'][number];
 interface Axis {
   start: number;
   end: number;
+  scale: number;
+  gapMs: number | null;
   waitStart: number | null;
   waitEnd: number | null;
 }
@@ -38,15 +42,15 @@ function finite(iso: string | null): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-function latestMs(run: DetailRun, fallback: number): number {
-  const stamps = [run.started_at, run.ended_at, run.approval_from];
+function lastActivity(run: DetailRun): number | null {
+  const stamps: (string | null)[] = [];
   for (const step of run.steps) stamps.push(step.started_at, step.ended_at);
   for (const mark of run.marks) stamps.push(mark.started_at, mark.ended_at);
   for (const approval of run.approvals) stamps.push(approval.approved_at);
-  let max = fallback;
+  let max: number | null = null;
   for (const iso of stamps) {
     const ms = finite(iso);
-    if (ms !== null && ms > max) max = ms;
+    if (ms !== null && (max === null || ms > max)) max = ms;
   }
   return max;
 }
@@ -54,15 +58,28 @@ function latestMs(run: DetailRun, fallback: number): number {
 function axisOf(run: DetailRun, showBand: boolean): Axis {
   const start = finite(run.started_at) ?? 0;
   const storedEnd = finite(run.ended_at);
+  const activity = lastActivity(run);
   // shortcut: open bars end at the latest stored time, not the server clock, until FAC-108
-  const end = storedEnd ?? latestMs(run, start);
+  let end = storedEnd ?? activity ?? start;
+  if (activity !== null && activity > end) end = activity;
+  let gapMs: number | null = null;
+  // shortcut: a tail breaks out when it is at least a minute and at least ten times the work, so a few seconds of bookkeeping stays on the scale
+  if (storedEnd !== null && activity !== null && storedEnd > activity) {
+    const work = Math.max(activity - start, 0);
+    const tail = storedEnd - activity;
+    if (tail >= 60_000 && tail >= work * 10) {
+      end = Math.max(activity, start);
+      gapMs = tail;
+    }
+  }
+  if (end - start < MIN_AXIS_MS) end = start + MIN_AXIS_MS;
   const waitStart = showBand ? finite(run.approval_from) : null;
   const approved = run.approvals[run.approvals.length - 1];
   const waitEnd = waitStart === null ? null : run.approval_wait !== null ? finite(approved?.approved_at ?? null) : end;
-  return { start, end: end > start ? end : start + 1, waitStart, waitEnd: waitEnd ?? end };
+  return { start, end, scale: gapMs === null ? 1 : 1 - HATCH, gapMs, waitStart, waitEnd: waitEnd ?? end };
 }
 
-function visual(t: number, axis: Axis): number {
+function timeAt(t: number, axis: Axis): number {
   const spanMs = axis.end - axis.start;
   if (axis.waitStart === null || axis.waitEnd === null) return (t - axis.start) / spanMs;
   const before = Math.max(0, axis.waitStart - axis.start);
@@ -78,25 +95,37 @@ function visual(t: number, axis: Axis): number {
   return left + BAND * (waitSpan <= 0 ? 0 : (t - axis.waitStart) / waitSpan);
 }
 
+function visual(t: number, axis: Axis): number {
+  return timeAt(t, axis) * axis.scale;
+}
+
+function axisLabel(offsetMs: number, spanMs: number): string {
+  const seconds = Math.round(offsetMs / 1000);
+  const spanSeconds = Math.max(Math.round(spanMs / 1000), 0);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  if (spanSeconds >= 3600) return `${hours}h ${minutes}m ${rest}s`;
+  if (spanSeconds >= 60) return `${minutes}m ${rest}s`;
+  return `${rest}s`;
+}
+
+function gapText(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  const days = Math.floor(seconds / 86400);
+  if (days > 0) {
+    const hours = Math.floor((seconds % 86400) / 3600);
+    return `ended ${hours > 0 ? `${days}d ${hours}h` : `${days}d`} later, no events`;
+  }
+  return `ended ${axisLabel(ms, ms)} later, no events`;
+}
+
 function pct(value: number): string {
   return `${Math.min(Math.max(value, 0), 1) * 100}%`;
 }
 
 function along(fraction: number): string {
   return `calc(${laneGutter} + (100% - ${laneGutter}) * ${fraction})`;
-}
-
-function ticksOf(axis: Axis): number[] {
-  const totalMin = (axis.end - axis.start) / 60_000;
-  if (totalMin < 2) return [];
-  const step = totalMin >= 8 ? 2 : 1;
-  const minutes: number[] = [];
-  for (let minute = step; minute < totalMin - 1; minute += step) {
-    const at = axis.start + minute * 60_000;
-    if (axis.waitStart !== null && axis.waitEnd !== null && at > axis.waitStart && at < axis.waitEnd) continue;
-    minutes.push(minute);
-  }
-  return minutes;
 }
 
 function place(startIso: string | null, endIso: string | null, axis: Axis): { left: string; width: string } {
@@ -119,8 +148,10 @@ function markLane(type: string): LaneId | null {
   return null;
 }
 
-function markerLabel(mark: Mark): string | null {
-  if (mark.type === 'route' && mark.flow !== null && mark.tier !== null) return `route ${DOT} ${mark.flow} ${DOT} ${mark.tier}`;
+function markerLabel(mark: Mark, status: string | null): string | null {
+  if (mark.type === 'route' && mark.flow !== null && mark.tier !== null) {
+    return status === 'refused' ? `route ${DOT} ${mark.flow} ${DOT} ${mark.tier} ${DOT} refused` : `route ${DOT} ${mark.flow} ${DOT} ${mark.tier}`;
+  }
   if (mark.type === 'gate' && mark.command !== null) {
     return mark.status === null ? `gate ${mark.command}` : `gate ${mark.command} ${DOT} ${mark.status}`;
   }
@@ -184,9 +215,9 @@ function barNode(step: Step, axis: Axis): ReactNode {
 }
 
 // shortcut: markers within 8% of each other stack 14px apart; a long label can still cover the lane above
-function markerNodes(marks: Mark[], axis: Axis): ReactNode[] {
+function markerNodes(marks: Mark[], axis: Axis, status: string | null): ReactNode[] {
   const placed = marks.flatMap((mark) => {
-    const label = markerLabel(mark);
+    const label = markerLabel(mark, status);
     if (label === null || mark.id === null) return [];
     const left = place(mark.started_at, mark.started_at, axis).left;
     return [{ mark, label, left, at: Number.parseFloat(left) }];
@@ -205,15 +236,26 @@ function markerNodes(marks: Mark[], axis: Axis): ReactNode[] {
   });
 }
 
+function terminalAt(run: DetailRun, axis: Axis): { at: number; word: 'timeout' | 'refused' } | null {
+  if (run.status !== 'timeout' && run.status !== 'refused') return null;
+  if (axis.gapMs !== null) return null;
+  const at = finite(run.ended_at);
+  if (at === null) return null;
+  // A one-second floor puts a 16ms refusal on the route marker, which already says refused.
+  if (visual(at, axis) < 0.5) return null;
+  return { at, word: run.status };
+}
+
 export function Timeline({ run }: { run: DetailRun }) {
   const showBand = run.approval_wait !== null || run.status === 'awaiting_approval';
   const axis = axisOf(run, showBand);
-  const bandAt = axis.waitStart === null ? 1 - BAND : visual(axis.waitStart, axis);
-  const minutes = ticksOf(axis);
+  const spanMs = axis.end - axis.start;
+  const bandAt = axis.waitStart === null ? (1 - BAND) * axis.scale : visual(axis.waitStart, axis);
+  const terminal = terminalAt(run, axis);
   const laneNodes = LANE_ROWS.map((row) => {
     const items = [
       ...run.steps.filter((step) => stepLane(step.role) === row.id).map((step) => barNode(step, axis)),
-      ...markerNodes(run.marks.filter((mark) => markLane(mark.type) === row.id), axis),
+      ...markerNodes(run.marks.filter((mark) => markLane(mark.type) === row.id), axis, run.status),
     ];
     const children = [
       <span key="name" className={laneName}>
@@ -230,7 +272,7 @@ export function Timeline({ run }: { run: DetailRun }) {
       <div className={timelineHead}>
         <p className={timelineTitle}>
           <span className={heading}>Timeline</span>
-          <span className={timelineMeta}>1 lane per role · 0 → <span data-testid="run-detail.timeline.subtitle">{run.duration}</span></span>
+          <span className={timelineMeta}>1 lane per role · 0 → <span data-testid="run-detail.timeline.subtitle">{axisLabel(spanMs, spanMs)}</span></span>
         </p>
         <div className={legend}>
           <span className={legendAgent} data-testid="run-detail.timeline.legend.agent-step">agent step</span>
@@ -244,18 +286,20 @@ export function Timeline({ run }: { run: DetailRun }) {
         <div className={axisRow}>
           <span />
           <div className={axisTrack}>
-            <span className={tick} data-testid="run-detail.timeline.axis.start" style={{ left: 0 }}>0m</span>
-            {minutes.map((minute) => (
-              <span key={minute} className={tick} data-testid={`run-detail.timeline.axis.${minute}`} style={{ left: pct(visual(axis.start + minute * 60_000, axis)) }}>{`${minute}m`}</span>
-            ))}
-            <span className={`${tick} ${tickEnd}`} data-testid="run-detail.timeline.axis.end" style={{ left: '100%' }}>{run.duration}</span>
+            <span className={tick} data-testid="run-detail.timeline.axis.start" style={{ left: 0 }}>{axisLabel(0, spanMs)}</span>
+            <span className={`${tick} ${tickEnd}`} data-testid="run-detail.timeline.axis.end" style={{ left: pct(axis.scale) }}>{axisLabel(spanMs, spanMs)}</span>
           </div>
         </div>
         <span className={gridline} style={{ left: along(0) }} />
-        {minutes.map((minute) => <span key={minute} className={gridline} style={{ left: along(visual(axis.start + minute * 60_000, axis)) }} />)}
-        <span className={gridline} style={{ left: along(1) }} />
-        {showBand ? <div className={band} data-testid="run-detail.timeline.band" style={{ left: along(bandAt), width: `calc((100% - ${laneGutter}) * ${BAND})` }}>{run.approval_wait === null ? 'awaiting approval' : <>awaiting approval <wbr />{run.approval_wait}</>}</div> : null}
-        {showBand ? <p className={note} data-testid="run-detail.timeline.axis.note" style={{ left: along(bandAt), width: `calc((100% - ${laneGutter}) * ${BAND})` }}>axis compressed</p> : null}
+        {axis.gapMs === null ? <span className={gridline} style={{ left: along(1) }} /> : null}
+        {axis.gapMs === null ? null : <div className={gap} data-testid="run-detail.timeline.gap" style={{ left: along(axis.scale), width: `calc((100% - ${laneGutter}) * ${HATCH})` }}>{gapText(axis.gapMs)}</div>}
+        {terminal === null ? null : (
+          <div className={endMark} data-testid="run-detail.timeline.end" data-tone={terminal.word} style={{ left: along(visual(terminal.at, axis)) }}>
+            <span className={endWord}>{terminal.word}</span>
+          </div>
+        )}
+        {showBand ? <div className={band} data-testid="run-detail.timeline.band" style={{ left: along(bandAt), width: `calc((100% - ${laneGutter}) * ${BAND * axis.scale})` }}>{run.approval_wait === null ? 'awaiting approval' : <>awaiting approval <wbr />{run.approval_wait}</>}</div> : null}
+        {showBand ? <p className={note} data-testid="run-detail.timeline.axis.note" style={{ left: along(bandAt), width: `calc((100% - ${laneGutter}) * ${BAND * axis.scale})` }}>axis compressed</p> : null}
         <div className={lanes} data-testid="run-detail.timeline.lanes">{laneNodes}</div>
       </div>
     </section>
