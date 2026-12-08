@@ -92,7 +92,7 @@ function RunCard({ run }: { run: ListRun }) {
       <p className={metric} data-testid={`${id}.tokens`}>{compactTokens(run.tokens)}</p>
     </>
   );
-  if (run.ticket === null) {
+  if (run.run_id === null) {
     return (
       <article className={card} aria-label="" data-testid={id} data-live={live}>
         {body}
@@ -100,7 +100,7 @@ function RunCard({ run }: { run: ListRun }) {
     );
   }
   return (
-    <Link className={card} to={`/${run.ticket}`} aria-label={run.ticket} data-testid={id} data-live={live}>
+    <Link className={card} to={`/runs/${run.run_id}`} aria-label={run.ticket ?? run.run_id} data-testid={id} data-live={live}>
       {body}
     </Link>
   );
