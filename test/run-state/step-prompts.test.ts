@@ -21,7 +21,7 @@ const ENV_SECRET = 'example-fake-secret-value-0001';
 const PATTERN_SECRET = 'ghp_EXAMPLE_NOT_A_REAL_TOKEN';
 const PROMPT = `Do the build step. Use the credential ${ENV_SECRET} to call the service. The log shows ${PATTERN_SECRET} in a header.`;
 const REDACTED = 'Do the build step. Use the credential [REDACTED] to call the service. The log shows [REDACTED] in a header.';
-const RETRY = `${REDACTED}\n\nYour previous reply could not be parsed: the CLI output was not a valid result\nReply again with valid JSON only.`;
+const RETRY = `${REDACTED}\n\nYour previous reply could not be parsed: Unexpected token 'h', "this is not JSON {" is not valid JSON\nReply again with valid JSON only.`;
 
 /** A run in `building` with an existing worktree folder, and the options for steps in that phase. */
 function building(scenario: string, onStart?: (state: RunStateFixture, request: StepRequest) => void) {

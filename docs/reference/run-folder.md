@@ -43,6 +43,8 @@ The writers add these files:
 | `intakeTicket({ env, repo, ticket, source })` | `ticket.json` |
 | `writeContextPack({ env, repo, ticket, fetched, ... })` | `context/pack.json` |
 
+`runSteps` is the production caller of `savePrompt`. It passes the step id on attempt 1 and `<step>-<attempt>` on a later attempt, so the files are `prompts/build.md`, `prompts/build-2.md`, `prompts/fix-1.md` and `prompts/review-1.md`. The earlier file is left as it was. An empty prompt writes nothing. `repo` and `ticket` come from the run row. See [Run state](/reference/run-state).
+
 The pack holds the ticket, the numbered criteria, the gates, and the glob lists, and it holds no secrets. See [Plan contract](/reference/plan-contract).
 
 `decisions.md` is not written by product code yet. `review.md` is written by the review step. The report still lists `review.md` when the file is present. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory dev-approve`. The writers need the folder to exist; call `createRunFolder` first.
