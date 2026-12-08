@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 import { openEventLog, openEventLogReadOnly, type EventLog, type EventLogReadOnly } from '../../src/event-log/open.js';
 import { createPosixProcessTable } from '../../src/ports/process-table.js';
 import { createPosixSpawner } from '../../src/ports/spawner.js';
+import { createRunFolder } from '../../src/run-folder/create.js';
 import type { RunStateContext, RunStatus } from '../../src/run-state/context.js';
 import { runStubBuild, runStubPlan } from '../../src/run-state/stub-pipeline.js';
 import { createWorktree } from '../../src/worktree/create.js';
@@ -199,6 +200,7 @@ export async function devRunFixture(options: DevRunOptions = {}): Promise<DevRun
         repoPath,
         baseCommit,
       });
+      createRunFolder({ env, repo: repoName, ticket: 'FE-123' });
       return runStubPlan({ ...context, runtime: runtime('final-json'), runId: 'run-1', worktree });
     },
     build: () => runStubBuild({ ...context, runtime: runtime('edits'), runId: 'run-1', worktree }),
