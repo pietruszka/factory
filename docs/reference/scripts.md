@@ -12,6 +12,7 @@ description: The only npm scripts in the factory repository.
 | `typecheck` | `tsc --noEmit && tsc --noEmit -p ui/tsconfig.json` | Strict TypeScript check of `src/`, `test/` and `scripts/`, then of `ui/` and the run-list test |
 | `build` | `tsc -p tsconfig.build.json`, then `vite build --config ui/vite.config.ts` | Compiles `src/` to `dist/` (git-ignored); `dist/src/cli/main.js` is the `factory` bin. Then writes the inspector page to `inspector-ui/`. Extra arguments go to `tsc` |
 | `build:watch` | `tsc -p tsconfig.build.json --watch` | Leaves `tsc` running and recompiles `src/` when it changes. It does not rebuild the inspector page |
+| `ui:dev` | `vite --config ui/vite.config.ts` | Vite dev server for `ui/` with reload. Proxies `/api` to `factory inspect` on `127.0.0.1`. The port is `FACTORY_INSPECT_PORT`, or `4317` when that is unset or empty. Not part of `check` |
 | `lint` | `oxlint -c oxlint.config.ts src test scripts ui && knip` | Oxlint over `src/`, `test/`, `scripts/` and `ui/` (type-aware on `src/` only), then knip for unused exports and dependencies. See [Lint](/reference/lint) |
 | `test` | `vitest run` | All tests |
 | `test:l3` | `tsx scripts/run-layer.ts` | Only the `test/l3/` folder, with the time printed and a 120 s budget |
@@ -39,6 +40,7 @@ npm test
 npm run test:l3
 npm run build
 npm run build:watch
+npm run ui:dev
 npm run docs:build
 ```
 
@@ -52,7 +54,15 @@ Compiles `src/` with `tsconfig.build.json` into `dist/`, then runs `vite build -
 
 ## `build:watch`
 
-Runs `tsc -p tsconfig.build.json --watch`, so edits under `src/` recompile into `dist/` without another manual build. It does not rebuild `inspector-ui/`. Leave it running while you exercise the linked `factory` command.
+Runs `tsc -p tsconfig.build.json --watch`, so edits under `src/` recompile into `dist/` without another manual build. It does not rebuild `inspector-ui/`. Leave it running while you exercise the linked `factory` command. Page edits use [`ui:dev`](#ui-dev). Restart `factory inspect` after a server change.
+
+## `ui:dev`
+
+Starts the Vite dev server for `ui/`. An edit under `ui/` updates the open page. It does not write `inspector-ui/` and it does not start `factory inspect`.
+
+`/api` is proxied to `http://127.0.0.1:<port>`. `<port>` is `FACTORY_INSPECT_PORT` when that variable is non-empty, otherwise `4317`. `factory inspect` does not read the variable. Set `inspector.port` in the global config to the same port, run `factory inspect`, then run `npm run ui:dev` and open the URL it prints. The dev server binds `127.0.0.1`. The default port is `5173`. If that port is taken, Vite picks another and prints it.
+
+`npm run build` is unchanged: it still writes `inspector-ui/`, and `factory inspect` still serves that directory. `build:watch` still only recompiles `src/`. Restart `factory inspect` after a server change. See [factory inspect](/reference/inspect#dev-server).
 
 ## `lint`
 

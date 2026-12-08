@@ -58,6 +58,21 @@ A missing `factory.db` starts the server, creates no file, and the run list is e
 
 SSE and websockets are later (ADR-010). The UI files this server sends are the static half of P-10.
 
+## Dev server
+
+`npm run ui:dev` serves `ui/` with reload. It does not write `inspector-ui/`. `factory inspect` still serves the built page from that directory.
+
+The dev server binds `127.0.0.1` and proxies `/api` to `http://127.0.0.1:<port>`. `<port>` is `FACTORY_INSPECT_PORT` when that variable is non-empty, otherwise `4317`. This command does not read `FACTORY_INSPECT_PORT`. Set `inspector.port` in the global config to the same port. The config default stays `0`.
+
+```sh
+factory inspect
+npm run ui:dev
+```
+
+With `inspector.port` set to `4317`, open the URL `npm run ui:dev` prints. The page loads runs from `/api/list` and `/api/runs/...` through that proxy. Use a throwaway factory home, as in the [Agent runbook](/agent-runbook).
+
+A change under `src/` still needs `npm run build:watch` and a restart of `factory inspect`. `ui:dev` does not restart it. See [npm scripts](/reference/scripts#ui-dev).
+
 ## Run list page
 
 `npm run build` compiles the CLI, then `vite build --config ui/vite.config.ts` writes `inspector-ui/` next to `package.json`. That directory is gitignored. A missing directory still leaves `/` as 404 and the JSON routes up. How `npm link` ships the directory is still to be verified (P-8).
