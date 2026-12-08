@@ -73,6 +73,10 @@ Known product event types (`worktree_created`, `worktree_removed`, `worktree_ins
 
 The `preflight` library appends one event of type `preflight` to a run in `preflight`, with `status` `ok` or `failed` and a `payload` that lists the checks. It sets no `cost_usd`. See [Preflight](/reference/preflight#the-preflight-event).
 
+## Spans used for overhead (NFR-18)
+
+`preflight`, `worktree_created` and `worktree_install` events written by those libraries set `purpose` to `orchestrator` and record `started_at` and `ended_at` from `Deps`. A `gate` event records the same two timestamps and does not set `purpose`. Payloads are unchanged. `overheadSummary` (`src/cost/overhead.ts`) sums every `steps` interval as model time and every `gate` interval as gate time. Operator wait is each `run_status` whose payload `to` is `awaiting_approval`, until the next `run_status`, or until `runs.ended_at` when the run is still waiting. Startup is `preflight` plus `worktree_created` where `purpose` is `orchestrator`. Install is not startup. Orchestrator time is wall duration (`runs.ended_at` minus `runs.started_at`) minus model, gate and operator time. A missing end, or an end before the start, adds nothing. A run with no `ended_at` is refused as `run_not_ended`. The summary does not read the clock. See [M2 exit report (FAC-81)](/reference/m2-exit-report).
+
 ## Append-only tables
 
 `events`, `check_rows`, `approvals`, `shadow_verdicts` and `outcomes` have no update or delete method, and `BEFORE UPDATE` and `BEFORE DELETE` triggers abort a raw SQL update or delete too. Event ids increase monotonically, also across reopen. Rows are never deleted by the factory.
