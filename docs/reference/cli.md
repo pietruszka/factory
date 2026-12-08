@@ -28,7 +28,7 @@ factory <command> [arguments] [--json]
 | `inspect` | Serves a read-only page on 127.0.0.1. See [factory inspect](/reference/inspect). | no |
 | `outcome <ticket> <outcome>` | Records an outcomes row for the latest ended run of the ticket in this checkout. See [factory outcome](#factory-outcome). | yes |
 | `dev-init [path]` | Dev only. With a path, creates a throwaway factory home (marker and starter `config.yaml`). With `--sample <tag>`, unpacks the checked-in to-do sample under an existing throwaway home and writes a path-matched repo config. Path and `--sample` together are refused. Installs nothing. See [Sandbox and dev-init](/reference/sandbox). | no |
-| `dev-approve <ticket>` | Dev only. Records an approval of the current `plan.md` for a fake-worker run of the sandbox in a throwaway factory home. Dev only: `factory approve` is the product command. `dev-approve` stays the throwaway sandbox command (approver `agent-debug`, client `dev-harness`) and records through the same `recordApproval`. See [Agent runbook](/agent-runbook). | no |
+| `dev-approve <ticket>` | Dev only. Records an approval of the current `plan.md` for a sandbox run in a throwaway factory home. `FACTORY_LIVE=1` also allows a real worker. Any other value still refuses a non-fake worker. Dev only: `factory approve` is the product command. `dev-approve` stays the throwaway sandbox command (approver `agent-debug`, client `dev-harness`) and records through the same `recordApproval`. See [Agent runbook](/agent-runbook). | no |
 | `help` | Lists the commands. | no |
 
 `help`, `version`, `status`, `inspect`, `clean`, `dev-init` and `dev-approve` answer at once: they skip the git check. Every other command checks git once before it runs. All commands check Node first.
