@@ -9,6 +9,7 @@ import { jsonText } from '../platform/json.js';
 import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { PHASES } from '../run-state/transition.js';
+import { draftBranch } from '../run/opening-pr.js';
 import { removeWorktree } from '../worktree/remove.js';
 import { runGit } from '../worktree/git.js';
 import { realPathInside } from './confine.js';
@@ -137,10 +138,26 @@ async function newerNeedsWorktree(options: ApplyRetentionOptions, path: string, 
   return false;
 }
 
+/** Deletes this run's draft branch when the worktree origin is a code-host URL. No draft, or no such origin, does nothing. */
+async function deletePublishedBranch(options: ApplyRetentionOptions, run: RetentionRun, path: string): Promise<void> {
+  if (pullRequestNumber(options.reader, run.run_id) === undefined) return;
+  const origin = runGit(options.env, path, ['config', '--get', 'remote.origin.url'], { profile: 'user' });
+  if (!origin.ok || origin.stdout === '') return;
+  const repo = normaliseOrigin(origin.stdout);
+  if (repo === undefined) return;
+  await options.codeHost.deleteBranch({
+    repo,
+    branch: draftBranch(run.ticket, run.run_id),
+    remote: origin.stdout,
+    worktree: path,
+  });
+}
+
 /**
- * Removes the run's worktree when it is past its limit, through `removeWorktree`. Never deletes by hand: a
- * worktree that cannot be removed that way is reported as skipped, with what to do next. A run in a phase,
- * and a path a newer run still needs, are left with no skip line.
+ * Removes the run's worktree when it is past its limit, through `removeWorktree`, and deletes that run's draft
+ * branch when the origin is a code-host URL. A failed delete is skipped and the worktree is still removed.
+ * Never deletes by hand: a worktree that cannot be removed that way is reported as skipped, with what to do next.
+ * A run in a phase, and a path a newer run still needs, are left with no skip line and no branch delete.
  */
 export async function retainWorktree(options: ApplyRetentionOptions, run: RetentionRun, newer: readonly RetentionRun[]): Promise<Outcome> {
   const { env, deps, log, reader } = options;
@@ -167,11 +184,19 @@ export async function retainWorktree(options: ApplyRetentionOptions, run: Retent
   if ('missing' in checkout) {
     return skip(checkout.missing, 'Restore the work-repo checkout, or run `git worktree prune` there, then run `factory clean` again.');
   }
+  const skipped: RetentionSkip[] = [];
+  try {
+    await deletePublishedBranch(options, run, path);
+  } catch (error) {
+    if (!(error instanceof FactoryError)) throw error;
+    skipped.push({ run_id: run.run_id, path, reason: error.message, next: error.next });
+  }
   try {
     removeWorktree({ env, deps, log, runId: run.run_id, repoPath: checkout.repoPath, path: realPath });
   } catch (error) {
     if (!(error instanceof FactoryError)) throw error;
-    return skip(error.message, error.next);
+    skipped.push({ run_id: run.run_id, path, reason: error.message, next: error.next });
+    return { worktrees_removed: [], worktrees_skipped: skipped };
   }
-  return { worktrees_removed: [{ run_id: run.run_id, path }], worktrees_skipped: [] };
+  return { worktrees_removed: [{ run_id: run.run_id, path }], worktrees_skipped: skipped };
 }

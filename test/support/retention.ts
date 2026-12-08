@@ -106,6 +106,10 @@ export function scriptedCodeHost(): ScriptedCodeHost {
       if (mergedAt !== undefined) pullRequest.mergedAt = mergedAt;
       return pullRequest;
     },
+    // Records the delete and resolves. Retention fixtures have no origin, so they never call this.
+    deleteBranch: async (input) => {
+      calls.push({ method: 'deleteBranch', args: input });
+    },
   };
 }
 

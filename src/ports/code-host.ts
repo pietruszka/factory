@@ -9,7 +9,7 @@ export interface PullRequest {
   mergedAt?: string | null;
 }
 
-type CodeHostWrite = 'push' | 'openDraftPr';
+type CodeHostWrite = 'push' | 'openDraftPr' | 'deleteBranch';
 
 export interface PushInput {
   repo: string;
@@ -30,6 +30,7 @@ export interface CodeHost {
   fetchPullRequest(repo: string, number: number): Promise<PullRequest>;
   push(input: PushInput): Promise<void>;
   openDraftPr(input: DraftPrInput): Promise<PullRequest>;
+  deleteBranch(input: PushInput): Promise<void>;
 }
 
 export interface CodeHostCall {
@@ -93,6 +94,10 @@ export function createRecordingCodeHost(options: RecordingCodeHostOptions): Reco
           url: `https://example.invalid/${input.repo}/pull/1`,
           headBranch: input.branch,
         };
+      }),
+    deleteBranch: (input) =>
+      Promise.resolve().then(() => {
+        guardWrite('deleteBranch', input);
       }),
   };
 }
