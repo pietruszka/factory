@@ -85,7 +85,7 @@ function saveEvidence(options: RunBuildOptions, worktree: string, tempDir: strin
  * again), and a third failure stops the run. When the gates pass the verifiers run: they are code, not a model,
  * and a failed verifier returns to the builder at most twice. When they pass the reviewer runs, read-only, in
  * `reviewing`; changes requested return to the builder at most twice, and a consistent approve commits, pushes
- * `factory/<ticket>` and opens one draft pull request: the run is `passed` and the command exits 0.
+ * `factory/<ticket>-<run-id>` (the whole run id) and opens one draft pull request: the run is `passed` and the command exits 0.
  * A plan with a test check runs write_tests first and freezes those files for the build step.
  * Every other exit throws. A failed install leaves the run in
  * `awaiting_approval`; `runSteps` is what moves it to `building`. A failure of the diff or of writing

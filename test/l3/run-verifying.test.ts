@@ -29,7 +29,7 @@ const STORED_TICKET = {
   labels: ['flow-a'],
 };
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
-const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
+const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123-run-1: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
 const STATUS = 'factory status FE-123';
 const FIX_LINE = 'Fix the failure. Change only allowed paths. Do not edit a frozen test.';
 const DEFAULT_COMMANDS = ['npm run lint', 'npm run typecheck', 'npm test'];

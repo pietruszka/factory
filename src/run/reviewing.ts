@@ -208,7 +208,7 @@ function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]): Worker
  * return to the builder. A verdict that disagrees with itself is treated as changes requested. Changes requested go
  * back to the builder as `review-fix-1`, then `review-fix-2`; the gates and both verifiers run again after each
  * fix, in this phase. The third refusal leaves the run `needs_human` and throws `review_failed`. A consistent
- * approve moves the run to `opening_pr`, commits, pushes `factory/<ticket>`, opens one draft pull request and
+ * approve moves the run to `opening_pr`, commits, pushes `factory/<ticket>-<run-id>` (the whole run id), opens one draft pull request and
  * returns it with the run `passed`.
  */
 export async function runReviewing(options: RunReviewingOptions): Promise<OpenedPullRequest> {

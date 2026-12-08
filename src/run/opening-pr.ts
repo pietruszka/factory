@@ -60,6 +60,11 @@ interface StoredCheck {
 
 const GATE_NAMES: readonly string[] = ['lint', 'typecheck', 'test', 'build', 'e2e'];
 
+/** The draft branch for one run. The whole run id, so two runs of one ticket do not share a ref. */
+export function draftBranch(ticket: string, runId: string): string {
+  return `factory/${ticket}-${runId}`;
+}
+
 /** The plan's first paragraph after the front matter, skipping headings; the ticket summary when there is none. */
 function planSummary(markdown: string, fallback: string): string {
   const close = markdown.startsWith('---\n') ? markdown.indexOf('\n---\n', 3) : -1;
@@ -139,13 +144,13 @@ function pullRequestBody(options: RunOpeningPrOptions, summary: string): string 
 }
 
 /**
- * Commits the worktree, pushes `factory/<ticket>` to the work repo's origin and opens one draft pull request, then
+ * Commits the worktree, pushes `factory/<ticket>-<run-id>` (the whole run id) to the work repo's origin and opens one draft pull request, then
  * records `draft_pr`, writes the report and moves the run to `passed`. A failed commit, a missing origin, a failed
  * push or a failed open moves the run to `needs_human` and throws; nothing later than the failure is attempted.
  */
 export async function runOpeningPr(options: RunOpeningPrOptions): Promise<OpenedPullRequest> {
   const { env, deps, log, reader, repo, ticket, runId, worktree, codeHost } = options;
-  const branch = `factory/${ticket}`;
+  const branch = draftBranch(ticket, runId);
 
   function stop(code: string, message: string, where: string): never {
     transition({ env, deps, log, reader }, runId, 'needs_human');

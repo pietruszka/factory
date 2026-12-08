@@ -28,7 +28,7 @@ const STORED_TICKET = {
   labels: ['flow-a'],
 };
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
-const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
+const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123-run-1: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
 const REVIEW_STEPS = ['review-1', 'review-2', 'review-3'];
 const EVIDENCE_NEXT =
   'The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then inspect the worktree; factory resume still runs the stub stages, so it cannot save the real diff.';

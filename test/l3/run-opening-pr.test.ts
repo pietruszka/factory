@@ -8,6 +8,7 @@ import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { createRecordingCodeHost, type RecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
+import { approvalHash } from '../../src/run-folder/progress.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
 import { catalogSpy, probe } from '../support/preflight.js';
@@ -28,9 +29,9 @@ const STORED_TICKET = {
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
 const ORIGIN = 'https://example.invalid/example-org/example-frontend.git';
 const SLUG = 'example.invalid/example-org/example-frontend';
-const BRANCH = 'factory/FE-123';
+const BRANCH = 'factory/FE-123-run-1';
 const PR_URL = 'https://example.invalid/example.invalid/example-org/example-frontend/pull/1';
-const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
+const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123-run-1: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
 const TITLE = 'FE-123: Example summary';
 const STATUS = 'factory status FE-123';
 const STATUS_PASSED_PAIR = { from: 'opening_pr', to: 'passed' };
@@ -309,7 +310,7 @@ describe('factory run opens a draft pull request', () => {
     expect(methods(host)).toEqual(['push', 'openDraftPr']);
   });
 
-  test('the push branch is factory/FE-123 and the base branch is not pushed', async () => {
+  test('the push branch is factory/FE-123-run-1 and the base branch is not pushed', async () => {
     const state = arrange({ plan: CLEAN_PLAN });
 
     const { host } = await run(state, { build: 'build-edit' }, ['push', 'openDraftPr']);
@@ -393,7 +394,7 @@ describe('factory run opens a draft pull request', () => {
   test('a failed open stops needs_human and records no draft_pr', async () => {
     const state = arrange({ plan: CLEAN_PLAN });
     const message =
-      'Opened nothing for FE-123: push of factory/FE-123 succeeded, then open failed (write_not_allowed): The test fake refused openDraftPr: it is not on the allow-list.';
+      'Opened nothing for FE-123: push of factory/FE-123-run-1 succeeded, then open failed (write_not_allowed): The test fake refused openDraftPr: it is not on the allow-list.';
 
     const { result, host } = await run(state, { build: 'build-edit' }, ['push']);
 
@@ -431,7 +432,7 @@ describe('factory run opens a draft pull request', () => {
     expectStop(result, {
       exit: 1,
       code: 'pr_push_failed',
-      message: 'Push of factory/FE-123 for FE-123 failed (write_not_allowed): The test fake refused push: it is not on the allow-list.',
+      message: 'Push of factory/FE-123-run-1 for FE-123 failed (write_not_allowed): The test fake refused push: it is not on the allow-list.',
       nextCommand: STATUS,
     });
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'CodeHost.push' });
@@ -496,5 +497,44 @@ describe('factory run opens a draft pull request', () => {
 
     expect(argsOf(host, 'push')).toMatchObject({ remote: ORIGIN });
     expect(argsOf(host, 'push')).not.toMatchObject({ remote: state.fx.repo.path });
+  });
+
+  test('two runs of FE-123 each open a draft on their own branch', async () => {
+    const state = arrange({ plan: CLEAN_PLAN });
+    const first = await run(state, { build: 'build-edit' }, ['push', 'openDraftPr']);
+    state.fx.addRun({
+      run_id: 'run-22222222',
+      ticket: 'FE-123',
+      status: 'awaiting_approval',
+      base_commit: state.fx.repo.baseCommit,
+    });
+    state.fx.log.appendApproval({
+      run_id: 'run-22222222',
+      plan_hash: approvalHash(readFileSync(join(state.runFolder, 'plan.md'), 'utf8')),
+      approver: 'example-approver',
+      client: 'test',
+      approved_at: state.fx.deps.toIso(state.fx.deps.now()),
+    });
+    // build-edit writes the bytes the first run already committed, so this commit is the diff the second run commits.
+    writeFileSync(join(state.worktree, 'src', 'app.ts'), 'export const app = 3;\n');
+    git(state.worktree, 'add', 'src/app.ts');
+    git(state.worktree, 'commit', '-m', 'example edit');
+
+    const second = await run(state, { build: 'build-edit' }, ['push', 'openDraftPr'], { host: first.host });
+
+    expect(second.result.exitCode, second.result.stderr).toBe(0);
+    expect(second.host.calls[0]?.args).toEqual({ repo: SLUG, branch: 'factory/FE-123-run-1', worktree: state.worktree, remote: ORIGIN });
+    expect(second.host.calls[1]?.args).toMatchObject({ branch: 'factory/FE-123-run-1', title: 'FE-123: Example summary' });
+    expect(second.host.calls[2]?.args).toEqual({
+      repo: SLUG,
+      branch: 'factory/FE-123-run-22222222',
+      worktree: state.worktree,
+      remote: ORIGIN,
+    });
+    expect(second.host.calls[3]?.args).toMatchObject({ branch: 'factory/FE-123-run-22222222', title: 'FE-123: Example summary' });
+    const branches = [second.host.calls[0]?.args, second.host.calls[2]?.args].map((args) =>
+      typeof args === 'object' && args !== null && 'branch' in args ? args.branch : undefined,
+    );
+    expect(branches).toEqual(['factory/FE-123-run-1', 'factory/FE-123-run-22222222']);
   });
 });
