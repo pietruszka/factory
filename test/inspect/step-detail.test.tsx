@@ -191,7 +191,7 @@ test('a reported step shows each token component as reported', async () => {
       step: 'build',
       attempt: 1,
       started_at: '2026-12-01T00:02:00.000Z',
-      input_tokens: 10,
+      input_tokens: 45279,
       output_tokens: 4,
       cache_read_tokens: 2,
       cache_write_tokens: 1,
@@ -200,7 +200,7 @@ test('a reported step shows each token component as reported', async () => {
       usage_source: 'reported',
     },
   });
-  expect(await see('step-detail.tokens.input')).toBe('10 reported');
+  expect(await see('step-detail.tokens.input')).toBe('45,279 reported');
   expect(text('step-detail.tokens.output')).toBe('4 reported');
   expect(text('step-detail.tokens.cache-read')).toBe('2 reported');
   expect(text('step-detail.tokens.cache-write')).toBe('1 reported');

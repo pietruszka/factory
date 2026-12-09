@@ -8,6 +8,8 @@ import {
 } from './step-detail.css';
 
 const DASH = '\u2013';
+// en-US matches the mockup's grouped counts. The OS locale would move the separators.
+const counts = new Intl.NumberFormat('en-US');
 const TOKENS = [
   ['input', 'input_tokens'],
   ['output', 'output_tokens'],
@@ -89,7 +91,7 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: StepRow; ste
                 <span className={tokenName}>{tokenLabel(id)}</span>
                 {value === null
                   ? <span className={tokenValue} data-testid={`step-detail.gap.${column}`}>{`${column} absent`}</span>
-                  : <span className={tokenValue} data-testid={`step-detail.tokens.${id}`}>{`${value} reported`}</span>}
+                  : <span className={tokenValue} data-testid={`step-detail.tokens.${id}`}>{`${counts.format(value)} reported`}</span>}
               </p>
             );
           })}
