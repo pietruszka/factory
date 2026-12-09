@@ -41,13 +41,13 @@ After `createWorktree` and again after `removeWorktree`, the work-repo checkout 
 
 ## Concurrency (ADR-007)
 
-An active run is a row in `runs` whose status is not `passed`, `refused` or `breach`. The run passed as `runId` is not counted.
+An active run is a row in `runs` whose status is not `passed`, `refused`, `breach` or `abandoned`. The run passed as `runId` is not counted.
 
 - A third active run is refused as `worktree_busy`. There is no queue.
 - A second active run is allowed only when its `allowed_paths` globs cannot overlap those of the first. Overlap is refused as `worktree_overlap`.
 - The `allowed_paths` of an active run come from its latest `worktree_created` event. A missing or empty list means every path, so it overlaps everything.
 - The overlap rule is conservative. Only the literal prefix of a glob counts: the whole path segments before the first segment with `*`, `?`, `[` or `{`. Two globs overlap unless those prefixes differ at some segment. `src/a/**` and `src/b/**` are disjoint, and so are `src/a/**` and `src/ab/**`. `src/**` and `src/a/**` overlap, and so do `src/a*/x` and `src/a/**`. A glob that starts with a wildcard (`**/*.ts`, `*.md`) overlaps everything.
-- The `runs_one_active` index (one active run per repo and ticket) is unchanged.
+- The `runs_one_active` index excludes `passed`, `refused`, `breach` and `abandoned`.
 
 ## Install (NFR-46)
 

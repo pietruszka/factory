@@ -17,7 +17,7 @@ factory resume FE-123 --minutes +15
 
 ## Which run
 
-The repo comes from the current folder, the same way as [`factory kill`](/reference/kill). The run is the one run of that repo and ticket that is not `passed`, `refused` or `breach`. That includes `killed`, `interrupted`, `budget`, `timeout`, `needs_human`, `cost_missing`, and a run still left in a phase after a crash. A `passed`, `refused` or `breach` run is refused as `run_not_resumable` (exit 2). No run at all is `run_not_found`.
+The repo comes from the current folder, the same way as [`factory kill`](/reference/kill). The run is the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. That includes `killed`, `interrupted`, `budget`, `timeout`, `needs_human`, `cost_missing`, and a run still left in a phase after a crash. A `passed`, `refused`, `breach` or `abandoned` run is refused as `run_not_resumable` (exit 2). No run at all is `run_not_found`.
 
 ## What it does
 
