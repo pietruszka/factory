@@ -3,14 +3,15 @@ import { LuMoon, LuSun } from 'react-icons/lu';
 import { Link } from 'react-router';
 
 import { barTools, brandBlock, main, nav, navLink, page, product, readOnly, themeButton, top, wordmark } from './app.css';
-import { useRunList } from './hooks/use-run-list';
+import { useServer } from './hooks/use-server';
 import { darkTheme, lightTheme } from './theme.css';
 
 export function AppWrapper({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState(darkTheme);
-  const runList = useRunList();
+  const serverInfo = useServer();
   const light = theme === lightTheme;
-  const host = runList.data === undefined ? null : `${runList.data.server.host}:${runList.data.server.port}`;
+  const bound = serverInfo.data?.server;
+  const host = bound === undefined ? null : `${bound.host}:${bound.port}`;
   return (
     <div className={`${theme} ${page}`}>
       <header className={top}>
@@ -22,7 +23,7 @@ export function AppWrapper({ children }: { children: ReactNode }) {
           </nav>
         </div>
         <div className={barTools}>
-          <p className={readOnly}>{host === null ? 'read-only' : `read-only · ${host}`}</p>
+          <p className={readOnly} data-testid="app.chip.server">{host === null ? 'read-only' : `read-only · ${host}`}</p>
           <button type="button" className={themeButton} aria-label="Theme" data-testid="app.theme" onClick={() => setTheme(light ? darkTheme : lightTheme)}>
             {light ? <LuSun size={12} aria-hidden /> : <LuMoon size={12} aria-hidden />}
           </button>

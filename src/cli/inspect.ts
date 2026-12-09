@@ -122,7 +122,7 @@ function dbSchemaVersion(reader: EventLogReadOnly): number | null {
   return Number.isInteger(version) && version >= 0 ? version : null;
 }
 
-function listServer(server: Server, reader: EventLogReadOnly | undefined, factoryVersion: string) {
+function serverInfo(server: Server, reader: EventLogReadOnly | undefined, factoryVersion: string) {
   const bound = BoundAddress.safeParse(server.address());
   return {
     host: LOOPBACK,
@@ -187,12 +187,12 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         const since = z.string().optional().safeParse(req.query.since);
         res.json(readEvents({ reader, runId: id.data, since: since.success ? since.data : 'nope' }));
       });
+      app.get('/api/server', (_req, res) => {
+        res.json({ schema_version: 1, server: serverInfo(server, reader, factoryVersion) });
+      });
       app.get('/api/list', (_req, res, next) => {
-        const send = (view: ListView): void => {
-          res.json({ ...view, server: listServer(server, reader, factoryVersion) });
-        };
         if (reader === undefined) {
-          send(EMPTY_LIST);
+          res.json(EMPTY_LIST);
           return;
         }
         const nowMs = deps.now();
@@ -202,7 +202,9 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           nowMs,
           nowIso: deps.toIso(nowMs),
           processTable,
-        }).then(send, next);
+        }).then((view) => {
+          res.json(view);
+        }, next);
       });
       app.get('/api/runs/:id', (req, res, next) => {
         if (reader === undefined) {

@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { notifyManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { HttpResponse } from 'msw';
+import { http as mockHttp, HttpResponse } from 'msw';
 import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -179,17 +179,17 @@ async function fixtureView(): Promise<ListView> {
   });
 }
 
-function stubList(body: unknown): void {
-  vi.stubGlobal('fetch', () => Promise.resolve({ ok: true, json: () => Promise.resolve(body) }));
+function stubList(body: unknown, server: typeof FIXTURE_SERVER = FIXTURE_SERVER): void {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const path = new URL(raw, 'http://127.0.0.1').pathname;
+    const payload = path === '/api/server' ? { schema_version: 1, server } : body;
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(payload) });
+  });
 }
 
-function withServer(body: unknown): unknown {
-  if (typeof body === 'object' && body !== null && !('server' in body)) return { ...body, server: FIXTURE_SERVER };
-  return body;
-}
-
-function renderAt(body: unknown, entry = '/runs') {
-  stubList(withServer(body));
+function renderAt(body: unknown, entry = '/runs', server: typeof FIXTURE_SERVER = FIXTURE_SERVER) {
+  stubList(body, server);
   const router = createMemoryRouter(routes, { initialEntries: [entry] });
   render(<RouterProvider router={router} />);
   return router;
@@ -223,8 +223,8 @@ function runCard(over: Record<string, unknown> = {}) {
   };
 }
 
-function listPayload(runs: unknown[], server: typeof FIXTURE_SERVER = FIXTURE_SERVER) {
-  return { schema_version: 1, runs, active: { count: 0 }, week: { count: 0, cost: DASH }, server };
+function listPayload(runs: unknown[]) {
+  return { schema_version: 1, runs, active: { count: 0 }, week: { count: 0, cost: DASH } };
 }
 
 function usePollClock(): void {
@@ -456,14 +456,17 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
   const port = listenInfo(server).port;
   // The list page tests start MSW. This request is the real inspect server.
   mockServer.close();
-  let body: unknown;
+  let listed: unknown;
+  let info: unknown;
   try {
-    body = await httpGet(port, '/api/list');
+    listed = await httpGet(port, '/api/list');
+    info = await httpGet(port, '/api/server');
   } finally {
     mockServer.listen({ onUnhandledFrame: 'error' });
   }
-  expect(body).toEqual({
-    ...view,
+  expect(listed).toEqual(view);
+  expect(info).toEqual({
+    schema_version: 1,
     server: {
       host: '127.0.0.1',
       port,
@@ -472,7 +475,7 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
       poll_interval_ms: 1000,
     },
   });
-  renderAt(body);
+  renderAt(listed);
   await screen.findByTestId('run-list.tiles.week');
   expect(text('run-list.tiles.week.heading')).toBe('2 runs \u00b7 7 days');
   expect(text('run-list.tiles.week.cost')).toBe('$1.25');
@@ -491,7 +494,7 @@ test('search FE-102 leaves FE-102', async () => {
 test('flow and status filters write and read the runs search', async () => {
   const body = await fixtureView();
   window.history.pushState({}, '', '/runs');
-  stubList(withServer(body));
+  stubList(body);
   const router = createBrowserRouter(routes);
   render(<RouterProvider router={router} />);
   await shown();
@@ -505,7 +508,7 @@ test('flow and status filters write and read the runs search', async () => {
   cleanup();
   router.dispose();
   window.history.pushState({}, '', '/runs?flow=A&status=killed');
-  stubList(withServer(body));
+  stubList(body);
   const filtered = createBrowserRouter(routes);
   render(<RouterProvider router={filtered} />);
   await screen.findByTestId('run-list.tiles.active');
@@ -514,7 +517,7 @@ test('flow and status filters write and read the runs search', async () => {
   cleanup();
   filtered.dispose();
   window.history.pushState({}, '', '/runs?flow=all&status=all');
-  stubList(withServer(body));
+  stubList(body);
   const all = createBrowserRouter(routes);
   render(<RouterProvider router={all} />);
   const articles = await shown();
@@ -636,10 +639,11 @@ test('footer shows the count, version, schema, address and poll interval', async
   expect(text('run-list.footer.note')).toBe('No buttons here change runs, files, PRs or Jira.');
   cleanup();
   vi.unstubAllGlobals();
-  renderAt(listPayload(
-    [runCard({ ticket: 'FE-501' })],
+  renderAt(
+    listPayload([runCard({ ticket: 'FE-501' })]),
+    '/runs',
     { ...FIXTURE_SERVER, db_schema_version: null },
-  ));
+  );
   await screen.findByTestId('run-list.footer');
   expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs \u00b7 factory 0.1.0 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
 });
@@ -653,9 +657,29 @@ test('the list polls once per interval', async () => {
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
   await advance(0);
   expect(cardIds()).toEqual(['run-list.card.FE-101']);
+  expect(text('app.chip.server')).toBe('read-only \u00b7 127.0.0.1:4317');
   await advance(1000);
   expect(cardIds()).toEqual(['run-list.card.FE-101', 'run-list.card.FE-102']);
   expect(poll.requests()).toBe(2);
+  expect(poll.serverRequests()).toBe(1);
+});
+
+test('the run page does not call GET /api/list', async () => {
+  usePollClock();
+  const poll = mockRunList([listPayload([runCard({ ticket: 'FE-101', run_id: 'run-1' })])]);
+  mockServer.use(
+    mockHttp.get('/api/runs/:runId/events', () => new HttpResponse(null, { status: 500 })),
+    mockHttp.get('/api/runs/:runId', () => new HttpResponse(null, { status: 500 })),
+  );
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs/run-1'] })} />);
+  await advance(0);
+  expect(text('app.chip.server')).toBe('read-only \u00b7 127.0.0.1:4317');
+  expect(poll.requests()).toBe(0);
+  expect(poll.serverRequests()).toBe(1);
+  await advance(1000);
+  await advance(1000);
+  expect(poll.requests()).toBe(0);
+  expect(poll.serverRequests()).toBe(1);
 });
 
 test('a poll does not start while the previous poll is in flight', async () => {
@@ -774,7 +798,9 @@ function stubListAndDetail(list: unknown, detail: unknown): void {
   vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
     const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const path = new URL(raw, 'http://127.0.0.1').pathname;
-    const body = path.startsWith('/api/runs/') ? detail : withServer(list);
+    const body = path === '/api/server'
+      ? { schema_version: 1, server: FIXTURE_SERVER }
+      : path.startsWith('/api/runs/') ? detail : list;
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
   });
 }

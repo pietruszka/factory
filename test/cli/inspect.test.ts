@@ -243,7 +243,7 @@ describe('inspect routes', () => {
     expect(readFileSync(sb.dbPath).equals(before)).toBe(true);
   });
 
-  test('the list body carries the server block, and a missing database is not created', async () => {
+  test('GET /api/server carries the server block, the list omits it, and a missing database is not created', async () => {
     const sb = useHome();
     const deps = createFakeDeps({ start: Date.parse('2026-03-09T00:00:00.000Z') });
     const log = track(openEventLog({ env: sb.env, deps }));
@@ -264,15 +264,21 @@ describe('inspect routes', () => {
     const bound = listenInfo(listening);
     const withDb = JSON.parse((await httpCall(bound.port, 'GET', '/api/list')).body) as {
       schema_version: number;
-      server: unknown;
+      runs: unknown[];
+      server?: unknown;
     };
     expect(withDb.schema_version).toBe(1);
-    expect(withDb.server).toEqual({
-      host: '127.0.0.1',
-      port: bound.port,
-      factory_version: '0.1.0',
-      db_schema_version: 1,
-      poll_interval_ms: 1000,
+    expect(withDb.server).toBeUndefined();
+    expect(withDb.runs.length).toBeGreaterThan(0);
+    expect(JSON.parse((await httpCall(bound.port, 'GET', '/api/server')).body)).toEqual({
+      schema_version: 1,
+      server: {
+        host: '127.0.0.1',
+        port: bound.port,
+        factory_version: '0.1.0',
+        db_schema_version: 1,
+        poll_interval_ms: 1000,
+      },
     });
 
     await new Promise<void>((done) => listening.close(() => done()));
@@ -296,6 +302,9 @@ describe('inspect routes', () => {
       runs: [],
       active: { count: 0 },
       week: { count: 0, cost: '\u2013' },
+    });
+    expect(JSON.parse((await httpCall(free.port, 'GET', '/api/server')).body)).toEqual({
+      schema_version: 1,
       server: {
         host: '127.0.0.1',
         port: free.port,
@@ -304,6 +313,7 @@ describe('inspect routes', () => {
         poll_interval_ms: 1000,
       },
     });
+    expect(existsSync(empty.dbPath)).toBe(false);
   });
 
   test('a missing factory.db starts the server, creates no file, and the JSON routes answer empty', async () => {

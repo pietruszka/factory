@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { useServer } from '../../hooks/use-server';
 import { useRunList } from '../../hooks/use-run-list';
 import { footerLeft, matchesSearch, matchesStatus } from './display';
 import { Filters } from './filters';
@@ -20,7 +21,9 @@ export function RunList() {
   const [params, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const runList = useRunList();
+  const serverInfo = useServer();
   const list = runList.data;
+  const server = serverInfo.data?.server;
   const flowFilter = params.get('flow') ?? 'all';
   const statusFilter = params.get('status') ?? 'all';
 
@@ -46,7 +49,7 @@ export function RunList() {
         </div>
         {list === undefined ? null : <Tiles list={list} />}
       </div>
-      {list === undefined ? <p>Loading</p> : (
+      {list === undefined || server === undefined ? <p>Loading</p> : (
         <>
           <Filters
             runs={runs}
@@ -66,7 +69,7 @@ export function RunList() {
           </div>
           <RunCards runs={shown} />
           <footer className={footer} data-testid="run-list.footer">
-            <span data-testid="run-list.footer.line">{footerLeft(list, shown.length)}</span>
+            <span data-testid="run-list.footer.line">{footerLeft(list, server, shown.length)}</span>
             <span data-testid="run-list.footer.note">No buttons here change runs, files, PRs or Jira.</span>
           </footer>
         </>
