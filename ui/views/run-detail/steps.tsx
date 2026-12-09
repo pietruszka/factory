@@ -1,6 +1,8 @@
+import { Link } from 'react-router';
+
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { compactTokens } from '../run-list/display';
-import { badge, cell, head, heading, stepsCard, stepsHead, stepsNote, table, tableWrap, total } from './run-detail.css';
+import { badge, cell, head, heading, stepLink, stepsCard, stepsHead, stepsNote, table, tableWrap, total } from './run-detail.css';
 
 const DASH = '\u2013';
 
@@ -86,9 +88,17 @@ export function Steps({ run }: { run: DetailRun }) {
               const id = step.step ?? 'step';
               const attempt = step.attempt ?? 1;
               const prefix = `run-detail.steps.${id}-${attempt}`;
+              const label = labelOf(id, step.attempt);
+              const href = run.run_id !== null && step.step !== null && step.attempt !== null
+                ? `/runs/${run.run_id}/steps/${step.step}/${step.attempt}`
+                : null;
               return (
                 <tr key={prefix}>
-                  <td className={cell} data-testid={`${prefix}.label`}>{labelOf(id, step.attempt)}</td>
+                  <td className={cell} data-testid={href === null ? `${prefix}.label` : undefined}>
+                    {href === null
+                      ? label
+                      : <Link className={stepLink} to={href} data-testid={`${prefix}.label`}>{label}</Link>}
+                  </td>
                   <td className={cell} data-testid={`${prefix}.role`}>{step.role ?? DASH}</td>
                   <td className={cell} data-testid={`${prefix}.model`}>{step.model ?? DASH}</td>
                   <td className={cell} data-testid={`${prefix}.start`}>{offset(run.started_at, step.started_at)}</td>

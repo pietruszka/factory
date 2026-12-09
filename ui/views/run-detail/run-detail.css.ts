@@ -27,6 +27,11 @@ export const crumbLink = style({
   textDecoration: 'none',
 });
 
+export const stepLink = style({
+  color: vars.color.accentText,
+  textDecoration: 'none',
+});
+
 export const titleRow = style({
   display: 'flex',
   alignItems: 'baseline',

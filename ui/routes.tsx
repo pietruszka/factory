@@ -21,7 +21,7 @@ export const routes: RouteObject[] = [
       { path: '/', element: <Navigate to="/runs" replace /> },
       { path: '/runs', element: <RunList /> },
       { path: '/runs/:runId', element: <RunDetail /> },
-      { path: '/runs/:runId/steps/:step/:attempt', element: <StepDetail /> },
+      { path: '/runs/:runId/steps/:step/:attempt?', element: <StepDetail /> },
       { path: '*', element: <Navigate to="/runs" replace /> },
     ],
   },

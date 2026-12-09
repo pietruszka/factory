@@ -254,3 +254,59 @@ test('the step shows the latest review problem', async () => {
   await openBuild({ review: 'The list ignores the query.' });
   expect(await see('step-detail.review.body')).toBe('The list ignores the query.');
 });
+
+async function showBuildAt(path: string, attempts: readonly number[]): Promise<void> {
+  const sb = home();
+  createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
+  writeRunFile(sb, 'prompts/build.md', 'Write the list view.');
+  writeRunFile(sb, 'prompts/build-2.md', 'Write the list again.');
+  const log = openLog(sb);
+  insertRun(log);
+  for (const attempt of attempts) {
+    log.upsertStep({
+      run_id: RUN,
+      step: 'build',
+      attempt,
+      role: 'builder',
+      status: 'done',
+      started_at: '2026-12-01T00:01:00.000Z',
+      ended_at: '2026-12-01T00:02:00.000Z',
+    });
+  }
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show(path, port);
+}
+
+test('an omitted attempt shows the later prompt', async () => {
+  await showBuildAt(`/runs/${RUN}/steps/build`, [2, 1]);
+  expect(window.location.pathname).toBe(`/runs/${RUN}/steps/build`);
+  expect(await see('step-detail.prompt.body')).toBe('Write the list again.');
+  expect(text('step-detail.request.role')).toBe('builder');
+});
+
+test('an explicit attempt stays on that attempt when a later one exists', async () => {
+  await showBuildAt(`/runs/${RUN}/steps/build/1`, [2, 1]);
+  expect(window.location.pathname).toBe(`/runs/${RUN}/steps/build/1`);
+  expect(await see('step-detail.prompt.body')).toBe('Write the list view.');
+});
+
+test('an omitted attempt of the only attempt shows that prompt', async () => {
+  await showBuildAt(`/runs/${RUN}/steps/build`, [1]);
+  expect(window.location.pathname).toBe(`/runs/${RUN}/steps/build`);
+  expect(await see('step-detail.prompt.body')).toBe('Write the list view.');
+});
+
+test('an omitted attempt of an unknown step is step not found', async () => {
+  await showBuildAt(`/runs/${RUN}/steps/other`, [1]);
+  expect(window.location.pathname).toBe(`/runs/${RUN}/steps/other`);
+  expect(await see('step-detail.empty')).toBe('step not found');
+});
+
+test('an omitted attempt of an unknown run is run not found', async () => {
+  home();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/missing/steps/build', port);
+  expect(window.location.pathname).toBe('/runs/missing/steps/build');
+  expect(await see('step-detail.empty')).toBe('run not found');
+});
