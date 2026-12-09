@@ -2,6 +2,7 @@ import { parseArgs, type ParseArgsConfig } from 'node:util';
 
 import { FactoryError } from '../platform/errors.js';
 import { EXIT_CODES } from './exit-codes.js';
+import { abandonCommand } from './abandon.js';
 import { approveCommand } from './approve.js';
 import { cleanCommand } from './clean.js';
 import { devApproveCommand } from './dev-approve.js';
@@ -97,6 +98,7 @@ export const defaultCommands: CommandTable = {
   'dev-approve': devApproveCommand,
   'dev-init': devInitCommand,
   init: initCommand,
+  abandon: abandonCommand,
   kill: killCommand,
   plan: planCommand,
   run: runCommand,

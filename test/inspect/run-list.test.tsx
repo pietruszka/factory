@@ -465,7 +465,7 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
       host: '127.0.0.1',
       port,
       factory_version: '0.1.0',
-      db_schema_version: 1,
+      db_schema_version: 2,
       poll_interval_ms: 1000,
     },
   });
