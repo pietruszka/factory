@@ -280,38 +280,36 @@ export const tokenValue = style({
   fontVariantNumeric: 'tabular-nums',
 });
 
+// Cache read is accent at 35% in the mockup. accentBorder is the 34% accent token.
+const tokenTone = {
+  background: vars.color.muted,
+  selectors: {
+    '&[data-tone="input"]': { background: vars.color.accent },
+    '&[data-tone="output"]': { background: vars.color.text },
+    '&[data-tone="cache-read"]': { background: vars.color.accentBorder },
+    '&[data-tone="cache-write"]': { background: vars.color.muted },
+    '&[data-tone="reasoning"]': { background: vars.color.text2 },
+  },
+};
+
 export const swatch = style({
   width: '8px',
   height: '8px',
   borderRadius: '2px',
-  background: vars.color.muted,
-  selectors: {
-    '&[data-tone="input"]': { background: vars.color.accent },
-    '&[data-tone="output"]': { background: vars.color.ok },
-    '&[data-tone="cache-read"]': { background: vars.color.text2 },
-    '&[data-tone="cache-write"]': { background: vars.color.warn },
-    '&[data-tone="reasoning"]': { background: vars.color.violetText },
-  },
+  ...tokenTone,
 });
 
 export const bar = style({
   display: 'flex',
-  height: '8px',
-  overflow: 'hidden',
-  borderRadius: vars.radius.badge,
-  background: vars.color.panel2,
+  height: '10px',
+  gap: '2px',
 });
 
 export const segment = style({
   height: '100%',
   minWidth: '2px',
-  selectors: {
-    '&[data-tone="input"]': { background: vars.color.accent },
-    '&[data-tone="output"]': { background: vars.color.ok },
-    '&[data-tone="cache-read"]': { background: vars.color.text2 },
-    '&[data-tone="cache-write"]': { background: vars.color.warn },
-    '&[data-tone="reasoning"]': { background: vars.color.violetText },
-  },
+  borderRadius: '2px',
+  ...tokenTone,
 });
 
 export const track = style({
