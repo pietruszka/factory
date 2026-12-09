@@ -206,12 +206,19 @@ function sharedOf(options: VerifyBase): VerifyShared {
   };
 }
 
-function store({ options }: VerifyShared, verifier: Verified['verifier'], rows: readonly VerifierRow[]): Verified {
-  const { log, runId } = options;
+function store(
+  { options }: VerifyShared,
+  verifier: Verified['verifier'],
+  rows: readonly VerifierRow[],
+  startedAt: string,
+): Verified {
+  const { deps, log, runId } = options;
   const judgement = judgeGate(rows);
   const { id } = log.appendEvent({
     run_id: runId,
     type: 'verifier',
+    started_at: startedAt,
+    ended_at: deps.toIso(deps.now()),
     status: judgement.ok ? 'ok' : 'failed',
     payload: { verifier, status: judgement.status },
   });
@@ -243,11 +250,14 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
   };
   const mark = markBefore(scoped);
   const changedPaths = worktreeChangedPaths({ env, worktree, baseCommit, indexPath: join(writeScope.tempDir, 'verify.index') });
+  const planStarted = options.deps.toIso(options.deps.now());
   const conformance = store(
     shared,
     'plan_conformance',
     planConformance({ changedPaths, allowedPaths: options.allowedPaths, denyPaths: options.denyPaths, frozenPaths: frozenFiles.map((file) => file.path) }),
+    planStarted,
   );
+  const acStarted = options.deps.toIso(options.deps.now());
   const criteria = store(
     shared,
     'ac_check',
@@ -257,6 +267,7 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
       presentFiles: presentFiles(worktree, options.checks),
       gatesTestPassed: latestGatesTestOk(reader, runId),
     }),
+    acStarted,
   );
   if (checkAfter(scoped, mark)) {
     transition(context, runId, 'breach');

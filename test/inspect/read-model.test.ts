@@ -281,6 +281,7 @@ describe('inspect read model', () => {
           step: null,
           role: null,
           started_at: '2026-03-01T12:00:00.000Z',
+          ended_at: null,
           payload: null,
           status: null,
           input_tokens: null,
@@ -288,6 +289,51 @@ describe('inspect read model', () => {
           cost: EN_DASH,
         },
       ],
+    });
+  });
+
+  test('an older gate event with a null ended_at is returned with ended_at null', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-old', ticket: 'FE-136', status: 'passed', startedAt: '2026-12-01T00:00:00.000Z' });
+    log.appendEvent({
+      run_id: 'run-old',
+      type: 'gate',
+      started_at: '2026-12-01T00:00:00.000Z',
+      status: 'ok',
+      payload: { command: 'npm test', exit_code: 0, timed_out: false, log_path: 'evidence/gates/test-1.log' },
+    });
+    log.close();
+
+    const events = await httpGet(await start(createFakeProcessTable()), '/api/runs/run-old/events');
+
+    expect(events.status).toBe(200);
+    expect(events.body).toMatchObject({
+      schema_version: 1,
+      events: [{ type: 'gate', started_at: '2026-12-01T00:00:00.000Z', ended_at: null }],
+    });
+  });
+
+  test('a stored gate event includes ended_at', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-span', ticket: 'FE-136', status: 'passed', startedAt: '2026-12-01T00:00:00.000Z' });
+    log.appendEvent({
+      run_id: 'run-span',
+      type: 'gate',
+      started_at: '2026-12-01T00:00:00.000Z',
+      ended_at: '2026-12-01T00:00:53.000Z',
+      status: 'ok',
+      payload: { command: 'npm test', exit_code: 0, timed_out: false, log_path: 'evidence/gates/test-1.log' },
+    });
+    log.close();
+
+    const events = await httpGet(await start(createFakeProcessTable()), '/api/runs/run-span/events');
+
+    expect(events.status).toBe(200);
+    expect(events.body).toMatchObject({
+      schema_version: 1,
+      events: [{ type: 'gate', ended_at: '2026-12-01T00:00:53.000Z' }],
     });
   });
 
@@ -474,8 +520,8 @@ describe('inspect read model', () => {
     expect(body).toEqual({
       schema_version: 1,
       events: [
-        { id: 5, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
-        { id: 6, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:06:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
+        { id: 5, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', ended_at: null, payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
+        { id: 6, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:06:00.000Z', ended_at: null, payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
       ],
     });
   });
@@ -497,9 +543,9 @@ describe('inspect read model', () => {
     expect(body).toEqual({
       schema_version: 1,
       events: [
-        { id: 4, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
-        { id: 5, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
-        { id: 6, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:06:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
+        { id: 4, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', ended_at: null, payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
+        { id: 5, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', ended_at: null, payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
+        { id: 6, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:06:00.000Z', ended_at: null, payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH },
       ],
     });
   });
@@ -519,7 +565,7 @@ describe('inspect read model', () => {
 
     expect(all.body).toEqual({
       schema_version: 1,
-      events: [{ id: 4, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH }],
+      events: [{ id: 4, type: 'usage', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', ended_at: null, payload: null, status: null, input_tokens: null, output_tokens: null, cost: EN_DASH }],
     });
     expect(body).toEqual({ schema_version: 1, events: [] });
   });
@@ -545,6 +591,7 @@ describe('inspect read model', () => {
           step: null,
           role: null,
           started_at: '2026-03-01T10:05:00.000Z',
+          ended_at: null,
           payload: null,
           status: 'done',
           input_tokens: 92400,

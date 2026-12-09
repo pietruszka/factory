@@ -199,8 +199,8 @@ describe('inspector lanes', () => {
     expect(events.body).toEqual({
       schema_version: 1,
       events: [
-        { id: 1, type: 'note', step: null, role: null, started_at: '2026-03-01T10:01:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
-        { id: 2, type: 'usage', step: null, role: 'implementer', started_at: '2026-03-01T10:02:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
+        { id: 1, type: 'note', step: null, role: null, started_at: '2026-03-01T10:01:00.000Z', ended_at: null, payload: null, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
+        { id: 2, type: 'usage', step: null, role: 'implementer', started_at: '2026-03-01T10:02:00.000Z', ended_at: null, payload: null, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
       ],
     });
     expect(run.lanes).toEqual([
@@ -279,11 +279,11 @@ describe('inspector lanes', () => {
     expect(events.body).toEqual({
       schema_version: 1,
       events: [
-        { id: 1, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:01:00.000Z', payload: { kind: 'revision' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
-        { id: 2, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:02:00.000Z', payload: { kind: 'review' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
-        { id: 3, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:03:00.000Z', payload: { kind: 'fix' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
-        { id: 4, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', payload: { kind: 'verify_fail' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
-        { id: 5, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', payload: null, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
+        { id: 1, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:01:00.000Z', ended_at: null, payload: { kind: 'revision' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
+        { id: 2, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:02:00.000Z', ended_at: null, payload: { kind: 'review' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
+        { id: 3, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:03:00.000Z', ended_at: null, payload: { kind: 'fix' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
+        { id: 4, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', ended_at: null, payload: { kind: 'verify_fail' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
+        { id: 5, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', ended_at: null, payload: null, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
       ],
     });
   });
