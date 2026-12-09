@@ -15,6 +15,15 @@ const TOKENS = [
 type Usage = DetailRun['steps'][number]['usage'];
 type StepFiles = NonNullable<StepResponse['step']>;
 
+function latestAttempt(steps: DetailRun['steps'], step: string): string | null {
+  let best: number | null = null;
+  for (const row of steps) {
+    if (row.step !== step || row.attempt === null) continue;
+    if (best === null || row.attempt > best) best = row.attempt;
+  }
+  return best === null ? null : String(best);
+}
+
 function Tokens({ usage }: { usage: Usage }) {
   return (
     <>
@@ -57,18 +66,18 @@ function Files({ files }: { files: StepFiles }) {
 export function StepDetail() {
   const { runId = '', step = '', attempt = '' } = useParams();
   const id = runId === '' ? null : runId;
+  const named = step === '' ? null : step;
   const runDetail = useRunDetail(id);
-  const stepDetail = useRunStep(
-    id,
-    step === '' ? null : step,
-    attempt === '' ? null : attempt,
-    runDetail.data?.run?.status ?? null,
-  );
-  if (runDetail.data === undefined || stepDetail.data === undefined) return <p>Loading</p>;
-  const run = runDetail.data.run;
-  const files = stepDetail.data.step;
+  const run = runDetail.data?.run ?? null;
+  const explicit = attempt === '' ? null : attempt;
+  const resolved = explicit ?? (run === null || named === null ? null : latestAttempt(run.steps, named));
+  const stepDetail = useRunStep(id, named, resolved, run?.status ?? null);
+  if (runDetail.data === undefined) return <p>Loading</p>;
   if (run == null) return <p data-testid="step-detail.empty">run not found</p>;
-  const row = run.steps.find((item) => item.step === step && item.attempt === Number(attempt));
+  if (resolved === null) return <p data-testid="step-detail.empty">step not found</p>;
+  if (stepDetail.data === undefined) return <p>Loading</p>;
+  const files = stepDetail.data.step;
+  const row = run.steps.find((item) => item.step === named && item.attempt === Number(resolved));
   if (row === undefined || files === null) return <p data-testid="step-detail.empty">step not found</p>;
   return (
     <div className={page}>
