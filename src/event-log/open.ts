@@ -255,10 +255,12 @@ export function openEventLog(options: OpenEventLogOptions): EventLog {
     }
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA synchronous = NORMAL');
-    db.exec('PRAGMA foreign_keys = ON');
     if (version < SCHEMA_VERSION) {
+      // Rebuilding `runs` fails the deferred foreign-key check at COMMIT, so the upgrade runs with foreign keys off.
+      db.exec('PRAGMA foreign_keys = OFF');
       migrate(db, options.factoryVersion ?? 'unknown');
     }
+    db.exec('PRAGMA foreign_keys = ON');
     secureFiles(dbPath);
   } catch (error) {
     closeQuietly(db);

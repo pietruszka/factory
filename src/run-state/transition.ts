@@ -20,6 +20,7 @@ const STOP_STATUSES = [
   'breach',
   'killed',
   'interrupted',
+  'abandoned',
 ] as const satisfies readonly RunStatus[];
 
 const EVENT_TYPE = 'run_status';
@@ -68,7 +69,8 @@ function legalTargets(from: RunStatus, left: RunStatus | undefined): readonly Ru
   if (isFinal(from)) {
     return [];
   }
-  return left === undefined ? PHASES : [left];
+  const back = left === undefined ? PHASES : [left];
+  return [...back, 'abandoned'];
 }
 
 function illegal(runId: string, from: RunStatus, to: RunStatus, targets: readonly RunStatus[]): FactoryError {
