@@ -20,7 +20,7 @@ import { click } from '../support/click';
 import { runCapture } from '../support/cli-harness';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { createFakeDeps } from '../support/fake-deps';
-import { mockRunList, server as mockServer } from '../support/msw';
+import { mockRunDetail, mockRunList, server as mockServer } from '../support/msw';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
 import { text } from '../support/text';
 import { routes } from '../../ui/routes';
@@ -179,17 +179,8 @@ async function fixtureView(): Promise<ListView> {
   });
 }
 
-function stubList(body: unknown, server: typeof FIXTURE_SERVER = FIXTURE_SERVER): void {
-  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
-    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const path = new URL(raw, 'http://127.0.0.1').pathname;
-    const payload = path === '/api/server' ? { schema_version: 1, server } : body;
-    return Promise.resolve({ ok: true, json: () => Promise.resolve(payload) });
-  });
-}
-
 function renderAt(body: unknown, entry = '/runs', server: typeof FIXTURE_SERVER = FIXTURE_SERVER) {
-  stubList(body, server);
+  mockRunList([body], server);
   const router = createMemoryRouter(routes, { initialEntries: [entry] });
   render(<RouterProvider router={router} />);
   return router;
@@ -494,7 +485,7 @@ test('search FE-102 leaves FE-102', async () => {
 test('flow and status filters write and read the runs search', async () => {
   const body = await fixtureView();
   window.history.pushState({}, '', '/runs');
-  stubList(body);
+  mockRunList([body]);
   const router = createBrowserRouter(routes);
   render(<RouterProvider router={router} />);
   await shown();
@@ -508,7 +499,7 @@ test('flow and status filters write and read the runs search', async () => {
   cleanup();
   router.dispose();
   window.history.pushState({}, '', '/runs?flow=A&status=killed');
-  stubList(body);
+  mockRunList([body]);
   const filtered = createBrowserRouter(routes);
   render(<RouterProvider router={filtered} />);
   await screen.findByTestId('run-list.tiles.active');
@@ -517,7 +508,7 @@ test('flow and status filters write and read the runs search', async () => {
   cleanup();
   filtered.dispose();
   window.history.pushState({}, '', '/runs?flow=all&status=all');
-  stubList(body);
+  mockRunList([body]);
   const all = createBrowserRouter(routes);
   render(<RouterProvider router={all} />);
   const articles = await shown();
@@ -794,20 +785,10 @@ function detailBody(ticket: string, runId: string) {
   };
 }
 
-function stubListAndDetail(list: unknown, detail: unknown): void {
-  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
-    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const path = new URL(raw, 'http://127.0.0.1').pathname;
-    const body = path === '/api/server'
-      ? { schema_version: 1, server: FIXTURE_SERVER }
-      : path.startsWith('/api/runs/') ? detail : list;
-    return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
-  });
-}
-
 test('the run card opens run-123', async () => {
   window.history.pushState({}, '', '/runs');
-  stubListAndDetail(listPayload([runCard({ ticket: 'FE-123', run_id: 'run-123' })]), detailBody('FE-123', 'run-123'));
+  mockRunList([listPayload([runCard({ ticket: 'FE-123', run_id: 'run-123' })])]);
+  mockRunDetail(detailBody('FE-123', 'run-123'));
   const router = createBrowserRouter(routes);
   render(<RouterProvider router={router} />);
   await screen.findByTestId('run-list.card.FE-123');
@@ -820,10 +801,8 @@ test('the run card opens run-123', async () => {
 
 test('a flow F card links to its run id', async () => {
   window.history.pushState({}, '', '/runs');
-  stubListAndDetail(
-    listPayload([runCard({ ticket: 'FE-123', run_id: 'run-123', flow: 'F', pr: { number: 212 } })]),
-    detailBody('FE-123', 'run-123'),
-  );
+  mockRunList([listPayload([runCard({ ticket: 'FE-123', run_id: 'run-123', flow: 'F', pr: { number: 212 } })])]);
+  mockRunDetail(detailBody('FE-123', 'run-123'));
   const router = createBrowserRouter(routes);
   render(<RouterProvider router={router} />);
   await screen.findByTestId('run-list.card.FE-123.title');
