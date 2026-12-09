@@ -1,6 +1,7 @@
 import { formatUsd } from '../../../src/cost/format';
 import type { RunStatus } from '../../../src/event-log/schema';
 import type { ListBody } from '../../hooks/use-run-list';
+import type { ServerInfo } from '../../hooks/use-server';
 
 export const FLOWS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
 export const LANES = ['router', 'planner', 'builder', 'gates', 'verifiers', 'reviewer'] as const;
@@ -113,14 +114,14 @@ function trimZeros(value: number): string {
   return value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
 }
 
-export function footerLeft(data: ListBody, shownCount: number): string {
-  const schema = data.server.db_schema_version === null ? '' : `schema v${data.server.db_schema_version}`;
+export function footerLeft(data: ListBody, server: ServerInfo, shownCount: number): string {
+  const schema = server.db_schema_version === null ? '' : `schema v${server.db_schema_version}`;
   const parts = [
     `Showing ${shownCount} of ${data.runs.length} runs`,
-    `factory ${data.server.factory_version}`,
+    `factory ${server.factory_version}`,
     schema,
-    `${data.server.host}:${data.server.port}`,
-    `polling every ${data.server.poll_interval_ms / 1000} s`,
+    `${server.host}:${server.port}`,
+    `polling every ${server.poll_interval_ms / 1000} s`,
   ];
   return parts.filter((part) => part !== '').join(' \u00b7 ');
 }

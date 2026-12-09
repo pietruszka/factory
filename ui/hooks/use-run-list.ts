@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { RUN_STATUSES } from '../../src/event-log/schema';
+import { useServer } from './use-server';
 
 const runStatus = z.enum(RUN_STATUSES);
 const laneState = z.enum(['pending', 'running', 'done', 'failed']);
@@ -50,22 +51,16 @@ const listBodySchema = z.object({
     count: z.number(),
     cost: z.string(),
   }),
-  server: z.object({
-    host: z.string(),
-    port: z.number(),
-    factory_version: z.string(),
-    db_schema_version: z.number().nullable(),
-    poll_interval_ms: z.number(),
-  }),
 });
 
 export type ListBody = z.infer<typeof listBodySchema>;
 
 export function useRunList() {
+  const serverInfo = useServer();
   return useQuery({
     queryKey: ['runs'],
     // shortcut: interval overlap relies on React Query 5.108.5 not passing cancelRefetch, upgrade the guard if that package changes
-    refetchInterval: (query) => query.state.data?.server.poll_interval_ms ?? 1000,
+    refetchInterval: serverInfo.data?.server.poll_interval_ms ?? 1000,
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: false,
     queryFn: async (): Promise<ListBody> => {

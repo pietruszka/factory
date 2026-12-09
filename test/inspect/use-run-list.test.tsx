@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 
 import { useRunList } from '../../ui/hooks/use-run-list';
 import { Providers } from '../../ui/routes';
@@ -42,14 +42,20 @@ const body = {
   }],
   active: { count: 0 },
   week: { count: 0, cost: '\u2013' },
-  server: {
-    host: '127.0.0.1',
-    port: 4317,
-    factory_version: '0.1.0',
-    db_schema_version: 1,
-    poll_interval_ms: 1000,
-  },
 };
+
+beforeEach(() => {
+  server.use(http.get('/api/server', () => HttpResponse.json({
+    schema_version: 1,
+    server: {
+      host: '127.0.0.1',
+      port: 4317,
+      factory_version: '0.1.0',
+      db_schema_version: 1,
+      poll_interval_ms: 1000,
+    },
+  })));
+});
 
 test('useRunList returns runs from GET /api/list', async () => {
   server.use(http.get('/api/list', () => HttpResponse.json(body)));
