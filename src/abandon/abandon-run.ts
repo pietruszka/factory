@@ -1,5 +1,3 @@
-import type { ProcessTable } from '../ports/process-table.js';
-import type { Spawner } from '../ports/spawner.js';
 import { readRun } from '../run-state/context.js';
 import { transition } from '../run-state/transition.js';
 import { stopRunProcesses, type KillRunOptions, type KillRunResult } from '../kill/kill-run.js';
