@@ -24,6 +24,7 @@ export function RunList() {
   const serverInfo = useServer();
   const list = runList.data;
   const server = serverInfo.data?.server;
+  const serverPending = server === undefined && !serverInfo.isError;
   const flowFilter = params.get('flow') ?? 'all';
   const statusFilter = params.get('status') ?? 'all';
 
@@ -49,7 +50,7 @@ export function RunList() {
         </div>
         {list === undefined ? null : <Tiles list={list} />}
       </div>
-      {list === undefined || server === undefined ? <p>Loading</p> : (
+      {list === undefined || serverPending ? <p>Loading</p> : (
         <>
           <Filters
             runs={runs}
