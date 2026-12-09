@@ -4,6 +4,11 @@ import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { existingRunFolder, writeSecureFile } from './files.js';
 import { assertSlug } from './path.js';
 
+/** Attempt 1 keeps the step id. A later attempt adds `-<n>` so the earlier file stays. */
+export function promptStem(stepId: string, attempt: number): string {
+  return attempt === 1 ? stepId : `${stepId}-${attempt}`;
+}
+
 export interface SavePromptOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
