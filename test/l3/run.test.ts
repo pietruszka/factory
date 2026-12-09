@@ -8,7 +8,7 @@ import { runCli, type RunCliOptions } from '../../src/cli/main.js';
 import { createPlanCommand, type PlanCommandOptions } from '../../src/cli/plan.js';
 import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
-import { openEventLogReadOnly } from '../../src/event-log/open.js';
+import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { runFolderPath } from '../../src/run-folder/path.js';
@@ -436,5 +436,59 @@ describe('factory run', () => {
     expect(code).not.toBe('run_active');
     expect(code).not.toBe('run_passed');
     expect(Number(state.rows('SELECT COUNT(*) AS n FROM runs')[0]?.n)).toBe(2);
+  });
+
+  test('factory run on an abandoned run plans a new run and stops at awaiting_approval', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const seed = openEventLog({ env: process.env, deps: createFakeDeps(), factoryVersion: '0.0.0-test' });
+    try {
+      seed.insertRun({
+        run_id: 'run-1',
+        repo: 'todo-app',
+        ticket: 'FE-123',
+        flow: 'A',
+        status: 'preflight',
+        base_commit: 'abc1234',
+        config_hash: '0'.repeat(64),
+        factory_version: '0.0.0-test',
+      });
+      seed.updateRunStatus('run-1', 'abandoned');
+    } finally {
+      seed.close();
+    }
+
+    const tempDir = join(factoryHome, 'scratch');
+    mkdirSync(tempDir, { recursive: true });
+    const runtime: NonNullable<PlanCommandOptions['runtime']> = ({ deps, log, spawner, processTable }) =>
+      createFakeWorkerRuntime({
+        scenario: loadScenario(join(SCENARIOS, 'plan-only.json')),
+        spawner,
+        processTable,
+        deps,
+        eventLog: log,
+      });
+    const result = await capture(['run', 'FE-123', '--json'], {
+      cwd: checkout,
+      commands: {
+        run: createRunCommand({
+          deps: createFakeDeps(),
+          source: createRecordingTicketSource({ tickets: { 'FE-123': exampleTicket() } }),
+          runtime,
+          model: 'test-model',
+          probe: probe(),
+          loadCatalog: catalogSpy().loadCatalog,
+          writeScope: { config: scopeConfig(), tempDir },
+          codeHost: createRecordingCodeHost({}),
+        }),
+      },
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(parseEnvelope(result).next_command).toBe('factory approve FE-123');
+    const runs = query('SELECT run_id, status FROM runs ORDER BY rowid');
+    expect(runs).toHaveLength(2);
+    expect(runs[0]).toEqual({ run_id: 'run-1', status: 'abandoned' });
+    expect(runs[1]).toMatchObject({ status: 'awaiting_approval' });
+    expect(runs[1]?.run_id).not.toBe('run-1');
   });
 });

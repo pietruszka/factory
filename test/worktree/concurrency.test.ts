@@ -50,12 +50,13 @@ describe('how many runs may be active', () => {
     expect(listedWorktrees(fx.repo.path)).toEqual([fx.repo.path]);
   });
 
-  test('runs that are passed, refused or breach do not count as active', () => {
+  test('runs that are passed, refused, breach or abandoned do not count as active', () => {
     const fx = worktreeFixture();
     for (const [n, status] of [
       [1, 'passed'],
       [2, 'refused'],
       [3, 'breach'],
+      [4, 'abandoned'],
     ] as const) {
       if (n > 1) {
         fx.addRun({ run_id: `run-${n}`, ticket: `FE-${n}` });
@@ -63,11 +64,11 @@ describe('how many runs may be active', () => {
       fx.recordCreated(`run-${n}`, ['src/b/**']);
       fx.log.updateRunStatus(`run-${n}`, status);
     }
-    fx.addRun({ run_id: 'run-4', ticket: 'FE-4', status: 'building' });
-    fx.recordCreated('run-4', ['src/a/**']);
-    fx.addRun({ run_id: 'run-5', ticket: 'FE-5' });
+    fx.addRun({ run_id: 'run-5', ticket: 'FE-5', status: 'building' });
+    fx.recordCreated('run-5', ['src/a/**']);
+    fx.addRun({ run_id: 'run-6', ticket: 'FE-6' });
 
-    expect(() => assertCanStart({ reader: fx.reader, runId: 'run-5', allowedPaths: ['src/b/**'] })).not.toThrow();
+    expect(() => assertCanStart({ reader: fx.reader, runId: 'run-6', allowedPaths: ['src/b/**'] })).not.toThrow();
   });
 });
 

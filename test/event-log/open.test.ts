@@ -87,15 +87,15 @@ describe('opening the event log on a fresh home', () => {
     expect(log.pragmas()).toMatchObject({ synchronous: 1, foreign_keys: 1, busy_timeout: 5000 });
   });
 
-  test('SCHEMA_VERSION is 1', () => {
-    expect(SCHEMA_VERSION).toBe(1);
+  test('SCHEMA_VERSION is 2', () => {
+    expect(SCHEMA_VERSION).toBe(2);
   });
 
-  test('meta.schema_version is 1 after a fresh open', () => {
+  test('meta.schema_version is 2 after a fresh open', () => {
     const sb = eventLogSandbox();
     openWritable(sb);
 
-    expect(schemaVersionOf(sb.dbPath)).toBe('1');
+    expect(schemaVersionOf(sb.dbPath)).toBe('2');
   });
 
   test('a fresh database has the runs, steps, events, check_rows, processes, approvals, shadow_verdicts and outcomes tables', () => {
@@ -150,18 +150,18 @@ describe('the read-only handle', () => {
 });
 
 describe('migrating and refusing existing files', () => {
-  test('a valid SQLite file with schema_version 0 is migrated to 1 and has the v1 tables', () => {
+  test('a valid SQLite file with schema_version 0 is migrated to 2 and has the v1 tables', () => {
     const sb = eventLogSandbox();
     writeMetaOnlyDb(sb, 0);
 
     const log = openWritable(sb);
     log.close();
 
-    expect(schemaVersionOf(sb.dbPath)).toBe('1');
+    expect(schemaVersionOf(sb.dbPath)).toBe('2');
     expect(tableNamesOf(sb.dbPath)).toEqual([...V1_TABLES]);
   });
 
-  test('opening the same migrated file again stays at version 1 and does not drop rows', () => {
+  test('opening the same migrated file again stays at version 2 and does not drop rows', () => {
     const sb = eventLogSandbox();
     writeMetaOnlyDb(sb, 0);
     const first = openWritable(sb);
@@ -171,23 +171,80 @@ describe('migrating and refusing existing files', () => {
     const second = openWritable(sb);
     second.close();
 
-    expect(schemaVersionOf(sb.dbPath)).toBe('1');
+    expect(schemaVersionOf(sb.dbPath)).toBe('2');
     const raw = openRaw(sb.dbPath, { readOnly: true });
     expect(raw.prepare('SELECT run_id FROM runs').all()).toEqual([{ run_id: 'run-1' }]);
   });
 
-  test('a database with schema_version 2 is refused as db_schema_newer, exit code 4, naming the path, the file version and the next action', () => {
+  test('a database with schema_version 3 is refused as db_schema_newer, exit code 4, naming the path, the file version and the next action', () => {
     const sb = eventLogSandbox();
-    writeMetaOnlyDb(sb, 2);
+    writeMetaOnlyDb(sb, 3);
 
     const error = errorFields(thrownBy(() => openEventLog({ env: sb.env, deps: createFakeDeps() })));
 
     expect(error.code).toBe('db_schema_newer');
     expect(error.exitCode).toBe(4);
     expect(error.where).toBe(sb.dbPath);
-    expect(error.next).toContain('2');
+    expect(error.next).toContain('3');
     expect(error.next).toMatch(/install|restore/i);
+    expect(schemaVersionOf(sb.dbPath)).toBe('3');
+  });
+
+  test('a version 1 file gains abandoned and keeps its rows, and a second run of the same ticket can start', () => {
+    const sb = eventLogSandbox();
+    mkdirSync(sb.home, { recursive: true });
+    const raw = openRaw(sb.dbPath);
+    raw.exec(`
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT INTO meta (key, value) VALUES ('schema_version', '1');
+CREATE TABLE runs (
+  run_id TEXT PRIMARY KEY,
+  repo TEXT NOT NULL,
+  ticket TEXT NOT NULL,
+  flow TEXT NOT NULL,
+  tier TEXT,
+  status TEXT NOT NULL CHECK (status IN (
+    'preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing',
+    'opening_pr', 'awaiting_approval', 'passed', 'refused', 'config_drift', 'needs_human',
+    'cannot_reproduce', 'budget', 'timeout', 'cost_missing', 'breach', 'killed', 'interrupted'
+  )),
+  base_commit TEXT NOT NULL,
+  config_hash TEXT NOT NULL,
+  factory_version TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  cap_usd_effective REAL
+);
+CREATE UNIQUE INDEX runs_one_active ON runs (repo, ticket)
+  WHERE status NOT IN ('passed', 'refused', 'breach');
+CREATE TABLE events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL REFERENCES runs (run_id),
+  type TEXT NOT NULL,
+  started_at TEXT NOT NULL
+);
+INSERT INTO runs (
+  run_id, repo, ticket, flow, status, base_commit, config_hash, factory_version, started_at
+) VALUES (
+  'run-1', 'example-frontend', 'FE-123', 'A', 'timeout', 'abc1234',
+  '${'0123456789abcdef'.repeat(4)}', '0.0.0-test', '2026-01-01T00:00:00.000Z'
+);
+INSERT INTO events (run_id, type, started_at) VALUES ('run-1', 'kept', '2026-01-01T00:00:00.000Z');
+`);
+    raw.close();
+
+    const log = openWritable(sb);
+
     expect(schemaVersionOf(sb.dbPath)).toBe('2');
+    const reader = openReadOnly(sb);
+    expect(reader.query('SELECT run_id, status FROM runs')).toEqual([{ run_id: 'run-1', status: 'timeout' }]);
+    expect(reader.query('SELECT type FROM events')).toEqual([{ type: 'kept' }]);
+    log.updateRunStatus('run-1', 'abandoned');
+    log.insertRun(runInput({ run_id: 'run-2', status: 'preflight' }));
+    expect(reader.query('SELECT run_id, status FROM runs ORDER BY rowid')).toEqual([
+      { run_id: 'run-1', status: 'abandoned' },
+      { run_id: 'run-2', status: 'preflight' },
+    ]);
   });
 
   test('a non-SQLite file at the db path is refused as db_unreadable, exit code 4, with a next action', () => {
