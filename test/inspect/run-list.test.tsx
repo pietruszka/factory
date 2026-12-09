@@ -686,6 +686,25 @@ test('the run page does not call GET /api/list', async () => {
   expect(poll.serverRequests()).toBe(1);
 });
 
+test('the step page does not call GET /api/list', async () => {
+  usePollClock();
+  const poll = mockRunList([listPayload([runCard({ ticket: 'FE-101', run_id: 'run-1' })])]);
+  mockServer.use(
+    mockHttp.get('/api/runs/:runId/events', () => new HttpResponse(null, { status: 500 })),
+    mockHttp.get('/api/runs/:runId/steps/:step/:attempt', () => new HttpResponse(null, { status: 500 })),
+    mockHttp.get('/api/runs/:runId', () => new HttpResponse(null, { status: 500 })),
+  );
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs/run-1/steps/build/1'] })} />);
+  await advance(0);
+  expect(text('app.chip.server')).toBe('read-only \u00b7 127.0.0.1:4317');
+  expect(poll.requests()).toBe(0);
+  expect(poll.serverRequests()).toBe(1);
+  await advance(1000);
+  await advance(1000);
+  expect(poll.requests()).toBe(0);
+  expect(poll.serverRequests()).toBe(1);
+});
+
 test('a poll does not start while the previous poll is in flight', async () => {
   usePollClock();
   let release: (response: Response) => void = () => {};
