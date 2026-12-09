@@ -1,3 +1,4 @@
+import type { OutcomeInput } from '../event-log/schema.js';
 import { readRun } from '../run-state/context.js';
 import { transition } from '../run-state/transition.js';
 import { stopRunProcesses, type KillRunOptions, type KillRunResult } from '../kill/kill-run.js';
@@ -21,11 +22,8 @@ export async function abandonRun(options: AbandonRunOptions): Promise<KillRunRes
   transition(context, runId, 'abandoned');
   context.log.appendEvent({ run_id: runId, type: 'abandoned', status: 'abandoned', payload: { processes } });
   for (const row of rows) context.log.endProcess(row.id);
-  context.log.appendOutcome({
-    run_id: runId,
-    outcome: 'abandoned',
-    reason,
-    ...(note === undefined ? {} : { note }),
-  });
+  const outcome: OutcomeInput = { run_id: runId, outcome: 'abandoned', reason };
+  if (note !== undefined) outcome.note = note;
+  context.log.appendOutcome(outcome);
   return { runId, previousStatus: run.status, processes };
 }
