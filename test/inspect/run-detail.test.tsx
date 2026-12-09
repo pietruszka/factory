@@ -908,3 +908,27 @@ test('a step path is not this route', async () => {
   await screen.findByRole('heading', { name: 'Runs' });
   expect(window.location.pathname).toBe('/runs');
 });
+
+test('a step label links to that attempt and opens the step page', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-rows', ticket: 'FE-206' });
+  log.upsertStep({ run_id: 'run-rows', step: 'plan', attempt: 1, role: 'planner', status: 'done', started_at: '2026-12-01T00:00:10.000Z', ended_at: '2026-12-01T00:01:00.000Z' });
+  log.upsertStep({ run_id: 'run-rows', step: 'build', attempt: 1, role: 'builder', status: 'done', started_at: '2026-12-01T00:02:00.000Z', ended_at: '2026-12-01T00:03:00.000Z' });
+  log.upsertStep({ run_id: 'run-rows', step: 'build', attempt: 2, role: 'builder', status: 'done', started_at: '2026-12-01T00:04:00.000Z', ended_at: '2026-12-01T00:05:00.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-rows', port);
+  expect(await see('run-detail.steps.plan-1.label')).toBe('plan');
+  expect(screen.getByTestId('run-detail.steps.plan-1.label').getAttribute('href')).toBe('/runs/run-rows/steps/plan/1');
+  expect(text('run-detail.steps.build-1.label')).toBe('build');
+  expect(screen.getByTestId('run-detail.steps.build-1.label').getAttribute('href')).toBe('/runs/run-rows/steps/build/1');
+  expect(text('run-detail.steps.build-2.label')).toBe('build #2');
+  expect(screen.getByTestId('run-detail.steps.build-2.label').getAttribute('href')).toBe('/runs/run-rows/steps/build/2');
+  expect(text('run-detail.steps.total.label')).toBe('3 steps');
+  expect(screen.getByTestId('run-detail.steps.total.label').tagName).toBe('TD');
+  click('run-detail.steps.plan-1.label');
+  expect(window.location.pathname).toBe('/runs/run-rows/steps/plan/1');
+  expect(await see('step-detail.request.role')).toBe('planner');
+  expect(text('step-detail.prompt.gap')).toBe('missing');
+});
