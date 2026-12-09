@@ -1,0 +1,256 @@
+// @vitest-environment jsdom
+import { writeFileSync } from 'node:fs';
+import http from 'node:http';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { cleanup, render, screen } from '@testing-library/react';
+import { createBrowserRouter, RouterProvider } from 'react-router';
+import { afterEach, expect, test, vi } from 'vitest';
+
+import { createInspectCommand, openInspectServers } from '../../src/cli/inspect';
+import { openEventLog, type EventLog } from '../../src/event-log/open';
+import type { RunInput } from '../../src/event-log/schema';
+import { createFakeProcessTable, type FakeProcessTable } from '../../src/ports/process-table';
+import { createRunFolder } from '../../src/run-folder/create';
+import { runFolderPath } from '../../src/run-folder/path';
+import { runCapture } from '../support/cli-harness';
+import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
+import { createFakeDeps, type FakeDeps } from '../support/fake-deps';
+import { cleanupStatusTest, pointEnvAt } from '../support/status';
+import { text } from '../support/text';
+import { routes } from '../../ui/routes';
+
+const REPO = 'example-frontend';
+const TICKET = 'FE-123';
+const RUN = 'run-1';
+const DAY = '2026-12-02T00:00:00.000Z';
+const DAY_BEFORE = '2026-12-01T00:00:00.000Z';
+
+afterEach(async () => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.pushState({}, '', '/');
+  await Promise.all(openInspectServers.splice(0).map((server) => new Promise<void>((done) => server.close(() => done()))));
+  cleanupStatusTest();
+});
+
+function home(): EventLogSandbox {
+  const sb = eventLogSandbox();
+  pointEnvAt(sb);
+  return sb;
+}
+
+function openLog(sb: EventLogSandbox): EventLog {
+  return track(openEventLog({ env: sb.env, deps: createFakeDeps({ start: Date.parse(DAY) }) }));
+}
+
+function listenInfo(server: Server): AddressInfo {
+  const info = server.address();
+  if (info === null || typeof info === 'string') throw new Error('server has no address');
+  return info;
+}
+
+async function start(processTable: FakeProcessTable, deps?: FakeDeps): Promise<number> {
+  const run = await runCapture(['inspect'], {
+    commands: { inspect: createInspectCommand(deps === undefined ? { processTable } : { processTable, deps }) },
+  });
+  expect(run.exitCode, run.stderr).toBe(0);
+  const server = openInspectServers[0];
+  if (!server) throw new Error('inspect did not listen');
+  return listenInfo(server).port;
+}
+
+function httpGet(port: number, path: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ hostname: '127.0.0.1', port, method: 'GET', path }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function stubServer(port: number): void {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const url = new URL(raw, 'http://127.0.0.1');
+    return httpGet(port, `${url.pathname}${url.search}`).then((body) => ({ ok: true, json: () => Promise.resolve(body) }));
+  });
+}
+
+async function show(path: string, port: number): Promise<void> {
+  window.history.pushState({}, '', path);
+  stubServer(port);
+  render(<RouterProvider router={createBrowserRouter(routes)} />);
+}
+
+async function see(id: string): Promise<string> {
+  await screen.findByTestId(id);
+  return text(id);
+}
+
+function insertRun(log: EventLog, fields: Partial<RunInput> = {}): void {
+  log.insertRun(runInput({
+    run_id: RUN,
+    flow: 'A',
+    status: 'passed',
+    repo: REPO,
+    ticket: TICKET,
+    started_at: DAY_BEFORE,
+    ended_at: '2026-12-01T00:18:40.000Z',
+    ...fields,
+  }));
+}
+
+function writeRunFile(sb: EventLogSandbox, name: string, body: string): void {
+  writeFileSync(join(runFolderPath(sb.env, REPO, TICKET), name), body);
+}
+
+async function openBuild(options: {
+  attempt?: number;
+  endedAt?: string;
+  deps?: FakeDeps;
+  files?: Readonly<Record<string, string>>;
+  usage?: Parameters<EventLog['appendEvent']>[0];
+  review?: string;
+  plan?: boolean;
+} = {}): Promise<void> {
+  const attempt = options.attempt ?? 1;
+  const sb = home();
+  createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
+  for (const [name, body] of Object.entries(options.files ?? {})) writeRunFile(sb, name, body);
+  if (options.plan === true) {
+    writeRunFile(sb, 'context/pack.json', `${JSON.stringify({
+      criteria: [{ ac: 1, text: 'Show the list' }],
+      protected_globs: [],
+    })}\n`);
+    writeRunFile(sb, 'plan.md', [
+      '---',
+      'allowed_paths:',
+      '  - src/list.ts',
+      'deny_paths: []',
+      'ac_checks:',
+      '  - ac: 1',
+      '    test: test/list.test.ts::shows the list',
+      'open_questions: []',
+      '---',
+      '',
+      'Build the list.',
+      '',
+    ].join('\n'));
+  }
+  const log = openLog(sb);
+  insertRun(log, options.endedAt === undefined ? {} : { ended_at: options.endedAt });
+  log.upsertStep({
+    run_id: RUN,
+    step: 'build',
+    attempt,
+    role: 'builder',
+    status: 'done',
+    started_at: '2026-12-01T00:01:00.000Z',
+    ended_at: '2026-12-01T00:02:00.000Z',
+  });
+  if (options.usage !== undefined) log.appendEvent(options.usage);
+  if (options.review !== undefined) {
+    log.appendEvent({
+      run_id: RUN,
+      type: 'review',
+      started_at: '2026-12-01T00:03:00.000Z',
+      status: 'failed',
+      payload: { verdict: 'changes_requested', outcome: 'changes_requested', problems: [options.review] },
+    });
+  }
+  log.close();
+  const port = await start(createFakeProcessTable(), options.deps);
+  await show(`/runs/${RUN}/steps/build/${attempt}`, port);
+}
+
+test('the build step shows the saved prompt', async () => {
+  await openBuild({ files: { 'prompts/build.md': 'Write the list view.' } });
+  expect(await see('step-detail.prompt.body')).toBe('Write the list view.');
+  expect(text('step-detail.request.role')).toBe('builder');
+  expect(text('step-detail.review.gap')).toBe('none');
+});
+
+test('a missing prompt on a run that ended a day ago is missing', async () => {
+  await openBuild({
+    endedAt: DAY_BEFORE,
+    deps: createFakeDeps({ start: Date.parse(DAY) }),
+  });
+  expect(await see('step-detail.prompt.gap')).toBe('missing');
+});
+
+test('a reported step shows each token component as reported', async () => {
+  await openBuild({
+    usage: {
+      run_id: RUN,
+      type: 'usage',
+      step: 'build',
+      attempt: 1,
+      started_at: '2026-12-01T00:02:00.000Z',
+      input_tokens: 10,
+      output_tokens: 4,
+      cache_read_tokens: 2,
+      cache_write_tokens: 1,
+      reasoning_tokens: 3,
+      cost_usd: 0.1,
+      usage_source: 'reported',
+    },
+  });
+  expect(await see('step-detail.tokens.input')).toBe('10 reported');
+  expect(text('step-detail.tokens.output')).toBe('4 reported');
+  expect(text('step-detail.tokens.cache-read')).toBe('2 reported');
+  expect(text('step-detail.tokens.cache-write')).toBe('1 reported');
+  expect(text('step-detail.tokens.reasoning')).toBe('3 reported');
+});
+
+test('an estimated total with a null input column names that column', async () => {
+  await openBuild({
+    usage: {
+      run_id: RUN,
+      type: 'usage',
+      step: 'build',
+      attempt: 1,
+      started_at: '2026-12-01T00:02:00.000Z',
+      cost_usd: 0.8,
+      usage_source: 'estimated',
+    },
+  });
+  expect(await see('step-detail.cost')).toBe('$0.80 est.');
+  expect(text('step-detail.gap.input_tokens')).toBe('input_tokens absent');
+});
+
+test('the step shows the first line of the diff', async () => {
+  await openBuild({
+    files: {
+      'evidence/diff.patch': 'diff --git a/src/list.ts b/src/list.ts\nindex 0000000..1111111\n',
+    },
+  });
+  expect(await see('step-detail.diff')).toBe('diff --git a/src/list.ts b/src/list.ts');
+});
+
+test('attempt 2 shows the later prompt file', async () => {
+  await openBuild({
+    attempt: 2,
+    files: {
+      'prompts/build.md': 'Write the list view.',
+      'prompts/build-2.md': 'Write the list again.',
+    },
+  });
+  expect(await see('step-detail.prompt.body')).toBe('Write the list again.');
+});
+
+test('the step shows the plan slice', async () => {
+  await openBuild({ plan: true });
+  expect(await see('step-detail.plan.1.ac')).toBe('AC-1');
+  expect(text('step-detail.plan.1.text')).toBe('Show the list');
+  expect(text('step-detail.plan.1.check')).toBe('test/list.test.ts::shows the list');
+});
+
+test('the step shows the latest review problem', async () => {
+  await openBuild({ review: 'The list ignores the query.' });
+  expect(await see('step-detail.review.body')).toBe('The list ignores the query.');
+});

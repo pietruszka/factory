@@ -6,6 +6,7 @@ import { AppWrapper } from './app';
 import { createQueryClient } from './query-client';
 import { RunDetail } from './views/run-detail/run-detail';
 import { RunList } from './views/run-list/run-list';
+import { StepDetail } from './views/step-detail/step-detail';
 
 export function Providers({ children }: { children: ReactNode }) {
   const [client] = useState(createQueryClient);
@@ -20,6 +21,7 @@ export const routes: RouteObject[] = [
       { path: '/', element: <Navigate to="/runs" replace /> },
       { path: '/runs', element: <RunList /> },
       { path: '/runs/:runId', element: <RunDetail /> },
+      { path: '/runs/:runId/steps/:step/:attempt', element: <StepDetail /> },
       { path: '*', element: <Navigate to="/runs" replace /> },
     ],
   },

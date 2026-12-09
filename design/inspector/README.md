@@ -17,7 +17,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
 | `02-run-detail-timeline.png` | Run detail (FE-145), one stacked page: header and six tiles, then the timeline, then the Steps table. No Timeline / Steps tabs. Bars are worker steps; router, gates and verifiers are point markers. The header equals the Σ row. |
-| `03-step-detail.png` | Step detail (FE-145 `fix-1`): request and exact prompt (`prompts/fix-1.md`), outputs, plan slice, time, cost, token split, context window, worker process, identifiers. Not built yet (INS-6, INS-10). |
+| `03-step-detail.png` | Step detail (FE-145 `fix-1`): request and exact prompt (`prompts/fix-1.md`), outputs, plan slice, time, cost, token split, context window, worker process, identifiers. The step page is built (FAC-109). The deep link and an omitted attempt stay INS-10. |
 | `04-gate-evidence-mockup-check.png` | Gate evidence (FE-147, gate round 3) on the `Gates & verifiers` run tab: gates with command, exit code, check row and log path; verifiers with check rows; a failed check and `inspected_nothing` as different states; the AC-to-test map. The mockup-vs-UI panel is muted and tagged **later** (FR-25, M4). Not built yet (INS-8). |
 | `05-live-run.png` | Live run (FE-148): the same page as 02 while a step runs, with the FAC-108 process row, an open bar for the running step and the event log. Live chip, cap lines and the `now` line are tagged **later**. |
 | `06-broken-events-gaps.png` | A run with gaps (FE-131): `steps.build.ended_at`, `events.4131.payload`, `events.4127.step`, a DB-vs-files mismatch and an expired prompt. The page stays up and names every gap. Not built yet (INS-11). |
@@ -121,7 +121,7 @@ Type, sizes and radii:
 
 The event log under the steps table follows the table on frame 05: role chips, step and type filters, follow newest, and a one-line detail from the payload. The process strip is part of the built page. The live chip, the cap lines, and the `now` line stay later.
 
-**Not built yet** (the frames are the target for these stories): 03 step detail (INS-6, INS-10), 04 gate evidence (INS-8), 06 gaps (INS-11).
+**Not built yet** (the frames are the target for these stories): the 03 step-detail deep link (INS-10; the step page is FAC-109), 04 gate evidence (INS-8), 06 gaps (INS-11).
 
 **Later** (tagged in the frames, no filed AC): the `Gates & verifiers` and `Event log` run tabs before INS-8 and INS-9; on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the mockup-vs-UI panel and verifier (FR-25, M4).
 

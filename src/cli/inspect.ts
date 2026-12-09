@@ -10,6 +10,7 @@ import { loadGlobalConfig } from '../config/load.js';
 import { openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.js';
 import { readListView, type ListView } from '../inspect/list-view.js';
 import { readEvents, readRun, readRunList } from '../inspect/read.js';
+import { readStep } from '../inspect/step.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
@@ -187,6 +188,20 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         const since = z.string().optional().safeParse(req.query.since);
         res.json(readEvents({ reader, runId: id.data, since: since.success ? since.data : 'nope' }));
       });
+      app.get('/api/runs/:id/steps/:step/:attempt', (req, res) => {
+        if (reader === undefined) {
+          res.json({ schema_version: 1, step: null });
+          return;
+        }
+        const id = z.string().min(1).safeParse(req.params.id);
+        const step = z.string().min(1).safeParse(req.params.step);
+        const attempt = z.string().min(1).safeParse(req.params.attempt);
+        if (!id.success || !step.success || !attempt.success) {
+          res.json({ schema_version: 1, step: null });
+          return;
+        }
+        res.json(readStep({ reader, env: process.env, runId: id.data, step: step.data, attempt: attempt.data }));
+      });
       app.get('/api/server', (_req, res) => {
         res.json({ schema_version: 1, server: serverInfo(server, reader, factoryVersion) });
       });
@@ -236,7 +251,7 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
       if (existsSync(uiDir)) {
         const indexHtml = join(uiDir, 'index.html');
         app.use(express.static(uiDir, { index: 'index.html', dotfiles: 'deny', redirect: false, fallthrough: true }));
-        // Browser routes are not files. index.html lets /runs and /runs/<id> reload.
+        // Browser routes are not files. index.html lets /runs, /runs/<id> and /runs/<id>/steps/<step>/<attempt> reload.
         if (existsSync(indexHtml)) {
           app.use((_req, res) => {
             res.sendFile(indexHtml);

@@ -43,7 +43,7 @@ The writers add these files:
 | `intakeTicket({ env, repo, ticket, source })` | `ticket.json` |
 | `writeContextPack({ env, repo, ticket, fetched, ... })` | `context/pack.json` |
 
-`runSteps` is the production caller of `savePrompt`. It passes the step id on attempt 1 and `<step>-<attempt>` on a later attempt, so the files are `prompts/build.md`, `prompts/build-2.md`, `prompts/fix-1.md` and `prompts/review-1.md`. The earlier file is left as it was. An empty prompt writes nothing. `repo` and `ticket` come from the run row. See [Run state](/reference/run-state).
+`runSteps` is the production caller of `savePrompt`. It passes the step id on attempt 1 and `<step>-<attempt>` on a later attempt, so the files are `prompts/build.md`, `prompts/build-2.md`, `prompts/fix-1.md` and `prompts/review-1.md`. The earlier file is left as it was. An empty prompt writes nothing. `repo` and `ticket` come from the run row. See [Run state](/reference/run-state). `factory inspect` reads `prompts/<step>.md` for attempt 1 and `prompts/<step>-<attempt>.md` for a later attempt. It does not write those files.
 
 The pack holds the ticket, the numbered criteria, the gates, and the glob lists, and it holds no secrets. See [Plan contract](/reference/plan-contract).
 
