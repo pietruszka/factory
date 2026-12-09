@@ -639,6 +639,19 @@ test('footer shows the count, version, schema, address and poll interval', async
   expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs \u00b7 factory 0.1.0 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
 });
 
+test('/runs shows runs when GET /api/server fails', async () => {
+  mockRunList([listPayload([runCard({ ticket: 'FE-101' })])]);
+  // A stale inspect build has no /api/server route. With a built UI it answers 200 HTML.
+  mockServer.use(mockHttp.get('/api/server', () => new HttpResponse('<!doctype html>', {
+    status: 200,
+    headers: { 'content-type': 'text/html' },
+  })));
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
+  await screen.findByTestId('run-list.card.FE-101');
+  expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs');
+  expect(text('app.chip.server')).toBe('read-only');
+});
+
 test('the list polls once per interval', async () => {
   usePollClock();
   const poll = mockRunList([

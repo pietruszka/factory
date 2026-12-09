@@ -114,7 +114,8 @@ function trimZeros(value: number): string {
   return value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
 }
 
-export function footerLeft(data: ListBody, server: ServerInfo, shownCount: number): string {
+export function footerLeft(data: ListBody, server: ServerInfo | undefined, shownCount: number): string {
+  if (server === undefined) return `Showing ${shownCount} of ${data.runs.length} runs`;
   const schema = server.db_schema_version === null ? '' : `schema v${server.db_schema_version}`;
   const parts = [
     `Showing ${shownCount} of ${data.runs.length} runs`,
