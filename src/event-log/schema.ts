@@ -40,6 +40,10 @@ export const PHASES = [
   'opening_pr',
 ] as const satisfies readonly (typeof RUN_STATUSES)[number][];
 
+export function isPhase(status: string | null): boolean {
+  return PHASES.some((phase) => phase === status);
+}
+
 /**
  * Statuses a run cannot be resumed from. Every other status still occupies the one active slot
  * of its repo and ticket. The `runs_one_active` index in migrations.ts lists the same three.

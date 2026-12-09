@@ -1,66 +1,48 @@
 // @vitest-environment jsdom
-import http from 'node:http';
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { notifyManager } from '@tanstack/react-query';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { http as mswHttp, HttpResponse } from 'msw';
-import { createHashRouter, createMemoryRouter, RouterProvider } from 'react-router';
+import { http, HttpResponse } from 'msw';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { createInspectCommand, openInspectServers } from '../../src/cli/inspect';
-import { openEventLog, openEventLogReadOnly, type EventLog } from '../../src/event-log/open';
-import { killRun } from '../../src/kill/kill-run';
-import { createFakeProcessTable, type FakeProcessTable } from '../../src/ports/process-table';
-import type { Spawner } from '../../src/ports/spawner';
-import { runCapture } from '../support/cli-harness';
-import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
-import { createFakeDeps, type FakeDeps } from '../support/fake-deps';
-import { server as mockServer } from '../support/msw';
-import { cleanupStatusTest, pointEnvAt } from '../support/status';
+import { mockRunList, server } from '../support/msw';
 import { text } from '../support/text';
 import { routes } from '../../ui/routes';
 
 const DASH = '\u2013';
-const TICKET = 'FE-148';
-const RUN_ID = 'run-148';
-const LANES = {
-  router: 'pending',
-  planner: 'pending',
-  builder: 'running',
-  gates: 'pending',
-  verifiers: 'pending',
-  reviewer: 'pending',
-} as const;
+const STARTED = '2026-12-01T00:00:00.000Z';
+const RUN = '/runs/run-148';
 
-const goneSpawner: Spawner = {
-  spawn: async () => {
-    throw new Error('this test starts no children');
-  },
-  termTree: async () => 'gone',
-  killTree: async () => 'gone',
+const TOTALS = {
+  cost: DASH,
+  detail: null,
+  reported_usd: 0,
+  estimated_usd: 0,
+  input_tokens: null,
+  output_tokens: null,
+  cache_read_tokens: null,
+  cache_write_tokens: null,
+  reasoning_tokens: null,
+  context_used: null,
+  context_window: null,
 };
 
 let advanced = 0;
 let slept = 0;
 
-afterEach(async () => {
+afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
   vi.useRealTimers();
   notifyManager.setScheduler((callback) => {
     setTimeout(callback, 0);
   });
   advanced = 0;
   slept = 0;
-  window.location.hash = '';
-  await Promise.all(openInspectServers.splice(0).map((server) => new Promise<void>((done) => server.close(() => done()))));
-  cleanupStatusTest();
 });
 
 function usePollClock(): void {
-  vi.unstubAllGlobals();
-  vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+  // clearInterval has to be fake too, or a stopped poll keeps the interval that was already scheduled.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   notifyManager.setScheduler((callback) => {
     act(() => {
       callback();
@@ -69,15 +51,17 @@ function usePollClock(): void {
 }
 
 async function advance(ms: number): Promise<void> {
-  if (ms > 0) advanced += ms;
   await act(async () => {
-    if (ms > 0) vi.advanceTimersByTime(ms);
+    if (ms > 0) {
+      advanced += ms;
+      vi.advanceTimersByTime(ms);
+    }
     await vi.advanceTimersByTimeAsync(0);
   });
 }
 
-function sleep(): void {
-  slept += 1;
+function sleep(ms: number): void {
+  slept += ms;
 }
 
 function eventRowIds(): string[] {
@@ -93,7 +77,7 @@ function logEvent(id: number) {
     type: 'output',
     step: 'build',
     role: 'builder',
-    started_at: '2026-12-01T00:00:00.000Z',
+    started_at: STARTED,
     status: null,
     input_tokens: null,
     output_tokens: null,
@@ -102,53 +86,13 @@ function logEvent(id: number) {
   };
 }
 
-function listBody(status: 'building' | 'passed') {
-  return {
-    schema_version: 1,
-    runs: [{
-      run_id: RUN_ID,
-      repo: 'example-frontend',
-      tier: 'T1',
-      ticket: TICKET,
-      flow: 'A',
-      status,
-      summary: null,
-      cost: DASH,
-      duration: '9m 12s',
-      tokens: DASH,
-      step: 'build',
-      attempt: 1,
-      next: null,
-      last_event_at: '2026-12-01T00:00:00.000Z',
-      started_at: '2026-12-01T00:00:00.000Z',
-      stale: false,
-      reason: null,
-      cap_usd_effective: null,
-      spent_usd: null,
-      pr: null,
-      fix_loops: { count: 0, cap: 2 },
-      lanes: LANES,
-    }],
-    active: status === 'building'
-      ? { count: 1, status: 'building', step: 'build', ticket: TICKET }
-      : { count: 0 },
-    week: { count: 1, cost: DASH },
-    server: {
-      host: '127.0.0.1',
-      port: 4317,
-      factory_version: '0.1.0',
-      db_schema_version: 1,
-      poll_interval_ms: 1000,
-    },
-  };
-}
-
-function detailBody(status: 'building' | 'passed') {
+function detail(status: 'building' | 'passed' | 'killed') {
+  const open = status === 'building';
   return {
     schema_version: 1,
     run: {
-      run_id: RUN_ID,
-      ticket: TICKET,
+      run_id: 'run-148',
+      ticket: 'FE-148',
       repo: 'example-frontend',
       flow: 'A',
       status,
@@ -156,51 +100,45 @@ function detailBody(status: 'building' | 'passed') {
       base_commit: 'abc1234',
       config_hash: '0123456789abcdef',
       summary: null,
-      started_at: '2026-12-01T00:00:00.000Z',
-      ended_at: status === 'passed' ? '2026-12-01T00:09:12.000Z' : null,
-      duration: '9m 12s',
+      started_at: STARTED,
+      ended_at: open ? null : STARTED,
+      duration: open ? '9m 12s' : '1m 0s',
       approval_wait: null,
       approval_from: null,
-      marks: [],
-      cost: DASH,
-      stale: false,
-      last_event_at: '2026-12-01T00:00:00.000Z',
       pr: null,
       fix_loops: { count: 0, cap: 2 },
-      totals: {
-        cost: DASH,
-        detail: null,
-        reported_usd: 0,
-        estimated_usd: 0,
-        input_tokens: null,
-        output_tokens: null,
-        cache_read_tokens: null,
-        cache_write_tokens: null,
-        reasoning_tokens: null,
-        context_used: null,
-        context_window: null,
-      },
+      totals: TOTALS,
       steps: [],
+      marks: [],
       approvals: [],
       gaps: [],
+      processes: [{
+        pid: 4242,
+        command: 'agent --mode ask',
+        step: 'build',
+        started_at: STARTED,
+        ended_at: open ? null : '2026-12-01T00:00:01.000Z',
+      }],
     },
   };
 }
 
-function installLive() {
-  const urls: string[] = [];
+function install() {
+  let status: 'building' | 'passed' | 'killed' = 'building';
   let armed = false;
-  let status: 'building' | 'passed' = 'building';
-  mockServer.use(
-    mswHttp.get('/api/list', () => HttpResponse.json(listBody(status))),
-    mswHttp.get('/api/runs/:id/events', ({ request }) => {
+  let eventRequests = 0;
+  let last = '';
+  const list = mockRunList([{ schema_version: 1, runs: [], active: { count: 0 }, week: { count: 0, cost: DASH } }]);
+  server.use(
+    http.get('/api/runs/:runId/events', ({ request }) => {
+      eventRequests += 1;
       const url = new URL(request.url);
-      urls.push(`${url.pathname}${url.search}`);
+      last = `${url.pathname}${url.search}`;
       const since = url.searchParams.get('since');
-      const events = armed && since === '6' ? [logEvent(12)] : [logEvent(4), logEvent(5), logEvent(6)];
+      const events = armed && since === '6' ? [logEvent(12)] : since === null ? [logEvent(4), logEvent(5), logEvent(6)] : [];
       return HttpResponse.json({ schema_version: 1, events });
     }),
-    mswHttp.get('/api/runs/:id', () => HttpResponse.json(detailBody(status))),
+    http.get('/api/runs/:runId', () => HttpResponse.json(detail(status))),
   );
   return {
     arm: () => {
@@ -209,111 +147,29 @@ function installLive() {
     pass: () => {
       status = 'passed';
     },
-    events: () => urls.length,
-    last: () => urls[urls.length - 1] ?? '',
+    kill: () => {
+      status = 'killed';
+    },
+    events: () => eventRequests,
+    last: () => last,
+    list: () => list.requests(),
   };
 }
 
-function renderLive(): void {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [`/${TICKET}`] })} />);
+function renderRun(): void {
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [RUN] })} />);
 }
 
-function home(): EventLogSandbox {
-  const sb = eventLogSandbox();
-  pointEnvAt(sb);
-  return sb;
-}
-
-function listenInfo(server: Server): AddressInfo {
-  const info = server.address();
-  if (info === null || typeof info === 'string') throw new Error('server has no address');
-  return info;
-}
-
-async function start(processTable: FakeProcessTable, deps: FakeDeps): Promise<number> {
-  const run = await runCapture(['inspect'], {
-    commands: { inspect: createInspectCommand({ processTable, deps }) },
-  });
-  expect(run.exitCode, run.stderr).toBe(0);
-  const server = openInspectServers[0];
-  if (!server) throw new Error('inspect did not listen');
-  return listenInfo(server).port;
-}
-
-function stubServer(port: number): void {
-  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
-    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const url = new URL(raw, 'http://127.0.0.1');
-    return new Promise((resolve, reject) => {
-      const req = http.request({ hostname: '127.0.0.1', port, method: 'GET', path: `${url.pathname}${url.search}` }, (res) => {
-        const chunks: Buffer[] = [];
-        res.on('data', (chunk: Buffer) => chunks.push(chunk));
-        res.on('end', () => resolve({ ok: true, json: () => Promise.resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown) }));
-      });
-      req.on('error', reject);
-      req.end();
-    });
-  });
-}
-
-async function show(port: number): Promise<void> {
-  window.location.hash = `#/${TICKET}`;
-  stubServer(port);
-  render(<RouterProvider router={createHashRouter(routes)} />);
-  await screen.findByTestId('run-detail.header.status');
-}
-
-function seedLive(log: EventLog): void {
-  log.insertRun(runInput({
-    run_id: RUN_ID,
-    ticket: TICKET,
-    flow: 'A',
-    status: 'building',
-    repo: 'example-frontend',
-    started_at: '2026-12-01T00:00:00.000Z',
-  }));
-  log.appendProcess({
-    run_id: RUN_ID,
-    step: 'build',
-    pid: 4242,
-    command: 'agent --mode ask',
-    started_at: '2026-12-01T00:00:00.000Z',
-  });
-}
-
-async function withoutMockServer(run: () => Promise<void>): Promise<void> {
-  mockServer.close();
-  const fetchBeforeStub = globalThis.fetch;
-  try {
-    await run();
-  } finally {
-    globalThis.fetch = fetchBeforeStub;
-    vi.unstubAllGlobals();
-    mockServer.listen({ onUnhandledFrame: 'error' });
-  }
-}
-
-async function openLivePage(): Promise<void> {
-  const sb = home();
-  const deps = createFakeDeps({ start: Date.parse('2026-12-01T00:00:00.000Z') });
-  const log = track(openEventLog({ env: sb.env, deps }));
-  seedLive(log);
-  log.close();
-  const port = await start(createFakeProcessTable(), deps);
-  await show(port);
-}
-
-test('a new event 12 is on the page one second after it is written', async () => {
+test('a new event 12 is on the page one second after it is armed', async () => {
   usePollClock();
-  const poll = installLive();
-  renderLive();
+  const poll = install();
+  poll.arm();
+  renderRun();
   await advance(0);
   expect(eventRowIds()).toEqual(['6', '5', '4']);
   expect(advanced).toBe(0);
-  poll.arm();
   const before = poll.events();
   await advance(1000);
-  await advance(0);
   expect(text('run-detail.log.row.12.type')).toBe('output');
   expect(poll.events()).toBe(before + 1);
   expect(poll.last()).toContain('since=6');
@@ -321,64 +177,58 @@ test('a new event 12 is on the page one second after it is written', async () =>
   expect(advanced).not.toBe(3000);
   expect(slept).toBe(0);
   expect(typeof sleep).toBe('function');
+  expect(poll.list()).toBe(0);
 });
 
-test('a passed run makes no further events request on the next second', async () => {
+test('a passed run makes no further events request on the tick after it is seen', async () => {
   usePollClock();
-  const poll = installLive();
-  renderLive();
-  await advance(0);
+  const poll = install();
   poll.arm();
-  await advance(1000);
+  renderRun();
   await advance(0);
+  await advance(1000);
   expect(text('run-detail.log.row.12.type')).toBe('output');
   poll.pass();
-  const count = poll.events();
   await advance(1000);
-  await advance(0);
-  expect(poll.events()).toBe(count);
-  expect(advanced).toBe(2000);
+  expect(text('run-detail.header.status')).toBe('passed');
+  const seen = poll.events();
+  await advance(1000);
+  expect(poll.events()).toBe(seen);
   expect(slept).toBe(0);
+  expect(poll.list()).toBe(0);
 });
 
 test('a live process shows pid 4242, the command, and the start', async () => {
-  await withoutMockServer(openLivePage);
+  const poll = install();
+  renderRun();
+  await screen.findByTestId('run-detail.process.4242.pid');
   expect(text('run-detail.process.4242.pid')).toBe('4242');
   expect(text('run-detail.process.4242.command')).toBe('agent --mode ask');
-  expect(text('run-detail.process.4242.start')).toBe('2026-12-01T00:00:00.000Z');
+  expect(text('run-detail.process.4242.start')).toBe(STARTED);
   expect(text('run-detail.process.4242.step')).toBe('build');
+  expect(poll.list()).toBe(0);
 });
 
-test('after killRun the pid 4242 line is gone and the status is killed', async () => {
-  const sb = home();
-  const deps = createFakeDeps({ start: Date.parse('2026-12-01T00:00:00.000Z') });
-  const log = track(openEventLog({ env: sb.env, deps }));
-  const reader = track(openEventLogReadOnly({ env: sb.env }));
-  seedLive(log);
-  await killRun({
-    env: sb.env,
-    deps,
-    log,
-    reader,
-    runId: RUN_ID,
-    spawner: goneSpawner,
-    processTable: createFakeProcessTable(),
-    graceMs: 50,
-  });
-  log.close();
-  reader.close();
-  await withoutMockServer(async () => {
-    const port = await start(createFakeProcessTable(), deps);
-    await show(port);
-  });
+test('after the killed run is fetched the pid 4242 line is gone and the status is killed', async () => {
+  usePollClock();
+  const poll = install();
+  renderRun();
+  await advance(0);
+  expect(text('run-detail.process.4242.pid')).toBe('4242');
+  // The next detail body is the run killRun leaves: status killed, and the process row has ended_at.
+  poll.kill();
+  await advance(1000);
   expect(screen.queryByTestId('run-detail.process.4242')).toBeNull();
   expect(screen.queryByText('4242')).toBeNull();
   expect(screen.queryByText('agent --mode ask')).toBeNull();
   expect(text('run-detail.header.status')).toBe('killed');
+  expect(poll.list()).toBe(0);
 });
 
 test('the live run has no kill control', async () => {
-  await withoutMockServer(openLivePage);
+  install();
+  renderRun();
+  await screen.findByTestId('run-detail.header.status');
   const names = [
     ...screen.getAllByRole('button').map((node) => node.textContent ?? ''),
     ...screen.getAllByRole('link').map((node) => node.textContent ?? ''),
@@ -390,15 +240,15 @@ test('the live run has no kill control', async () => {
 
 test('follow newest puts event 12 first on the live screen', async () => {
   usePollClock();
-  const poll = installLive();
-  renderLive();
+  const poll = install();
+  poll.arm();
+  renderRun();
   await advance(0);
   expect(eventRowIds()).toEqual(['6', '5', '4']);
   const follow = screen.getByTestId('run-detail.log.follow');
   if (!(follow instanceof HTMLInputElement)) throw new Error('follow is not a checkbox');
   expect(follow.checked).toBe(true);
-  poll.arm();
   await advance(1000);
-  await advance(0);
   expect(eventRowIds()).toEqual(['12', '6', '5', '4']);
+  expect(poll.list()).toBe(0);
 });

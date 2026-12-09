@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
-import { RUN_STATUSES } from '../../src/event-log/schema';
+import { RUN_STATUSES, isPhase } from '../../src/event-log/schema';
+import { useServer } from './use-server';
 
 const usageSchema = z.object({
   cost: z.string(),
@@ -85,9 +86,13 @@ export type RunDetailResponse = z.infer<typeof runDetailSchema>;
 export type DetailRun = NonNullable<RunDetailResponse['run']>;
 
 export function useRunDetail(runId: string | null) {
+  const serverInfo = useServer();
+  const interval = serverInfo.data?.server.poll_interval_ms ?? 1000;
   return useQuery({
     queryKey: ['run', runId],
     enabled: runId !== null,
+    refetchInterval: (query) => isPhase(query.state.data?.run?.status ?? null) ? interval : false,
+    refetchIntervalInBackground: true,
     refetchOnWindowFocus: false,
     queryFn: async (): Promise<RunDetailResponse> => {
       const response = await fetch(new URL(`/api/runs/${runId ?? ''}`, window.location.href));

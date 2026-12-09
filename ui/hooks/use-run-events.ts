@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
-import { PHASES } from '../../src/event-log/schema';
+import { isPhase } from '../../src/event-log/schema';
 import { useServer } from './use-server';
 
 const eventSchema = z.object({
@@ -23,10 +23,6 @@ const eventsSchema = z.object({
 });
 
 type RunEventsResponse = z.infer<typeof eventsSchema>;
-
-function isPhase(status: string | null): boolean {
-  return status !== null && (PHASES as readonly string[]).includes(status);
-}
 
 function newestId(events: RunEventsResponse['events'] | undefined): number {
   let max = 0;

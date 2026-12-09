@@ -76,7 +76,7 @@ test('chrome shows the live process on an open run', async () => {
   const browser = await chromium.launch({ executablePath: chromeExecutable() });
   try {
     const page = await browser.newPage();
-    await page.goto(`http://127.0.0.1:${port}/#/FE-148`);
+    await page.goto(`http://127.0.0.1:${port}/runs/run-148`);
     await page.getByText('4242', { exact: true }).waitFor();
     const text = await page.locator('body').innerText();
     expect(text).toContain('4242');
