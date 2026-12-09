@@ -1,5 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
+
+import { isPhase } from '../../src/event-log/schema';
+import { useServer } from './use-server';
 
 const eventSchema = z.object({
   id: z.number().nullable(),
@@ -21,18 +24,36 @@ const eventsSchema = z.object({
 
 type RunEventsResponse = z.infer<typeof eventsSchema>;
 
-export function useRunEvents(runId: string | null) {
+function newestId(events: RunEventsResponse['events'] | undefined): number {
+  let max = 0;
+  for (const event of events ?? []) {
+    if (event.id !== null && event.id > max) max = event.id;
+  }
+  return max;
+}
+
+export function useRunEvents(runId: string | null, status: string | null) {
+  const queryClient = useQueryClient();
+  const serverInfo = useServer();
+  const interval = serverInfo.data?.server.poll_interval_ms ?? 1000;
   return useQuery({
     queryKey: ['run-events', runId],
     enabled: runId !== null,
+    refetchInterval: isPhase(status) ? interval : false,
+    refetchIntervalInBackground: true,
     refetchOnWindowFocus: false,
     queryFn: async (): Promise<RunEventsResponse> => {
-      const response = await fetch(new URL(`/api/runs/${runId ?? ''}/events`, window.location.href));
+      const previous = queryClient.getQueryData<RunEventsResponse>(['run-events', runId]);
+      const since = newestId(previous?.events);
+      const url = new URL(`/api/runs/${runId ?? ''}/events`, window.location.href);
+      if (since > 0) url.searchParams.set('since', String(since));
+      const response = await fetch(url);
       if (!response.ok) throw new Error('events failed');
       const json: unknown = await response.json();
       const parsed = eventsSchema.safeParse(json);
       if (!parsed.success) throw new Error('events body');
-      return parsed.data;
+      if (previous === undefined || since === 0) return parsed.data;
+      return { schema_version: 1, events: [...previous.events, ...parsed.data.events] };
     },
   });
 }

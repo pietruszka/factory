@@ -4,6 +4,7 @@ import { useRunDetail } from '../../hooks/use-run-detail';
 import { useRunEvents } from '../../hooks/use-run-events';
 import { EventLog } from './event-log';
 import { Header } from './header';
+import { LiveProcesses } from './process';
 import { Steps } from './steps';
 import { Timeline } from './timeline';
 
@@ -11,13 +12,14 @@ export function RunDetail() {
   const { runId = '' } = useParams();
   const id = runId === '' ? null : runId;
   const runDetail = useRunDetail(id);
-  const runEvents = useRunEvents(id);
+  const runEvents = useRunEvents(id, runDetail.data?.run?.status ?? null);
   if (runDetail.data === undefined) return <p>Loading</p>;
   const run = runDetail.data.run;
   if (run == null) return <p data-testid="run-detail.empty">run not found</p>;
   return (
     <>
       <Header run={run} />
+      <LiveProcesses processes={run.processes} />
       <Timeline run={run} />
       <Steps run={run} />
       {runEvents.data === undefined ? <p>Loading</p> : (

@@ -461,7 +461,7 @@ flowchart TB
 | Event log | On the run screen (`/runs/<run_id>`), newest first. Filter by role, step and type. Detail is one line from the payload (`from → to`, `flow · tier · rule: …`, the gate command, `PR #<n>`, `plan.md added`, `approvable`). A `usage` row stays `–`. A long plan hash keeps its first 8 and last 4 characters. An approvals row comes from the approvals table and is not an event of type approval. A bad payload stays as a named gap. |
 | Bad events | Missing or malformed fields are named. The page stays up |
 
-Live streaming, a context-window percentage, side-by-side run comparison, and approve or stop buttons are later. They are not in the MVP inspector. In dev mode the inspector can also show baseline reports, read-only. See the next section.
+An open run (stored status is a phase) refetches `GET /api/runs/<id>` and `GET /api/runs/<id>/events?since=` every `poll_interval_ms` from `GET /api/server` (1 s before that body arrives). `since` is the newest id the page has. The events response stays ascending. The event log sits on that screen and shows newest first. Polling stops when the status is no longer a phase, including `passed` and `killed`. The live process line is the process row with no `ended_at`. The run page does not poll `GET /api/list`. Stopping stays `factory kill`. SSE, a context-window percentage, side-by-side comparison, and approve or stop buttons stay later (ADR-010). In dev mode the inspector can also show baseline reports, read-only. See the next section.
 
 <a id="measuring-the-factory"></a>
 

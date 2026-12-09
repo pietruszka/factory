@@ -27,6 +27,23 @@ export const RUN_STATUSES = [
   'interrupted',
 ] as const;
 
+/** Happy-path order. A run that finishes the last phase is `passed`. The live page imports this list. */
+export const PHASES = [
+  'preflight',
+  'routing',
+  'planning',
+  'awaiting_approval',
+  'building',
+  'gating',
+  'verifying',
+  'reviewing',
+  'opening_pr',
+] as const satisfies readonly (typeof RUN_STATUSES)[number][];
+
+export function isPhase(status: string | null): boolean {
+  return PHASES.some((phase) => phase === status);
+}
+
 /**
  * Statuses a run cannot be resumed from. Every other status still occupies the one active slot
  * of its repo and ticket. The `runs_one_active` index in migrations.ts lists the same three.

@@ -59,7 +59,7 @@ function axisOf(run: DetailRun, showBand: boolean): Axis {
   const start = finite(run.started_at) ?? 0;
   const storedEnd = finite(run.ended_at);
   const activity = lastActivity(run);
-  // shortcut: open bars end at the latest stored time, not the server clock, until FAC-108
+  // shortcut: open bars end at the latest stored time, not the server clock, upgrade when a ticket draws the now line
   let end = storedEnd ?? activity ?? start;
   if (activity !== null && activity > end) end = activity;
   let gapMs: number | null = null;
