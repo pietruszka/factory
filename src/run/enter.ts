@@ -77,6 +77,8 @@ async function planTicket(options: EnterTicketOptions) {
   const fetched = await source.fetchTicket(ticket);
   const routeStartedAt = deps.toIso(deps.now());
   const result = route(fetched, config.risk_tiers);
+  // The route row needs the run id, so these times are taken around route() and written once that id exists.
+  const routeEndedAt = deps.toIso(deps.now());
 
   // The writer creates the event log, so it opens first.
   const log = openEventLog({ env, deps, factoryVersion: packageVersion });
@@ -98,6 +100,25 @@ async function planTicket(options: EnterTicketOptions) {
         // Only A, E, F and H have caps; for the other flows `flowCaps` would throw `unknown_flow`.
         Object.hasOwn(config.caps, result.flow) ? { caps: config.caps } : {},
       );
+      log.appendEvent({
+        run_id: runId,
+        type: 'route',
+        started_at: routeStartedAt,
+        ended_at: routeEndedAt,
+        payload: {
+          flow: result.flow,
+          tier: result.tier,
+          size: result.size,
+          clarity: result.clarity,
+          ui_involvement: result.uiInvolvement,
+          contract_need: result.contractNeed,
+          rule: result.rule,
+          decision: result.decision,
+          reason: result.reason,
+          next: result.next,
+          paths: result.paths,
+        },
+      });
       // A stopped route needs no preflight, run folder, context pack or worktree; only the accept path sets `pack`.
       let pack!: ReturnType<typeof writeContextPack>;
       if (result.decision === 'accept') {
@@ -127,25 +148,6 @@ async function planTicket(options: EnterTicketOptions) {
         });
       }
       transition(context, runId, 'routing');
-      log.appendEvent({
-        run_id: runId,
-        type: 'route',
-        started_at: routeStartedAt,
-        ended_at: deps.toIso(deps.now()),
-        payload: {
-          flow: result.flow,
-          tier: result.tier,
-          size: result.size,
-          clarity: result.clarity,
-          ui_involvement: result.uiInvolvement,
-          contract_need: result.contractNeed,
-          rule: result.rule,
-          decision: result.decision,
-          reason: result.reason,
-          next: result.next,
-          paths: result.paths,
-        },
-      });
       if (result.decision !== 'accept') {
         const status = result.decision;
         transition(context, runId, status);

@@ -35,7 +35,7 @@ function at(iso: string): number {
   return Date.parse(iso);
 }
 
-/** The first clock read is the route start. Move 3s then, so the read at the append is the end. */
+/** The first clock read is the route start. The next read is the route end, 3s later. */
 function routeClock(): FakeDeps {
   const deps = createFakeDeps({ start: at(ROUTE_START) });
   const read = deps.now.bind(deps);
@@ -46,6 +46,20 @@ function routeClock(): FakeDeps {
       jumped = true;
       deps.advance(3000);
     }
+    return time;
+  };
+  return deps;
+}
+
+/** After the route end read, the clock moves so preflight starts later. */
+function acceptedRouteClock(): FakeDeps {
+  const deps = routeClock();
+  const read = deps.now.bind(deps);
+  let reads = 0;
+  deps.now = () => {
+    const time = read();
+    reads += 1;
+    if (reads === 2) deps.advance(6000);
     return time;
   };
   return deps;
@@ -191,6 +205,86 @@ test('a route event records the clock when routing starts and the clock when it 
   expect(event?.started_at).toBe(ROUTE_START);
   expect(event?.ended_at).toBe(ROUTE_END);
   expect(Object.keys(JSON.parse(String(event?.payload_json)))).toEqual([
+    'flow',
+    'tier',
+    'size',
+    'clarity',
+    'ui_involvement',
+    'contract_need',
+    'rule',
+    'decision',
+    'reason',
+    'next',
+    'paths',
+  ]);
+});
+
+test('an accepted route event ends before preflight starts', async () => {
+  const sb = eventLogSandbox();
+  const repo = makeWorkRepo(join(sb.tmp, 'work', 'example-frontend'));
+  mkdirSync(join(sb.home, 'repos'), { recursive: true });
+  writeFileSync(join(sb.home, 'config.yaml'), 'version: 1\n');
+  writeFileSync(
+    join(sb.home, 'repos', 'example-frontend.yaml'),
+    [
+      'match:',
+      `  path: ${repo.path}`,
+      'base_branch: main',
+      'package_manager: npm',
+      'install: npm ci',
+      'gates:',
+      '  lint: npm run lint',
+      '  typecheck: npm run typecheck',
+      '  test: npm test',
+      'risk_tiers:',
+      '  T0:',
+      '    - docs/**',
+      '  T1:',
+      '    - src/**',
+      '  T2:',
+      '    - package.json',
+      '',
+    ].join('\n'),
+  );
+  const loaded = loadConfig({ env: sb.env, repoPath: repo.path });
+
+  await expect(
+    enterTicket({
+      command: 'plan',
+      env: sb.env,
+      deps: acceptedRouteClock(),
+      checkout: repo.path,
+      repo: 'example-frontend',
+      config: loaded.config,
+      configHash: loaded.hash.digest,
+      ticket: 'FE-123',
+      packageVersion: '0.0.0-test',
+      model: 'test-model',
+      probe: probe('v24.1.0', async () => 'git version 1.0.0'),
+      loadCatalog: catalogSpy().loadCatalog,
+      codeHost: createRecordingCodeHost({}),
+      source: createRecordingTicketSource({
+        tickets: {
+          'FE-123': {
+            key: 'FE-123',
+            summary: 'Example summary',
+            description: 'src/app.ts',
+            acceptanceCriteria: 'Given an accepted route, the span ends before preflight.',
+            status: 'To Do',
+          },
+        },
+      }),
+    }),
+  ).rejects.toMatchObject({ code: 'git_too_old' });
+
+  const reader = track(openEventLogReadOnly({ env: sb.env }));
+  const routeEvent = reader.query("SELECT id, started_at, ended_at, payload_json FROM events WHERE type = 'route'")[0];
+  const preflightEvent = reader.query("SELECT id, started_at FROM events WHERE type = 'preflight'")[0];
+  expect(routeEvent?.started_at).toBe(ROUTE_START);
+  expect(routeEvent?.ended_at).toBe(ROUTE_END);
+  expect(Date.parse(String(preflightEvent?.started_at))).toBeGreaterThan(Date.parse(ROUTE_END));
+  expect(Number(routeEvent?.id)).toBeLessThan(Number(preflightEvent?.id));
+  expect(Object.keys(JSON.parse(String(routeEvent?.payload_json)))).toEqual([
     'flow',
     'tier',
     'size',

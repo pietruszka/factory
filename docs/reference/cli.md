@@ -103,14 +103,14 @@ flowchart TB
   D -->|"yes"| E["Read HEAD with git rev-parse"]
   E --> F["Read the ticket with acli, read only"]
   F --> G["Route the ticket, pure"]
-  G --> H["Open the event log and start the run"]
+  G --> H["Open the event log, start the run and write the route event"]
   H --> I{"Route decision"}
-  I -->|"stop"| J["Move to routing, write the route event, set refused or needs_human, write run_stop"]
+  I -->|"stop"| J["Move to routing, set refused or needs_human, write run_stop"]
   J --> K["Exit 2 route_refused or exit 1 route_questions. No preflight, run folder, context pack, worktree or worker"]
   I -->|"flow A at T0 or T1"| L{"Preflight passes?"}
   L -->|"yes"| N["Create the run folder and write ticket.json"]
   N --> O["Write context/pack.json"]
-  O --> P["Move to routing and write the route event"]
+  O --> P["Move to routing"]
   P --> Q["Create the worktree"]
   Q --> R["Planner step, write scope on, flow A caps 30 minutes and 5 dollars, usage recorded"]
   R -->|"breach"| Sb["Exit 3 plan_breach"]
