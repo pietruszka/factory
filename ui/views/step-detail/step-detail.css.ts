@@ -2,38 +2,371 @@ import { style } from '@vanilla-extract/css';
 
 import { vars } from '../../theme.css';
 
+const sheen = `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`;
+
 export const page = style({
   display: 'flex',
   flexDirection: 'column',
+  gap: '14px',
+});
+
+export const layout = style({
+  display: 'grid',
+  // 512px is the mockup rail. It shrinks before the columns stack.
+  gridTemplateColumns: 'minmax(0, 1fr) minmax(280px, 512px)',
+  gap: '24px',
+  alignItems: 'start',
+  '@media': {
+    '(max-width: 980px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+  },
+});
+
+export const main = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '28px',
+  minWidth: 0,
+});
+
+export const rail = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '14px',
+});
+
+export const stack = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '16px',
+});
+
+export const sectionHead = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
   gap: '12px',
 });
 
-export const label = style({
-  margin: '8px 0 0',
+export const note = style({
+  margin: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
+export const roleChip = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '24px',
+  margin: 0,
+  padding: '0 8px',
+  borderRadius: vars.radius.badge,
+  border: `1px solid ${vars.color.ok}`,
+  color: vars.color.ok,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const loopChip = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '24px',
+  margin: 0,
+  padding: '0 8px',
+  borderRadius: vars.radius.badge,
+  background: vars.color.warnSoft,
+  color: vars.color.warn,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const attempts = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '8px',
+});
+
+export const attempt = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '30px',
+  padding: '0 10px',
+  borderRadius: vars.radius.chip,
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.panel,
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  textDecoration: 'none',
+  selectors: {
+    '&[aria-current="page"]': {
+      borderColor: vars.color.accentBorder,
+      background: vars.color.accentSoft,
+      color: vars.color.accentText,
+    },
+  },
+});
+
+export const card = style({
+  backgroundColor: vars.color.panel,
+  backgroundImage: sheen,
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.card,
+});
+
+export const code = style({
+  margin: 0,
+  maxHeight: '280px',
+  overflow: 'auto',
+  padding: '14px 16px',
+  whiteSpace: 'pre-wrap',
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  lineHeight: '20px',
+});
+
+export const prose = style({
+  margin: 0,
+  padding: '4px 16px 14px',
+  color: vars.color.text2,
+  fontSize: '14px',
+  lineHeight: '22px',
+  whiteSpace: 'pre-wrap',
+});
+
+export const kicker = style({
+  margin: '14px 16px 0',
+  color: vars.color.muted,
   fontSize: '11px',
   fontWeight: 500,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
 });
 
-export const block = style({
-  margin: 0,
-  color: vars.color.text,
-  fontFamily: vars.font.text,
-  fontSize: '14px',
+export const reviewRow = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  gap: '12px',
+  padding: '12px 16px',
 });
 
-export const code = style({
+export const kickerInline = style({
   margin: 0,
-  padding: '12px',
-  whiteSpace: 'pre-wrap',
+  color: vars.color.muted,
+  fontSize: '11px',
+  fontWeight: 500,
+  letterSpacing: '0.08em',
+  textTransform: 'uppercase',
+});
+
+export const diffLine = style({
+  margin: 0,
+  padding: '14px 16px 0',
   color: vars.color.text,
-  background: vars.color.panel2,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.chip,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
-  lineHeight: '20px',
+  whiteSpace: 'pre-wrap',
+});
+
+export const planTable = style({
+  tableLayout: 'fixed',
+});
+
+export const planCell = style({
+  padding: '10px 12px',
+  borderBottom: `1px solid ${vars.color.border}`,
+  textAlign: 'left',
+  verticalAlign: 'top',
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  overflowWrap: 'anywhere',
+});
+
+export const acCell = style({
+  width: '96px',
+  whiteSpace: 'nowrap',
+});
+
+export const criterion = style({
+  fontFamily: vars.font.text,
+});
+
+export const costLine = style({
+  display: 'flex',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  gap: '8px',
+  margin: '4px 0 0',
+});
+
+export const costFigure = style({
+  fontFamily: vars.font.mono,
+  fontSize: '32px',
+  fontWeight: 600,
+  lineHeight: 1.1,
+});
+
+export const pill = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '22px',
+  padding: '0 8px',
+  borderRadius: vars.radius.badge,
+  background: vars.color.warnSoft,
+  color: vars.color.warn,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
+});
+
+export const railCard = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '12px',
+  padding: '16px 18px',
+  backgroundColor: vars.color.panel,
+  backgroundImage: sheen,
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.card,
+});
+
+export const kvList = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px',
+});
+
+export const kv = style({
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: '12px',
+  margin: 0,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  lineHeight: '16px',
+});
+
+export const kvKey = style({
+  color: vars.color.muted,
+});
+
+export const tokenList = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '7px',
+});
+
+export const tokenRow = style({
+  display: 'grid',
+  gridTemplateColumns: '8px auto minmax(0, 1fr)',
+  alignItems: 'center',
+  gap: '8px',
+  margin: 0,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  lineHeight: '17px',
+});
+
+export const tokenName = style({
+  whiteSpace: 'nowrap',
+});
+
+export const tokenValue = style({
+  justifySelf: 'end',
+  textAlign: 'right',
+  whiteSpace: 'nowrap',
+  color: vars.color.text,
+  fontVariantNumeric: 'tabular-nums',
+});
+
+// Cache read is accent at 35% in the mockup. accentBorder is the 34% accent token.
+const tokenTone = {
+  background: vars.color.muted,
+  selectors: {
+    '&[data-tone="input"]': { background: vars.color.accent },
+    '&[data-tone="output"]': { background: vars.color.text },
+    '&[data-tone="cache-read"]': { background: vars.color.accentBorder },
+    '&[data-tone="cache-write"]': { background: vars.color.muted },
+    '&[data-tone="reasoning"]': { background: vars.color.text2 },
+  },
+};
+
+export const swatch = style({
+  width: '8px',
+  height: '8px',
+  borderRadius: '2px',
+  ...tokenTone,
+});
+
+export const bar = style({
+  display: 'flex',
+  height: '10px',
+  gap: '2px',
+});
+
+export const segment = style({
+  height: '100%',
+  minWidth: '2px',
+  borderRadius: '2px',
+  ...tokenTone,
+});
+
+export const track = style({
+  position: 'relative',
+  height: '8px',
+  borderRadius: vars.radius.badge,
+  background: vars.color.panel2,
+  overflow: 'hidden',
+});
+
+export const fill = style({
+  display: 'block',
+  height: '100%',
+  background: vars.color.accent,
+});
+
+export const mark = style({
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  left: '80%',
+  width: '1px',
+  background: vars.color.warn,
+});
+
+export const command = style({
+  margin: 0,
+  // shortcut: the box scrolls the whole command, clip to the argv when the process row stores it apart from the prompt
+  maxHeight: '72px',
+  overflow: 'auto',
+  padding: '10px 12px',
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+  color: vars.color.text2,
+  background: vars.color.panel2,
+  borderRadius: vars.radius.chip,
+  fontFamily: vars.font.mono,
+  fontSize: '11.5px',
+  lineHeight: '18px',
+});
+
+export const percent = style({
+  margin: '4px 0 0',
+  fontFamily: vars.font.mono,
+  fontSize: '28px',
+  fontWeight: 600,
+  lineHeight: 1.1,
+});
+
+export const percentNote = style({
+  margin: '0 0 8px 10px',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const percentRow = style({
+  display: 'flex',
+  alignItems: 'baseline',
 });
