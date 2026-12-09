@@ -218,6 +218,10 @@ export function migrate(db: DatabaseSync, factoryVersion: string): number {
     db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('factory_version_created', ?)").run(
       factoryVersion,
     );
+    const violation = db.prepare('PRAGMA foreign_key_check').get();
+    if (violation !== undefined) {
+      throw new Error(`foreign key violation in ${String(violation.table)} rowid ${String(violation.rowid)}`);
+    }
   });
   return SCHEMA_VERSION;
 }

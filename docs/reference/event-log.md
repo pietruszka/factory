@@ -31,7 +31,7 @@ Set on every writable open:
 
 ## Schema version and migrations
 
-`meta` holds `schema_version` (an integer as text) and `factory_version_created`. The current version is `2`. Version 2 rebuilds `runs` so `status` may be `abandoned`, and recreates `runs_one_active` so that status no longer holds the slot. The first writable open of an older file applies that batch once. Back up `factory.db` before opening it with this build. The upgrade turns foreign keys off for the batch, because a deferred check still fails at commit when `runs` is dropped, then turns them back on.
+`meta` holds `schema_version` (an integer as text) and `factory_version_created`. The current version is `2`. Version 2 rebuilds `runs` so `status` may be `abandoned`, and recreates `runs_one_active` so that status no longer holds the slot. The first writable open of an older file applies that batch once. Back up `factory.db` before opening it with this build. The upgrade turns foreign keys off for the batch, because a deferred check still fails at commit when `runs` is dropped, then turns them back on. Before the transaction commits, `PRAGMA foreign_key_check` runs, and any row rolls the upgrade back so the file stays unchanged.
 
 Migrations are a numbered list of SQL batches in `src/event-log/migrations.ts`. A shipped batch is never edited; a change is a new batch with the next number.
 
