@@ -61,6 +61,17 @@ The page in `ui/` is the inspector.
 
 Do not call `fetch` in a component, and do not call React Query outside `ui/hooks/`. View styles use `vars` from `ui/theme.css.ts`. Hook tests use the exported `Providers` and the MSW server from `test/support/msw.ts`. A run `status` is `RunStatus | null` from `src/event-log/schema.ts`. Do not import `src/inspect/` into `ui/`. That folder uses `node:sqlite`.
 
+## Explaining
+
+Show a non-trivial concept as a Mermaid diagram in a fenced `mermaid` block, followed by one or two sentences on what it shows. This applies to chat replies, PR bodies and pages under `docs/`.
+
+Non-trivial means any of these:
+- a flow across more than two modules or processes, such as page → `ui/hooks/` → `/api/...` → `src/inspect/`
+- a state machine, such as run status
+- a before and after of a structural change
+
+Match the diagram type to the concept: `flowchart` for data or control flow, `sequenceDiagram` for calls between processes, `stateDiagram-v2` for states. Label nodes with real file, function or route names, and keep it to about 12 nodes. A one-file change gets prose. On a docs page, the diagram describes the current code and is updated in the same change that alters what it shows.
+
 ## Definition of done
 
 1. `npm run check`
