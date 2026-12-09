@@ -127,5 +127,14 @@ export default defineConfig({
     { files: ['test/**/*.ts'], rules: { 'quality/no-chained-type-assertions': 'off' } },
     { files: ['src/platform/deps.ts'], rules: { 'local/use-deps': 'off' } },
     { files: ['src/platform/paths.ts'], rules: { 'local/no-home-paths': 'off' } },
+    {
+      files: ['ui/**', 'test/inspect/**/*.tsx'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          { patterns: [{ regex: '\\.js$', message: 'These extensions are polluting the repo.' }] },
+        ],
+      },
+    },
   ],
 });

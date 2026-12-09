@@ -57,7 +57,7 @@ The page in `ui/` is the inspector.
 - `data-testid` is `<screen>.<block>.<instance>` (`run-list.card.FE-101`, `run-list.tiles.active`). The shell uses `app` (`app.nav.runs`, `app.theme`). The instance is a domain id, not the visible label and not the index. Do not put an id on every node.
 - Tests find those nodes with `getByTestId`, `findByTestId`, or `queryByTestId`. A role query is for a control that must be absent. Do not add a test whose only assertion is that a node exists.
 - `ui/theme.css.ts` is tokens and document resets only. It exports `vars`. Token values are copied from [design/inspector/README.md](design/inspector/README.md). Do not add another colour file.
-- Relative imports in `ui/` and `test/inspect/**/*.tsx` omit the extension. `src/` and `test/**/*.ts` keep `.js` because `NodeNext` requires the emitted filename.
+- Hard ban: do not write an import or export specifier that ends in `.js` in `ui/` or `test/inspect/**/*.tsx` (for example `import x from './foo.js'`). These extensions are polluting the repo. `src/` and `test/**/*.ts` keep `.js` because `NodeNext` requires the emitted filename.
 
 Do not call `fetch` in a component, and do not call React Query outside `ui/hooks/`. View styles use `vars` from `ui/theme.css.ts`. Hook tests use the exported `Providers` and the MSW server from `test/support/msw.ts`. A run `status` is `RunStatus | null` from `src/event-log/schema.ts`. Do not import `src/inspect/` into `ui/`. That folder uses `node:sqlite`.
 

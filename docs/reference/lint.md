@@ -40,6 +40,7 @@ All are errors.
 - `local/require-safety-comment`, on `src/` only
 - `local/no-runtime-typeof`, on `src/` only
 - `local/no-unknown-parameters`, on `src/` only
+- `no-restricted-imports`, on `ui/**` and `test/inspect/**/*.tsx` only: a specifier ending in `.js` is an error, including static import, `export … from`, and `import()`
 
 ## SAFETY comments
 
