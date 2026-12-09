@@ -29,13 +29,13 @@ The repository holds the TypeScript `factory` CLI (M1 foundation), its tests, ag
 ├── package.json                  # CLI build, gates, docs scripts, sandbox helpers
 ├── src/
 │   ├── adapters/                 # worker CLI output parsers
-│   ├── cli/                      # factory commands (version, help, status, kill, resume, clean, dev-*)
+│   ├── cli/                      # factory commands (version, help, status, abandon, kill, resume, clean, dev-*)
 │   ├── config/                   # factory and repo config loaders
 │   ├── cost/                     # caps and usage
 │   ├── dev/                      # throwaway FACTORY_HOME guards
 │   ├── event-log/                # SQLite event log
 │   ├── inspect/                  # read-only inspector JSON
-│   ├── kill/ · resume/ · status/ # command implementations
+│   ├── abandon/ · kill/ · resume/ · status/ # command implementations
 │   ├── platform/                 # Deps, paths, errors
 │   ├── ports/                    # outside-system seams + recording fakes
 │   ├── preflight/                # config drift and toolchain checks
@@ -76,7 +76,7 @@ These are absent. Do not document them as if they existed. [End-to-end flow](/fl
 - Issue templates
 - A GitHub repository description, homepage, or topics
 - A published package on npm
-- Flow A/E/F/H commands still not in (`factory review`, `factory baseline`, `factory compare`); `factory plan`, `factory approve`, `factory revise`, `factory run`, `factory outcome` and `factory inspect` are in
+- Flow A/E/F/H commands still not in (`factory review`, `factory baseline`, `factory compare`); `factory plan`, `factory approve`, `factory revise`, `factory run`, `factory abandon`, `factory outcome` and `factory inspect` are in
 
 `README.md` is the GitHub project landing page. It links into `docs/` and does not repeat these pages. The canonical copy of the longer guide is this site.
 

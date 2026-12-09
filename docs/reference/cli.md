@@ -18,6 +18,7 @@ factory <command> [arguments] [--json]
 | `version` | Prints `factory <version>` from `package.json`. `factory --version` is the same command. | no |
 | `clean` | Deletes worktrees 7 days after a merge or an abandon, and `ticket.json`, prompts and evidence 30 days after a run ended, unless a newer run still needs that shared path or the run is in a phase; prints disk use per area. See [factory clean](/reference/clean). | no |
 | `init` | Writes a starter `config.yaml` and a starter repo config for the current checkout, never over an existing file. See [factory init](#factory-init). | yes |
+| `abandon <ticket>` | Ends the open run of a ticket, keeps its worktree and frees its slot. See [factory abandon](#factory-abandon-ticket). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
 | `plan <ticket>` | Classifies the ticket, then for flow A at T0 or T1 runs preflight, reads the ticket into a snapshot, makes the worktree and runs the plan step, and stops at `awaiting_approval`. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
 | `run <ticket>` | Plans a ticket that has no run. On an `awaiting_approval` run it checks the approval, re-reads the ticket, runs preflight, installs once and runs one builder step, then stops `needs_human`. A `passed` run is refused with its draft PR number. See [factory run](#factory-run-ticket). | yes |
@@ -73,11 +74,25 @@ cd path/to/example-frontend
 factory kill FE-123
 ```
 
-`kill` finds the repo from the current folder: the git top folder of `cwd`, the repo config that matches it, and the config file name without `.yaml` (for example `repos/example-frontend.yaml` gives `example-frontend`). It then takes the one run of that repo and ticket that is not `passed`, `refused` or `breach`. A run that is already `killed` counts.
+`kill` finds the repo from the current folder: the git top folder of `cwd`, the repo config that matches it, and the config file name without `.yaml` (for example `repos/example-frontend.yaml` gives `example-frontend`). It then takes the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. A run that is already `killed` counts.
 
 It stops the recorded process trees (children first, a polite stop before SIGKILL), moves the run to `killed`, writes a `killed` event and keeps the worktree. On success `next_command` is `factory resume FE-123` and the text names the ticket, that the worktree was kept, and the run folder path. Details: [factory kill](/reference/kill); to continue the run, see [`factory resume`](#factory-resume-ticket).
 
 A second `factory kill FE-123` on a run that is already `killed`, with no live matching process, exits 0, signals nothing and keeps the worktree.
+
+### `factory abandon <ticket>`
+
+```sh
+cd path/to/example-frontend
+factory abandon FE-123
+factory abandon FE-123 --reason scope --note "wrong ticket"
+```
+
+`abandon` finds the repo the same way `kill` does, then takes the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. That includes a stop that is not a phase, such as `timeout`, `killed`, `needs_human`, `budget`, `cost_missing`, `interrupted`, `config_drift` or `cannot_reproduce`.
+
+It stops the recorded process trees the same way `kill` does, moves the run to `abandoned` through `transition`, writes one `abandoned` event and one outcomes row, and keeps the worktree. `--reason` is `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. Omitted, it is `superseded`. `--note` is optional and redacted. `report.md` is not rewritten. On success `next_command` is `factory run <ticket>`, and the text names the ticket, the previous status, that the worktree was kept, and the run folder.
+
+A second `factory abandon` of that ticket, or a ticket with no open run, exits 2 as `run_not_found` and writes nothing. An unknown `--reason` is `reason_invalid` (exit 2) before anything is signalled or written.
 
 ### `factory plan <ticket>`
 
@@ -166,7 +181,7 @@ factory run FE-123
 
 | Latest run | What `run` does |
 | --- | --- |
-| none, `refused` or `breach` | Plans, as `factory plan` does, and stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. |
+| none, `refused`, `breach` or `abandoned` | Plans, as `factory plan` does, and stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. |
 | `awaiting_approval` | Checks the approval, re-reads the ticket, runs preflight, then builds once (below). |
 | `passed` | Refuses as `run_passed` (exit 2) and names the draft pull request number, and its url when the `draft_pr` row has one. It starts no worker and writes no run. |
 | any other open status | Refuses as `run_active` (exit 2); `next_command` is `factory resume <ticket>`. |
@@ -189,7 +204,7 @@ factory resume FE-123 --cap "+$2"
 factory resume FE-123 --minutes +15
 ```
 
-`resume` finds the repo from the current folder the same way `kill` does, then takes the one run of that repo and ticket that is not `passed`, `refused` or `breach`. It continues that run in its existing worktree: steps with a done checkpoint are not started again, and an unfinished step gets a new attempt. A run that was `killed` or stopped for another reason goes back to the phase it left, never to a later one.
+`resume` finds the repo from the current folder the same way `kill` does, then takes the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. It continues that run in its existing worktree: steps with a done checkpoint are not started again, and an unfinished step gets a new attempt. A run that was `killed` or stopped for another reason goes back to the phase it left, never to a later one.
 
 | Flag | Meaning |
 | --- | --- |
@@ -232,7 +247,7 @@ factory outcome FE-123 accepted_with_edits --reason style
 
 `outcome` appends one row saying how the latest run of a ticket ended. It needs a checkout and a repo config, and only the runs of that checkout's repo count. The outcome is one of `accepted`, `accepted_with_edits`, `rejected` or `abandoned`. `--reason` is one of `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. It is required except for `accepted`, and a listed reason is allowed on `accepted` too. `--note "<text>"` is optional. A blank `--reason` or `--note` is the same as leaving it out.
 
-The run is the ticket's one run in this repo that is not `passed`, `refused` or `breach`, which includes a stopped run such as `needs_human` or `killed`; when there is none, it is the newest `passed`, `refused` or `breach` run. A run still in a phase is refused as `run_not_ended`, and nothing is recorded. A stopped run, such as `needs_human` or `killed`, counts as ended. The row is append-only: a second recording is a second row, and the newest row counts. The note is redacted before it is stored. When the run folder is still there, `report.md` is rewritten with an `## Outcome` section; when it is gone, the row is still recorded.
+The run is the ticket's one run in this repo that is not `passed`, `refused`, `breach` or `abandoned`, which includes a stopped run such as `needs_human` or `killed`; when there is none, it is the newest `passed`, `refused`, `breach` or `abandoned` run. A run still in a phase is refused as `run_not_ended`, and nothing is recorded. A stopped run, such as `needs_human` or `killed`, counts as ended. The row is append-only: a second recording is a second row, and the newest row counts. The note is redacted before it is stored. When the run folder is still there, `report.md` is rewritten with an `## Outcome` section; when it is gone, the row is still recorded.
 
 On success the message is `Recorded accepted_with_edits (style) for FE-123 (run run-1).`, `next_command` is `factory status FE-123`, and `data` has the keys `outcome`, `reason`, `run_id` and `note`, with `null` for a missing reason or note. A bad outcome, reason or ticket, a missing reason, a missing run or a run in a phase exits 2 and writes nothing. `factory status <ticket>` shows the newest outcome, and an `abandoned` row older than 7 days lets `factory clean` remove the worktree.
 
@@ -295,8 +310,8 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `unknown_command` | 2 | The command is not in the table | run `factory help` |
 | `unknown_flag` | 2 | A flag the command does not accept | run `factory help` |
 | `invalid_usage` | 2 | Another argument problem, for example a stray argument or a second ticket for `status` | run `factory help` |
-| `ticket_invalid` | 2 | `kill`, `plan`, `run`, `approve`, `revise`, `resume`, `outcome` or `status` got a ticket that is not a slug, or the `acli` read got a key that is not a Jira key | pass a ticket key such as `FE-123` |
-| `checkout_invalid` | 2 | `kill`, `plan`, `approve`, `revise`, `resume` or `outcome` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
+| `ticket_invalid` | 2 | `abandon`, `kill`, `plan`, `run`, `approve`, `revise`, `resume`, `outcome` or `status` got a ticket that is not a slug, or the `acli` read got a key that is not a Jira key | pass a ticket key such as `FE-123` |
+| `checkout_invalid` | 2 | `abandon`, `kill`, `plan`, `approve`, `revise`, `resume` or `outcome` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
 | `ticket_source_missing` | 2 | `plan` could not start `acli`; nothing was started | install acli, then run `factory plan` again |
 | `ticket_source_unauthenticated` | 2 | `acli` is not signed in to Jira; nothing was started | run `acli jira auth login` yourself, then run `factory plan` again |
 | `ticket_not_found` | 2 | `acli` could not show the ticket; nothing was started | check the key and your access, then run `factory plan <ticket>` again |
@@ -310,12 +325,12 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `config_missing` | 2 | `<home>/config.yaml` does not exist | run `factory init` |
 | `model_missing` | 2 | `plan`, or the planning path of a first `run`, found no planner model in the config, or the build of `run` no builder model | run `factory init` |
 | `init_present` | 2 | `init` wrote nothing because the files are already there | edit the existing files; `init` never overwrites |
-| `run_not_found` | 2 | No running or stopped run for that repo and ticket (`approve`, `revise` and `outcome` too); nothing was signalled or written | check the ticket and the checkout |
+| `run_not_found` | 2 | No running or stopped run for that repo and ticket (`abandon`, `approve`, `revise` and `outcome` too); nothing was signalled or written | check the ticket and the checkout |
 | `outcome_invalid` | 2 | `outcome` got an outcome that is not `accepted`, `accepted_with_edits`, `rejected` or `abandoned`; nothing was written | pass one of the listed outcomes |
-| `reason_invalid` | 2 | `outcome --reason` is not `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`; nothing was written | pass one of the listed reasons |
+| `reason_invalid` | 2 | `abandon` or `outcome --reason` is not `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`; nothing was written | pass one of the listed reasons |
 | `reason_required` | 2 | `outcome` other than `accepted` got no `--reason`, or a blank one; nothing was written | pass `--reason` with one of the listed reasons |
 | `run_not_ended` | 2 | `outcome` on a run that is still in a phase; nothing was written | wait until the run has left its phase, then run `factory outcome` again |
-| `run_not_resumable` | 2 | `resume` on a run that is `passed`, `refused` or `breach`; nothing was started | start a new run for the ticket |
+| `run_not_resumable` | 2 | `resume` on a run that is `passed`, `refused`, `breach` or `abandoned`; nothing was started | start a new run for the ticket |
 | `step_unknown` | 2 | `resume --from` names a step the pipeline does not have | pass one of the listed steps |
 | `from_behind` | 2 | `resume --from` names a step in a phase the run already left | pass a step of the current or a later phase |
 | `cap_invalid` | 2 | `resume --cap` is not a plus sign and a dollar amount above zero | pass `--cap "+$2"` |

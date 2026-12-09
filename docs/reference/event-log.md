@@ -31,7 +31,7 @@ Set on every writable open:
 
 ## Schema version and migrations
 
-`meta` holds `schema_version` (an integer as text) and `factory_version_created`. The current version is `1`.
+`meta` holds `schema_version` (an integer as text) and `factory_version_created`. The current version is `2`. Version 2 rebuilds `runs` so `status` may be `abandoned`, and recreates `runs_one_active` so that status no longer holds the slot. The first writable open of an older file applies that batch once. Back up `factory.db` before opening it with this build. The upgrade turns foreign keys off for the batch, because a deferred check still fails at commit when `runs` is dropped, then turns them back on. Before the transaction commits, `PRAGMA foreign_key_check` runs, and any row rolls the upgrade back so the file stays unchanged.
 
 Migrations are a numbered list of SQL batches in `src/event-log/migrations.ts`. A shipped batch is never edited; a change is a new batch with the next number.
 
@@ -39,7 +39,7 @@ Migrations are a numbered list of SQL batches in `src/event-log/migrations.ts`. 
 - A file with a newer version is refused with `db_schema_newer` before anything in it is changed.
 - A read-only open of an older file is refused with `db_schema_older` and does not migrate. Open it writably once to migrate it.
 
-## Tables (version 1)
+## Tables (version 2)
 
 Columns named `*_at` are ISO-8601 text. Timestamp columns are ISO-8601 text. Nullable columns are those the Architecture sketch leaves optional, including `tier`, `ended_at`, `cap_usd_effective`, notes and reasons, and the usage, role and checkpoint fields on `events` and `steps`.
 
@@ -57,17 +57,34 @@ Columns named `*_at` are ISO-8601 text. Timestamp columns are ISO-8601 text. Nul
 
 Foreign keys: `steps.run_id`, `events.run_id`, `processes.run_id`, `approvals.run_id`, `shadow_verdicts.run_id` and `outcomes.run_id` reference `runs(run_id)`. `check_rows.event_id` references `events(id)`.
 
-Allowed `runs.status` values: the phases `preflight`, `routing`, `planning`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`, `awaiting_approval`; the terminal `passed`; and the stop names `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`.
+Allowed `runs.status` values: the phases `preflight`, `routing`, `planning`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`, `awaiting_approval`; the terminal `passed`; and the stop names `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`, `abandoned`.
+
+`passed`, `refused`, `breach` and `abandoned` are final. A phase can move to `timeout`, `killed`, `needs_human` or `abandoned`. Those three stops can also move to `abandoned`. The other open stops take that same edge and are not drawn. `abandoned` has no exit.
+
+```mermaid
+stateDiagram-v2
+  [*] --> phase
+  phase --> timeout
+  phase --> killed
+  phase --> needs_human
+  phase --> abandoned
+  timeout --> abandoned
+  killed --> abandoned
+  needs_human --> abandoned
+  abandoned --> [*]
+```
+
+`factory run` treats a latest `abandoned` run like `refused` or `breach` and plans a new run. `factory resume` refuses it as `run_not_resumable`.
 
 ## Writers
 
-`insertRun`, `updateRunStatus`, `updateRunBaseCommit`, `updateRunCap`, `upsertStep`, `appendEvent`, `appendCheckRows`, `appendProcess`, `endProcess`, `appendApproval`, `appendShadowVerdict`, `appendOutcome` and `close()`. A missing `run_id` is taken from `deps.newId('run')`. A missing timestamp is `deps.toIso(deps.now())`; the event log never reads the clock itself. `factory outcome` calls `appendOutcome` for the latest ended run of the ticket in the current checkout. `reason`, when that command writes it, is `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. `accepted` may omit it.
+`insertRun`, `updateRunStatus`, `updateRunBaseCommit`, `updateRunCap`, `upsertStep`, `appendEvent`, `appendCheckRows`, `appendProcess`, `endProcess`, `appendApproval`, `appendShadowVerdict`, `appendOutcome` and `close()`. A missing `run_id` is taken from `deps.newId('run')`. A missing timestamp is `deps.toIso(deps.now())`; the event log never reads the clock itself. `factory outcome` calls `appendOutcome` for the latest ended run of the ticket in the current checkout. `factory abandon` calls it for the open run it ends, with outcome `abandoned` and reason `superseded` when `--reason` is omitted. `reason`, when that command writes it, is `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. `accepted` may omit it.
 
 Every input is validated with a Zod schema before anything is written. Unknown fields are refused rather than dropped.
 
-Known product event types (`worktree_created`, `worktree_removed`, `worktree_install`, `run_status`, `loop`, `run_stop`, `draft_pr`, `ticket_check`, `retention_cleaned`, `resumed`, `killed`, `preflight`, `write_scope`, `route`, `plan_contract`, `frozen_tests`, `gate`, `verifier`, `review`, `usage`) also validate `payload` against a per-type schema in `src/event-log/payloads.ts`. A mismatch is refused as `event_invalid` and nothing is written. Other types still store any JSON-serialisable `payload`. Readers use `readPayload(row, type)` so a present but malformed payload becomes `event_payload_invalid` instead of a raw `SyntaxError` or `TypeError`. A missing `payload_json` is still treated as “no value” by the callers that check for a string first.
+Known product event types (`worktree_created`, `worktree_removed`, `worktree_install`, `run_status`, `loop`, `run_stop`, `draft_pr`, `ticket_check`, `retention_cleaned`, `resumed`, `killed`, `abandoned`, `preflight`, `write_scope`, `route`, `plan_contract`, `frozen_tests`, `gate`, `verifier`, `review`, `usage`) also validate `payload` against a per-type schema in `src/event-log/payloads.ts`. A mismatch is refused as `event_invalid` and nothing is written. Other types still store any JSON-serialisable `payload`. Readers use `readPayload(row, type)` so a present but malformed payload becomes `event_payload_invalid` instead of a raw `SyntaxError` or `TypeError`. A missing `payload_json` is still treated as “no value” by the callers that check for a string first.
 
-`frozen_tests` has status `ok` and payload `{ files: [{ path, sha256 }] }`, written once when `frozen-tests.json` is first saved. `gate` has status `ok` or `failed` and payload `{ command, exit_code, timed_out, log_path }` in that key order. One check row is stored on it, item `gates.<name>`, note `exit <code>` or `timeout after <ms> ms`. `verifier` has status `ok` or `failed` and payload `{ verifier, status }` in that key order. `verifier` is `plan_conformance` or `ac_check`. `status` is `pass`, `fail` or `inspected_nothing`. Its check rows use that verifier name as the gate column. `review` has status `ok` or `failed` and payload `{ verdict, outcome, problems }` in that key order. `verdict` and `outcome` are `approve` or `changes_requested`. `problems` is the inconsistency lines. Its check rows use gate `review` and item `ac-<n>`. A `loop` payload's `kind` is `fix`, `verify_fail`, `revision` or `review`. `draft_pr` is appended when the draft pull request opens, payload `{ number, url }` in that key order. A failed commit, push, or open appends no `draft_pr`. `resumed` payload keys are `from`, `step`, `base_commit`, `cap_usd_effective`, `processes`, `minutes_added`, in that order. `minutes_added` is a whole number of minutes above zero, or `null` when that resume did not grant minutes. A row written before that key existed omits it.
+`frozen_tests` has status `ok` and payload `{ files: [{ path, sha256 }] }`, written once when `frozen-tests.json` is first saved. `gate` has status `ok` or `failed` and payload `{ command, exit_code, timed_out, log_path }` in that key order. One check row is stored on it, item `gates.<name>`, note `exit <code>` or `timeout after <ms> ms`. `verifier` has status `ok` or `failed` and payload `{ verifier, status }` in that key order. `verifier` is `plan_conformance` or `ac_check`. `status` is `pass`, `fail` or `inspected_nothing`. Its check rows use that verifier name as the gate column. `review` has status `ok` or `failed` and payload `{ verdict, outcome, problems }` in that key order. `verdict` and `outcome` are `approve` or `changes_requested`. `problems` is the inconsistency lines. Its check rows use gate `review` and item `ac-<n>`. A `loop` payload's `kind` is `fix`, `verify_fail`, `revision` or `review`. `draft_pr` is appended when the draft pull request opens, payload `{ number, url }` in that key order. A failed commit, push, or open appends no `draft_pr`. `abandoned` payload is `{ processes }`, the same shape as `killed`. `resumed` payload keys are `from`, `step`, `base_commit`, `cap_usd_effective`, `processes`, `minutes_added`, in that order. `minutes_added` is a whole number of minutes above zero, or `null` when that resume did not grant minutes. A row written before that key existed omits it.
 
 ## Preflight event
 
@@ -85,10 +102,10 @@ The `preflight` library appends one event of type `preflight` to a run in `prefl
 
 ```sql
 CREATE UNIQUE INDEX runs_one_active ON runs (repo, ticket)
-  WHERE status NOT IN ('passed', 'refused', 'breach');
+  WHERE status NOT IN ('passed', 'refused', 'breach', 'abandoned');
 ```
 
-`passed`, `refused` and `breach` are the non-resumable statuses. A run in any other status, including `needs_human`, `killed` and `interrupted`, still holds the slot. A second run for the same repo and ticket is refused as `run_already_active`. Two runs for the same ticket in different repos are allowed. This is the database half of the one-run rule; marking dead runs as interrupted and path-overlap checks come later.
+`passed`, `refused`, `breach` and `abandoned` are the non-resumable statuses. A run in any other status, including `needs_human`, `killed` and `interrupted`, still holds the slot. A second run for the same repo and ticket is refused as `run_already_active`. Two runs for the same ticket in different repos are allowed. This is the database half of the one-run rule; marking dead runs as interrupted and path-overlap checks come later.
 
 ## Redaction
 

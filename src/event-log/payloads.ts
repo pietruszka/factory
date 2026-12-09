@@ -66,6 +66,9 @@ export const EVENT_PAYLOAD_SCHEMAS = {
   killed: z.strictObject({
     processes: z.array(processEntry),
   }),
+  abandoned: z.strictObject({
+    processes: z.array(processEntry),
+  }),
   preflight: z.strictObject({
     ok: z.boolean(),
     checks: z.array(z.string()),

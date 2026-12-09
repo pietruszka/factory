@@ -198,7 +198,7 @@ const latestSessionId = ({ reader }: RunStateContext, runId: string, spec: StepS
 /**
  * Continues a stopped run of `repo` and `ticket` from its checkpoints, in its existing worktree.
  *
- * Refused (exit 2) before anything is changed: no such run, a run that is `passed`, `refused` or `breach`,
+ * Refused (exit 2) before anything is changed: no such run, a run that is `passed`, `refused`, `breach` or `abandoned`,
  * an unknown `from`, a `from` in a phase the run already left, a missing worktree, a missing approval, or a
  * run whose spend already reaches its dollar cap (unless `capIncrementUsd` lifts it), a `timeout` run resumed
  * without `minutesIncrement` (`minutes_required`; `capIncrementUsd` does not count), and a `minutesIncrement`

@@ -17,7 +17,7 @@ export const LANE_LABEL = {
 const LIVE = new Set<RunStatus>(['preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr']);
 const STOPPED = new Set<RunStatus>(['budget', 'timeout', 'cost_missing', 'cannot_reproduce', 'config_drift', 'killed', 'interrupted', 'breach']);
 const AMBER = new Set<RunStatus>(['budget', 'timeout', 'cost_missing', 'cannot_reproduce', 'config_drift']);
-const NEUTRAL = new Set<RunStatus>(['refused', 'killed', 'interrupted']);
+const NEUTRAL = new Set<RunStatus>(['refused', 'killed', 'interrupted', 'abandoned']);
 const COST_LABELS = ['reported + est.', 'reported', 'est.'] as const;
 
 export const STATUS_CHIPS = [

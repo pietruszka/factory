@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** The schema version this build writes. Bump it together with a new entry in migrations.ts. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** Phase names, the terminal `passed`, and the stop names of the run state machine. */
 export const RUN_STATUSES = [
@@ -25,6 +25,7 @@ export const RUN_STATUSES = [
   'breach',
   'killed',
   'interrupted',
+  'abandoned',
 ] as const;
 
 /** Happy-path order. A run that finishes the last phase is `passed`. The live page imports this list. */
@@ -46,9 +47,9 @@ export function isPhase(status: string | null): boolean {
 
 /**
  * Statuses a run cannot be resumed from. Every other status still occupies the one active slot
- * of its repo and ticket. The `runs_one_active` index in migrations.ts lists the same three.
+ * of its repo and ticket. The `runs_one_active` index in migrations.ts lists the same four.
  */
-export const NON_RESUMABLE_RUN_STATUSES = ['passed', 'refused', 'breach'] as const;
+export const NON_RESUMABLE_RUN_STATUSES = ['passed', 'refused', 'breach', 'abandoned'] as const;
 
 const STEP_STATUSES = ['pending', 'running', 'done', 'failed'] as const;
 

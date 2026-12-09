@@ -13,7 +13,7 @@ A run is always in exactly one status. This page covers the code that moves it b
 
 - **Phases**, in happy-path order: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`.
 - **Done**: `passed`.
-- **Stop statuses**: `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`.
+- **Stop statuses**: `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`, `abandoned`.
 
 A run ends when it is `passed` or in a stop status. It is never left in a phase when a driver returns.
 
@@ -25,8 +25,8 @@ A run ends when it is `passed` or in a stop status. It is never left in a phase 
 | --- | --- |
 | A phase | The next phase in the order above, or any stop status. `awaiting_approval` may also move back to `planning` (a revision); `building` may not. |
 | `opening_pr` | `passed`, but only when `canPassFromReport` is true (below). |
-| A stop status other than `refused` and `breach` | The phase the run left (library continue). |
-| `passed`, `refused`, `breach` | Nothing. These are not resumable. |
+| A stop status other than `refused`, `breach` and `abandoned` | The phase the run left (library continue), or `abandoned`. |
+| `passed`, `refused`, `breach`, `abandoned` | Nothing. These are not resumable. |
 
 - Moving to the status the run already has is a no-op: no write and no history entry.
 - An illegal move is a `FactoryError` with code `illegal_transition`, exit 2, and a next action that lists the legal targets. The stored status is unchanged.
@@ -64,7 +64,7 @@ With the optional `cost` argument, `runSteps` also records usage, enforces the d
 
 ## One active run
 
-`startRun(context, runInput)` inserts the run in `preflight` through the `runs_one_active` index. While another run of the same repo and ticket is not `passed`, `refused` or `breach`, the insert is refused as `run_already_active` (exit 2); its next action names `factory status` and `factory resume <ticket>`. No second run row is written.
+`startRun(context, runInput)` inserts the run in `preflight` through the `runs_one_active` index. While another run of the same repo and ticket is not `passed`, `refused`, `breach` or `abandoned`, the insert is refused as `run_already_active` (exit 2); its next action names `factory status` and `factory resume <ticket>`. No second run row is written.
 
 ## Continue and resume
 

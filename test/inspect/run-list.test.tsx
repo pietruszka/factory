@@ -23,6 +23,7 @@ import { createFakeDeps } from '../support/fake-deps';
 import { mockRunDetail, mockRunList, server as mockServer } from '../support/msw';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
 import { text } from '../support/text';
+import { matchesStatus } from '../../ui/views/run-list/display';
 import { routes } from '../../ui/routes';
 import { darkTheme, lightTheme } from '../../ui/theme.css';
 
@@ -51,6 +52,7 @@ const VARIANTS: Record<(typeof RUN_STATUSES)[number], string> = {
   refused: 'neutral',
   killed: 'neutral',
   interrupted: 'neutral',
+  abandoned: 'neutral',
 };
 
 const LANE_PENDING = {
@@ -329,6 +331,7 @@ test('breach badge is solid and passed badge is ok', async () => {
     expect(badge.getAttribute('data-variant')).toBe(VARIANTS[status]);
     expect(text(`run-list.card.T-${status}.status`)).toBe(status);
   }
+  expect(matchesStatus('abandoned', 'active')).toBe(false);
 });
 
 test('request summary comes from ticket.json', async () => {
@@ -462,7 +465,7 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
       host: '127.0.0.1',
       port,
       factory_version: '0.1.0',
-      db_schema_version: 1,
+      db_schema_version: 2,
       poll_interval_ms: 1000,
     },
   });

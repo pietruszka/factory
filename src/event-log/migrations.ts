@@ -142,6 +142,45 @@ CREATE TABLE outcomes (
 ${appendOnlyTriggers}
 `,
   },
+  {
+    version: 2,
+    sql: `
+CREATE TABLE runs_new (
+  run_id TEXT PRIMARY KEY,
+  repo TEXT NOT NULL,
+  ticket TEXT NOT NULL,
+  flow TEXT NOT NULL,
+  tier TEXT,
+  status TEXT NOT NULL CHECK (status IN (
+    'preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing',
+    'opening_pr', 'awaiting_approval', 'passed', 'refused', 'config_drift', 'needs_human',
+    'cannot_reproduce', 'budget', 'timeout', 'cost_missing', 'breach', 'killed', 'interrupted',
+    'abandoned'
+  )),
+  base_commit TEXT NOT NULL,
+  config_hash TEXT NOT NULL,
+  factory_version TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  cap_usd_effective REAL
+);
+
+INSERT INTO runs_new (
+  run_id, repo, ticket, flow, tier, status, base_commit, config_hash,
+  factory_version, started_at, ended_at, cap_usd_effective
+)
+SELECT
+  run_id, repo, ticket, flow, tier, status, base_commit, config_hash,
+  factory_version, started_at, ended_at, cap_usd_effective
+FROM runs;
+
+DROP TABLE runs;
+ALTER TABLE runs_new RENAME TO runs;
+
+CREATE UNIQUE INDEX runs_one_active ON runs (repo, ticket)
+  WHERE status NOT IN ('passed', 'refused', 'breach', 'abandoned');
+`,
+  },
 ];
 
 /** The version recorded in `meta`; 0 when there is no `meta` table or no `schema_version` row. */
@@ -179,6 +218,10 @@ export function migrate(db: DatabaseSync, factoryVersion: string): number {
     db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('factory_version_created', ?)").run(
       factoryVersion,
     );
+    const violation = db.prepare('PRAGMA foreign_key_check').get();
+    if (violation !== undefined) {
+      throw new Error(`foreign key violation in ${String(violation.table)} rowid ${String(violation.rowid)}`);
+    }
   });
   return SCHEMA_VERSION;
 }

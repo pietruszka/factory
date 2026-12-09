@@ -283,7 +283,7 @@ describe('factory status is read-only and needs no preflight, CLI or network', (
 
   test('a database with an older schema is refused as db_schema_older and nothing is written', () => refusedForSchema(0));
 
-  test('a database with a newer schema is refused as db_schema_newer and nothing is written', () => refusedForSchema(2));
+  test('a database with a newer schema is refused as db_schema_newer and nothing is written', () => refusedForSchema(3));
 });
 
 describe('factory status usage', () => {

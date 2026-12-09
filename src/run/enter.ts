@@ -315,8 +315,8 @@ async function buildApproved(options: EnterTicketOptions, found: FoundRun, reade
 }
 
 /**
- * The one entry for a ticket. `plan` always plans. `run` plans when there is no run (or the last one is `refused`
- * or `breach`), builds an `awaiting_approval` run once its approval, ticket and preflight gates pass, names the
+ * The one entry for a ticket. `plan` always plans. `run` plans when there is no run (or the last one is `refused`,
+ * `breach` or `abandoned`), builds an `awaiting_approval` run once its approval, ticket and preflight gates pass, names the
  * draft PR of a `passed` run, and sends any other open run to `factory resume`.
  */
 export async function enterTicket(options: EnterTicketOptions) {
@@ -326,7 +326,9 @@ export async function enterTicket(options: EnterTicketOptions) {
   const reader = openEventLogReadOnly({ env });
   try {
     const found = findLatestRun(reader, repo, ticket);
-    if (found === undefined || found.status === 'refused' || found.status === 'breach') return await planTicket(options);
+    if (found === undefined || found.status === 'refused' || found.status === 'breach' || found.status === 'abandoned') {
+      return await planTicket(options);
+    }
     const { runId, status } = found;
     if (status === 'passed') {
       throw refused({
