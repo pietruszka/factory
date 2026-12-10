@@ -1,6 +1,8 @@
+import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { upgrade } from '../../src/event-log/migrations.js';
 import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
 import { SCHEMA_VERSION } from '../../src/event-log/schema.js';
 import { createFakeDeps } from '../support/fake-deps.js';
@@ -35,6 +37,12 @@ function openWritable(sb: EventLogSandbox) {
 
 function openReadOnly(sb: EventLogSandbox) {
   return track(openEventLogReadOnly({ env: sb.env }));
+}
+
+/** A second connection for `upgrade`, closed by the caller. */
+function openUpgradeDb(path: string) {
+  const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
+  return new DatabaseSync(path);
 }
 
 function schemaVersionOf(dbPath: string): string | undefined {
@@ -247,7 +255,7 @@ INSERT INTO events (run_id, type, started_at) VALUES ('run-1', 'kept', '2026-01-
     ]);
   });
 
-  test('a version 1 file whose events row names a missing run is refused and stays at version 1', () => {
+  test('a version 1 file whose events row names a missing run upgrades and names that row', () => {
     const sb = eventLogSandbox();
     mkdirSync(sb.home, { recursive: true });
     const raw = openRaw(sb.dbPath);
@@ -289,13 +297,44 @@ INSERT INTO events (run_id, type, started_at) VALUES ('missing', 'kept', '2026-0
 `);
     raw.close();
 
-    const error = errorFields(thrownBy(() => openEventLog({ env: sb.env, deps: createFakeDeps() })));
+    const log = openWritable(sb);
 
-    expect(error.message).toContain('foreign key');
+    expect(log.upgradeWarnings).toEqual(['Warning: foreign key violation already present: events rowid 1']);
+    expect(schemaVersionOf(sb.dbPath)).toBe('2');
+    const reader = openReadOnly(sb);
+    expect(reader.query("SELECT run_id FROM events WHERE run_id = 'missing'")).toEqual([{ run_id: 'missing' }]);
+  });
+
+  test('a batch that inserts an orphan events row rolls back and leaves the file at version 1', () => {
+    const sb = eventLogSandbox();
+    const created = openWritable(sb);
+    created.insertRun(runInput());
+    created.close();
+    const db = openUpgradeDb(sb.dbPath);
+    try {
+      db.exec('PRAGMA busy_timeout = 5000');
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      db.prepare("UPDATE meta SET value = '1' WHERE key = 'schema_version'").run();
+      db.exec('PRAGMA foreign_keys = OFF');
+      expect(() =>
+        upgrade(
+          db,
+          [
+            {
+              version: 2,
+              sql: "INSERT INTO events (run_id, type, started_at) VALUES ('missing', 'bad', '2026-01-01T00:00:00.000Z')",
+            },
+          ],
+          '0.0.0-test',
+        ),
+      ).toThrow(/foreign key violation in events rowid/);
+    } finally {
+      db.close();
+    }
+
     expect(schemaVersionOf(sb.dbPath)).toBe('1');
-    const after = openRaw(sb.dbPath);
-    expect(() => after.exec("UPDATE runs SET status = 'abandoned' WHERE run_id = 'run-1'")).toThrow();
-    after.close();
+    const after = openRaw(sb.dbPath, { readOnly: true });
+    expect(after.prepare("SELECT run_id FROM events WHERE run_id = 'missing'").all()).toEqual([]);
   });
 
   test('a non-SQLite file at the db path is refused as db_unreadable, exit code 4, with a next action', () => {

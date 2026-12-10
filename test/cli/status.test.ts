@@ -9,8 +9,10 @@ import {
   cleanupStatusTest,
   DAY,
   HOUR,
+  iso,
   linesWith,
   MINUTE,
+  NOW,
   pointEnvAt,
   prependToPath,
   seedThreeRuns,
@@ -284,6 +286,43 @@ describe('factory status is read-only and needs no preflight, CLI or network', (
   test('a database with an older schema is refused as db_schema_older and nothing is written', () => refusedForSchema(0));
 
   test('a database with a newer schema is refused as db_schema_newer and nothing is written', () => refusedForSchema(3));
+
+  test('factory status FE-123 on a breach or abandoned run never prints factory approve', async () => {
+    const route = {
+      flow: 'A',
+      tier: 'T1',
+      size: 'S',
+      clarity: 'clear',
+      ui_involvement: 'none',
+      contract_need: 'none',
+      rule: 'risk',
+      decision: 'accept',
+      reason: 'example',
+      next: 'factory approve FE-123',
+      paths: [] as string[],
+    };
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-breach', ticket: 'FE-123', status: 'breach', lastEventAgoMs: HOUR });
+    fx.log.appendEvent({ run_id: 'run-breach', type: 'route', started_at: iso(NOW), payload: route });
+    fx.addRun({ runId: 'run-abandoned', ticket: 'FE-123', status: 'abandoned', lastEventAgoMs: 2 * HOUR });
+    fx.log.appendEvent({ run_id: 'run-abandoned', type: 'route', started_at: iso(NOW - HOUR), payload: route });
+
+    const ended = await statusCli(fx, ['FE-123']);
+
+    expect(ended.exitCode, ended.stderr).toBe(0);
+    expect(ended.stdout).not.toContain('factory approve');
+    expect(ended.stdout).toContain('FE-123  breach  rule: risk\nNext: factory run FE-123');
+    expect(ended.stdout).toContain('FE-123  abandoned  rule: risk\nNext: factory run FE-123');
+
+    const passed = statusFixture();
+    passed.addRun({ runId: 'run-passed', ticket: 'FE-123', status: 'passed', lastEventAgoMs: HOUR });
+    passed.log.appendEvent({ run_id: 'run-passed', type: 'route', started_at: iso(NOW), payload: route });
+
+    const done = await statusCli(passed, ['FE-123']);
+
+    expect(done.exitCode, done.stderr).toBe(0);
+    expect(done.stdout).not.toContain('Next:');
+  });
 });
 
 describe('factory status usage', () => {
