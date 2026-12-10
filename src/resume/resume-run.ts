@@ -131,7 +131,7 @@ function capAfter(options: ResumeRunOptions, runId: string): number | undefined 
       code: 'cap_reached',
       message: `Run ${runId} has spent ${formatUsd(spent)} and its dollar cap is ${formatUsd(raised)}${capIncrementUsd === undefined ? '' : ` after adding ${formatUsd(capIncrementUsd)}`}, so it would stop at once. Nothing was started.`,
       where: 'cap_usd_effective',
-      next: `Raise the cap explicitly, for example: factory resume ${ticket} --cap +$${Math.ceil(spent - raised) + 1}.`,
+      next: `Raise the cap explicitly, for example: factory resume ${ticket} --cap '+$${Math.ceil(spent - raised) + 1}'.`,
     });
   }
   return capIncrementUsd === undefined ? undefined : raised;

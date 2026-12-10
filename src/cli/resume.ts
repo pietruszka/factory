@@ -46,7 +46,7 @@ function parseCap(value: string): number {
       code: 'cap_invalid',
       message: `The --cap value "${value}" is not a plus sign and a dollar amount.`,
       where: '--cap',
-      next: 'Pass an increment such as --cap "+$2" (quote it, because $ is special in a shell).',
+      next: "Pass an increment such as --cap '+$2' (quote it, because $ is special in a shell).",
     });
   }
   return Number(amount);
