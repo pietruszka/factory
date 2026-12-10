@@ -114,7 +114,8 @@ A file that holds only a `models:` section, as `factory dev-init` writes it, is 
 | `gates.lint`, `gates.typecheck`, `gates.test` | string | none | Required in the merged result. |
 | `gates.build` | string | none | Optional. |
 | `gates.e2e` | string or `null` | none | Optional. |
-| `protected_globs`, `forbidden_globs`, `snapshot_ignore`, `pr_labels` | list of strings | `[]` | |
+| `protected_globs`, `forbidden_globs`, `pr_labels` | list of strings | `[]` | |
+| `snapshot_ignore` | list of strings | `node_modules/**`, then any repo entries that are not already that glob | |
 | `role_write_globs.<role>` | list of strings | `{}` | Roles are `planner`, `builder`, `reviewer`, `visionJudge`. |
 | `risk_tiers.<tier>` | list of strings | `{}` | |
 | `ui.dev_server`, `ui.url`, `ui.port`, `ui.viewports` | string, http(s) URL, integer 1..65535, list of `{ name, width, height }` | none | `ui` is optional. When set, all four keys are required. |
@@ -155,7 +156,8 @@ The values are read only by `resolveSecret`; see [Ports](/reference/ports#secret
 Order: defaults, then the global file, then the repo file, then validation, then the hash.
 
 - Objects (`caps`, `ui`, `gates`, `risk_tiers`, `role_write_globs`, `secrets`, `rate_table`, `inspector`, `dev_harness`, `models`) merge key by key. The repo file wins.
-- Lists (`protected_globs`, `forbidden_globs`, `snapshot_ignore`, `timing_sensitive_globs`, `pr_labels`, `ui.viewports`) are replaced as a whole when the repo file sets them. They are never appended.
+- Lists (`protected_globs`, `forbidden_globs`, `timing_sensitive_globs`, `pr_labels`, `ui.viewports`) are replaced as a whole when the repo file sets them. They are never appended.
+- `snapshot_ignore` is replaced the same way, and then `node_modules/**` is put first. Entries already equal to that glob are not repeated. A repo list cannot turn it off. An omitted key is `["node_modules/**"]`. A repo list `["dist/**"]` becomes `["node_modules/**", "dist/**"]`.
 - `null` in the repo file replaces a global value (for example `gates.e2e: null`).
 
 Each file is also validated on its own, so a bad value in the global file is refused even when the repo file overrides it.
