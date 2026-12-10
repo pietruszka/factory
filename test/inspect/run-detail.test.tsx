@@ -2,11 +2,15 @@
 import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render, screen } from '@testing-library/react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect';
+import { runFolderPath } from '../../src/run-folder/path';
+import { approvalHash } from '../../src/run-folder/progress';
 import { openEventLog, type EventLog } from '../../src/event-log/open';
 import type { RunInput } from '../../src/event-log/schema';
 import { createFakeProcessTable, type FakeProcessTable } from '../../src/ports/process-table';
@@ -143,10 +147,26 @@ test('fix loops text is 1 / 2', async () => {
   expect(await see('run-detail.header.fix-loops')).toBe('1 / 2');
 });
 
-test('awaiting approval shows plan hash abc123', async () => {
+const PLAN = '# Plan\n\nExample plan.\n';
+
+function writePlan(sb: EventLogSandbox, ticket: string): string {
+  const folder = runFolderPath(sb.env, 'example-frontend', ticket);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'plan.md'), PLAN);
+  return approvalHash(PLAN);
+}
+
+test('awaiting approval shows plan hash abc123 and not an approved line when the hash does not match', async () => {
   const sb = home();
   const log = openLog(sb);
   insertRun(log, { run_id: 'run-wait', ticket: 'FE-205', status: 'awaiting_approval', ended_at: undefined });
+  log.appendEvent({
+    run_id: 'run-wait',
+    type: 'run_status',
+    started_at: '2026-12-01T00:01:00.000Z',
+    status: 'awaiting_approval',
+    payload: { from: 'planning', to: 'awaiting_approval' },
+  });
   log.appendApproval({ run_id: 'run-wait', plan_hash: 'abc123', approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
   log.close();
   const port = await start(createFakeProcessTable());
@@ -154,6 +174,33 @@ test('awaiting approval shows plan hash abc123', async () => {
   expect(events.events.map((event) => event.type)).not.toContain('approval');
   await show('/runs/run-wait', port);
   expect(await see('run-detail.header.plan-hash')).toBe('abc123');
+  expect(screen.queryByTestId('run-detail.header.approved')).toBeNull();
+  expect(await see('run-detail.timeline.band')).toBe('awaiting approval');
+});
+
+test('a matching approval shows approved and the next command factory run FE-123', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-approved', ticket: 'FE-123', status: 'awaiting_approval', ended_at: undefined });
+  log.appendEvent({
+    run_id: 'run-approved',
+    type: 'run_status',
+    started_at: '2026-12-01T00:01:00.000Z',
+    status: 'awaiting_approval',
+    payload: { from: 'planning', to: 'awaiting_approval' },
+  });
+  log.appendApproval({
+    run_id: 'run-approved',
+    plan_hash: writePlan(sb, 'FE-123'),
+    approver: 'operator',
+    client: 'cli',
+    approved_at: '2026-12-01T00:05:12.000Z',
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-approved', port);
+  expect(await see('run-detail.header.approved')).toBe('approved \u00b7 next: factory run FE-123');
+  expect(await see('run-detail.timeline.band')).toBe('awaiting approval 4m 12s');
 });
 
 test('a passed run with plan hash abc123 does not show it', async () => {
