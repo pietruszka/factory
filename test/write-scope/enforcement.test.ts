@@ -2,6 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { loadConfig } from '../../src/config/load.js';
 import { transition } from '../../src/run-state/transition.js';
 import { cleanupRunStateTest, PHASE_ORDER } from '../support/run-state.js';
 import { errorFields, thrownBy } from '../support/event-log.js';
@@ -30,6 +31,22 @@ describe('a role that writes outside its scope fails as a breach', () => {
     expect(readFileSync(join(scope.worktree, 'src/app.ts'), 'utf8')).toBe(APP_TS);
     expect(dirtyPaths(scope)).toBe('');
     expect(git(scope.worktree, 'rev-parse', 'HEAD')).toBe(scope.baseCommit);
+  });
+
+  test('a planner that writes under node_modules is not a breach when the repo sets no snapshot_ignore', async () => {
+    const scope = writeScopeFixture();
+    const loaded = loadConfig({ env: scope.env, repoPath: scope.state.fx.repo.path, originUrl: null });
+    expect(loaded.config.snapshot_ignore).toEqual(['node_modules/**']);
+
+    const outcome = await scope.runScoped('scope-node-modules', 'planner', {
+      protected_globs: loaded.config.protected_globs,
+      role_write_globs: loaded.config.role_write_globs,
+      snapshot_ignore: loaded.config.snapshot_ignore,
+    });
+
+    expect(outcome.status).toBe('building');
+    expect(scope.writeScopeEvents().flatMap((event) => event.rows)).toEqual([]);
+    expect(existsSync(join(scope.worktree, 'node_modules', 'example', 'index.js'))).toBe(true);
   });
 
   test('a planner that writes plan.md in the worktree is not a breach', async () => {

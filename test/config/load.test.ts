@@ -145,7 +145,7 @@ describe('loadConfig required fields', () => {
       forbidden_globs: ['**/.env*'],
       role_write_globs: { builder: ['src/**', 'test/**'] },
       risk_tiers: { high: ['src/auth/**'] },
-      snapshot_ignore: ['**/*.map'],
+      snapshot_ignore: ['node_modules/**', '**/*.map'],
       pr_labels: ['factory'],
       ui: {
         dev_server: 'pnpm dev',
@@ -166,6 +166,16 @@ describe('loadConfig required fields', () => {
         H: { usd: 3, minutes: 25, fix_loops: 2 },
       },
     });
+  });
+
+  test('an omitted snapshot_ignore is node_modules/** and a repo list keeps its globs after that', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+    box.writeRepo(repoText());
+    expect(load(box).config.snapshot_ignore).toEqual(['node_modules/**']);
+
+    box.writeRepo(repoText('snapshot_ignore: ["dist/**"]'));
+    expect(load(box).config.snapshot_ignore).toEqual(['node_modules/**', 'dist/**']);
   });
 
   test('unset caps become the default caps', () => {

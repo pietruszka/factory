@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
@@ -8,6 +10,8 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { isKnownEventType, readPayload } from '../event-log/payloads.js';
 import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
+import { runFolderPath } from '../run-folder/path.js';
+import { approvalHash } from '../run-folder/progress.js';
 import { laneOf, type Lane } from './lanes.js';
 import { countFixLoops } from './fix-loops.js';
 import type { ProcessTable } from '../ports/process-table.js';
@@ -123,6 +127,8 @@ interface RunDetail extends RunSummary {
   duration: string;
   approval_wait: string | null;
   approval_from: string | null;
+  approved_line: string | null;
+  approval_ended_at: string | null;
   totals: UsageJson;
   marks: MarkJson[];
   steps: StepJson[];
@@ -267,6 +273,27 @@ function durationOf(status: string | null, startedAt: string | null, endedAt: st
   if (endedAt !== null) return formatSpan(startedAt, endedAt);
   if (status !== null && isPhase(status)) return formatSpan(startedAt, nowIso);
   return formatSpan(startedAt, null);
+}
+
+/** The latest approval whose hash is the current plan.md, or none when the file or a match is missing. */
+function matchingApproval(
+  env: NodeJS.ProcessEnv,
+  repo: string | null,
+  ticket: string | null,
+  approvals: readonly ApprovalJson[],
+) {
+  if (repo === null || ticket === null) return { line: null, endedAt: null };
+  let markdown: string;
+  try {
+    markdown = readFileSync(join(runFolderPath(env, repo, ticket), 'plan.md'), 'utf8');
+  } catch {
+    return { line: null, endedAt: null };
+  }
+  const hash = approvalHash(markdown);
+  const matched = approvals.filter((row) => row.plan_hash === hash && row.approved_at !== null);
+  const latest = matched[matched.length - 1];
+  if (latest?.approved_at == null) return { line: null, endedAt: null };
+  return { line: `approved \u00b7 next: factory run ${ticket}`, endedAt: latest.approved_at };
 }
 
 function approvalWait(from: string | null, approvedAt: string | null): string | null {
@@ -568,7 +595,8 @@ export async function readRun(options: {
     'SELECT plan_hash, approver, client, approved_at FROM approvals WHERE run_id = ? ORDER BY id',
     runId,
   ));
-  const approvedAt = approvals.length === 0 ? null : approvals[approvals.length - 1]?.approved_at ?? null;
+  const matched = matchingApproval(env, summary.repo, summary.ticket, approvals);
+  const approvedAt = matched.endedAt;
   const approvedMs = approvedAt === null ? Number.NaN : Date.parse(approvedAt);
   let waitFrom: string | null = null;
   let latestAwaiting: string | null = null;
@@ -642,6 +670,8 @@ export async function readRun(options: {
       duration: durationOf(summary.status, startedAt, endedAt, nowIso),
       approval_wait: approvalWait(waitFrom, approvedAt),
       approval_from: approvedAt === null ? latestAwaiting : waitFrom,
+      approved_line: matched.line,
+      approval_ended_at: matched.endedAt,
       marks,
       cost: costText(costByRun(reader).get(runId)),
       stale: await staleOf(processTable, summary.status, live),

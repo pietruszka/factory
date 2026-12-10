@@ -33,6 +33,8 @@ const runSchema = z.object({
   duration: z.string(),
   approval_wait: z.string().nullable(),
   approval_from: z.string().nullable(),
+  approved_line: z.string().nullable(),
+  approval_ended_at: z.string().nullable(),
   pr: z.object({ number: z.number(), url: z.string().optional() }).nullable(),
   fix_loops: z.object({ count: z.number(), cap: z.number().nullable() }),
   totals: usageSchema,

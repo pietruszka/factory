@@ -74,8 +74,7 @@ function axisOf(run: DetailRun, showBand: boolean): Axis {
   }
   if (end - start < MIN_AXIS_MS) end = start + MIN_AXIS_MS;
   const waitStart = showBand ? finite(run.approval_from) : null;
-  const approved = run.approvals[run.approvals.length - 1];
-  const waitEnd = waitStart === null ? null : run.approval_wait !== null ? finite(approved?.approved_at ?? null) : end;
+  const waitEnd = waitStart === null ? null : run.approval_ended_at !== null ? finite(run.approval_ended_at) : end;
   return { start, end, scale: gapMs === null ? 1 : 1 - HATCH, gapMs, waitStart, waitEnd: waitEnd ?? end };
 }
 
@@ -298,7 +297,7 @@ export function Timeline({ run }: { run: DetailRun }) {
             <span className={endWord}>{terminal.word}</span>
           </div>
         )}
-        {showBand ? <div className={band} data-testid="run-detail.timeline.band" style={{ left: along(bandAt), width: `calc((100% - ${laneGutter}) * ${BAND * axis.scale})` }}>{run.approval_wait === null ? 'awaiting approval' : <>awaiting approval <wbr />{run.approval_wait}</>}</div> : null}
+        {showBand ? <div className={band} data-testid="run-detail.timeline.band" style={{ left: along(bandAt), width: `calc((100% - ${laneGutter}) * ${BAND * axis.scale})` }}>{run.approval_ended_at !== null && run.approval_wait !== null ? <>awaiting approval <wbr />{run.approval_wait}</> : 'awaiting approval'}</div> : null}
         {showBand ? <p className={note} data-testid="run-detail.timeline.axis.note" style={{ left: along(bandAt), width: `calc((100% - ${laneGutter}) * ${BAND * axis.scale})` }}>axis compressed</p> : null}
         <div className={lanes} data-testid="run-detail.timeline.lanes">{laneNodes}</div>
       </div>

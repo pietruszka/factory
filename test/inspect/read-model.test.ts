@@ -453,6 +453,8 @@ describe('inspect read model', () => {
         duration: 'not finished (no end time recorded)',
         approval_wait: null,
         approval_from: null,
+        approved_line: null,
+        approval_ended_at: null,
         marks: [],
         totals: emptyUsage(),
         steps: [

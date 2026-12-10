@@ -17,7 +17,7 @@ A role may only change the worktree files it is allowed to. The factory checks t
 
 ## Ignore list
 
-Paths matching a glob in the merged config's `snapshot_ignore` (default `[]`) are not in the snapshot, so a change there never shows up in a diff. Put build output such as `node_modules/**` or `dist/**` there. Nothing is ignored unless it is listed.
+Paths matching a glob in the merged config's `snapshot_ignore` are not in the snapshot, so a change there never shows up in a diff. The merged list always starts with `node_modules/**`, then any other globs from the repo file. A repo cannot turn that builtin glob off. Add `dist/**` or similar when more build output should be left out.
 
 ## Diff
 
