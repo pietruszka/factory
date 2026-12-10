@@ -38,8 +38,9 @@ export interface RetentionResult {
 }
 
 /**
- * Applies the retention policy to every run in the event log: worktrees more than 7 days after a merge or an
- * abandon (ADR-014), and ticket.json, prompts and evidence more than 30 days after the run ended. Ages come
+ * Applies the retention policy to every run in the event log: worktrees more than 7 days after a merge, an
+ * abandon, or the end of a breach or refused run (ADR-014), and ticket.json, prompts and evidence more than
+ * 30 days after the run ended. Ages come
  * from `deps.now()` against db and code-host timestamps only. Event rows are never deleted.
  *
  * Each run is judged on its own `ended_at`, latest outcome and latest `draft_pr`. A shared run folder (same

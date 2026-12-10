@@ -3,19 +3,20 @@ import { basename, dirname, join } from 'node:path';
 
 import { normaliseOrigin } from '../config/origin.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload, type EventPayload } from '../event-log/payloads.js';
+import { readPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
-import { resolveComparablePath } from '../platform/path-helpers.js';
+import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { PHASES } from '../run-state/transition.js';
 import { draftBranch } from '../run/opening-pr.js';
 import { removeWorktree } from '../worktree/remove.js';
+import { recordedWorktree } from '../worktree/recorded.js';
 import { runGit } from '../worktree/git.js';
 import { realPathInside } from './confine.js';
 import type { ApplyRetentionOptions, RetentionResult, RetentionSkip } from './clean.js';
 
-/** A worktree goes more than this long after the merge or the abandon (ADR-014). */
+/** A worktree goes more than this long after the merge, the abandon, or the end of a breach or refused run (ADR-014). */
 const WORKTREE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The run fields retention reads. */
@@ -38,25 +39,9 @@ const none = (): Outcome => ({ worktrees_removed: [], worktrees_skipped: [] });
 /** True when `time` (ISO-8601) is strictly more than `limitMs` before `now`. Unparseable text is never old. */
 export const isOlderThan = (time: string, now: number, limitMs: number): boolean => now - Date.parse(time) > limitMs;
 
-/** True when `recorded` (from an event payload) names the same folder as `path`, links followed. */
+/** True when `recorded` names the same folder as `path`, links followed. */
 const samePath = (recorded: string, path: string): boolean =>
   resolveComparablePath(recorded) === resolveComparablePath(path);
-
-/** The path of the run's worktree, when it has one that was not removed since. */
-function recordedWorktree(reader: EventLogReadOnly, runId: string): string | undefined {
-  const latest = <T extends 'worktree_created' | 'worktree_removed'>(
-    type: T,
-  ): { id: number; payload: EventPayload<T> } | undefined => {
-    const row = reader.query('SELECT id, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id DESC LIMIT 1', runId, type)[0];
-    if (row === undefined || !jsonText.safeParse(row.payload_json).success) return undefined;
-    return { id: Number(row.id), payload: readPayload(row, type) };
-  };
-  const created = latest('worktree_created');
-  const removed = latest('worktree_removed');
-  if (created === undefined) return undefined;
-  const path = created.payload.path;
-  return removed !== undefined && removed.id > created.id && samePath(removed.payload.path, path) ? undefined : path;
-}
 
 /** `recorded_at` of the run's latest outcome when it is `abandoned`; else undefined. Only the latest outcome counts. */
 function abandonedAt(reader: EventLogReadOnly, runId: string): string | undefined {
@@ -81,12 +66,20 @@ function codeHostRepo(env: NodeJS.ProcessEnv, path: string, fallback: string): s
 }
 
 /**
- * Whether the run's worktree is past its limit: the latest outcome is `abandoned` more than 7 days ago, or the
- * pull request merged more than 7 days ago. Only db and code-host timestamps count; no file time is read.
+ * Whether the run's worktree is past its limit: status is `breach` or `refused` and `ended_at` is more than
+ * 7 days ago, the latest outcome is `abandoned` more than 7 days ago, or the pull request merged more than
+ * 7 days ago. Only db and code-host timestamps count; no file time is read.
  */
 async function worktreeDue(options: ApplyRetentionOptions, run: RetentionRun, path: string): Promise<Verdict> {
   const { reader, deps, codeHost } = options;
   const now = deps.now();
+  if (
+    (run.status === 'breach' || run.status === 'refused') &&
+    run.ended_at !== null &&
+    isOlderThan(run.ended_at, now, WORKTREE_AGE_MS)
+  ) {
+    return { due: true };
+  }
   const abandoned = abandonedAt(reader, run.run_id);
   if (abandoned !== undefined && isOlderThan(abandoned, now, WORKTREE_AGE_MS)) return { due: true };
 
@@ -126,6 +119,21 @@ function checkoutOf(env: NodeJS.ProcessEnv, path: string): { repoPath: string } 
   return existsSync(join(repoPath, '.git')) ? { repoPath } : { missing: `The work-repo checkout ${repoPath} is not there.` };
 }
 
+/**
+ * True when another run's recorded path is strictly inside `path` and that child's `.git` is still there.
+ * shortcut: a parent worktree stays while a recorded path inside it still has .git. The next clean removes the parent. Upgrade if one clean must remove both.
+ */
+function containsRecordedChild(reader: EventLogReadOnly, path: string, runId: string): boolean {
+  const parent = resolveComparablePath(path);
+  for (const row of reader.query('SELECT run_id FROM runs WHERE run_id <> ?', runId)) {
+    const child = recordedWorktree(reader, String(row.run_id));
+    if (child === undefined || !existsSync(join(child, '.git'))) continue;
+    const candidate = resolveComparablePath(child);
+    if (candidate !== parent && isWithinOrSamePath(parent, candidate)) return true;
+  }
+  return false;
+}
+
 /** True when a newer run still has this worktree path and still needs it (a phase, or not past 7 days). */
 async function newerNeedsWorktree(options: ApplyRetentionOptions, path: string, newer: readonly RetentionRun[]): Promise<boolean> {
   for (const other of newer) {
@@ -163,7 +171,9 @@ export async function retainWorktree(options: ApplyRetentionOptions, run: Retent
   const { env, deps, log, reader } = options;
   const path = recordedWorktree(reader, run.run_id);
   if (path === undefined || !existsSync(join(path, '.git'))) return none();
-  if (isActiveRun(run.status) || (await newerNeedsWorktree(options, path, newer))) return none();
+  if (isActiveRun(run.status) || containsRecordedChild(reader, path, run.run_id) || (await newerNeedsWorktree(options, path, newer))) {
+    return none();
+  }
 
   const skip = (reason: string, next: string): Outcome => ({
     worktrees_removed: [],
