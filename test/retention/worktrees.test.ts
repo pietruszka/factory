@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
@@ -17,7 +17,7 @@ function shareWorktree(fx: ReturnType<typeof retentionFixture>, runId: string, p
   });
 }
 
-describe('worktree retention: only a merge or an abandoned outcome starts the 7 days', () => {
+describe('worktree retention: a merge, an abandon, a breach or a refusal starts the 7 days', () => {
   test('a killed or budget run without an abandoned outcome keeps its worktree, however old', async () => {
     const fx = retentionFixture();
     const killed = fx.seed({ runId: 'run-a', ticket: 'FE-201', status: 'killed', endedAgoMs: 40 * DAY });
@@ -298,4 +298,55 @@ describe('worktree retention: removal never leaves the factory worktrees folder'
       expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toEqual([]);
     },
   );
+});
+
+function recordGitFile(fx: ReturnType<typeof retentionFixture>, runId: string, path: string): void {
+  mkdirSync(path, { recursive: true });
+  writeFileSync(join(path, '.git'), 'gitdir: fake\n');
+  fx.log.appendEvent({
+    run_id: runId,
+    type: 'worktree_created',
+    payload: { path, base_commit: fx.repo.baseCommit, mode: 'linked' },
+  });
+}
+
+describe('worktree retention: breach and refused runs', () => {
+  test('factory clean removes a breach or refused worktree 8 days after ended_at and leaves one that ended 1 day ago', async () => {
+    const fx = retentionFixture();
+    const oldBreach = fx.seed({ runId: 'run-a', ticket: 'FE-201', status: 'breach', endedAgoMs: 8 * DAY });
+    const oldRefused = fx.seed({ runId: 'run-b', ticket: 'FE-202', status: 'refused', endedAgoMs: 8 * DAY });
+    const newBreach = fx.seed({ runId: 'run-c', ticket: 'FE-203', status: 'breach', endedAgoMs: DAY });
+    const newRefused = fx.seed({ runId: 'run-d', ticket: 'FE-204', status: 'refused', endedAgoMs: DAY });
+
+    const result = await fx.clean();
+
+    expect(result.worktrees_removed.map((entry) => entry.run_id).sort()).toEqual(['run-a', 'run-b']);
+    expect(existsSync(oldBreach.worktree)).toBe(false);
+    expect(existsSync(oldRefused.worktree)).toBe(false);
+    expect(existsSync(newBreach.worktree)).toBe(true);
+    expect(existsSync(newRefused.worktree)).toBe(true);
+  });
+
+  test('an abandoned parent path is left while a newer recorded path inside it still has .git', async () => {
+    const fx = retentionFixture();
+    const parent = join(fx.worktreesRoot, 'example-frontend', 'FE-123');
+    const child = join(parent, 'run-new');
+    fx.seed({
+      runId: 'run-old',
+      ticket: 'FE-301',
+      status: 'killed',
+      worktree: false,
+      outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }],
+    });
+    recordGitFile(fx, 'run-old', parent);
+    fx.seed({ runId: 'run-new', ticket: 'FE-302', worktree: false, endedAgoMs: DAY });
+    recordGitFile(fx, 'run-new', child);
+
+    const result = await fx.clean();
+
+    expect(existsSync(parent)).toBe(true);
+    expect(existsSync(join(child, '.git'))).toBe(true);
+    expect(result.worktrees_removed).toEqual([]);
+    expect(result.worktrees_skipped).toEqual([]);
+  });
 });

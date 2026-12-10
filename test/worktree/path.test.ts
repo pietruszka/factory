@@ -14,7 +14,7 @@ describe('worktree location', () => {
 
     const path = worktreePath({ HOME: tmp, FACTORY_HOME: home }, 'example-frontend', 'FE-123');
 
-    expect(path).toBe(join(tmp, 'factory-home', 'cache', 'worktrees', 'example-frontend', 'FE-123'));
+    expect(path).toBe(join(tmp, 'factory-home', 'cache', 'worktrees', 'example-frontend', 'FE-123', 'run-1'));
     expect(path.startsWith(join(tmp, '.cache', 'factory'))).toBe(false);
   });
 
@@ -23,7 +23,7 @@ describe('worktree location', () => {
 
     const path = worktreePath({ HOME: tmp }, 'example-frontend', 'FE-123');
 
-    expect(path).toBe(join(tmp, '.cache', 'factory', 'worktrees', 'example-frontend', 'FE-123'));
+    expect(path).toBe(join(tmp, '.cache', 'factory', 'worktrees', 'example-frontend', 'FE-123', 'run-1'));
   });
 
   test('a repo or ticket that contains a slash or .. is refused as worktree_invalid, exit code 2', () => {

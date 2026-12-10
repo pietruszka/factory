@@ -15,7 +15,7 @@ describe('createWorktree location and pinned commit', () => {
 
     const created = createWorktree(fx.options());
 
-    const expected = join(fx.sb.home, 'cache', 'worktrees', 'example-frontend', 'FE-123');
+    const expected = join(fx.sb.home, 'cache', 'worktrees', 'example-frontend', 'FE-123', 'run-1');
     expect(created.path).toBe(expected);
     expect(created.baseCommit).toBe(fx.repo.baseCommit);
     expect(existsSync(join(expected, '.git'))).toBe(true);
