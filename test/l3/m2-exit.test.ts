@@ -531,7 +531,7 @@ describe('one m2 exit pass in its own subhome', () => {
       expect(host.calls.find((call) => call.method === 'push')?.args).toEqual({
         repo: 'example.invalid/sandbox',
         branch: 'factory/APP-1-run_0001',
-        worktree: join(pass.home, 'cache', 'worktrees', 'todo-app', 'APP-1'),
+        worktree: join(pass.home, 'cache', 'worktrees', 'todo-app', 'APP-1', 'run_0001'),
         remote: ORIGIN,
       });
       expect(host.calls.find((call) => call.method === 'openDraftPr')?.args).toMatchObject({

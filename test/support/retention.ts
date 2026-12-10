@@ -153,7 +153,7 @@ export function retentionFixture(): RetentionFixture {
       writeFileSync(join(runFolder, name), content);
     }
 
-    let worktree = base.expectedPath(ticket);
+    let worktree = base.expectedPath(ticket, runId);
     if (options.worktree !== false) {
       const worktreeOptions: Partial<Pick<CreateWorktreeOptions, 'runId' | 'ticket' | 'allowedPaths' | 'mode'>> = {
         runId,

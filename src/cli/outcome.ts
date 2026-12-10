@@ -10,7 +10,7 @@ import { writeReport } from '../run-folder/report.js';
 import { runFolderPath, isSlug } from '../run-folder/path.js';
 import { findLatestRun } from '../run-state/find-run.js';
 import { PHASES } from '../run-state/transition.js';
-import { worktreePath } from '../worktree/path.js';
+import { recordedWorktree } from '../worktree/recorded.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
 
@@ -135,13 +135,18 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
           if (note !== undefined) input.note = note;
           log.appendOutcome(input);
           const hasFolder = existsSync(runFolderPath(env, repo, ticket));
-          if (hasFolder) writeReport({ env, log: reader, runId: run.runId, worktreePath: worktreePath(env, repo, ticket) });
+          const worktree = recordedWorktree(reader, run.runId);
+          if (hasFolder && worktree !== undefined) {
+            writeReport({ env, log: reader, runId: run.runId, worktreePath: worktree });
+          }
           const sentence = `Recorded ${outcome}${reason === undefined ? '' : ` (${reason})`} for ${ticket} (run ${run.runId}).`;
+          const rewrite = !hasFolder
+            ? ' The run folder is gone, so report.md was not rewritten.'
+            : worktree === undefined
+              ? ' No worktree was recorded, so report.md was not rewritten.'
+              : '';
           return {
-            message: prependUpgradeWarnings(
-              log.upgradeWarnings,
-              hasFolder ? sentence : `${sentence} The run folder is gone, so report.md was not rewritten.`,
-            ),
+            message: prependUpgradeWarnings(log.upgradeWarnings, `${sentence}${rewrite}`),
             data: recordedOutcome(reader, run.runId),
             nextCommand: `factory status ${ticket}`,
           };

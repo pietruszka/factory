@@ -10,6 +10,7 @@ import { defaultCommands, lookupCommand } from '../../src/cli/router.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { openEventLogReadOnly } from '../../src/event-log/open.js';
 import { FactoryError } from '../../src/platform/errors.js';
+import { resolveFactoryPaths } from '../../src/platform/paths.js';
 import type { RunCommand } from '../../src/ports/run-command.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import type { StepRequest } from '../../src/worker-runtime/types.js';
@@ -222,7 +223,14 @@ async function planWith(opts: {
     requests,
     checkout,
     runFolder: runFolderPath(process.env, 'todo-app', 'FE-123'),
-    worktree: worktreePath(process.env, 'todo-app', 'FE-123'),
+    worktree: (() => {
+      const data = parseEnvelope(planned).data as { run_id?: string } | undefined;
+      const stored = query(process.env, 'SELECT run_id FROM runs ORDER BY rowid DESC LIMIT 1')[0]?.run_id;
+      const runId = data?.run_id ?? (typeof stored === 'string' ? stored : undefined);
+      return typeof runId === 'string'
+        ? worktreePath(process.env, 'todo-app', 'FE-123', runId)
+        : join(resolveFactoryPaths(process.env).worktreesRoot, 'todo-app', 'FE-123');
+    })(),
   };
 }
 
@@ -252,7 +260,7 @@ describe('factory plan at L3', () => {
 
     const env = process.env;
     const runFolder = runFolderPath(env, 'todo-app', 'FE-123');
-    const worktree = worktreePath(env, 'todo-app', 'FE-123');
+    const worktree = worktreePath(env, 'todo-app', 'FE-123', runId);
     const snapshot = JSON.parse(readFileSync(join(runFolder, 'ticket.json'), 'utf8')) as {
       ticket: { key: string };
       hash: { algorithm: string; digest: string };
@@ -408,7 +416,7 @@ describe('factory plan at L3', () => {
     });
     expect(calls).toEqual([['acli', AUTH_ARGS]]);
     expect(existsSync(runFolderPath(process.env, 'todo-app', 'FE-123'))).toBe(false);
-    expect(existsSync(worktreePath(process.env, 'todo-app', 'FE-123'))).toBe(false);
+    expect(existsSync(worktreePath(process.env, 'todo-app', 'FE-123', 'run-1'))).toBe(false);
     // The ticket is read before the event log opens, so no run row can exist: there is no event log at all.
     expect(existsSync(join(factoryHome, 'factory.db'))).toBe(false);
   });

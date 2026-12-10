@@ -11,7 +11,7 @@ Every `D-`, `P-`, `NFR-` and `ADR-` number cited under `docs/`, `src/` or `AGENT
 | --- | --- | --- |
 | ADR-007 | At most two runs may be active at once. A second is allowed only when its paths cannot overlap the first. There is no queue. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | ADR-010 | The inspector binds `127.0.0.1` only. SSE and websockets are later. | [factory inspect](/reference/inspect) |
-| ADR-014 | A worktree goes 7 days after the merge or the abandon. Large artifacts go 30 days after the run ended. | [Architecture](/architecture), [End-to-end flow](/flow) |
+| ADR-014 | A worktree goes 7 days after the merge, the abandon, or the end of a breach or refused run. Large artifacts go 30 days after the run ended. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | D-6 | Headless image input on Cursor agent is still open. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | D-15 | The private sibling of a factory home is `<home>-private`, next to the home. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | D-17 | The checkout may hold the sample fixture zip and its pack inputs, not an unpacked sample tree. Cited together with D-19. | [Architecture](/architecture), [End-to-end flow](/flow) |

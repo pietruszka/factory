@@ -17,7 +17,7 @@ import { finishStubRun } from '../run-state/stub-pipeline.js';
 import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, phaseToResume, transition } from '../run-state/transition.js';
 import { runGit } from '../worktree/git.js';
-import { worktreePath } from '../worktree/path.js';
+import { recordedWorktree } from '../worktree/recorded.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 
 /** The steps of one phase, in order. */
@@ -155,9 +155,17 @@ function checkMinutes(options: ResumeRunOptions, runId: string): void {
   }
 }
 
-/** The HEAD of the existing worktree. Refuses a worktree that is gone: resume never creates one. */
-function worktreeHead(env: NodeJS.ProcessEnv, repo: string, ticket: string) {
-  const path = worktreePath(env, repo, ticket);
+/** The HEAD of the recorded worktree. Refuses a missing event or a folder that is gone: resume never creates one. */
+function worktreeHead(env: NodeJS.ProcessEnv, reader: ResumeRunOptions['reader'], runId: string, ticket: string) {
+  const path = recordedWorktree(reader, runId);
+  if (path === undefined) {
+    throw refused({
+      code: 'worktree_missing',
+      message: `Run ${runId} of ${ticket} has no recorded worktree. Nothing was started.`,
+      where: runId,
+      next: `Start a run with factory plan ${ticket}.`,
+    });
+  }
   const head = existsSync(path) ? runGit(env, path, ['rev-parse', 'HEAD'], { profile: 'user' }) : undefined;
   if (!head?.ok || head.stdout === '') {
     throw refused({
@@ -265,7 +273,7 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
   }
   const newCap = capAfter(options, runId);
   checkMinutes(options, runId);
-  const worktree = worktreeHead(context.env, repo, ticket);
+  const worktree = worktreeHead(context.env, context.reader, runId, ticket);
 
   // Everything is checked. First stop what the crashed or killed attempt left running.
   const stopped = await stopRunProcesses({ ...context, runId, spawner, processTable });

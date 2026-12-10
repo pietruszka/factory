@@ -16,12 +16,14 @@ function assertWorktreeSlug(kind: string, value: string): void {
 }
 
 /**
- * Pure: `<worktreesRoot>/<repo>/<ticket>` (D-39). Reads env only; creates nothing. Refuses a
- * repo or ticket that is not a slug as `worktree_invalid`, and a path inside Documents, Desktop
- * or Downloads as `protected_folder`.
+ * Pure: `<worktreesRoot>/<repo>/<ticket>/<runId>`. Reads env only; creates nothing. Refuses a
+ * repo, ticket or run id that is not a slug as `worktree_invalid`. A factory home inside
+ * Documents, Desktop or Downloads is refused as `protected_folder` by `resolveFactoryPaths`.
+ * D-39 is the cache root, not this extra segment.
  */
-export function worktreePath(env: NodeJS.ProcessEnv, repo: string, ticket: string): string {
+export function worktreePath(env: NodeJS.ProcessEnv, repo: string, ticket: string, runId: string): string {
   assertWorktreeSlug('repo', repo);
   assertWorktreeSlug('ticket', ticket);
-  return join(resolveFactoryPaths(env).worktreesRoot, repo, ticket);
+  assertWorktreeSlug('run', runId);
+  return join(resolveFactoryPaths(env).worktreesRoot, repo, ticket, runId);
 }

@@ -12,7 +12,7 @@ import { resumeRun, runNotFound, type ResumeRunOptions } from '../resume/resume-
 import { isSlug, runFolderPath } from '../run-folder/path.js';
 import { findLatestRun } from '../run-state/find-run.js';
 import { STUB_BUILD_STEP } from '../run-state/stub-pipeline.js';
-import { worktreePath } from '../worktree/path.js';
+import { recordedWorktree } from '../worktree/recorded.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { runApprove } from './approve.js';
@@ -158,7 +158,7 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
         if (minutesIncrement !== undefined) resumeOptions.minutesIncrement = minutesIncrement;
         const outcome = await resumeRun(resumeOptions);
 
-        const worktree = worktreePath(env, repo, ticket);
+        const worktree = recordedWorktree(reader, outcome.runId) ?? '';
         const runFolder = runFolderPath(env, repo, ticket);
         const commandResult = {
           message: prependUpgradeWarnings(log.upgradeWarnings, [

@@ -10,7 +10,7 @@ import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import { runFolderPath, isSlug } from '../run-folder/path.js';
 import { findOpenRun } from '../run-state/find-run.js';
-import { worktreePath } from '../worktree/path.js';
+import { recordedWorktree } from '../worktree/recorded.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
 
@@ -71,12 +71,14 @@ export const abandonCommand: CommandDef = {
       const spawner = createPosixSpawner({ processTable, deps });
       const result = await abandonRun({ env, deps, log, reader, runId, spawner, processTable, reason, note });
 
-      const worktree = worktreePath(env, repo, ticket);
+      const worktree = recordedWorktree(reader, runId);
       const runFolder = runFolderPath(env, repo, ticket);
       return {
         message: prependUpgradeWarnings(log.upgradeWarnings, [
           `Abandoned ${ticket} (run ${runId}); it was ${result.previousStatus}. Stopped ${result.processes.length} recorded process(es).`,
-          `The worktree was kept at ${worktree}.`,
+          worktree === undefined
+            ? `No worktree was recorded for ${ticket} (run ${runId}).`
+            : `The worktree was kept at ${worktree}.`,
           `Run folder: ${runFolder}`,
         ].join('\n')),
         data: {

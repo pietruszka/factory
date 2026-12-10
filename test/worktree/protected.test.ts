@@ -23,7 +23,7 @@ describe('worktree in a protected folder', () => {
       // Computed: the factory home itself sits inside the protected folder.
       const tmp = makeTempHome();
       const env = { HOME: tmp, FACTORY_HOME: join(tmp, folder, 'factory-home') };
-      expectRefusal(() => worktreePath(env, 'example-frontend', 'FE-123'), ['protected_folder']);
+      expectRefusal(() => worktreePath(env, 'example-frontend', 'FE-123', 'run-1'), ['protected_folder']);
 
       // Configured: the caller passes the path.
       const configured = join(fx.sb.tmp, folder, 'worktrees', 'FE-123');
