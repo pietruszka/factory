@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import { SCHEMA_VERSION } from './schema.js';
 import { inTransaction } from './sql.js';
 
 interface Migration {
