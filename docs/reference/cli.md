@@ -200,7 +200,7 @@ The build then reads the plan and the context pack, checks that the run may star
 cd path/to/example-frontend
 factory resume FE-123
 factory resume FE-123 --from verify
-factory resume FE-123 --cap "+$2"
+factory resume FE-123 --cap '+$2'
 factory resume FE-123 --minutes +15
 ```
 
@@ -209,7 +209,7 @@ factory resume FE-123 --minutes +15
 | Flag | Meaning |
 | --- | --- |
 | `--from <step>` | Run that step and every later step again; earlier done checkpoints are kept. Takes a step id, a phase name, or the short names `plan`, `build`, `gate`, `verify` and `review`. A step in a phase the run already left is refused. |
-| `--cap +$N` | Add N dollars (`+$2`, `+$0.50`) to the run's dollar cap. Quote it, because `$` is special in a shell. Nothing raises the cap automatically. |
+| `--cap +$N` | Add N dollars (`+$2`, `+$0.50`) to the run's dollar cap. Use single quotes, `--cap '+$2'`, because `$` is special in a shell. Nothing raises the cap automatically. |
 | `--minutes +N` | Add N whole minutes above zero (`+15`) to the wall-clock allowance. `--cap +$N` does not add minutes. A `timeout` resume needs this flag. |
 | `--approve` | The same as `factory approve <ticket>`, with the same message and `data`. `--client <name>` goes with it and with nothing else. |
 | `--changes "<text>"` | The same as `factory revise <ticket> --changes "<text>"`. |
@@ -331,10 +331,11 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `reason_required` | 2 | `outcome` other than `accepted` got no `--reason`, or a blank one; nothing was written | pass `--reason` with one of the listed reasons |
 | `run_not_ended` | 2 | `outcome` on a run that is still in a phase; nothing was written | wait until the run has left its phase, then run `factory outcome` again |
 | `run_not_resumable` | 2 | `resume` on a run that is `passed`, `refused`, `breach` or `abandoned`; nothing was started | start a new run for the ticket |
+| `plan_not_started` | 2 | `resume` on a run still in `preflight`, `routing` or `planning`; nothing was started | `factory abandon <ticket>`, then `factory plan <ticket>` |
 | `step_unknown` | 2 | `resume --from` names a step the pipeline does not have | pass one of the listed steps |
 | `from_behind` | 2 | `resume --from` names a step in a phase the run already left | pass a step of the current or a later phase |
-| `cap_invalid` | 2 | `resume --cap` is not a plus sign and a dollar amount above zero | pass `--cap "+$2"` |
-| `cap_reached` | 2 | `resume` on a run whose spend already reaches its dollar cap; the message names the amount spent | pass `--cap "+$N"` |
+| `cap_invalid` | 2 | `resume --cap` is not a plus sign and a dollar amount above zero | pass `--cap '+$2'` |
+| `cap_reached` | 2 | `resume` on a run whose spend already reaches its dollar cap; the message names the amount spent | pass `--cap '+$N'` |
 | `minutes_invalid` | 2 | `resume --minutes` is not a plus sign and a whole number of minutes above zero | pass `--minutes +15` |
 | `minutes_required` | 2 | `resume` on a `timeout` run with no `--minutes`; nothing was stopped or written | pass `--minutes +15` |
 | `minutes_reached` | 2 | `resume --minutes` still leaves the active time at or over the new cap; nothing was stopped or written | pass a larger `--minutes +N` |

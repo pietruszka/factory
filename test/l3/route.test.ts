@@ -314,9 +314,10 @@ describe('factory plan routes before planning', () => {
     expect((await plan(box, tickets, 'FE-402')).exitCode).toBe(1);
 
     const refused = await capture(['status', 'FE-401'], { cwd: box.checkout });
-    for (const text of ['refused', 'default:A+tier:T2', 'M2 accepts flow A at T0 or T1 only.']) {
+    for (const text of ['refused', 'default:A+tier:T2', 'Next: factory run FE-401']) {
       expect(refused.stdout).toContain(text);
     }
+    expect(refused.stdout).not.toContain('M2 accepts flow A at T0 or T1 only.');
     const questions = await capture(['status', 'FE-402'], { cwd: box.checkout });
     for (const text of ['needs_human', 'default:A+tier:T1', Q1]) {
       expect(questions.stdout).toContain(text);
@@ -324,7 +325,7 @@ describe('factory plan routes before planning', () => {
 
     const json = await capture(['status', 'FE-401', '--json'], { cwd: box.checkout });
     const rows = (parseEnvelope(json).data as { rows: Array<Record<string, unknown>> }).rows;
-    expect(rows[0]).toMatchObject({ rule: 'default:A+tier:T2', next: 'M2 accepts flow A at T0 or T1 only.' });
+    expect(rows[0]).toMatchObject({ rule: 'default:A+tier:T2', next: 'factory run FE-401' });
 
     const all = await capture(['status'], { cwd: box.checkout });
     expect(all.stdout).toContain('TICKET');

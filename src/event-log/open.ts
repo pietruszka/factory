@@ -51,6 +51,11 @@ interface EventLogPragmas {
 
 export interface EventLog extends EventLogWriters {
   /**
+   * Foreign-key rows that were already broken before this open migrated the file. Empty when this
+   * open did not migrate, or the file had none.
+   */
+  upgradeWarnings: readonly string[];
+  /**
    * Diagnostic: reads the four connection settings back from SQLite. It is the only way to check
    * them without opening a second connection; the connection itself is not exposed.
    */
@@ -233,6 +238,11 @@ function withSecuredWrites(writers: EventLogWriters, dbPath: string): EventLogWr
 }
 
 
+/** Puts upgrade warnings in front of a success message. No warnings leaves the message as it is. */
+export function prependUpgradeWarnings(warnings: readonly string[], message: string): string {
+  return warnings.length === 0 ? message : `${warnings.join('\n')}\n${message}`;
+}
+
 function readPragma(db: Database, name: string, column = name): SQLOutputValue | undefined {
   return db.prepare(`PRAGMA ${name}`).get()?.[column];
 }
@@ -245,6 +255,7 @@ export function openEventLog(options: OpenEventLogOptions): EventLog {
   secureFiles(dbPath);
 
   let db: Database | undefined;
+  let upgradeWarnings: readonly string[] = [];
   try {
     db = new DatabaseSync(dbPath);
     db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
@@ -256,9 +267,9 @@ export function openEventLog(options: OpenEventLogOptions): EventLog {
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA synchronous = NORMAL');
     if (version < SCHEMA_VERSION) {
-      // Rebuilding `runs` fails the deferred foreign-key check at COMMIT, so the upgrade runs with foreign keys off. migrate() runs PRAGMA foreign_key_check before commit and rolls back on any row.
+      // Rebuilding `runs` fails the deferred foreign-key check at COMMIT, so the upgrade runs with foreign keys off. migrate() warns on rows that were already broken and rolls back a row the upgrade introduced.
       db.exec('PRAGMA foreign_keys = OFF');
-      migrate(db, options.factoryVersion ?? 'unknown');
+      upgradeWarnings = migrate(db, options.factoryVersion ?? 'unknown');
     }
     db.exec('PRAGMA foreign_keys = ON');
     secureFiles(dbPath);
@@ -272,6 +283,7 @@ export function openEventLog(options: OpenEventLogOptions): EventLog {
   const close = closeOnce(open);
   return {
     ...withSecuredWrites(createWriters({ db: open, deps: options.deps, secrets }), dbPath),
+    upgradeWarnings,
     pragmas: () => ({
       journal_mode: String(readPragma(open, 'journal_mode')),
       synchronous: Number(readPragma(open, 'synchronous')),

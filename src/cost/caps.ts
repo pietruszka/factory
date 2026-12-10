@@ -37,7 +37,7 @@ export function flowCaps(caps: Config['caps'], flow: string): FlowCaps {
 }
 
 function budgetNext(ticket: string, spentUsd: number, capUsd: number): string {
-  return `The run spent ${formatUsd(spentUsd)} and reached its ${formatUsd(capUsd)} cap. The worktree is kept. To continue, raise the cap explicitly: factory resume ${ticket} --cap +$2.`;
+  return `The run spent ${formatUsd(spentUsd)} and reached its ${formatUsd(capUsd)} cap. The worktree is kept. To continue, raise the cap explicitly: factory resume ${ticket} --cap '+$2'.`;
 }
 
 function timeoutNext(ticket: string, elapsedMs: number, capMinutes: number): string {

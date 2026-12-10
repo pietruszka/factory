@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 
 import { abandonRun } from '../abandon/abandon-run.js';
-import { openEventLog, openEventLogReadOnly } from '../event-log/open.js';
+import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { refused, type FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
@@ -62,8 +62,8 @@ export const abandonCommand: CommandDef = {
     const { dbPath } = resolveFactoryPaths(env);
     if (!existsSync(dbPath)) throw runNotFound(repo, ticket);
     const deps = createSystemDeps();
-    const reader = openEventLogReadOnly({ env });
     const log = openEventLog({ env, deps, factoryVersion: packageVersion });
+    const reader = openEventLogReadOnly({ env });
     try {
       const runId = findOpenRun(reader, repo, ticket)?.runId;
       if (runId === undefined) throw runNotFound(repo, ticket);
@@ -74,11 +74,11 @@ export const abandonCommand: CommandDef = {
       const worktree = worktreePath(env, repo, ticket);
       const runFolder = runFolderPath(env, repo, ticket);
       return {
-        message: [
+        message: prependUpgradeWarnings(log.upgradeWarnings, [
           `Abandoned ${ticket} (run ${runId}); it was ${result.previousStatus}. Stopped ${result.processes.length} recorded process(es).`,
           `The worktree was kept at ${worktree}.`,
           `Run folder: ${runFolder}`,
-        ].join('\n'),
+        ].join('\n')),
         data: {
           run_id: runId,
           ticket,

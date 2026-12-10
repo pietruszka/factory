@@ -81,7 +81,10 @@ export function createStatusCommand(options: Partial<StatusCommandOptions> = {})
       const subject = ticket === undefined ? 'runs' : `runs of ${ticket}`;
       const notes = rows
         .filter((row) => row.rule !== undefined)
-        .map((row) => `${row.ticket}  ${row.status}  rule: ${row.rule}\nNext: ${row.next}`);
+        .map((row) => {
+          const line = `${row.ticket}  ${row.status}  rule: ${row.rule}`;
+          return row.next === undefined ? line : `${line}\nNext: ${row.next}`;
+        });
       const outcomes = rows
         .filter((row) => row.outcome !== undefined)
         .map((row) => `${row.ticket}  outcome: ${row.outcome}${row.outcome_reason === undefined ? '' : ` (${row.outcome_reason})`}`);

@@ -1,11 +1,17 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { createRunCommand } from '../../src/cli/run.js';
+import { DEV_HOME_MARKER } from '../../src/dev/home.js';
+import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { createWorktree } from '../../src/worktree/create.js';
-import { runCapture, parseEnvelope } from '../support/cli-harness.js';
+import { runCapture, parseEnvelope, type CliRun } from '../support/cli-harness.js';
+import { openRaw } from '../support/event-log.js';
 import { allGone, startWorkerInRun } from '../support/kill.js';
 import { resumeCli } from '../support/resume.js';
 import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { makeWorkRepo } from '../support/work-repo.js';
 import { eventsOf } from '../support/worktree-fixture.js';
 
 let previousFactoryHome: string | undefined;
@@ -140,5 +146,114 @@ describe('factory abandon refusals', () => {
     expect(eventsOf(state.fx.reader, 'run-1', 'abandoned')).toHaveLength(0);
     expect(outcomeRows(state)).toHaveLength(0);
     expect(signal.mock.calls.filter((call) => call[1] !== 0)).toEqual([]);
+  });
+});
+
+/** Labels a complete database as version 1 so the next writable open migrates it. */
+function labelVersion1(state: RunStateFixture): void {
+  const raw = openRaw(state.fx.sb.dbPath);
+  raw.exec('PRAGMA busy_timeout = 5000');
+  raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  raw.prepare("UPDATE meta SET value = '1' WHERE key = 'schema_version'").run();
+}
+
+const schemaVersion = (state: RunStateFixture): string => {
+  const raw = openRaw(state.fx.sb.dbPath, { readOnly: true });
+  return String(raw.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value);
+};
+
+const errorCode = (run: CliRun): string | undefined => parseEnvelope(run).errors[0]?.code;
+
+describe('factory abandon upgrades a version 1 database', () => {
+  test('factory abandon FE-123 on a version 1 file upgrades it to version 2 and abandons the run', async () => {
+    const state = setup();
+    state.arrange('timeout');
+    labelVersion1(state);
+
+    const run = await abandon(state, ['FE-123', '--json']);
+
+    const envelope = parseEnvelope(run);
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(schemaVersion(state)).toBe('2');
+    expect(state.status()).toBe('abandoned');
+    expect(envelope.next_command).toBe('factory run FE-123');
+    expect(envelope.message).not.toContain('Warning:');
+  });
+
+  test('factory status on that version 1 file stays db_schema_older and the file stays version 1', async () => {
+    const state = setup();
+    labelVersion1(state);
+
+    const run = await runCapture(['status', 'FE-123', '--json'], { cwd: state.fx.sb.tmp });
+
+    expect(run.exitCode).toBe(4);
+    expect(errorCode(run)).toBe('db_schema_older');
+    expect(schemaVersion(state)).toBe('1');
+  });
+
+  test('a version 1 file with an orphan events row upgrades, warns, and still abandons', async () => {
+    const state = setup();
+    state.arrange('timeout');
+    const raw = openRaw(state.fx.sb.dbPath);
+    raw.exec('PRAGMA busy_timeout = 5000');
+    raw.exec('PRAGMA foreign_keys = OFF');
+    raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    raw.prepare("INSERT INTO events (run_id, type, started_at) VALUES ('missing', 'kept', '2026-01-01T00:00:00.000Z')").run();
+    raw.prepare("UPDATE meta SET value = '1' WHERE key = 'schema_version'").run();
+
+    const run = await abandon(state, ['FE-123', '--json']);
+
+    const envelope = parseEnvelope(run);
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(schemaVersion(state)).toBe('2');
+    expect(envelope.message).toContain('Warning: foreign key violation already present: events rowid 1');
+    expect(state.rows("SELECT run_id FROM events WHERE run_id = 'missing'")).toEqual([{ run_id: 'missing' }]);
+    expect(state.status()).toBe('abandoned');
+  });
+
+  test('kill, resume, outcome, approve, dev-approve, clean and run on another ticket upgrade the file and are not db_schema_older', async () => {
+    const state = setup();
+    writeFileSync(join(state.fx.sb.home, DEV_HOME_MARKER), '');
+    const sandbox = join(state.fx.sb.home, 'cache', 'sandbox', 'todo-app');
+    const repo = makeWorkRepo(sandbox);
+    mkdirSync(join(state.fx.sb.home, 'repos'), { recursive: true });
+    writeFileSync(
+      join(state.fx.sb.home, 'repos', 'todo-app.yaml'),
+      [
+        'match:',
+        `  path: ${repo.path}`,
+        'base_branch: main',
+        'package_manager: npm',
+        'install: npm ci',
+        'gates:',
+        '  lint: npm run lint',
+        '  typecheck: npm run typecheck',
+        '  test: npm test',
+        '',
+      ].join('\n'),
+    );
+    const commands = [
+      ['kill', 'FE-999', '--json'],
+      ['resume', 'FE-999', '--json'],
+      ['outcome', 'FE-999', 'accepted', '--json'],
+      ['approve', 'FE-999', '--json'],
+      ['dev-approve', 'FE-999', '--json'],
+      ['clean', '--json'],
+      ['run', 'FE-999', '--json'],
+    ];
+
+    for (const args of commands) {
+      labelVersion1(state);
+      const cwd = args[0] === 'dev-approve' ? repo.path : state.fx.repo.path;
+      const run = await runCapture(args, {
+        cwd,
+        commands:
+          args[0] === 'run'
+            ? { run: createRunCommand({ source: createRecordingTicketSource({ tickets: {} }) }) }
+            : {},
+      });
+      expect(errorCode(run), `${args[0]} ${run.stderr}`).not.toBe('db_schema_older');
+      expect(schemaVersion(state), args[0]).toBe('2');
+    }
   });
 });

@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import { SCHEMA_VERSION } from './schema.js';
 import { inTransaction } from './sql.js';
 
 interface Migration {
@@ -200,16 +199,42 @@ export function readSchemaVersion(db: DatabaseSync): number {
   return version;
 }
 
+interface ForeignKeyViolation {
+  table: string;
+  rowid: string;
+  parent: string;
+  fkid: string;
+}
+
+const violationKey = (row: ForeignKeyViolation): string => `${row.table}\0${row.rowid}\0${row.parent}\0${row.fkid}`;
+
+function foreignKeyViolations(db: DatabaseSync): ForeignKeyViolation[] {
+  return db
+    .prepare('PRAGMA foreign_key_check')
+    .all()
+    .map((row) => ({
+      table: String(row.table),
+      rowid: String(row.rowid),
+      parent: String(row.parent),
+      fkid: String(row.fkid),
+    }));
+}
+
 /**
- * Applies every batch newer than the file's version in one transaction, so a failed batch leaves
- * the file unchanged. Returns the version after the run. The caller has already refused files
- * newer than SCHEMA_VERSION.
+ * Applies every batch newer than the file's version in one transaction. A violation the batches
+ * introduced rolls the file back. A violation that was already there is a warning and the file
+ * still upgrades. Returns those warning lines.
+ *
+ * shortcut: v2 copies every run, so the rollback test passes a bad batch. Drop the batches argument if a shipped batch can fail this check.
  */
-export function migrate(db: DatabaseSync, factoryVersion: string): number {
+export function upgrade(db: DatabaseSync, batches: readonly Migration[], factoryVersion: string): string[] {
+  let warnings: string[] = [];
   inTransaction(db, () => {
     // Read again under the write lock: another process may have migrated since the caller looked.
     const current = readSchemaVersion(db);
-    for (const migration of MIGRATIONS.filter((candidate) => candidate.version > current)) {
+    const before = foreignKeyViolations(db);
+    const seen = new Set(before.map(violationKey));
+    for (const migration of batches.filter((candidate) => candidate.version > current)) {
       db.exec(migration.sql);
       db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)").run(
         String(migration.version),
@@ -218,10 +243,16 @@ export function migrate(db: DatabaseSync, factoryVersion: string): number {
     db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('factory_version_created', ?)").run(
       factoryVersion,
     );
-    const violation = db.prepare('PRAGMA foreign_key_check').get();
-    if (violation !== undefined) {
-      throw new Error(`foreign key violation in ${String(violation.table)} rowid ${String(violation.rowid)}`);
+    const introduced = foreignKeyViolations(db).find((row) => !seen.has(violationKey(row)));
+    if (introduced !== undefined) {
+      throw new Error(`foreign key violation in ${introduced.table} rowid ${introduced.rowid}`);
     }
+    warnings = before.map((row) => `Warning: foreign key violation already present: ${row.table} rowid ${row.rowid}`);
   });
-  return SCHEMA_VERSION;
+  return warnings;
+}
+
+/** Applies the shipped batches. The caller has already refused a file newer than SCHEMA_VERSION. */
+export function migrate(db: DatabaseSync, factoryVersion: string): string[] {
+  return upgrade(db, MIGRATIONS, factoryVersion);
 }

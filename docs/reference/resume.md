@@ -11,7 +11,7 @@ description: What factory resume does - the checkpoint rules, --from, --cap, the
 cd path/to/example-frontend
 factory resume FE-123
 factory resume FE-123 --from verify
-factory resume FE-123 --cap "+$2"
+factory resume FE-123 --cap '+$2'
 factory resume FE-123 --minutes +15
 ```
 
@@ -41,7 +41,7 @@ A run only goes forward: `--from` for a step in a phase the run already left is 
 
 ## `--cap +$N`
 
-`--cap` is a plus sign and a dollar amount above zero, for example `+$2` or `+$0.50`. Quote it, because `$` is special in a shell. Any other form (`2`, `$2`, `-$2`, `+$x`) is refused as `cap_invalid`.
+`--cap` is a plus sign and a dollar amount above zero, for example `+$2` or `+$0.50`. Use single quotes, `--cap '+$2'`, because `$` is special in a shell. Any other form (`2`, `$2`, `-$2`, `+$x`, `+2`) is refused as `cap_invalid`.
 
 The amount is added to `runs.cap_usd_effective`, or becomes the cap when the run had none. `--cap` does not add minutes. Nothing raises the cap on its own. When the summed cost is already at or over the cap and `--cap` is missing (or too small), resume refuses as `cap_reached`, names the amount spent, and does not change the cap. See [Caps and cost](/reference/caps).
 
@@ -75,7 +75,8 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `checkout_invalid` | 2 | The folder is not inside a git checkout |
 | `repo_config_missing` | 2 | No repo config matches the checkout |
 | `run_not_found` | 2 | No running or stopped run for that repo and ticket |
-| `run_not_resumable` | 2 | The run is `passed`, `refused` or `breach` |
+| `run_not_resumable` | 2 | The run is `passed`, `refused`, `breach` or `abandoned` |
+| `plan_not_started` | 2 | The run is still in `preflight`, `routing` or `planning`. Nothing was started. Abandon it, then plan again |
 | `step_unknown` | 2 | `--from` names an unknown step |
 | `from_behind` | 2 | `--from` names a step in a phase the run already left |
 | `cap_invalid` | 2 | `--cap` is not a plus sign and a dollar amount |
@@ -84,7 +85,7 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `minutes_required` | 2 | The run is `timeout` and `--minutes` is missing |
 | `minutes_reached` | 2 | `--minutes` still leaves the active time at or over the new wall-clock cap |
 | `worktree_missing` | 2 | The run's worktree is gone |
-| `approval_missing` | 2 | The run has not reached building, has no `approvals` row and no readable `plan.approved` |
+| `approval_missing` | 2 | The run is `awaiting_approval`, has no `approvals` row and no readable `plan.approved` |
 | `plan_changed_since_approval` | 2 | The run has not reached building and its approval does not match the current `plan.md` |
 
 ## Aliases

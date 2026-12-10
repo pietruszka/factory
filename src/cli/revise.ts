@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { loadConfig } from '../config/load.js';
+import { prependUpgradeWarnings } from '../event-log/open.js';
 import type { CostOptions } from '../cost/types.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
@@ -134,11 +135,11 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
     const revised = readFileSync(join(runFolderPath(env, repo, ticket), 'plan.md'), 'utf8');
     const questions = outcome.questions ?? [];
     const commandResult = {
-      message: [
+      message: prependUpgradeWarnings(opened.log.upgradeWarnings, [
         `Revised ${ticket} (run ${runId}); it is awaiting_approval. The previous approval no longer matches.`,
         planTextDiff(markdown, revised),
         ...questions,
-      ].join('\n'),
+      ].join('\n')),
       data: { run_id: runId, ticket, repo, status: outcome.status, open_questions: questions },
     };
     return questions.length === 0 ? { ...commandResult, nextCommand: `factory approve ${ticket}` } : commandResult;

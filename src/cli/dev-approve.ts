@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { openEventLog, openEventLogReadOnly } from '../event-log/open.js';
+import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
@@ -23,7 +23,7 @@ const CLIENT = 'dev-harness';
 /**
  * `factory dev-approve <ticket>`: dev only. Records an approval for a run of the sandbox repo in a throwaway
  * factory home (D-18). A run whose worker is not the fake worker is refused unless `FACTORY_LIVE` is `1`.
- * It is not `factory approve`. Every guard runs before anything is written.
+ * It is not `factory approve`. Every guard runs before the approval row.
  */
 export const devApproveCommand: CommandDef = {
   description: 'Dev only: approve the plan of a sandbox run in a throwaway factory home.',
@@ -61,37 +61,36 @@ export const devApproveCommand: CommandDef = {
       next: 'Check the ticket and run the command from the sandbox checkout the run belongs to.',
     });
     if (!existsSync(dbPath)) throw notFound;
-    const reader = openEventLogReadOnly({ env });
+    const deps = createSystemDeps();
+    const log = openEventLog({ env, deps, factoryVersion: packageVersion });
     try {
-      const runId = findOpenRun(reader, repo, ticket)?.runId;
-      if (runId === undefined) throw notFound;
-
-      const commands = reader.query('SELECT command FROM processes WHERE run_id = ?', runId).map((row) => String(row.command));
-      if (env.FACTORY_LIVE !== '1' && commands.some((command) => !command.includes(FAKE_WORKER_SCRIPT))) {
-        throw refused({
-          code: 'dev_worker_not_fake',
-          message: `Run ${runId} has a process that is not the fake worker, so dev-approve will not approve it.`,
-          where: `processes (${runId})`,
-          next: 'dev-approve only works for runs whose worker is the fake worker.',
-        });
-      }
-
-      const planPath = join(runFolderPath(env, repo, ticket), 'plan.md');
-      if (!existsSync(planPath)) {
-        throw refused({
-          code: 'plan_missing',
-          message: `Run ${runId} has no plan.md, so there is nothing to approve.`,
-          where: planPath,
-          next: 'Plan the run first, then run dev-approve again.',
-        });
-      }
-
-      const deps = createSystemDeps();
-      const log = openEventLog({ env, deps, factoryVersion: packageVersion });
-      let planHash: string;
+      const reader = openEventLogReadOnly({ env });
       try {
+        const runId = findOpenRun(reader, repo, ticket)?.runId;
+        if (runId === undefined) throw notFound;
+
+        const commands = reader.query('SELECT command FROM processes WHERE run_id = ?', runId).map((row) => String(row.command));
+        if (env.FACTORY_LIVE !== '1' && commands.some((command) => !command.includes(FAKE_WORKER_SCRIPT))) {
+          throw refused({
+            code: 'dev_worker_not_fake',
+            message: `Run ${runId} has a process that is not the fake worker, so dev-approve will not approve it.`,
+            where: `processes (${runId})`,
+            next: 'dev-approve only works for runs whose worker is the fake worker.',
+          });
+        }
+
+        const planPath = join(runFolderPath(env, repo, ticket), 'plan.md');
+        if (!existsSync(planPath)) {
+          throw refused({
+            code: 'plan_missing',
+            message: `Run ${runId} has no plan.md, so there is nothing to approve.`,
+            where: planPath,
+            next: 'Plan the run first, then run dev-approve again.',
+          });
+        }
+
         // Also writes the run folder's plan.approved, which a flow-A run needs before it can pass.
-        planHash = recordApproval({
+        const planHash = recordApproval({
           env,
           deps,
           log,
@@ -102,15 +101,18 @@ export const devApproveCommand: CommandDef = {
           approver: APPROVER,
           client: CLIENT,
         }).planHash;
+        return {
+          message: prependUpgradeWarnings(
+            log.upgradeWarnings,
+            `Approved ${ticket} (run ${runId}) with plan hash ${planHash}. Approver ${APPROVER}, client ${CLIENT}.`,
+          ),
+          data: { run_id: runId, ticket, repo, plan_hash: planHash, hash_algo: 'sha256', approver: APPROVER, client: CLIENT },
+        };
       } finally {
-        log.close();
+        reader.close();
       }
-      return {
-        message: `Approved ${ticket} (run ${runId}) with plan hash ${planHash}. Approver ${APPROVER}, client ${CLIENT}.`,
-        data: { run_id: runId, ticket, repo, plan_hash: planHash, hash_algo: 'sha256', approver: APPROVER, client: CLIENT },
-      };
     } finally {
-      reader.close();
+      log.close();
     }
   },
 };

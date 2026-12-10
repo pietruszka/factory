@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { loadConfig } from '../config/load.js';
 import { createCursorAgentRuntime } from '../adapters/cursor-agent.js';
 import { flowCaps } from '../cost/caps.js';
-import { openEventLog, openEventLogReadOnly } from '../event-log/open.js';
+import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
@@ -46,7 +46,7 @@ function parseCap(value: string): number {
       code: 'cap_invalid',
       message: `The --cap value "${value}" is not a plus sign and a dollar amount.`,
       where: '--cap',
-      next: 'Pass an increment such as --cap "+$2" (quote it, because $ is special in a shell).',
+      next: "Pass an increment such as --cap '+$2' (quote it, because $ is special in a shell).",
     });
   }
   return Number(amount);
@@ -128,8 +128,8 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
 
       if (!existsSync(resolveFactoryPaths(env).dbPath)) throw runNotFound(repo, ticket);
       const deps = options.deps ?? createSystemDeps();
-      const reader = openEventLogReadOnly({ env });
       const log = openEventLog({ env, deps, factoryVersion: packageVersion });
+      const reader = openEventLogReadOnly({ env });
       try {
         const run = findLatestRun(reader, repo, ticket);
         if (run === undefined) throw runNotFound(repo, ticket);
@@ -161,12 +161,12 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
         const worktree = worktreePath(env, repo, ticket);
         const runFolder = runFolderPath(env, repo, ticket);
         const commandResult = {
-          message: [
+          message: prependUpgradeWarnings(log.upgradeWarnings, [
             `Resumed ${ticket} (run ${outcome.runId}) from ${outcome.previousStatus}; it is now ${outcome.status}.`,
             `Started ${outcome.ran.length} step(s) and skipped ${outcome.skipped.length} that were already done.`,
             `Worktree: ${worktree}`,
             `Run folder: ${runFolder}`,
-          ].join('\n'),
+          ].join('\n')),
           data: {
             run_id: outcome.runId,
             ticket,

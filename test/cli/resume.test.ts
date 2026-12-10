@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
@@ -235,6 +236,25 @@ describe('factory resume refusals', () => {
   );
 });
 
+describe('factory resume of a run that never planned', () => {
+  test('factory resume FE-123 on a routing run does not ask for a build approval', async () => {
+    const state = setup();
+    state.arrange('routing');
+    const worker = state.scenarioRuntime('hang');
+
+    const run = await resumeCli(state, ['FE-123', '--json'], worker);
+
+    const envelope = parseEnvelope(run);
+    expect(run.exitCode, run.stderr).toBe(2);
+    expect(envelope.errors[0]?.code).toBe('plan_not_started');
+    expect(envelope.message).not.toContain('cannot start building');
+    expect(envelope.errors[0]?.next).toContain('factory abandon FE-123');
+    expect(envelope.errors[0]?.next).toContain('factory plan FE-123');
+    expect(state.status()).toBe('routing');
+    expect(eventsOf(state.fx.reader, 'run-1', 'resumed')).toEqual([]);
+  });
+});
+
 describe('factory resume --cap', () => {
   test('factory resume FE-123 --cap +$2 raises cap_usd_effective by 2 and does not raise it when --cap is omitted', async () => {
     const state = setup({ run: { cap_usd_effective: 5 } });
@@ -282,5 +302,20 @@ describe('factory resume --cap', () => {
     expect(worker.requests).toEqual([]);
     expect(state.status()).toBe('budget');
     expect(capOf(state)).toBe(2.5);
+  });
+
+  test('the --cap example in the error, pasted into a POSIX shell, is accepted', async () => {
+    const state = setup();
+    const bad = await resumeCli(state, ['FE-123', '--cap=+', '--json'], state.scenarioRuntime('session-id'));
+    const next = parseEnvelope(bad).errors[0]?.next ?? '';
+    expect(next).toContain("--cap '+$2'");
+    const quoted = /--cap ('[^']*')/.exec(next)?.[1];
+    const printed = execFileSync('sh', ['-c', `printf %s ${quoted}`], { encoding: 'utf8' });
+    expect(printed).toBe('+$2');
+
+    stoppedRun(state, { left: 'building', stop: 'killed' });
+    const again = await resumeCli(state, ['FE-123', '--cap', printed, '--json'], state.scenarioRuntime('session-id'));
+
+    expect(parseEnvelope(again).errors[0]?.code).not.toBe('cap_invalid');
   });
 });
