@@ -42,6 +42,10 @@ FE-102  example-frontend  C     budget    implement  $1.50 estimated  1d ago
 
 When there is nothing to list, the text is `No runs recorded.` (or `No runs of FE-123 recorded.`) and the exit code is 0.
 
+### Next action
+
+With a ticket, a run that has a route shows a note after the table: the ticket, the status, the rule, and a `Next:` line. `refused`, `breach` and `abandoned` say `Next: factory run <ticket>`. `passed` keeps the rule line and has no `Next:` line. Any other status keeps the next step from its route, or from the latest `run_stop` whose status is still the run's status. A listing with no ticket shows neither the rule nor the next step.
+
 ### Current step
 
 The current step follows the latest attempt of each step, as `isStepDone` does ([Run state](/reference/run-state)): it is the first step whose latest attempt is not `done`, in the order the steps were first recorded. When every step's latest attempt is `done`, it is the last of them. A run with no `steps` rows has none. An older `done` attempt never hides a newer attempt of the same step that is still open or failed. Step ids are whatever the `steps` table holds.
