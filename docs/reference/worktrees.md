@@ -9,19 +9,23 @@ Each run builds in its own checkout of the work repo, made from a pinned commit.
 
 | Function | What it does |
 | --- | --- |
-| `worktreePath(env, repo, ticket)` | Pure: returns the worktree path. Creates nothing. |
+| `worktreePath(env, repo, ticket, runId)` | Pure: returns `<worktrees root>/<repo>/<ticket>/<runId>`. Creates nothing. Only `createWorktree` calls it. |
 | `assertCanStart({ reader, runId?, allowedPaths? })` | Refuses a third active run and overlapping allowed paths. Reads the event log only. |
-| `createWorktree({ env, deps, log, reader, runId, repo, ticket, repoPath, baseCommit, allowedPaths?, mode?, path? })` | Creates the worktree and appends `worktree_created`. |
+| `createWorktree({ env, deps, log, reader, runId, repo, ticket, repoPath, baseCommit, allowedPaths?, mode?, path? })` | Creates the worktree and appends `worktree_created`. This is the only place that builds the path. |
+| `recordedWorktree(reader, runId)` | The path on the run's latest `worktree_created`, or none when a later `worktree_removed` names that same path. |
+| `requireRecordedWorktree(reader, runId, ticket)` | That path, or `worktree_missing`. Does not invent a folder. |
 | `installWorktree({ env, deps, log, reader, runId, repoPath, path, run })` | Runs the repo's `install` command once in the worktree. `run` is an injected command runner. |
 | `removeWorktree({ env, deps, log, runId, repoPath, path })` | Deletes the worktree and appends `worktree_removed`. |
 
 ## Location
 
-`<worktrees root>/<repo>/<ticket>/`, for example `worktrees/example-frontend/FE-123/` under the cache folder. The root comes from `resolveFactoryPaths` (see [Configuration](/reference/configuration)): `~/.cache/factory/worktrees` by default, or `$FACTORY_HOME/cache/worktrees` when `FACTORY_HOME` is set.
+`<worktrees root>/<repo>/<ticket>/<run-id>/`, for example `worktrees/example-frontend/FE-123/run_0001/` under the cache folder. The root comes from `resolveFactoryPaths` (see [Configuration](/reference/configuration)): `~/.cache/factory/worktrees` by default, or `$FACTORY_HOME/cache/worktrees` when `FACTORY_HOME` is set. D-39 is that cache root. It does not fix the folder to the ticket alone.
 
-- `repo` and `ticket` are slugs, the same rule as the [run folder](/reference/run-folder): `^[A-Za-z0-9._-]+$`, not `.` or `..`. A slash or `..` is refused as `worktree_invalid`.
+Only `createWorktree` builds this path, through `worktreePath`. `resume`, `kill`, `abandon`, `revise`, `outcome`, the build step and the plan step after create read the path recorded on that run's `worktree_created` event (`src/worktree/recorded.ts`). A later `worktree_removed` for the same path drops it. A run created before this layout keeps the path already on its event, including `<worktrees root>/<repo>/<ticket>/`. A new run never reuses, replaces or removes an ended run's folder. `factory clean` removes it when the retention rule says so.
+
+- `repo`, `ticket` and `runId` are slugs, the same rule as the [run folder](/reference/run-folder): `^[A-Za-z0-9._-]+$`, not `.` or `..`. A slash or `..` is refused as `worktree_invalid`.
 - A path at or inside `<HOME>/Documents`, `<HOME>/Desktop` or `<HOME>/Downloads` is refused as `protected_folder`. This covers the computed path and a `path` the caller passes.
-- `createWorktree` checks, in this order: slugs, protected folder, `.git` in `repoPath`, the base commit, that the destination does not exist, then the concurrency rules and the config. An existing destination is never overwritten.
+- `createWorktree` checks, in this order: slugs, protected folder, `.git` in `repoPath`, the base commit, that the destination does not exist, then the concurrency rules and the config. An existing destination is never overwritten or deleted so a new run can take it.
 - On any failure after the destination is touched, it is deleted again.
 
 ## Modes
@@ -73,7 +77,8 @@ Each is a `FactoryError` with `where` and `next`, exit code 2.
 
 | Code | When |
 | --- | --- |
-| `worktree_invalid` | A `repo` or `ticket` that is not a slug; a relative `path`; a repo without `.git`; a base commit that does not exist; a destination that already exists; `removeWorktree` or `installWorktree` on a path that is not an existing worktree. |
+| `worktree_invalid` | A `repo`, `ticket` or run id that is not a slug; a relative `path`; a repo without `.git`; a base commit that does not exist; a destination that already exists; `removeWorktree` or `installWorktree` on a path that is not an existing worktree. |
+| `worktree_missing` | The run has no recorded worktree, or resume found the recorded folder gone. Nothing is created. |
 | `protected_folder` | A worktree path inside `<HOME>/Documents`, `<HOME>/Desktop` or `<HOME>/Downloads`. |
 | `worktree_create_failed` | git failed to create the worktree or clone. The destination is deleted. |
 | `worktree_remove_failed` | git failed to remove the worktree, or the folder is not a clone of `repoPath`. |
