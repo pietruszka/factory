@@ -806,6 +806,8 @@ function detailBody(ticket: string, runId: string) {
       duration: '1m 0s',
       approval_wait: null,
       approval_from: null,
+      approved_line: null,
+      approval_ended_at: null,
       marks: [],
       cost: DASH,
       stale: false,

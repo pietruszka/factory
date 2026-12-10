@@ -289,7 +289,7 @@ test('duration is 18m 40s with a 4m 12s approval wait', async () => {
     status: 'awaiting_approval',
     payload: { from: 'planning', to: 'awaiting_approval' },
   });
-  log.appendApproval({ run_id: 'run-clock', plan_hash: 'abc123', approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
+  log.appendApproval({ run_id: 'run-clock', plan_hash: writePlan(sb, 'FE-208'), approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
   log.close();
   const port = await start(createFakeProcessTable());
   await show('/runs/run-clock', port);
@@ -720,7 +720,7 @@ test('an approved wait shows the duration and axis compressed', async () => {
     status: 'awaiting_approval',
     payload: { from: 'planning', to: 'awaiting_approval' },
   });
-  log.appendApproval({ run_id: 'run-band', plan_hash: 'abc123', approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
+  log.appendApproval({ run_id: 'run-band', plan_hash: writePlan(sb, 'FE-407'), approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
   log.close();
   const port = await start(createFakeProcessTable());
   await show('/runs/run-band', port);

@@ -38,6 +38,7 @@ export function Header({ run }: { run: DetailRun }) {
         </span>
         <span className={identity} data-testid="run-detail.header.tier">{run.tier ?? DASH}</span>
         <span className={badge} data-variant={variant(run.status)} data-testid="run-detail.header.status">{run.status ?? DASH}</span>
+        {run.approved_line === null ? null : <span data-testid="run-detail.header.approved">{run.approved_line}</span>}
         <span className={metaItem}>
           <span className={metaKey}>repo</span>
           <span data-testid="run-detail.header.repo">{run.repo ?? DASH}</span>

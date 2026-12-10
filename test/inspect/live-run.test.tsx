@@ -105,6 +105,8 @@ function detail(status: 'building' | 'passed' | 'killed') {
       duration: open ? '9m 12s' : '1m 0s',
       approval_wait: null,
       approval_from: null,
+      approved_line: null,
+      approval_ended_at: null,
       pr: null,
       fix_loops: { count: 0, cap: 2 },
       totals: TOTALS,
