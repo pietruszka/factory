@@ -270,6 +270,9 @@ export function loadConfig(options: LoadOptions): LoadedConfig {
   // `match` only selects the file. It is not a setting, so it stays out of the merged config and the hash.
   const repoSettings = Object.fromEntries(Object.entries(found.repo).filter(([key]) => key !== 'match'));
   const merged = deepMerge(deepMerge(structuredClone(DEFAULTS), global.config), repoSettings);
+  // Union only this list, after the file merge. A repo cannot turn the builtin glob off.
+  const listed = Array.isArray(merged.snapshot_ignore) ? merged.snapshot_ignore : [];
+  merged.snapshot_ignore = ['node_modules/**', ...listed.filter((item) => item !== 'node_modules/**')];
   const config = validate<Config>(MergedConfigSchema, found.parsed, merged);
 
   return {
