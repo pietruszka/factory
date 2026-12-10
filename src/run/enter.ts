@@ -7,7 +7,7 @@ import { FACTORY_INIT_COMMAND } from '../config/init-next.js';
 import type { GateRunner } from '../gates/gate.js';
 import type { Config } from '../config/schema.js';
 import type { CostOptions } from '../cost/types.js';
-import { openEventLog, openEventLogReadOnly, type EventLog, type EventLogReadOnly } from '../event-log/open.js';
+import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings, type EventLog, type EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
@@ -208,9 +208,12 @@ async function planTicket(options: EnterTicketOptions) {
       }
       const questions = outcome.questions ?? [];
       const commandResult = {
-        message: `Planned ${ticket} (run ${runId}); it is awaiting_approval${
-          questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`
-        }`,
+        message: prependUpgradeWarnings(
+          log.upgradeWarnings,
+          `Planned ${ticket} (run ${runId}); it is awaiting_approval${
+            questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`
+          }`,
+        ),
         data: {
           run_id: runId,
           ticket,
@@ -325,12 +328,14 @@ export async function enterTicket(options: EnterTicketOptions) {
 
   // A read-only open does not migrate, so the writer opens first.
   const migrating = openEventLog({ env, deps: options.deps, factoryVersion: options.packageVersion });
+  const warnings = migrating.upgradeWarnings;
   migrating.close();
   const reader = openEventLogReadOnly({ env });
   try {
     const found = findLatestRun(reader, repo, ticket);
     if (found === undefined || found.status === 'refused' || found.status === 'breach' || found.status === 'abandoned') {
-      return await planTicket(options);
+      const planned = await planTicket(options);
+      return { ...planned, message: prependUpgradeWarnings(warnings, planned.message) };
     }
     const { runId, status } = found;
     if (status === 'passed') {
@@ -350,7 +355,8 @@ export async function enterTicket(options: EnterTicketOptions) {
         nextCommand: `factory resume ${ticket}`,
       });
     }
-    return await buildApproved(options, found, reader);
+    const built = await buildApproved(options, found, reader);
+    return { ...built, message: prependUpgradeWarnings(warnings, built.message) };
   } finally {
     reader.close();
   }

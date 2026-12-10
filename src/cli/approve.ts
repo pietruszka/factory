@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { openEventLog, openEventLogReadOnly } from '../event-log/open.js';
+import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
@@ -147,9 +147,12 @@ export function runApprove({ ticket, cwd, packageVersion, client = 'cli', deps }
       ? approvalHash(markdown)
       : recordApproval({ env, deps: opened.deps, log: opened.log, repo, ticket, runId, markdown, approver: APPROVER, client }).planHash;
     return {
-      message: already
-        ? `${ticket} (run ${runId}) is already approved for this plan. Nothing was written.`
-        : `Approved ${ticket} (run ${runId}) with plan hash ${planHash}. Approver ${APPROVER}, client ${client}.`,
+      message: prependUpgradeWarnings(
+        opened.log.upgradeWarnings,
+        already
+          ? `${ticket} (run ${runId}) is already approved for this plan. Nothing was written.`
+          : `Approved ${ticket} (run ${runId}) with plan hash ${planHash}. Approver ${APPROVER}, client ${client}.`,
+      ),
       data: {
         run_id: runId,
         ticket,

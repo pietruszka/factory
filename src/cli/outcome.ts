@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-import { openEventLog, openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.js';
+import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings, type EventLogReadOnly } from '../event-log/open.js';
 import { OUTCOMES, type OutcomeInput } from '../event-log/schema.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { internal, refused, type FactoryError } from '../platform/errors.js';
@@ -138,7 +138,10 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
           if (hasFolder) writeReport({ env, log: reader, runId: run.runId, worktreePath: worktreePath(env, repo, ticket) });
           const sentence = `Recorded ${outcome}${reason === undefined ? '' : ` (${reason})`} for ${ticket} (run ${run.runId}).`;
           return {
-            message: hasFolder ? sentence : `${sentence} The run folder is gone, so report.md was not rewritten.`,
+            message: prependUpgradeWarnings(
+              log.upgradeWarnings,
+              hasFolder ? sentence : `${sentence} The run folder is gone, so report.md was not rewritten.`,
+            ),
             data: recordedOutcome(reader, run.runId),
             nextCommand: `factory status ${ticket}`,
           };

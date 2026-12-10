@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-import { openEventLog, openEventLogReadOnly } from '../event-log/open.js';
+import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import type { CodeHost } from '../ports/code-host.js';
@@ -49,11 +49,13 @@ export function createCleanCommand(options: Partial<CleanCommandOptions> = {}): 
     run: async ({ packageVersion }) => {
       const env = process.env;
       let result = EMPTY;
+      let warnings: readonly string[] = [];
       if (existsSync(resolveFactoryPaths(env).dbPath)) {
         const deps = options.deps ?? createSystemDeps();
         const log = openEventLog({ env, deps, factoryVersion: packageVersion });
         const reader = openEventLogReadOnly({ env });
         try {
+          warnings = log.upgradeWarnings;
           const codeHost = options.codeHost ?? createGhCodeHost({ run: options.run });
           result = await applyRetention({ env, deps, log, reader, codeHost });
         } finally {
@@ -62,7 +64,10 @@ export function createCleanCommand(options: Partial<CleanCommandOptions> = {}): 
         }
       }
       const disk = diskReport((options.measureDisk ?? measureDiskUse)(env));
-      return { message: render(result, renderDisk(disk)), data: { schema_version: 1, ...result, disk } };
+      return {
+        message: prependUpgradeWarnings(warnings, render(result, renderDisk(disk))),
+        data: { schema_version: 1, ...result, disk },
+      };
     },
   };
 }

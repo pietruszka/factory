@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { openEventLog, openEventLogReadOnly } from '../event-log/open.js';
+import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
@@ -102,7 +102,10 @@ export const devApproveCommand: CommandDef = {
           client: CLIENT,
         }).planHash;
         return {
-          message: `Approved ${ticket} (run ${runId}) with plan hash ${planHash}. Approver ${APPROVER}, client ${CLIENT}.`,
+          message: prependUpgradeWarnings(
+            log.upgradeWarnings,
+            `Approved ${ticket} (run ${runId}) with plan hash ${planHash}. Approver ${APPROVER}, client ${CLIENT}.`,
+          ),
           data: { run_id: runId, ticket, repo, plan_hash: planHash, hash_algo: 'sha256', approver: APPROVER, client: CLIENT },
         };
       } finally {

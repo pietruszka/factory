@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-import { openEventLog, openEventLogReadOnly } from '../event-log/open.js';
+import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
 import { killRun } from '../kill/kill-run.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { refused, type FactoryError } from '../platform/errors.js';
@@ -53,11 +53,11 @@ export const killCommand: CommandDef = {
       const worktree = worktreePath(env, repo, ticket);
       const runFolder = runFolderPath(env, repo, ticket);
       return {
-        message: [
+        message: prependUpgradeWarnings(log.upgradeWarnings, [
           `Killed ${ticket} (run ${runId}); it was ${result.previousStatus}. Stopped ${result.processes.length} recorded process(es).`,
           `The worktree was kept at ${worktree}.`,
           `Run folder: ${runFolder}`,
-        ].join('\n'),
+        ].join('\n')),
         data: { run_id: runId, ticket, repo, worktree, run_folder: runFolder, processes: result.processes },
         nextCommand: `factory resume ${ticket}`,
       };
