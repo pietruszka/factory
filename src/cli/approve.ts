@@ -64,8 +64,8 @@ export function openTicketRun({ command, ticket, cwd, packageVersion, deps }: Op
   });
   if (!existsSync(resolveFactoryPaths(env).dbPath)) throw notFound;
   const systemDeps = deps ?? createSystemDeps();
-  const reader = openEventLogReadOnly({ env });
   const log = openEventLog({ env, deps: systemDeps, factoryVersion: packageVersion });
+  const reader = openEventLogReadOnly({ env });
   const close = (): void => {
     log.close();
     reader.close();

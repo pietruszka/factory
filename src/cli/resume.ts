@@ -128,8 +128,8 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
 
       if (!existsSync(resolveFactoryPaths(env).dbPath)) throw runNotFound(repo, ticket);
       const deps = options.deps ?? createSystemDeps();
-      const reader = openEventLogReadOnly({ env });
       const log = openEventLog({ env, deps, factoryVersion: packageVersion });
+      const reader = openEventLogReadOnly({ env });
       try {
         const run = findLatestRun(reader, repo, ticket);
         if (run === undefined) throw runNotFound(repo, ticket);

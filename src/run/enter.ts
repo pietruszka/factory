@@ -323,6 +323,9 @@ export async function enterTicket(options: EnterTicketOptions) {
   const { env, repo, ticket } = options;
   if (options.command === 'plan' || !existsSync(resolveFactoryPaths(env).dbPath)) return planTicket(options);
 
+  // A read-only open does not migrate, so the writer opens first.
+  const migrating = openEventLog({ env, deps: options.deps, factoryVersion: options.packageVersion });
+  migrating.close();
   const reader = openEventLogReadOnly({ env });
   try {
     const found = findLatestRun(reader, repo, ticket);

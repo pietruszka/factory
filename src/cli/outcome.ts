@@ -116,37 +116,37 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
       const env = process.env;
       const repo = repoNameOf(env, checkoutRoot(env, cwd, 'outcome'));
       if (!existsSync(resolveFactoryPaths(env).dbPath)) throw runNotFound(repo, ticket);
-      const reader = openEventLogReadOnly({ env });
+      const log = openEventLog({ env, deps: options.deps ?? createSystemDeps(), factoryVersion: packageVersion });
       try {
-        const run = findLatestRun(reader, repo, ticket);
-        if (run === undefined) throw runNotFound(repo, ticket);
-        if (PHASES.some((phase) => phase === run.status)) {
-          throw refused({
-            code: 'run_not_ended',
-            message: `Run ${run.runId} of ${ticket} has not ended (it is ${run.status}). Nothing was recorded.`,
-            where: `runs.status (${run.runId})`,
-            next: `Wait until the run has left its phase, then run \`factory outcome ${ticket} <outcome>\` again.`,
-          });
-        }
-        const log = openEventLog({ env, deps: options.deps ?? createSystemDeps(), factoryVersion: packageVersion });
+        const reader = openEventLogReadOnly({ env });
         try {
+          const run = findLatestRun(reader, repo, ticket);
+          if (run === undefined) throw runNotFound(repo, ticket);
+          if (PHASES.some((phase) => phase === run.status)) {
+            throw refused({
+              code: 'run_not_ended',
+              message: `Run ${run.runId} of ${ticket} has not ended (it is ${run.status}). Nothing was recorded.`,
+              where: `runs.status (${run.runId})`,
+              next: `Wait until the run has left its phase, then run \`factory outcome ${ticket} <outcome>\` again.`,
+            });
+          }
           const input: OutcomeInput = { run_id: run.runId, outcome };
           if (reason !== undefined) input.reason = reason;
           if (note !== undefined) input.note = note;
           log.appendOutcome(input);
+          const hasFolder = existsSync(runFolderPath(env, repo, ticket));
+          if (hasFolder) writeReport({ env, log: reader, runId: run.runId, worktreePath: worktreePath(env, repo, ticket) });
+          const sentence = `Recorded ${outcome}${reason === undefined ? '' : ` (${reason})`} for ${ticket} (run ${run.runId}).`;
+          return {
+            message: hasFolder ? sentence : `${sentence} The run folder is gone, so report.md was not rewritten.`,
+            data: recordedOutcome(reader, run.runId),
+            nextCommand: `factory status ${ticket}`,
+          };
         } finally {
-          log.close();
+          reader.close();
         }
-        const hasFolder = existsSync(runFolderPath(env, repo, ticket));
-        if (hasFolder) writeReport({ env, log: reader, runId: run.runId, worktreePath: worktreePath(env, repo, ticket) });
-        const sentence = `Recorded ${outcome}${reason === undefined ? '' : ` (${reason})`} for ${ticket} (run ${run.runId}).`;
-        return {
-          message: hasFolder ? sentence : `${sentence} The run folder is gone, so report.md was not rewritten.`,
-          data: recordedOutcome(reader, run.runId),
-          nextCommand: `factory status ${ticket}`,
-        };
       } finally {
-        reader.close();
+        log.close();
       }
     },
   };

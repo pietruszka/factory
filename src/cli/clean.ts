@@ -51,8 +51,8 @@ export function createCleanCommand(options: Partial<CleanCommandOptions> = {}): 
       let result = EMPTY;
       if (existsSync(resolveFactoryPaths(env).dbPath)) {
         const deps = options.deps ?? createSystemDeps();
-        const reader = openEventLogReadOnly({ env });
         const log = openEventLog({ env, deps, factoryVersion: packageVersion });
+        const reader = openEventLogReadOnly({ env });
         try {
           const codeHost = options.codeHost ?? createGhCodeHost({ run: options.run });
           result = await applyRetention({ env, deps, log, reader, codeHost });

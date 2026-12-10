@@ -41,8 +41,8 @@ export const killCommand: CommandDef = {
     const { dbPath } = resolveFactoryPaths(env);
     if (!existsSync(dbPath)) throw runNotFound(repo, ticket);
     const deps = createSystemDeps();
-    const reader = openEventLogReadOnly({ env });
     const log = openEventLog({ env, deps, factoryVersion: packageVersion });
+    const reader = openEventLogReadOnly({ env });
     try {
       const runId = findOpenRun(reader, repo, ticket)?.runId;
       if (runId === undefined) throw runNotFound(repo, ticket);
