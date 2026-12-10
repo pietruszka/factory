@@ -162,7 +162,14 @@ async function planTicket(options: EnterTicketOptions) {
         if (result.rule === 'risk_tiers_missing') stop.nextCommand = FACTORY_INIT_COMMAND;
         throw status === 'refused' ? refused(stop) : new FactoryError({ ...stop, exitCode: EXIT_CODES.needsAttention });
       }
-      createWorktree({ env, deps, log, reader, runId, repo, ticket, repoPath: checkout, baseCommit });
+      try {
+        createWorktree({ env, deps, log, reader, runId, repo, ticket, repoPath: checkout, baseCommit });
+      } catch (error) {
+        const next = error instanceof FactoryError ? error.next : `Run factory plan ${ticket} again.`;
+        log.appendEvent({ run_id: runId, type: 'run_stop', status: 'refused', payload: { next } });
+        transition(context, runId, 'refused');
+        throw error;
+      }
 
       const bindings = plannerBindings({
         env,
