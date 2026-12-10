@@ -115,6 +115,24 @@ function currentStep(stepRows: readonly Row[]): string | null {
   return (steps.find(([, { status }]) => status !== 'done') ?? steps.at(-1))?.[0] ?? null;
 }
 
+/**
+ * `passed` has no next step. `refused`, `breach` and `abandoned` start again with `factory run`.
+ * Any other status keeps the route or `run_stop` next.
+ */
+function nextForEnded(
+  filter: string | undefined,
+  status: string,
+  rowTicket: string,
+  notes: Pick<StatusRow, 'rule' | 'next'>,
+): Pick<StatusRow, 'rule' | 'next'> {
+  if (filter === undefined) return {};
+  if (status === 'passed') return notes.rule === undefined ? {} : { rule: notes.rule };
+  if (status === 'refused' || status === 'breach' || status === 'abandoned') {
+    return { ...notes, next: `factory run ${rowTicket}` };
+  }
+  return notes;
+}
+
 /** The rule and next action of a run from its `route` event, or its latest `run_stop` that is still the run status. */
 function routeNotes(reader: EventLogReadOnly, runId: string, status: string): Pick<StatusRow, 'rule' | 'next'> {
   const events = reader.query(
@@ -183,18 +201,19 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
   const rows: StatusRow[] = [];
   for (const run of shown) {
     const runId = String(run.run_id);
+    const rowTicket = String(run.ticket);
+    const status = String(run.status);
     const lastEventAt = String(run.last_event_at);
     const isActive = active.includes(run);
-    const notes: Pick<StatusRow, 'rule' | 'next'> =
-      ticket === undefined ? {} : routeNotes(reader, runId, String(run.status));
+    const notes = nextForEnded(ticket, status, rowTicket, ticket === undefined ? {} : routeNotes(reader, runId, status));
     const shadow: ShadowFields = ticket === undefined ? {} : shadowNotes(reader, runId);
     const outcome: Pick<StatusRow, 'outcome' | 'outcome_reason'> = ticket === undefined ? {} : outcomeNotes(reader, runId);
     rows.push({
       run_id: runId,
-      ticket: String(run.ticket),
+      ticket: rowTicket,
       repo: String(run.repo),
       flow: String(run.flow),
-      status: String(run.status),
+      status,
       current_step: currentStep(steps.get(runId) ?? []),
       ...statusCost(costs.get(runId)),
       ...notes,
