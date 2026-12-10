@@ -245,7 +245,7 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
       next: `Pass a step of ${startPhase} or a later phase.`,
     });
   }
-  if (startPhase === 'preflight' || startPhase === 'routing' || startPhase === 'planning') {
+  if (previousStatus === 'preflight' || previousStatus === 'routing' || previousStatus === 'planning') {
     throw refused({
       code: 'plan_not_started',
       message: `Run ${runId} of ${ticket} is ${previousStatus} and has no plan to resume. Nothing was started.`,
