@@ -20,7 +20,7 @@ import { runSteps } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
 import { worktreeDiff } from '../worktree/diff.js';
 import { installWorktree, type CommandRunner } from '../worktree/install.js';
-import { worktreePath } from '../worktree/path.js';
+import { requireRecordedWorktree } from '../worktree/recorded.js';
 import { assertCanStart } from '../worktree/start.js';
 import type { WriteScopeConfig, WriteScopeOptions } from '../write-scope/types.js';
 import { runFrozenTests } from './frozen-tests.js';
@@ -125,7 +125,7 @@ export async function runBuild(options: RunBuildOptions): Promise<OpenedPullRequ
   // Before the install: a successful install is permanent, so a refusal after it could not be retried cleanly.
   assertCanStart({ reader, runId, allowedPaths });
 
-  const worktree = worktreePath(env, repo, ticket);
+  const worktree = requireRecordedWorktree(reader, runId, ticket);
   await installWorktree({ env, deps, log, reader, runId, repoPath: checkout, path: worktree, run: options.installRun });
 
   const bindings = plannerBindings({

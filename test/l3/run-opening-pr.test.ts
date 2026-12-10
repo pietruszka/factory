@@ -515,10 +515,14 @@ describe('factory run opens a draft pull request', () => {
       client: 'test',
       approved_at: state.fx.deps.toIso(state.fx.deps.now()),
     });
-    // build-edit writes the bytes the first run already committed, so this commit is the diff the second run commits.
-    writeFileSync(join(state.worktree, 'src', 'app.ts'), 'export const app = 3;\n');
-    git(state.worktree, 'add', 'src/app.ts');
-    git(state.worktree, 'commit', '-m', 'example edit');
+    // The second run has its own worktree. The extra commit is the diff that run pushes.
+    const secondTree = createWorktree(
+      state.fx.options({ runId: 'run-22222222', baseCommit: state.fx.repo.baseCommit }),
+    ).path;
+    mkdirSync(join(secondTree, 'src'), { recursive: true });
+    writeFileSync(join(secondTree, 'src', 'app.ts'), 'export const app = 3;\n');
+    git(secondTree, 'add', 'src/app.ts');
+    git(secondTree, 'commit', '-m', 'example edit');
 
     const second = await run(state, { build: 'build-edit' }, ['push', 'openDraftPr'], { host: first.host });
 
@@ -528,7 +532,7 @@ describe('factory run opens a draft pull request', () => {
     expect(second.host.calls[2]?.args).toEqual({
       repo: SLUG,
       branch: 'factory/FE-123-run-22222222',
-      worktree: state.worktree,
+      worktree: secondTree,
       remote: ORIGIN,
     });
     expect(second.host.calls[3]?.args).toMatchObject({ branch: 'factory/FE-123-run-22222222', title: 'FE-123: Example summary' });

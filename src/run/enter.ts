@@ -32,7 +32,7 @@ import { transition } from '../run-state/transition.js';
 import { createWorktree } from '../worktree/create.js';
 import { runGit } from '../worktree/git.js';
 import type { CommandRunner } from '../worktree/install.js';
-import { worktreePath } from '../worktree/path.js';
+import { requireRecordedWorktree } from '../worktree/recorded.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import type { EnvironmentProbe } from '../cli/version-check.js';
 import { runBuild } from './build.js';
@@ -177,7 +177,7 @@ async function planTicket(options: EnterTicketOptions) {
         ...context,
         runtime: bindings.runtime,
         runId,
-        worktree: worktreePath(env, repo, ticket),
+        worktree: requireRecordedWorktree(reader, runId, ticket),
         model,
         writeScope: bindings.writeScope,
         packPath: pack.path,

@@ -11,7 +11,7 @@ import { runFolderPath } from '../run-folder/path.js';
 import { voidApproval } from '../run-state/approval.js';
 import { enterLoop } from '../run-state/loops.js';
 import { runPlan } from '../run-state/plan.js';
-import { worktreePath } from '../worktree/path.js';
+import { requireRecordedWorktree } from '../worktree/recorded.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { openTicketRun } from './approve.js';
 import { EXIT_CODES } from './exit-codes.js';
@@ -101,7 +101,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
       ...context,
       runtime: bindings.runtime,
       runId,
-      worktree: worktreePath(env, repo, ticket),
+      worktree: requireRecordedWorktree(reader, runId, ticket),
       model: planner,
       writeScope: bindings.writeScope,
       packPath: pack.path,
