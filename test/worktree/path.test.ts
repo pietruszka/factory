@@ -12,7 +12,7 @@ describe('worktree location', () => {
     const tmp = makeTempHome();
     const home = join(tmp, 'factory-home');
 
-    const path = worktreePath({ HOME: tmp, FACTORY_HOME: home }, 'example-frontend', 'FE-123');
+    const path = worktreePath({ HOME: tmp, FACTORY_HOME: home }, 'example-frontend', 'FE-123', 'run-1');
 
     expect(path).toBe(join(tmp, 'factory-home', 'cache', 'worktrees', 'example-frontend', 'FE-123', 'run-1'));
     expect(path.startsWith(join(tmp, '.cache', 'factory'))).toBe(false);
@@ -21,7 +21,7 @@ describe('worktree location', () => {
   test('the path is under <HOME>/.cache/factory/worktrees when FACTORY_HOME is not set', () => {
     const tmp = makeTempHome();
 
-    const path = worktreePath({ HOME: tmp }, 'example-frontend', 'FE-123');
+    const path = worktreePath({ HOME: tmp }, 'example-frontend', 'FE-123', 'run-1');
 
     expect(path).toBe(join(tmp, '.cache', 'factory', 'worktrees', 'example-frontend', 'FE-123', 'run-1'));
   });
@@ -39,8 +39,9 @@ describe('worktree location', () => {
     ];
 
     for (const [repo, ticket] of pairs) {
-      expectRefusal(() => worktreePath(env, repo, ticket), ['worktree_invalid']);
+      expectRefusal(() => worktreePath(env, repo, ticket, 'run-1'), ['worktree_invalid']);
     }
     expect(pairs).toHaveLength(6);
+    expectRefusal(() => worktreePath(env, 'example-frontend', 'FE-123', '../run'), ['worktree_invalid']);
   });
 });

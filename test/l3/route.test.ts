@@ -168,7 +168,7 @@ function routePayload(key: string): Record<string, unknown> {
 function expectNoWorktreeOrWorker(box: Box, key: string): void {
   expect(box.runtimes.count).toBe(0);
   expect(box.probes.count).toBe(0);
-  expect(existsSync(worktreePath(process.env, 'todo-app', key))).toBe(false);
+  expect(existsSync(worktreePath(process.env, 'todo-app', key, 'run-1'))).toBe(false);
 }
 
 describe('factory plan routes before planning', () => {
@@ -205,7 +205,7 @@ describe('factory plan routes before planning', () => {
         env: process.env,
         log: reader,
         runId: String(runRow('FE-123')?.run_id),
-        worktreePath: worktreePath(process.env, 'todo-app', 'FE-123'),
+        worktreePath: worktreePath(process.env, 'todo-app', 'FE-123', String(runRow('FE-123')?.run_id)),
       });
     } finally {
       reader.close();

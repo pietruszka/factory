@@ -109,14 +109,15 @@ function undo(env: NodeJS.ProcessEnv, repoPath: string, path: string): void {
 }
 
 /**
- * Creates the worktree for a run at `<worktreesRoot>/<repo>/<ticket>` from the pinned base commit
- * and records a `worktree_created` event. The work-repo checkout keeps its working tree, index and
- * branches (NFR-2). On any failure nothing is left behind.
+ * Creates the worktree for a run at `<worktreesRoot>/<repo>/<ticket>/<runId>` from the pinned base
+ * commit and records a `worktree_created` event. This is the only caller of `worktreePath`. The
+ * work-repo checkout keeps its working tree, index and branches (NFR-2). On any failure nothing
+ * is left behind. An existing folder is never deleted or reused.
  */
 export function createWorktree(options: CreateWorktreeOptions): CreatedWorktree {
   const { env, repoPath } = options;
 
-  const computed = worktreePath(env, options.repo, options.ticket);
+  const computed = worktreePath(env, options.repo, options.ticket, options.runId);
   const path = options.path ?? computed;
   if (!isAbsolute(path)) {
     throw refused({

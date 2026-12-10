@@ -283,9 +283,9 @@ describe('worktree retention: removal never leaves the factory worktrees folder'
       const linked = dirname(run.worktree);
       const outside = join(makeTempHome(), 'outside');
       mkdirSync(outside);
-      renameSync(linked, join(outside, 'example-frontend'));
-      symlinkSync(join(outside, 'example-frontend'), linked);
-      const target = join(outside, 'example-frontend', 'FE-201');
+      renameSync(linked, join(outside, 'FE-201'));
+      symlinkSync(join(outside, 'FE-201'), linked);
+      const target = join(outside, 'FE-201', 'run-a');
 
       const result = await fx.clean();
 

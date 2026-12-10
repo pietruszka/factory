@@ -19,7 +19,7 @@ describe('worktree events and report', () => {
     const events = eventsOf(fx.reader, 'run-1', 'worktree_created');
     expect(events).toHaveLength(1);
     expect(events[0]?.payload).toEqual({
-      path: join(fx.sb.home, 'cache', 'worktrees', 'example-frontend', 'FE-123'),
+      path: join(fx.sb.home, 'cache', 'worktrees', 'example-frontend', 'FE-123', 'run-1'),
       base_commit: fx.repo.baseCommit,
       mode: 'linked',
       allowed_paths: ['src/**'],
@@ -34,7 +34,7 @@ describe('worktree events and report', () => {
     const reportPath = writeReport({ env: fx.sb.env, log: fx.reader, runId: 'run-1', worktreePath: created.path });
 
     const text = readFileSync(reportPath, 'utf8');
-    expect(text).toContain(`- **Worktree:** ${join(fx.sb.home, 'cache', 'worktrees', 'example-frontend', 'FE-123')}`);
+    expect(text).toContain(`- **Worktree:** ${join(fx.sb.home, 'cache', 'worktrees', 'example-frontend', 'FE-123', 'run-1')}`);
     expect(text).toContain(`- **Base commit:** ${fx.repo.baseCommit}`);
   });
 

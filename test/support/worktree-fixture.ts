@@ -19,7 +19,7 @@ export interface WorktreeFixture {
   /** `<FACTORY_HOME>/cache/worktrees`, written out as a literal join so tests do not reuse the code under test. */
   worktreesRoot: string;
   /** Run `run-1` for `example-frontend` / `FE-123` is already inserted. */
-  expectedPath: (ticket?: string) => string;
+  expectedPath: (ticket?: string, runId?: string) => string;
   /** Options for createWorktree for run `run-1`, with overrides. */
   options: (overrides?: Partial<CreateWorktreeOptions>) => CreateWorktreeOptions;
   /** Inserts another run row that points at the same pinned commit. */
@@ -73,7 +73,7 @@ export function worktreeFixture(opts: { configMode?: WorktreeMode; run?: Partial
     reader,
     repo,
     worktreesRoot,
-    expectedPath: (ticket = 'FE-123') => join(worktreesRoot, 'example-frontend', ticket),
+    expectedPath: (ticket = 'FE-123', runId = 'run-1') => join(worktreesRoot, 'example-frontend', ticket, runId),
     options: (overrides = {}) => ({
       env: sb.env,
       deps,

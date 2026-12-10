@@ -46,7 +46,7 @@ describe('how many runs may be active', () => {
       ['worktree_busy'],
     );
 
-    expect(existsSync(fx.expectedPath('FE-3'))).toBe(false);
+    expect(existsSync(fx.expectedPath('FE-3', 'run-3'))).toBe(false);
     expect(listedWorktrees(fx.repo.path)).toEqual([fx.repo.path]);
   });
 
@@ -81,7 +81,7 @@ describe('overlapping allowed paths', () => {
       ['worktree_overlap'],
     );
 
-    expect(existsSync(fx.expectedPath('FE-2'))).toBe(false);
+    expect(existsSync(fx.expectedPath('FE-2', 'run-2'))).toBe(false);
     expect(listedWorktrees(fx.repo.path)).toEqual([fx.repo.path]);
   });
 

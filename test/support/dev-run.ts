@@ -154,7 +154,7 @@ export async function devRunFixture(options: DevRunOptions = {}): Promise<DevRun
   const reader = track(openEventLogReadOnly({ env }));
   log.insertRun(runInput({ repo: repoName, ticket: 'FE-123', base_commit: baseCommit }));
   const context: RunStateContext = { env, deps, log, reader };
-  const worktree = join(cacheRoot, 'worktrees', repoName, 'FE-123');
+  const worktree = join(cacheRoot, 'worktrees', repoName, 'FE-123', 'run-1');
   const runFolder = join(factoryHome, 'runs', repoName, 'FE-123');
 
   const processTable = createPosixProcessTable();
