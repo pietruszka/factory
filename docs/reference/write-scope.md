@@ -68,7 +68,7 @@ Those paths are then appended to `protected_globs` for the build step. A path wi
 
 `frozen-tests.json` at the run-folder root stores each sha256, and one `frozen_tests` event is written. A later call does not rewrite the file. The files stay visible in the worktree.
 
-A test file that is not a regular file stops the run `needs_human` (`frozen_test_missing`). An unusable file is refused earlier by `validatePlan`. That stop does not name `factory resume`. A plan with only `manual` checks skips the step. `factory resume` still runs the stub stages and does not call `runBuild`. A fix step after a failed gate uses this same protected set. A verifier round uses role verifier, which may change nothing. A review step uses role reviewer, which may change nothing. The flow E red run is later.
+A test file that is not a regular file stops the run `needs_human` (`frozen_test_missing`). An unusable file is refused earlier by `validatePlan`. That stop does not name `factory resume`. A plan with only `manual` checks skips the step. `factory resume` re-enters `runBuild`, skips a done `write_tests` step, and keeps the frozen files. A fix step after a failed gate uses this same protected set. A verifier round uses role verifier, which may change nothing. A review step uses role reviewer, which may change nothing. The flow E red run is later.
 
 ## Tests
 

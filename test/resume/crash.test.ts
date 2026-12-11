@@ -90,11 +90,11 @@ describe('a crashed factory child is resumed', () => {
 
     expect(result.code, second.output().stderr).toBe(0);
     expect(JSON.parse(second.output().stdout.trim())).toMatchObject({
-      status: 'passed',
+      status: 'reviewing',
       ran: ['implement', 'verify', 'review'],
       skipped: ['prepare'],
     });
-    expect(state.status()).toBe('passed');
+    expect(state.status()).toBe('reviewing');
     // The blocked worker of the crashed attempt was stopped, and its process row ended.
     expect(isAlive(workerPid)).toBe(false);
     expect(state.rows('SELECT ended_at FROM processes WHERE pid = ?', workerPid)[0]?.ended_at).not.toBeNull();

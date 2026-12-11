@@ -11,7 +11,7 @@ import { transition } from '../../src/run-state/transition.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
-import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 import { pointEnvAt, resumeCli } from '../support/resume.js';
 import { scopeConfig } from '../support/write-scope.js';
 
@@ -62,6 +62,8 @@ describe('commands use the recorded worktree path', () => {
     const state = setup();
     const path = legacyPath(state);
     leaveBuilding(state, path);
+    writeFileSync(join(state.runFolder, 'plan.md'), '# Plan\n');
+    injectApproval(state);
     const worker = state.scenarioRuntime('session-id');
 
     const resumed = await resumeCli(state, ['FE-123', '--json'], worker);

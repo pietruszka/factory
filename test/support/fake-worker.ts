@@ -121,7 +121,7 @@ export function createFakeWorkerRuntime(options: FakeWorkerOptions): WorkerRunti
         eventLog,
         request,
         command: process.execPath,
-        args: [CHILD_SCRIPT, JSON.stringify({ ...scenario, text })],
+        args: [CHILD_SCRIPT, JSON.stringify(text === undefined ? scenario : { ...scenario, text })],
         toResult,
       });
     },

@@ -13,6 +13,7 @@ import { approvalIsCurrent, assertApprovalCurrent } from '../../src/run-state/ap
 import { createWorktree } from '../../src/worktree/create.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
 import { pointEnvAt } from '../support/resume.js';
+import { RESUME_STAGES } from '../support/resume-stages.js';
 import {
   cleanupRunStateTest,
   runStateFixture,
@@ -110,9 +111,20 @@ function revise(state: RunStateFixture, worker: InstrumentedRuntime, changes = C
   });
 }
 
-function resume(state: RunStateFixture, args: string[], worker?: InstrumentedRuntime): Promise<CliRun> {
-  const options = worker === undefined ? { deps: state.fx.deps } : { deps: state.fx.deps, runtime: worker.runtime, cost: COST };
-  return run(state, ['resume', 'FE-123', ...args], { resume: createResumeCommand(options) });
+function resume(
+  state: RunStateFixture,
+  args: string[],
+  worker?: InstrumentedRuntime,
+  stages?: typeof RESUME_STAGES,
+): Promise<CliRun> {
+  if (worker === undefined) {
+    return run(state, ['resume', 'FE-123', ...args], { resume: createResumeCommand({ deps: state.fx.deps }) });
+  }
+  const command =
+    stages === undefined
+      ? createResumeCommand({ deps: state.fx.deps, runtime: worker.runtime, cost: COST })
+      : createResumeCommand({ deps: state.fx.deps, runtime: worker.runtime, cost: COST, stages });
+  return run(state, ['resume', 'FE-123', ...args], { resume: command });
 }
 
 /** The planner model comes from the config when `resume --changes` has no injected one. */
@@ -441,7 +453,7 @@ describe('factory revise', () => {
     expect(planText(state)).toBe(PLAN_BODY);
     expect(loops(state)).toHaveLength(1);
 
-    const resumed = await resume(state, [], state.scenarioRuntime('edits'));
+    const resumed = await resume(state, [], state.scenarioRuntime('edits'), RESUME_STAGES);
 
     expect(resumed.exitCode, resumed.stderr).not.toBe(2);
     expect(parseEnvelope(resumed).errors[0]?.code).not.toBe('plan_changed_since_approval');

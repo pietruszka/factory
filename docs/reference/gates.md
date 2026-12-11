@@ -33,6 +33,6 @@ The third failure is `gates_failed` (exit 1). The run is `needs_human`, the repo
 
 The run moves to verifying. Plan conformance and the acceptance-criterion check run there. See [Verifiers](/reference/verifiers).
 
-`factory resume` is unchanged. It still runs the stub stages and does not run these gates; see [factory resume](/reference/resume).
+`factory resume` re-enters these gates when the run stopped in `gating`. See [factory resume](/reference/resume).
 
 The production runner is `createGateCommandRunner` in `src/ports/shell-command.ts`; see [Ports](/reference/ports). The repo config is trusted, so a gate command runs through the shell with the caller's permissions and is not sandboxed.

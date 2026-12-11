@@ -26,7 +26,7 @@ A verifier round uses role `verifier`, which may change nothing. A changed file 
 
 The run moves to `reviewing` and the reviewer runs there. See [Review](/reference/review).
 
-`factory resume` is unchanged. It still runs the stub stages and does not run the verifiers; see [factory resume](/reference/resume).
+`factory resume` re-enters the verifiers when the run stopped in `verifying`. See [factory resume](/reference/resume).
 
 ## Shadow verdict
 

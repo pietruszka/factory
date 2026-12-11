@@ -31,7 +31,7 @@ const PLAN_STEP: StepSpec = {
 };
 
 /** The one build step of the stub pipeline. */
-export const STUB_BUILD_STEP: StepSpec = {
+const STUB_BUILD_STEP: StepSpec = {
   stepId: 'implement',
   role: 'implementer',
   model: STUB_MODEL,
@@ -81,7 +81,7 @@ export async function runStubBuild(options: StubPipelineOptions): Promise<RunSta
  * The end of the stub pipeline, for a run that is in its last phase: the stub evidence diff (kept when one is
  * already there), the report, then `passed`, or `needs_human` when the required artifacts are missing.
  */
-export function finishStubRun(context: RunStateContext, runId: string, worktree: string): RunStatus {
+function finishStubRun(context: RunStateContext, runId: string, worktree: string): RunStatus {
   const run = readRun(context, runId);
   const diffPath = join(runFolderPath(context.env, run.repo, run.ticket), 'evidence', 'diff.patch');
   if (!existsSync(diffPath)) {

@@ -9,7 +9,6 @@ import {
   pointEnvAt,
   resumeCli,
   resumeCliDefault,
-  resumeCliWithDefaultStages,
   seedCost,
   startedSteps,
   stoppedRun,
@@ -69,7 +68,7 @@ describe('factory resume FE-123', () => {
     ]);
     // The worktree was reused, not created again.
     expect(eventsOf(state.fx.reader, 'run-1', 'worktree_created')).toHaveLength(1);
-    expect(state.status()).toBe('passed');
+    expect(state.status()).toBe('reviewing');
   });
 
   test('factory resume FE-123 --from verify re-runs verify and later steps and keeps earlier done checkpoints', async () => {
@@ -98,26 +97,6 @@ describe('factory resume FE-123', () => {
     ]);
   });
 
-  test('the command with its own default stages accepts --from verify instead of refusing it as unknown', async () => {
-    const state = setup();
-    stoppedRun(state, {
-      left: 'verifying',
-      stop: 'killed',
-      steps: [
-        { step: 'implement', status: 'done' },
-      ],
-    });
-    const worker = state.scenarioRuntime('session-id');
-
-    const run = await resumeCliWithDefaultStages(state, ['FE-123', '--from', 'verify', '--json'], worker);
-
-    expect(run.exitCode, run.stderr).toBe(0);
-    expect(parseEnvelope(run).errors).toEqual([]);
-    expect(startedSteps(worker)).toEqual([]);
-    expect(state.status()).toBe('passed');
-    expect(stepRows(state, 'implement')).toEqual([{ attempt: 1, status: 'done' }]);
-  });
-
   test('an unknown --from step is refused with exit 2 and nothing is started', async () => {
     const state = setup();
     stoppedRun(state, { left: 'building', stop: 'killed' });
@@ -133,7 +112,7 @@ describe('factory resume FE-123', () => {
 });
 
 describe('factory resume next_command', () => {
-  test('a passed resume omits nextCommand and a resume that does not pass sets it', async () => {
+  test('a resume that does not pass sets next_command', async () => {
     const passed = setup();
     stoppedRun(passed, {
       left: 'building',
@@ -147,7 +126,7 @@ describe('factory resume next_command', () => {
     const done = await resumeCli(passed, ['FE-123', '--json'], passed.scenarioRuntime('session-id'));
 
     expect(done.exitCode, done.stderr).toBe(0);
-    expect(parseEnvelope(done).next_command).toBeNull();
+    expect(parseEnvelope(done).next_command).toBe('factory resume FE-123');
 
     const stopped = setup({ run: { cap_usd_effective: 5 } });
     stoppedRun(stopped, { left: 'building', stop: 'killed', steps: [{ step: 'prepare', status: 'done' }] });

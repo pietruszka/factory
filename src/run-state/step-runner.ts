@@ -38,6 +38,13 @@ export interface RunStepsOptions extends RunStateContext {
   rerun?: readonly string[];
 }
 
+interface StepStop {
+  stepId: string;
+  model: string;
+  /** The worker's text. Empty when the step stopped without one. */
+  rawText: string;
+}
+
 export interface RunStepsOutcome {
   /** The run status when the call returns. */
   status: RunStatus;
@@ -45,6 +52,8 @@ export interface RunStepsOutcome {
   ran: readonly string[];
   /** Ids of the steps that were already checkpointed as done and were not started again. */
   skipped: readonly string[];
+  /** Set when a step itself stopped the run. A cap that stops after a clean step leaves this out. */
+  stop?: StepStop;
 }
 
 const DEFAULT_TIMEOUT_MS = 15 * 60_000;
@@ -180,12 +189,18 @@ function conclude(options: RunStepsOptions, stepId: string, attempt: number, res
   return result.exitReason === 'ok' ? undefined : (STOP_FOR_EXIT_REASON[result.exitReason] ?? 'needs_human');
 }
 
-/** Runs one step, with exactly one retry on malformed output. Returns the stop status, or undefined when the step is done. */
-async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<RunStatus | undefined> {
+interface StepEnd {
+  status: RunStatus;
+  rawText: string;
+}
+
+/** Runs one step, with exactly one retry on malformed output. Returns the stop, or undefined when the step is done. */
+async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<StepEnd | undefined> {
   const first = lastAttempt(options, options.runId, spec.stepId) + 1;
   const firstResult = await startAttempt(options, spec, first, spec.prompt, spec.resumeSessionId);
   if (firstResult.exitReason !== 'malformed') {
-    return conclude(options, spec.stepId, first, firstResult);
+    const status = conclude(options, spec.stepId, first, firstResult);
+    return status === undefined ? undefined : { status, rawText: firstResult.rawText };
   }
   checkpoint(options, spec.stepId, first, firstResult, 'malformed');
 
@@ -193,9 +208,10 @@ async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<RunSta
   const retry = await startAttempt(options, spec, second, retryPrompt(spec, firstResult.parseError), firstResult.sessionId);
   if (retry.exitReason === 'malformed') {
     checkpoint(options, spec.stepId, second, retry, 'schema_invalid');
-    return 'needs_human';
+    return { status: 'needs_human', rawText: retry.rawText };
   }
-  return conclude(options, spec.stepId, second, retry);
+  const status = conclude(options, spec.stepId, second, retry);
+  return status === undefined ? undefined : { status, rawText: retry.rawText };
 }
 
 /**
@@ -231,19 +247,23 @@ export async function runSteps(options: RunStepsOptions): Promise<RunStepsOutcom
       break;
     }
     ran.push(spec.stepId);
-    let stop: RunStatus | undefined;
+    let ended: StepEnd | undefined;
     try {
-      stop = await runStep(options, spec);
+      ended = await runStep(options, spec);
     } catch (error) {
       transition(options, runId, 'needs_human');
       throw error;
     }
+    let stop = ended?.status;
     if (options.cost !== undefined && (stop === undefined || stop === 'timeout')) {
       stop = enforceCaps(options, runId, options.cost, stop) ?? stop;
     }
     if (stop !== undefined) {
       transition(options, runId, stop);
-      break;
+      const detail = ended !== undefined && ended.status === stop
+        ? { stop: { stepId: spec.stepId, model: spec.model, rawText: ended.rawText } }
+        : {};
+      return { status: readRun(options, runId).status, ran, skipped, ...detail };
     }
   }
   return { status: readRun(options, runId).status, ran, skipped };

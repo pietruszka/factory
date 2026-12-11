@@ -10,10 +10,10 @@ import { jsonNumber, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
 import { writeProgress } from '../run-folder/progress.js';
-import type { RunStateContext, RunStatus } from '../run-state/context.js';
+import type { OpenedPullRequest } from '../run/opening-pr.js';
+import { readRun, type RunStateContext, type RunStatus } from '../run-state/context.js';
 import { findLatestRun } from '../run-state/find-run.js';
 import { assertApprovalCurrent } from '../run-state/approval.js';
-import { finishStubRun } from '../run-state/stub-pipeline.js';
 import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, phaseToResume, transition } from '../run-state/transition.js';
 import { runGit } from '../worktree/git.js';
@@ -26,14 +26,12 @@ export interface ResumeStage {
   steps: readonly StepSpec[];
 }
 
-export interface ResumeRunOptions extends RunStateContext {
+interface ResumeRunBase extends RunStateContext {
   runtime: WorkerRuntime;
   spawner: Spawner;
   processTable: ProcessTable;
   repo: string;
   ticket: string;
-  /** The phases and steps of the pipeline, in order. */
-  stages: readonly ResumeStage[];
   cost: CostOptions;
   /** `--from <step>`: re-run this step and the later ones. */
   from?: string;
@@ -41,6 +39,25 @@ export interface ResumeRunOptions extends RunStateContext {
   capIncrementUsd?: number;
   /** `--minutes +N`: whole minutes added to the wall-clock allowance. Absent means it is not raised. */
   minutesIncrement?: number;
+}
+
+export interface ResumeRunOptions extends ResumeRunBase {
+  /** The phases and steps of an injected pipeline. */
+  stages: readonly ResumeStage[];
+}
+
+export interface ResumeContinueOptions extends ResumeRunBase {
+  /** The real pipeline, entered after the preamble. */
+  continue: (ready: ResumeContinueReady) => Promise<OpenedPullRequest>;
+}
+
+interface ResumeContinueReady {
+  runId: string;
+  previousStatus: RunStatus;
+  /** The phase to enter. This is the phase the run left, or the later phase named by `--from`. */
+  phase: RunStatus;
+  worktree: string;
+  rerun: readonly string[];
 }
 
 export interface ResumeRunOutcome {
@@ -118,8 +135,43 @@ function unknownFrom(from: string, stages: readonly ResumeStage[], flat: readonl
   });
 }
 
+/** A real `--from` step id. Checked before phase names, so `build` reruns only that step. */
+function realStep(from: string): { phase: RunStatus; rerun: readonly string[] } | undefined {
+  if (from === 'write_tests') return { phase: 'building', rerun: ['write_tests', 'build'] };
+  if (from === 'build') return { phase: 'building', rerun: ['build'] };
+  return undefined;
+}
+
+/** A real `--from` phase name or short name. */
+function realPhase(from: string): RunStatus | undefined {
+  if (from === 'plan' || from === 'planning') return 'planning';
+  if (from === 'building') return 'building';
+  if (from === 'gate' || from === 'gating') return 'gating';
+  if (from === 'verify' || from === 'verifying') return 'verifying';
+  if (from === 'review' || from === 'reviewing') return 'reviewing';
+  if (from === 'opening_pr') return 'opening_pr';
+  return undefined;
+}
+
+function resolveRealFrom(from: string): { phase: RunStatus; stepId: string | undefined; rerun: readonly string[] } | undefined {
+  const step = realStep(from);
+  if (step !== undefined) return { phase: step.phase, stepId: from, rerun: step.rerun };
+  const phase = realPhase(from);
+  if (phase === undefined) return undefined;
+  return { phase, stepId: undefined, rerun: phase === 'building' ? ['write_tests', 'build'] : [] };
+}
+
+function unknownReal(from: string): FactoryError {
+  return refused({
+    code: 'step_unknown',
+    message: `There is no step "${from}" in this pipeline.`,
+    where: '--from',
+    next: 'Pass one of the steps (write_tests, build) or a phase (building, gating, verifying, reviewing, opening_pr).',
+  });
+}
+
 /** The cap after `--cap`, refusing a run whose spend already reaches it. Nothing is written here. */
-function capAfter(options: ResumeRunOptions, runId: string): number | undefined {
+function capAfter(options: ResumeRunBase, runId: string): number | undefined {
   const { reader, capIncrementUsd, ticket } = options;
   const stored = reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', runId)[0]?.cap;
   const parsedCap = jsonNumber.safeParse(stored);
@@ -138,7 +190,7 @@ function capAfter(options: ResumeRunOptions, runId: string): number | undefined 
 }
 
 /** Refuses a `--minutes` raise that would still leave the active time at or over the wall-clock cap. Nothing is written here. */
-function checkMinutes(options: ResumeRunOptions, runId: string): void {
+function checkMinutes(options: ResumeRunBase, runId: string): void {
   const { minutesIncrement, ticket, cost } = options;
   if (minutesIncrement === undefined) return;
   const clock: WallClock = wallClock({ deps: options.deps, reader: options.reader, runId });
@@ -156,7 +208,7 @@ function checkMinutes(options: ResumeRunOptions, runId: string): void {
 }
 
 /** The HEAD of the recorded worktree. Refuses a missing event or a folder that is gone: resume never creates one. */
-function worktreeHead(env: NodeJS.ProcessEnv, reader: ResumeRunOptions['reader'], runId: string, ticket: string) {
+function worktreeHead(env: NodeJS.ProcessEnv, reader: ResumeRunBase['reader'], runId: string, ticket: string) {
   const path = recordedWorktree(reader, runId);
   if (path === undefined) {
     throw refused({
@@ -217,9 +269,17 @@ const latestSessionId = ({ reader }: RunStateContext, runId: string, spec: StepS
  * cap is raised by `capIncrementUsd`; the wall-clock allowance by `minutesIncrement` (stored as `minutes_added`). Steps with a done checkpoint are skipped, any other step gets a new
  * attempt that resumes the CLI session an earlier attempt stored. `from` and later steps run again. Cost is
  * summed with earlier attempts. The progress section of `plan.md` is updated as steps finish.
+ * The approval hash is checked on every resume, including one that already reached `building`.
+ * With `continue` and no `stages`, that callback runs the real pipeline from the phase the run left. With `stages`, the
+ * injected steps run and the run stays in the last phase they reach.
  */
-export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOutcome> {
-  const { runtime, spawner, processTable, repo, ticket, stages, cost, from } = options;
+export async function resumeRun(options: ResumeContinueOptions): Promise<OpenedPullRequest>;
+export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOutcome>;
+export async function resumeRun(options: ResumeRunOptions | ResumeContinueOptions): Promise<ResumeRunOutcome | OpenedPullRequest> {
+  const { runtime, spawner, processTable, repo, ticket, cost, from } = options;
+  const real = !('stages' in options);
+  const stages = 'stages' in options ? options.stages : [];
+  const next = 'continue' in options ? options.continue : undefined;
   const context: RunStateContext = { env: options.env, deps: options.deps, log: options.log, reader: options.reader };
   const run = findLatestRun(context.reader, repo, ticket);
   if (run === undefined) throw runNotFound(repo, ticket);
@@ -234,25 +294,32 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
       next: `A ${previousStatus} run is final. Start a new run for the ticket instead.`,
     });
   }
+  if (real && next === undefined) throw new Error('resumeRun needs stages or a continue callback.');
 
   const flat: Flat[] = stages.flatMap((stage) => stage.steps.map((spec) => ({ stage, spec })));
-  const first = from === undefined ? undefined : findFrom(stages, flat, from);
-  if (from !== undefined && first === undefined) throw unknownFrom(from, stages, flat);
-  const redo = first?.redo ?? [];
+  const named = real && from !== undefined ? resolveRealFrom(from) : undefined;
+  if (real && from !== undefined && named === undefined) throw unknownReal(from);
+  const first = real || from === undefined ? undefined : findFrom(stages, flat, from);
+  if (!real && from !== undefined && first === undefined) throw unknownFrom(from, stages, flat);
+  const rerun = real ? (named?.rerun ?? []) : (first?.redo ?? []);
 
   const left = phaseToResume(context, runId);
   const pending = (id: string): boolean => !isStepDone(context, runId, id);
-  const startPhase =
-    left ?? (flat.find((entry) => pending(entry.spec.stepId) || redo.includes(entry.spec.stepId))?.stage ?? stages[0])?.phase;
-  if (startPhase === undefined) throw new Error('resumeRun needs at least one stage.');
-  if (first !== undefined && phaseIndex(first.phase) < phaseIndex(startPhase)) {
+  const startPhase = real
+    ? left
+    : (left ?? (flat.find((entry) => pending(entry.spec.stepId) || rerun.includes(entry.spec.stepId))?.stage ?? stages[0])?.phase);
+  if (startPhase === undefined) throw new Error(real ? 'resumeRun needs a phase to resume.' : 'resumeRun needs at least one stage.');
+  const fromPhase = real ? named?.phase : first?.phase;
+  if (fromPhase !== undefined && phaseIndex(fromPhase) < phaseIndex(startPhase)) {
     throw refused({
       code: 'from_behind',
-      message: `${from} belongs to ${first.phase}, but run ${runId} is already past it (${startPhase}). A run only goes forward.`,
+      message: `${from} belongs to ${fromPhase}, but run ${runId} is already past it (${startPhase}). A run only goes forward.`,
       where: '--from',
       next: `Pass a step of ${startPhase} or a later phase.`,
     });
   }
+  const entryPhase = fromPhase ?? startPhase;
+  const resumedStep = real ? (named?.stepId ?? null) : (first?.stepId ?? null);
   if (previousStatus === 'preflight' || previousStatus === 'routing' || previousStatus === 'planning') {
     throw refused({
       code: 'plan_not_started',
@@ -262,7 +329,7 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
       nextCommand: `factory abandon ${ticket}`,
     });
   }
-  if (phaseIndex(startPhase) < phaseIndex('building')) assertApprovalCurrent({ env: context.env, reader: context.reader, repo, ticket, runId });
+  assertApprovalCurrent({ env: context.env, reader: context.reader, repo, ticket, runId });
   if (previousStatus === 'timeout' && options.minutesIncrement === undefined) {
     throw refused({
       code: 'minutes_required',
@@ -286,7 +353,7 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
     type: 'resumed',
     payload: {
       from: previousStatus,
-      step: first?.stepId ?? null,
+      step: resumedStep,
       base_commit: worktree.head,
       cap_usd_effective: newCap ?? null,
       processes: stopped.processes,
@@ -294,7 +361,7 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
     },
   });
 
-  const redoPending = new Set(redo);
+  const redoPending = new Set(rerun);
   const progress = (lastResult: string): void => {
     const done: string[] = [];
     for (const entry of flat) {
@@ -304,6 +371,15 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
     const current = flat.find((entry) => !done.includes(entry.spec.stepId))?.spec.stepId ?? 'none';
     writeProgress({ env: context.env, repo, ticket, progress: { currentStep: current, doneSteps: done, lastResult } });
   };
+  if (real && next !== undefined) {
+    writeProgress({
+      env: context.env,
+      repo,
+      ticket,
+      progress: { currentStep: resumedStep ?? entryPhase, doneSteps: [], lastResult: `resumed from ${previousStatus}` },
+    });
+    return next({ runId, previousStatus, phase: entryPhase, worktree: worktree.path, rerun });
+  }
   progress(`resumed from ${previousStatus}`);
 
   const ran: string[] = [];
@@ -321,7 +397,7 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
         cwd: worktree.path,
         steps: [resumeSessionId === undefined || !runtime.capabilities().resume ? spec : { ...spec, resumeSessionId }],
         cost,
-        rerun: redo,
+        rerun,
       });
       ran.push(...stepOutcome.ran);
       skipped.push(...stepOutcome.skipped);
@@ -330,8 +406,7 @@ export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOut
       if (stepOutcome.status !== stage.phase) return outcome(stepOutcome.status);
     }
   }
-  advanceTo(context, runId, 'opening_pr');
-  const status = finishStubRun(context, runId, worktree.path);
+  const status = readRun(context, runId).status;
   progress(`run ${status}`);
   return outcome(status);
 }
