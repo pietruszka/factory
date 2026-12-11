@@ -1,4 +1,5 @@
 import type { EventLogReadOnly } from '../event-log/open.js';
+import { testFile, type AcCheck } from '../plan/contract.js';
 import { matchesAnyGlob } from '../write-scope/glob.js';
 
 interface VerifierRow {
@@ -14,19 +15,13 @@ interface PlanConformanceInput {
   frozenPaths: readonly string[];
 }
 
-interface CriterionCheck {
-  ac: number;
-  test?: string;
-  manual?: string;
-}
-
 interface HashedFile {
   path: string;
   sha256: string;
 }
 
 interface AcCheckInput {
-  checks: readonly CriterionCheck[];
+  checks: readonly AcCheck[];
   frozenFiles: readonly HashedFile[];
   presentFiles: readonly HashedFile[];
   gatesTestPassed: boolean;
@@ -41,11 +36,10 @@ export function planConformance(input: PlanConformanceInput): VerifierRow[] {
   });
 }
 
-function acRow(check: CriterionCheck, input: AcCheckInput): VerifierRow {
+function acRow(check: AcCheck, input: AcCheckInput): VerifierRow {
   const item = `ac-${check.ac}`;
-  if (check.test === undefined) return { item, ok: true, note: 'manual check' };
-  const splitAt = check.test.indexOf('::');
-  const path = splitAt < 0 ? check.test : check.test.slice(0, splitAt);
+  const path = testFile(check);
+  if (path === undefined) return { item, ok: true, note: 'manual check' };
   const present = input.presentFiles.find((file) => file.path === path);
   if (present === undefined) return { item, ok: false, note: `${path} is missing` };
   const frozen = input.frozenFiles.find((file) => file.path === path);

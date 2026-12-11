@@ -33,7 +33,7 @@ describe('ac check', () => {
     const frozen = { path: 'test/a.test.ts', sha256: 'abc' };
     const changed = { path: 'test/a.test.ts', sha256: 'def' };
 
-    expect(acCheck({ checks: [check], frozenFiles: [], presentFiles: [], gatesTestPassed: false })).toEqual([
+    expect(acCheck({ checks: [TEST_CHECK], frozenFiles: [], presentFiles: [], gatesTestPassed: false })).toEqual([
       { item: 'ac-1', ok: false, note: 'test/a.test.ts is missing' },
     ]);
     expect(acCheck({ checks: [check], frozenFiles: [], presentFiles: [frozen], gatesTestPassed: false })).toEqual([

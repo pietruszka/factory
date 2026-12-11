@@ -9,7 +9,7 @@ import type { GateRunner } from '../gates/gate.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal } from '../platform/errors.js';
 import { isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.js';
-import type { PlanCriterion } from '../plan/contract.js';
+import { acCheckText, type AcCheck, type PlanCriterion } from '../plan/contract.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { checkReview, parseReviewVerdict, type ReviewCheck, type ReviewVerdict } from '../review/verdict.js';
 import { existingRunFolder, writeSecureFile } from '../run-folder/files.js';
@@ -22,12 +22,6 @@ import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
 import { runOpeningPr, type OpenedPullRequest } from './opening-pr.js';
 import { recheckAfterFix } from './verifying.js';
-
-interface CriterionCheck {
-  ac: number;
-  test?: string;
-  manual?: string;
-}
 
 interface RunReviewingOptions {
   env: NodeJS.ProcessEnv;
@@ -49,7 +43,7 @@ interface RunReviewingOptions {
   gateRun: GateRunner;
   allowedPaths: readonly string[];
   denyPaths: readonly string[];
-  checks: readonly CriterionCheck[];
+  checks: readonly AcCheck[];
   criteria: readonly PlanCriterion[];
   planPath: string;
   saveDiff: () => void;
@@ -219,7 +213,7 @@ export async function runReviewing(options: RunReviewingOptions): Promise<Opened
   const shown: ReviewCriterion[] = options.checks.map((check) => ({
     ac: check.ac,
     text: options.criteria.find((criterion) => criterion.ac === check.ac)?.text ?? '',
-    check: check.test ?? check.manual ?? '',
+    check: acCheckText(check),
   }));
   const next = `Check the run with \`factory status ${ticket}\`.`;
 

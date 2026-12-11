@@ -117,6 +117,41 @@ describe('validatePlan rejects a plan that is not a contract', () => {
   });
 });
 
+describe('validatePlan refuses a test file the freezer cannot use', () => {
+  const works = [{ ac: 1, text: 'Works.' }];
+  const fileError = (file: string) =>
+    `plan.md ac_checks entry for criterion 1 test file "${file}" must be a relative path with no ".." segment and no "*" or "?".`;
+  const checks = (testRef: string) => `ac_checks:\n  - ac: 1\n    test: "${testRef}"\n`;
+
+  test.each([
+    ['../x.test.ts::works', '../x.test.ts'],
+    ['/abs/x.test.ts::works', '/abs/x.test.ts'],
+    ['test/*.test.ts::works', 'test/*.test.ts'],
+    ['test/?.test.ts::works', 'test/?.test.ts'],
+    ['test/::works', 'test/'],
+  ])('refuses %s', (testRef, file) => {
+    expect(check(plan(PATH_LINES, DENY_LINE, checks(testRef), QUESTIONS_LINE), works)).toEqual({
+      ok: false,
+      error: fileError(file),
+      approvable: false,
+      questions: [],
+    });
+  });
+
+  test('a relative test file and a manual note are accepted', () => {
+    expect(
+      check(plan(PATH_LINES, DENY_LINE, checks('test/a.test.ts::first criterion'), QUESTIONS_LINE), works),
+    ).toMatchObject({
+      ok: true,
+      plan: { ac_checks: [{ ac: 1, test: 'test/a.test.ts::first criterion' }] },
+    });
+    expect(check(plan(PATH_LINES, DENY_LINE, 'ac_checks:\n  - ac: 1\n    manual: "check by hand"\n', QUESTIONS_LINE), works)).toMatchObject({
+      ok: true,
+      plan: { ac_checks: [{ ac: 1, manual: 'check by hand' }] },
+    });
+  });
+});
+
 describe('validatePlan checks paths and criteria', () => {
   const paths = (...entries: string[]) => `allowed_paths:\n${entries.map((entry) => `  - ${entry}\n`).join('')}`;
   const ac1 = 'ac_checks:\n  - ac: 1\n    manual: "Open the page."\n';
@@ -246,6 +281,7 @@ describe('plan contract docs', () => {
       'src/secret/**',
       'plan_invalid',
       'does not copy it into the worktree',
+      'must be a relative path with no ".." segment and no "*" or "?".',
     ]) {
       expect(page).toContain(literal);
     }

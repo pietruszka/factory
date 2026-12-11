@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { readContextPack } from '../plan/context-pack.js';
-import { validatePlan } from '../plan/contract.js';
+import { acCheckText, validatePlan } from '../plan/contract.js';
 import { FactoryError } from '../platform/errors.js';
 import { isSlug, runFolderPath } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
@@ -72,7 +72,7 @@ function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string, folder: st
     rows: verdict.plan.ac_checks.map((entry) => ({
       ac: entry.ac,
       text: pack.criteria.find((item) => item.ac === entry.ac)?.text ?? '',
-      check: entry.test ?? entry.manual ?? '',
+      check: acCheckText(entry),
     })),
     gap: false,
   };

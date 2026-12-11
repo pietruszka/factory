@@ -62,13 +62,13 @@ When a path is out of scope, the step is recorded as `failed` with `exit_reason`
 
 ## Frozen acceptance tests
 
-`runBuild` calls `runSteps` twice when the plan has a `test` check. The first step is `write_tests`, role `builder`. Its builder write globs are the usable test paths and replace the builder default. `runSteps` and this directory are unchanged. A usable path is relative, has no `..` segment, no `*` or `?`, and does not end in `/`.
+`runBuild` calls `runSteps` twice when the plan has a `test` check. The first step is `write_tests`, role `builder`. Its builder write globs are the test paths from the plan and replace the builder default. `runSteps` and this directory are unchanged.
 
 Those paths are then appended to `protected_globs` for the build step. A path with no glob character matches only itself. An edit or a delete is a breach and is restored.
 
 `frozen-tests.json` at the run-folder root stores each sha256, and one `frozen_tests` event is written. A later call does not rewrite the file. The files stay visible in the worktree.
 
-A criterion whose path is unusable, or is not a regular file, stops the run `needs_human` (`frozen_test_missing`). That stop does not name `factory resume`. A plan with only `manual` checks skips the step. `factory resume` still runs the stub stages and does not call `runBuild`. A fix step after a failed gate uses this same protected set. A verifier round uses role verifier, which may change nothing. A review step uses role reviewer, which may change nothing. The flow E red run is later.
+A test file that is not a regular file stops the run `needs_human` (`frozen_test_missing`). An unusable file is refused earlier by `validatePlan`. That stop does not name `factory resume`. A plan with only `manual` checks skips the step. `factory resume` still runs the stub stages and does not call `runBuild`. A fix step after a failed gate uses this same protected set. A verifier round uses role verifier, which may change nothing. A review step uses role reviewer, which may change nothing. The flow E red run is later.
 
 ## Tests
 

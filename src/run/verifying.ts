@@ -12,6 +12,7 @@ import type { CheckRowInput } from '../event-log/schema.js';
 import { judgeGate, runGate, type GateName, type GateRunner } from '../gates/gate.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal, refused } from '../platform/errors.js';
+import { testFile, type AcCheck } from '../plan/contract.js';
 import { existingRunFolder } from '../run-folder/files.js';
 import { writeReport } from '../run-folder/report.js';
 import type { RunStateContext } from '../run-state/context.js';
@@ -24,12 +25,6 @@ import { worktreeChangedPaths } from '../worktree/diff.js';
 import { checkAfter, markBefore, type ScopedAttempt } from '../write-scope/enforce.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
-
-interface CriterionCheck {
-  ac: number;
-  test?: string;
-  manual?: string;
-}
 
 /** What one pass of the gates and both verifiers needs. */
 interface VerifyBase {
@@ -47,7 +42,7 @@ interface VerifyBase {
   gateRun: GateRunner;
   allowedPaths: readonly string[];
   denyPaths: readonly string[];
-  checks: readonly CriterionCheck[];
+  checks: readonly AcCheck[];
 }
 
 interface RunVerifyingOptions extends VerifyBase {
@@ -161,12 +156,11 @@ function readFrozenFiles(options: VerifyBase): HashedFile[] {
 }
 
 /** The test files the plan names that are regular files in the worktree now, with their current hash. */
-function presentFiles(worktree: string, checks: readonly CriterionCheck[]): HashedFile[] {
+function presentFiles(worktree: string, checks: readonly AcCheck[]): HashedFile[] {
   const files: HashedFile[] = [];
   for (const check of checks) {
-    if (check.test === undefined) continue;
-    const splitAt = check.test.indexOf('::');
-    const path = splitAt < 0 ? check.test : check.test.slice(0, splitAt);
+    const path = testFile(check);
+    if (path === undefined) continue;
     try {
       const full = join(worktree, path);
       if (!lstatSync(full).isFile()) continue;

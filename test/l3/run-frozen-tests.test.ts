@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import type { RunInput } from '../../src/event-log/open.js';
-import { createRecordingCodeHost } from '../../src/ports/code-host.js';
+import { createRecordingCodeHost, type RecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { runFrozenTests } from '../../src/run/frozen-tests.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
@@ -19,8 +19,6 @@ import { scopeConfig } from '../support/write-scope.js';
 
 const PLAN_BODY =
   '---\nallowed_paths:\n  - src/app.ts\n  - src/new-file.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "test/b.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nTwo criteria.\n';
-const OUTSIDE_PLAN =
-  '---\nallowed_paths:\n  - src/app.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "../outside.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nOutside.\n';
 const PACK =
   '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":2,"text":"Second criterion"}],"protected_globs":[]}\n';
 const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123-run-1: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
@@ -28,7 +26,6 @@ const STATUS = 'factory status FE-123';
 const TESTS_BREACH = 'The write_tests step for FE-123 stopped as breach.';
 const CHECK_NEXT = 'Check the run with `factory status FE-123`.';
 const MISSING_B = 'The write_tests step for FE-123 did not leave a regular file for criterion 2 (test/b.test.ts).';
-const MISSING_OUTSIDE = 'The write_tests step for FE-123 did not leave a regular file for criterion 2 (../outside.test.ts).';
 const BUILD_BREACH = 'The build step for FE-123 stopped as breach.';
 const BUILD_BUDGET = 'The build step for FE-123 stopped as budget.';
 const MISSING_NEXT =
@@ -156,7 +153,10 @@ function byStep(state: RunStateFixture, scenarios: StepScenarios): { runtime: Wo
 }
 
 /** `factory run FE-123` with a passing install, playing `scenarios` by step. */
-async function run(state: RunStateFixture, scenarios: StepScenarios): Promise<{ result: CliRun; requests: StepRequest[] }> {
+async function run(
+  state: RunStateFixture,
+  scenarios: StepScenarios,
+): Promise<{ result: CliRun; requests: StepRequest[]; codeHost: RecordingCodeHost }> {
   const { runtime, requests } = byStep(state, scenarios);
   pointEnvAt(state);
   writeFileSync(join(state.fx.sb.tmp, '.gitconfig'), '[user]\n\tname = example-dev\n\temail = dev@example.test\n');
@@ -178,7 +178,7 @@ async function run(state: RunStateFixture, scenarios: StepScenarios): Promise<{ 
     cost: COST,
   });
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
-  return { result, requests };
+  return { result, requests, codeHost };
 }
 
 function expectOpened(result: CliRun): void {
@@ -239,10 +239,13 @@ describe('frozen acceptance tests', () => {
   test('a tests step records both sha256 literals', async () => {
     const state = arrange();
 
-    const { result } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
+    const { result, codeHost } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
 
     expect(readFileSync(recordPath(state), 'utf8')).toBe(RECORD);
     expectOpened(result);
+    expect(JSON.stringify(codeHost.calls.find((call) => call.method === 'openDraftPr')?.args)).toContain(
+      '| 1 | test/a.test.ts::first criterion |',
+    );
     const events = state.rows("SELECT status, payload_json FROM events WHERE type = 'frozen_tests'");
     expect(events).toHaveLength(1);
     expect(events[0]?.status).toBe('ok');
@@ -346,19 +349,6 @@ describe('frozen acceptance tests', () => {
     expect(worker.requests[0]?.stepId).toBe('write_tests');
     expect(second.skipped).toEqual(['write_tests']);
     expect(second.paths).toEqual(['test/a.test.ts', 'test/b.test.ts']);
-  });
-
-  test('a test path outside the worktree is a missing criterion', async () => {
-    const state = arrange({ plan: OUTSIDE_PLAN });
-    writeFileSync(join(state.worktree, '..', 'outside.test.ts'), '// planted\n');
-
-    const { result, requests } = await run(state, { write_tests: 'tests-one', build: 'build-edit' });
-
-    expectStop(result, { exit: 1, code: 'frozen_test_missing', message: MISSING_OUTSIDE, nextCommand: STATUS });
-    expect(state.status()).toBe('needs_human');
-    expect(existsSync(recordPath(state))).toBe(false);
-    expect(requests).toHaveLength(1);
-    expect(parseEnvelope(result).errors[0]?.message).not.toContain('criterion 1');
   });
 
   test('an approved plan whose allowed path can never match stops before write_tests', async () => {
