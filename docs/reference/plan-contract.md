@@ -19,8 +19,8 @@ The prompt names the context pack by its absolute path and does not copy it into
 
 | Key | Rule |
 | --- | --- |
-| `allowed_paths` | Non-empty list of non-empty strings |
-| `deny_paths` | List of non-empty strings; may be empty |
+| `allowed_paths` | Non-empty list of non-empty strings. Each entry is a worktree-relative glob: no leading `/`, no `\`, no empty segment, and no `.` or `..` segment. One trailing `/` is a folder. |
+| `deny_paths` | The same glob rule. The list may be empty. |
 | `ac_checks` | List of `{ ac, test }` or `{ ac, manual }`; `test` is `<file>::<name>`; one entry for every criterion |
 | `open_questions` | Optional list of `{ question, blocking }`; `blocking` defaults to false |
 
@@ -34,4 +34,4 @@ An invalid `plan.md` is sent back once with the error in the prompt. A second in
 
 ## Protected globs
 
-No `allowed_paths` entry may match a protected glob; the entry text is matched against the glob. A wider entry is not caught here: `src/**` against `src/secret/**` is accepted. Write scope still enforces protected globs when a file is written. `deny_paths` and `forbidden_globs` are recorded and not enforced yet.
+No `allowed_paths` entry may match a protected glob; the entry text is matched against the glob. A wider entry is not caught here: `src/**` against `src/secret/**` is accepted. Write scope still enforces protected globs when a file is written. An `allowed_paths` or `deny_paths` entry that can never match a worktree path is `plan_invalid` before a later step. `deny_paths` is enforced by the plan-conformance verifier: a changed path that matches it fails with note `in deny_paths`, and deny wins over `allowed_paths`. `forbidden_globs` is stored on the context pack and is not matched.

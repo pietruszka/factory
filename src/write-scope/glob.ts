@@ -29,3 +29,15 @@ function globToRegExp(glob: string): RegExp {
 export function matchesAnyGlob(path: string, globs: readonly string[]): boolean {
   return globs.some((glob) => globToRegExp(glob).test(path));
 }
+
+/** Why `glob` can never match a worktree path. One trailing `/` is the folder form, so that empty segment is dropped. */
+export function globProblem(glob: string): string | undefined {
+  if (glob.includes('\\')) return `"${glob}" contains a backslash; write it with "/" separators`;
+  if (glob.startsWith('/')) return `"${glob}" starts with "/"; write it relative to the worktree`;
+  const segments = glob.split('/');
+  if (segments.at(-1) === '') segments.pop();
+  const bad = segments.find((segment) => segment === '' || segment === '.' || segment === '..');
+  if (bad === undefined) return undefined;
+  const why = bad === '' ? 'an empty segment' : `a "${bad}" segment`;
+  return `"${glob}" has ${why}; write it relative to the worktree`;
+}

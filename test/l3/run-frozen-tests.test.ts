@@ -361,6 +361,24 @@ describe('frozen acceptance tests', () => {
     expect(parseEnvelope(result).errors[0]?.message).not.toContain('criterion 1');
   });
 
+  test('an approved plan whose allowed path can never match stops before write_tests', async () => {
+    const plan =
+      '---\nallowed_paths:\n  - ./src/**\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "test/b.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nTwo criteria.\n';
+    const state = arrange({ plan });
+
+    const { result, requests } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
+
+    expect(result.exitCode, result.stderr).toBe(2);
+    expect(parseEnvelope(result).errors[0]).toMatchObject({
+      code: 'plan_invalid',
+      message: 'plan.md allowed_paths entry "./src/**" has a "." segment; write it relative to the worktree.',
+    });
+    expect(parseEnvelope(result).next_command).toBe('factory approve FE-123');
+    expect(requests).toEqual([]);
+    expect(state.rows("SELECT step FROM steps WHERE step = 'write_tests'")).toEqual([]);
+    expect(state.status()).toBe('awaiting_approval');
+  });
+
   test('a frozen record that is not json is frozen_record_invalid', async () => {
     const state = arrange();
     const worker = state.scenarioRuntime('tests-both');

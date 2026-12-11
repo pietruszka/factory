@@ -1,7 +1,7 @@
 import { parse } from 'yaml';
 
 import { isJsonRecord, jsonBool, jsonInt, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
-import { matchesAnyGlob } from '../write-scope/glob.js';
+import { globProblem, matchesAnyGlob } from '../write-scope/glob.js';
 
 export interface PlanCriterion {
   ac: number;
@@ -155,6 +155,15 @@ export function validatePlan(input: {
   if (isError(plan)) {
     return fail(plan);
   }
+  const unusable = (list: string, entries: readonly string[]): string | undefined => {
+    for (const entry of entries) {
+      const problem = globProblem(entry);
+      if (problem !== undefined) return `plan.md ${list} entry ${problem}.`;
+    }
+    return undefined;
+  };
+  const badEntry = unusable('allowed_paths', plan.allowed_paths) ?? unusable('deny_paths', plan.deny_paths);
+  if (badEntry !== undefined) return fail(badEntry);
   const protectedPath = plan.allowed_paths.find((path) => matchesAnyGlob(path, input.protectedGlobs));
   if (protectedPath !== undefined) {
     return fail(`plan.md allowed_paths includes ${protectedPath}, which matches a protected glob.`);

@@ -486,6 +486,53 @@ describe('factory plan content', () => {
     ]);
   });
 
+  test('a protected glob that can never match is config_invalid before the ticket is read', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    appendFileSync(join(factoryHome, 'repos', 'todo-app.yaml'), '\nprotected_globs:\n  - ./.github/**\n');
+    const tempDir = join(factoryHome, 'scratch');
+    mkdirSync(tempDir, { recursive: true });
+    const source = createRecordingTicketSource({ tickets: { 'FE-123': exampleTicket() } });
+    const planned = await capture(['plan', 'FE-123', '--json'], {
+      cwd: checkout,
+      commands: {
+        plan: createPlanCommand({
+          deps: createFakeDeps(),
+          source,
+          runtime: ({ deps, log, spawner, processTable }) =>
+            createFakeWorkerRuntime({
+              scenario: loadScenario(join(SCENARIOS, 'plan-only.json')),
+              spawner,
+              processTable,
+              deps,
+              eventLog: log,
+            }),
+          model: 'test-model',
+          probe: probe(),
+          loadCatalog: catalogSpy().loadCatalog,
+          writeScope: { config: scopeConfig(), tempDir },
+        }),
+      },
+    });
+
+    expect(planned.exitCode, planned.stderr).toBe(2);
+    expect(errorOf(planned).errors[0]).toMatchObject({
+      code: 'config_invalid',
+      message: 'Invalid value for "protected_globs.0": "./.github/**" has a "." segment; write it relative to the worktree.',
+    });
+    expect(source.calls).toEqual([]);
+  });
+
+  test('a plan whose allowed path can never match stops after the planner', async () => {
+    const message = 'plan.md allowed_paths entry "./src/**" has a "." segment; write it relative to the worktree.';
+    const run = await planWith({ scenario: writes(planBody({ paths: 'allowed_paths:\n  - ./src/**\n' })) });
+
+    expect(run.planned.exitCode, run.planned.stderr).toBe(1);
+    expect(errorOf(run.planned).errors[0]).toMatchObject({ code: 'plan_invalid', message, where: 'plan.md' });
+    expect(run.requests.map((request) => request.stepId)).toEqual(['plan', 'plan']);
+    expect(query(process.env, 'SELECT step FROM steps ORDER BY attempt')).toEqual([{ step: 'plan' }, { step: 'plan' }]);
+    expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'needs_human' }]);
+  });
+
   test('refuses a plan whose allowed path matches a protected glob', async () => {
     const paths = 'allowed_paths:\n  - src/todos.ts\n  - src/secret.ts\n';
     const run = await planWith({
