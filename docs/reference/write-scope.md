@@ -40,6 +40,8 @@ Paths matching a glob in the merged config's `snapshot_ignore` are not in the sn
 
 A glob is matched against the whole worktree-relative path, with `/` separators. `*` matches inside one path segment, `?` is one character in a segment, and `**` crosses segments (`**/` also matches no segment). A glob ending in `/` means the whole folder. There are no `[...]` classes or `{a,b}` alternatives, and a glob without a `/` is not matched at any depth (`*.md` matches only top-level files). This is exact path matching, not the prefix overlap that `allowed_paths` uses for [worktrees](/reference/worktrees).
 
+A glob that starts with `/`, contains `\`, has an empty segment (`src//a.ts`), or has a segment that is `.` or `..` (a leading `./` is a `.` segment) is refused and not rewritten. One trailing `/` is still the folder form (`docs/`). `[...]` and `{...}` stay literal text. Config load checks `protected_globs`, `role_write_globs` and `risk_tiers`. `validatePlan` checks `allowed_paths` and `deny_paths`. `snapshot_ignore`, `forbidden_globs`, `timing_sensitive_globs` and `pr_labels` are not checked. `snapshot_ignore` is a git pathspec.
+
 ## The run-folder `plan.md`
 
 The official `plan.md` lives in the [run folder](/reference/run-folder), outside the worktree. The snapshot never sees it, and the factory does not scan the run folder. The `planner` default `plan.md` covers a file of that name at the top of the worktree. A planner that changes any other worktree file is a breach. After a clean planner step, the plan entry (`runPlan`, see [Run state](/reference/run-state)) copies worktree `plan.md` into the run folder and removes the worktree file. The guard still allows only that worktree path.

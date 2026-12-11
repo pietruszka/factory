@@ -137,6 +137,41 @@ describe('validatePlan checks paths and criteria', () => {
     expect(check(plan(paths('src/secret.ts'), DENY_LINE, CHECKS, QUESTIONS_LINE), ONE, ['**/*.lock'])).toMatchObject({ ok: true });
   });
 
+  const deny = (...entries: string[]) => `deny_paths:\n${entries.map((entry) => `  - ${entry}\n`).join('')}`;
+  const never = (list: string, entry: string, fault: string) =>
+    `plan.md ${list} entry "${entry}" has a "${fault}" segment; write it relative to the worktree.`;
+
+  test('an allowed path that can never match is refused by name', () => {
+    expect(check(plan(paths('./src/**'), DENY_LINE, ac1, QUESTIONS_LINE))).toEqual({
+      ok: false,
+      error: never('allowed_paths', './src/**', '.'),
+      approvable: false,
+      questions: [],
+    });
+  });
+
+  test('a deny path that can never match is refused by name', () => {
+    expect(check(plan(paths('src/**'), deny('./secrets/**'), ac1, QUESTIONS_LINE))).toEqual({
+      ok: false,
+      error: never('deny_paths', './secrets/**', '.'),
+      approvable: false,
+      questions: [],
+    });
+  });
+
+  test('a dotted allowed path is refused before the protected-glob check', () => {
+    expect(check(plan(paths('./.github/workflows/ci.yml'), DENY_LINE, ac1, QUESTIONS_LINE), ONE, ['.github/**'])).toEqual({
+      ok: false,
+      error: never('allowed_paths', './.github/workflows/ci.yml', '.'),
+      approvable: false,
+      questions: [],
+    });
+  });
+
+  test('a matching allowed path and deny path are accepted', () => {
+    expect(check(plan(paths('src/**'), deny('src/secret/**'), ac1, QUESTIONS_LINE))).toMatchObject({ ok: true });
+  });
+
   test('a criterion without an ac_checks entry is refused by number and text', () => {
     expect(check(plan(PATH_LINES, DENY_LINE, ac1, QUESTIONS_LINE), TWO)).toMatchObject({
       ok: false,

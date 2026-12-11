@@ -903,3 +903,55 @@ describe('loadConfig file locations', () => {
     expect(snapshot(root)).toEqual(before);
   });
 });
+
+describe('loadConfig repo globs', () => {
+  test('a role write glob that starts with / is refused', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+    box.writeRepo(repoText('role_write_globs:', '  builder: ["/src/**"]'));
+
+    const error = refusal(() => load(box));
+
+    expect(error.code).toBe('config_invalid');
+    expect(error.exitCode).toBe(2);
+    expect(error.message).toBe(
+      'Invalid value for "role_write_globs.builder.0": "/src/**" starts with "/"; write it relative to the worktree.',
+    );
+  });
+
+  test('a risk tier glob with a .. segment is refused', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+    box.writeRepo(repoText('risk_tiers:', '  T0: ["src/../docs/**"]'));
+
+    const error = refusal(() => load(box));
+
+    expect(error.code).toBe('config_invalid');
+    expect(error.exitCode).toBe(2);
+    expect(error.message).toBe(
+      'Invalid value for "risk_tiers.T0.0": "src/../docs/**" has a ".." segment; write it relative to the worktree.',
+    );
+  });
+
+  test('worktree globs that can match load, and the other lists keep a leading ./', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+    box.writeRepo(
+      repoText(
+        'protected_globs: [".github/**", "src/**", "**/*.md", "docs/", "src/pages/[id].tsx"]',
+        'forbidden_globs: ["./.env*"]',
+        'snapshot_ignore: ["./dist/**"]',
+        'pr_labels: ["./factory"]',
+        'timing_sensitive_globs: ["./*.timing.test.ts"]',
+      ),
+    );
+
+    const { config } = load(box);
+
+    expect(config.protected_globs).toEqual(['.github/**', 'src/**', '**/*.md', 'docs/', 'src/pages/[id].tsx']);
+    expect(config.forbidden_globs).toEqual(['./.env*']);
+    expect(config.snapshot_ignore).toEqual(['node_modules/**', './dist/**']);
+    expect(config.pr_labels).toEqual(['./factory']);
+    expect(config.timing_sensitive_globs).toEqual(['./*.timing.test.ts']);
+  });
+});

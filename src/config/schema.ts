@@ -2,6 +2,8 @@ import { isAbsolute } from 'node:path';
 
 import { z } from 'zod';
 
+import { jsonText } from '../platform/json.js';
+import { globProblem } from '../write-scope/glob.js';
 import { CompleteModelsSectionSchema, MODEL_ROLES } from './models.js';
 import { normaliseOrigin } from './origin.js';
 
@@ -11,6 +13,13 @@ export const WORKTREE_MODES = ['linked', 'standalone'] as const;
 
 const nonEmpty = z.string().min(1);
 const globs = z.array(nonEmpty);
+const repoGlob = nonEmpty.refine((value) => globProblem(value) === undefined, {
+  error: (issue) => {
+    const parsed = jsonText.safeParse(issue.input);
+    return (parsed.success ? globProblem(parsed.data) : undefined) ?? 'must be a worktree-relative glob';
+  },
+});
+const repoGlobs = z.array(repoGlob);
 
 const FlowCapSchema = z.strictObject({
   usd: z.number().positive(),
@@ -75,10 +84,10 @@ const CONFIG_SHAPE = {
     build: nonEmpty.optional(),
     e2e: nonEmpty.nullable().optional(),
   }),
-  protected_globs: globs,
+  protected_globs: repoGlobs,
   forbidden_globs: globs,
-  role_write_globs: z.partialRecord(z.enum(MODEL_ROLES), globs),
-  risk_tiers: z.record(nonEmpty, globs),
+  role_write_globs: z.partialRecord(z.enum(MODEL_ROLES), repoGlobs),
+  risk_tiers: z.record(nonEmpty, repoGlobs),
   snapshot_ignore: globs,
   pr_labels: globs,
   ui: z
