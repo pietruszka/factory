@@ -71,7 +71,7 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 
 | Code | Exit | When |
 | --- | --- | --- |
-| `ticket_invalid` | 2 | The ticket is not a slug |
+| `ticket_invalid` | 2 | The ticket is not a Jira key such as FE-123 |
 | `checkout_invalid` | 2 | The folder is not inside a git checkout |
 | `repo_config_missing` | 2 | No repo config matches the checkout |
 | `run_not_found` | 2 | No running or stopped run for that repo and ticket |

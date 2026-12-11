@@ -6,9 +6,10 @@ import { createSystemDeps } from '../platform/deps.js';
 import { refused, type FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { parseTicketKey } from '../platform/ticket-key.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
-import { runFolderPath, isSlug } from '../run-folder/path.js';
+import { runFolderPath } from '../run-folder/path.js';
 import { findOpenRun } from '../run-state/find-run.js';
 import { recordedWorktree } from '../worktree/recorded.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
@@ -36,15 +37,7 @@ export const abandonCommand: CommandDef = {
   positionals: ['ticket'],
   options: { reason: { type: 'string' }, note: { type: 'string' } },
   run: async ({ positionals, values, cwd, packageVersion }) => {
-    const ticket = positionals[0] ?? '';
-    if (!isSlug(ticket)) {
-      throw refused({
-        code: 'ticket_invalid',
-        message: `The ticket "${ticket}" is not a valid ticket key. Use letters, digits, ".", "_" or "-" only.`,
-        where: 'ticket',
-        next: 'Pass the ticket key, for example `factory abandon FE-123`.',
-      });
-    }
+    const ticket = parseTicketKey(positionals[0] ?? '', 'factory abandon FE-123');
     const reason = trimmed(jsonText.safeParse(values.reason).data) ?? 'superseded';
     if (!REASONS.some((item) => item === reason)) {
       throw refused({

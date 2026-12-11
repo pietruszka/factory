@@ -5,7 +5,8 @@ import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../e
 import { createSystemDeps } from '../platform/deps.js';
 import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
-import { isSlug, runFolderPath } from '../run-folder/path.js';
+import { parseTicketKey } from '../platform/ticket-key.js';
+import { runFolderPath } from '../run-folder/path.js';
 import { recordApproval } from '../run-state/approval.js';
 import { findOpenRun } from '../run-state/find-run.js';
 import { refused } from '../platform/errors.js';
@@ -30,15 +31,7 @@ export const devApproveCommand: CommandDef = {
   skipGitCheck: true,
   positionals: ['ticket'],
   run: ({ positionals, cwd, packageVersion }) => {
-    const ticket = positionals[0] ?? '';
-    if (!isSlug(ticket)) {
-      throw refused({
-        code: 'ticket_invalid',
-        message: `The ticket "${ticket}" is not a valid ticket key. Use letters, digits, ".", "_" or "-" only.`,
-        where: 'ticket',
-        next: 'Pass the ticket key, for example `factory dev-approve FE-123`.',
-      });
-    }
+    const ticket = parseTicketKey(positionals[0] ?? '', 'factory dev-approve FE-123');
     const env = process.env;
     throwawayHome(env, 'dev-approve');
     const { sandboxRoot, dbPath } = resolveFactoryPaths(env);

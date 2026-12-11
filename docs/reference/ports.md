@@ -43,7 +43,7 @@ await host.push({
 
 ## Ticket source
 
-`createAcliTicketSource({ run? })` reads a ticket with two fixed `acli` calls and no shell: `acli jira auth status`, then `acli jira workitem view <key> --json --fields <list>`. The key must look like a Jira key (`FE-123`) or the read is refused as `ticket_invalid` before anything starts. It has no write call, never runs `acli jira auth login` and never reads a token. Errors are chosen by exit code only; see [The factory command](/reference/cli#error-codes). `run` defaults to the real runner; tests inject a fake one, so nothing in `npm test` starts `acli`.
+`createAcliTicketSource({ run? })` reads a ticket with two fixed `acli` calls and no shell: `acli jira auth status`, then `acli jira workitem view <key> --json --fields <list>`. The CLI has already accepted the key, and this source does not check it again. It has no write call, never runs `acli jira auth login` and never reads a token. Errors are chosen by exit code only; see [The factory command](/reference/cli#error-codes). `run` defaults to the real runner; tests inject a fake one, so nothing in `npm test` starts `acli`.
 
 ## Code host
 

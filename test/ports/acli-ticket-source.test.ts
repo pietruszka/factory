@@ -3,10 +3,12 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 import { FactoryError } from '../../src/platform/errors.js';
+import { parseTicketKey } from '../../src/platform/ticket-key.js';
 import { createAcliTicketSource } from '../../src/ports/acli-ticket-source.js';
 import type { RunCommand } from '../../src/ports/run-command.js';
 
 const VIEW_FIXTURE = readFileSync(join(import.meta.dirname, '..', 'fixtures', 'acli', 'fe-123-view.json'), 'utf8');
+const KEY = parseTicketKey('FE-123', 'factory plan FE-123');
 
 const AUTH_ARGS = ['jira', 'auth', 'status'];
 const VIEW_ARGS = ['jira', 'workitem', 'view', 'FE-123', '--json', '--fields', 'key,summary,status,description,labels,issuelinks'];
@@ -59,7 +61,7 @@ describe('acli ticket source: mapping', () => {
       { stdout: VIEW_FIXTURE, exitCode: 0 },
     ]);
 
-    const ticket = await createAcliTicketSource({ run }).fetchTicket('FE-123');
+    const ticket = await createAcliTicketSource({ run }).fetchTicket(KEY);
 
     expect(ticket).toEqual({
       key: 'FE-123',
@@ -83,7 +85,7 @@ describe('acli ticket source: mapping', () => {
       { stdout: viewBody({ description: 'Line one.\n\n## Acceptance criteria\n\n* Example criterion.\n' }), exitCode: 0 },
     ]);
 
-    const ticket = await createAcliTicketSource({ run }).fetchTicket('FE-123');
+    const ticket = await createAcliTicketSource({ run }).fetchTicket(KEY);
 
     expect(ticket).toEqual({
       key: 'FE-123',
@@ -104,7 +106,7 @@ describe('acli ticket source: mapping', () => {
       { stdout: viewBody({ description: null }), exitCode: 0 },
     ]);
 
-    const ticket = await createAcliTicketSource({ run }).fetchTicket('FE-123');
+    const ticket = await createAcliTicketSource({ run }).fetchTicket(KEY);
 
     expect(ticket).toEqual({
       key: 'FE-123',
@@ -124,7 +126,7 @@ describe('acli ticket source: refusals', () => {
   test('acli that cannot start is ticket_source_missing and view is not run', async () => {
     const { run, calls } = scriptedRun([{ stdout: '', exitCode: 127 }]);
 
-    const error = await refusal(createAcliTicketSource({ run }).fetchTicket('FE-123'));
+    const error = await refusal(createAcliTicketSource({ run }).fetchTicket(KEY));
 
     expect(fields(error)).toEqual({
       code: 'ticket_source_missing',
@@ -140,7 +142,7 @@ describe('acli ticket source: refusals', () => {
   test('a failed auth status is ticket_source_unauthenticated and view is not run', async () => {
     const { run, calls } = scriptedRun([{ stdout: '', exitCode: 1 }]);
 
-    const error = await refusal(createAcliTicketSource({ run }).fetchTicket('FE-123'));
+    const error = await refusal(createAcliTicketSource({ run }).fetchTicket(KEY));
 
     expect(fields(error)).toEqual({
       code: 'ticket_source_unauthenticated',
@@ -159,7 +161,7 @@ describe('acli ticket source: refusals', () => {
       { stdout: '', exitCode: 1 },
     ]);
 
-    const error = await refusal(createAcliTicketSource({ run }).fetchTicket('FE-123'));
+    const error = await refusal(createAcliTicketSource({ run }).fetchTicket(KEY));
 
     expect(fields(error)).toEqual({
       code: 'ticket_not_found',
@@ -190,7 +192,7 @@ describe('acli ticket source: refusals', () => {
       { stdout: 'not-json', exitCode: 0 },
     ]);
 
-    const error = await refusal(createAcliTicketSource({ run }).fetchTicket('FE-123'));
+    const error = await refusal(createAcliTicketSource({ run }).fetchTicket(KEY));
 
     expect(fields(error)).toEqual(unreadable);
   });
@@ -201,7 +203,7 @@ describe('acli ticket source: refusals', () => {
       { stdout: '{"key":"FE-123","fields":{"status":{"name":"To Do"}}}', exitCode: 0 },
     ]);
 
-    const error = await refusal(createAcliTicketSource({ run }).fetchTicket('FE-123'));
+    const error = await refusal(createAcliTicketSource({ run }).fetchTicket(KEY));
 
     expect(fields(error)).toEqual(unreadable);
   });
@@ -212,27 +214,8 @@ describe('acli ticket source: refusals', () => {
       { stdout: '{"key":"FE-123","fields":{"summary":"S","status":{"name":"To Do"},"description":1}}', exitCode: 0 },
     ]);
 
-    const error = await refusal(createAcliTicketSource({ run }).fetchTicket('FE-123'));
+    const error = await refusal(createAcliTicketSource({ run }).fetchTicket(KEY));
 
     expect(fields(error)).toEqual(unreadable);
-  });
-
-  test.each([
-    ['-h', 'The ticket "-h" is not a Jira work item key.'],
-    ['FE-123 --web', 'The ticket "FE-123 --web" is not a Jira work item key.'],
-  ])('the key %j is refused before any command starts', async (key, message) => {
-    const { run, calls } = scriptedRun([]);
-
-    const error = await refusal(createAcliTicketSource({ run }).fetchTicket(key));
-
-    expect(fields(error)).toEqual({
-      code: 'ticket_invalid',
-      message,
-      where: 'ticket',
-      next: 'Pass a Jira key such as FE-123.',
-      exitCode: 2,
-      nextCommand: undefined,
-    });
-    expect(calls).toEqual([]);
   });
 });

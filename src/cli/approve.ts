@@ -6,9 +6,10 @@ import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { parseTicketKey } from '../platform/ticket-key.js';
 import { validatePlan } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
-import { isSlug, runFolderPath } from '../run-folder/path.js';
+import { runFolderPath } from '../run-folder/path.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { approvalIsCurrent, recordApproval } from '../run-state/approval.js';
 import { findOpenRun } from '../run-state/find-run.js';
@@ -43,15 +44,8 @@ const CLIENT_PATTERN = /^[a-z0-9][a-z0-9._-]{0,31}$/;
  * Refuses (exit 2) unless the run is `awaiting_approval` and both files are there. The caller closes the
  * handles with `close`.
  */
-export function openTicketRun({ command, ticket, cwd, packageVersion, deps }: OpenTicketRunOptions) {
-  if (!isSlug(ticket)) {
-    throw refused({
-      code: 'ticket_invalid',
-      message: `The ticket "${ticket}" is not a valid ticket key. Use letters, digits, ".", "_" or "-" only.`,
-      where: 'ticket',
-      next: `Pass the ticket key, for example \`factory ${command} FE-123\`.`,
-    });
-  }
+export function openTicketRun({ command, ticket: rawTicket, cwd, packageVersion, deps }: OpenTicketRunOptions) {
+  const ticket = parseTicketKey(rawTicket, `factory ${command} FE-123`);
   const env = process.env;
   const checkout = checkoutRoot(env, cwd, command);
   const repo = repoNameOf(env, checkout);

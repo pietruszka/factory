@@ -3,7 +3,7 @@ import type { CostOptions } from '../cost/types.js';
 import type { EventLog } from '../event-log/open.js';
 import type { GateRunner } from '../gates/gate.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
-import { refused } from '../platform/errors.js';
+import { parseTicketKey, type TicketKey } from '../platform/ticket-key.js';
 import { loadModelCatalogFromCli, type ModelCatalogLoader } from '../preflight/models.js';
 import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
 import type { CodeHost } from '../ports/code-host.js';
@@ -12,7 +12,6 @@ import type { ProcessTable } from '../ports/process-table.js';
 import { runCommand, type RunCommand } from '../ports/run-command.js';
 import type { Spawner } from '../ports/spawner.js';
 import type { TicketSource } from '../ports/ticket-source.js';
-import { isSlug } from '../run-folder/path.js';
 import { enterTicket } from '../run/enter.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { CommandRunner } from '../worktree/install.js';
@@ -37,7 +36,7 @@ export interface PlanCommandOptions {
 
 interface TicketEnterInput {
   command: 'plan' | 'run';
-  ticket: string;
+  ticket: TicketKey;
   cwd: string;
   packageVersion: string;
 }
@@ -84,15 +83,7 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
     description: 'Plan a ticket: snapshot it, write plan.md and wait for approval.',
     positionals: ['ticket'],
     run: async ({ positionals, cwd, packageVersion }) => {
-      const ticket = positionals[0] ?? '';
-      if (!isSlug(ticket)) {
-        throw refused({
-          code: 'ticket_invalid',
-          message: `The ticket "${ticket}" is not a valid ticket key. Use letters, digits, ".", "_" or "-" only.`,
-          where: 'ticket',
-          next: 'Pass the ticket key, for example `factory plan FE-123`.',
-        });
-      }
+      const ticket = parseTicketKey(positionals[0] ?? '', 'factory plan FE-123');
       return enterTicket(ticketEnterOptions(options, { command: 'plan', ticket, cwd, packageVersion }));
     },
   };

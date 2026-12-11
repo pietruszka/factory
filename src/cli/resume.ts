@@ -6,10 +6,11 @@ import { flowCaps } from '../cost/caps.js';
 import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { parseTicketKey } from '../platform/ticket-key.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import { resumeRun, runNotFound, type ResumeRunOptions } from '../resume/resume-run.js';
-import { isSlug, runFolderPath } from '../run-folder/path.js';
+import { runFolderPath } from '../run-folder/path.js';
 import { findLatestRun } from '../run-state/find-run.js';
 import { STUB_BUILD_STEP } from '../run-state/stub-pipeline.js';
 import { recordedWorktree } from '../worktree/recorded.js';
@@ -85,15 +86,7 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
     },
     positionals: ['ticket'],
     run: async ({ positionals, values, cwd, packageVersion }) => {
-      const ticket = positionals[0] ?? '';
-      if (!isSlug(ticket)) {
-        throw refused({
-          code: 'ticket_invalid',
-          message: `The ticket "${ticket}" is not a valid ticket key. Use letters, digits, ".", "_" or "-" only.`,
-          where: 'ticket',
-          next: 'Pass the ticket key, for example `factory resume FE-123`.',
-        });
-      }
+      const ticket = parseTicketKey(positionals[0] ?? '', 'factory resume FE-123');
       const changes = jsonText.safeParse(values.changes).data;
       const client = jsonText.safeParse(values.client).data;
       const clash = (message: string) =>
