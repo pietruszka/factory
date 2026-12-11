@@ -533,6 +533,19 @@ describe('factory plan content', () => {
     expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'needs_human' }]);
   });
 
+  test('a plan whose test file is outside the worktree stops after the planner', async () => {
+    const message =
+      'plan.md ac_checks entry for criterion 1 test file "../x.test.ts" must be a relative path with no ".." segment and no "*" or "?".';
+    const checks = 'ac_checks:\n  - ac: 1\n    test: "../x.test.ts::works"\n';
+    const run = await planWith({ scenario: writes(planBody({ checks })) });
+
+    expect(run.planned.exitCode, run.planned.stderr).toBe(1);
+    expect(errorOf(run.planned).errors[0]).toMatchObject({ code: 'plan_invalid', message, where: 'plan.md' });
+    expect(run.requests.map((request) => request.stepId)).toEqual(['plan', 'plan']);
+    expect(query(process.env, 'SELECT step FROM steps ORDER BY attempt')).toEqual([{ step: 'plan' }, { step: 'plan' }]);
+    expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'needs_human' }]);
+  });
+
   test('refuses a plan whose allowed path matches a protected glob', async () => {
     const paths = 'allowed_paths:\n  - src/todos.ts\n  - src/secret.ts\n';
     const run = await planWith({

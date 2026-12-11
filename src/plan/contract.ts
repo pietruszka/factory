@@ -1,3 +1,5 @@
+import { isAbsolute } from 'node:path';
+
 import { parse } from 'yaml';
 
 import { isJsonRecord, jsonBool, jsonInt, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
@@ -8,10 +10,16 @@ export interface PlanCriterion {
   text: string;
 }
 
+export interface AcCheck {
+  ac: number;
+  test?: string;
+  manual?: string;
+}
+
 interface PlanContract {
   allowed_paths: string[];
   deny_paths: string[];
-  ac_checks: Array<{ ac: number; test?: string; manual?: string }>;
+  ac_checks: AcCheck[];
   open_questions: Array<{ question: string; blocking: boolean }>;
 }
 
@@ -21,6 +29,24 @@ type PlanValidation =
 
 const BULLET = /^[ \t]*(?:[-*]|[1-9]\d*[.)])[ \t]+(.*)$/;
 const TEST_REF = /^[^:\n]+::[^:\n]+$/;
+
+export function testFile(check: AcCheck): string | undefined {
+  const ref = check.test;
+  if (ref === undefined) return undefined;
+  const splitAt = ref.indexOf('::');
+  // A validated test has one "::". A hand-made check without one keeps the whole string.
+  return splitAt < 0 ? ref : ref.slice(0, splitAt);
+}
+
+export function acCheckText(check: AcCheck): string {
+  return check.test ?? check.manual ?? '';
+}
+
+function isUsablePath(path: string): boolean {
+  if (isAbsolute(path) || path.endsWith('/')) return false;
+  return !path.split('/').some((segment) => segment === '..' || segment.includes('*') || segment.includes('?'));
+}
+
 const KEYS = ['allowed_paths', 'deny_paths', 'ac_checks', 'open_questions'];
 
 /** Numbers the acceptance criteria of a ticket from 1, one per bullet; text with no bullet is one criterion. */
@@ -114,6 +140,12 @@ function readContract(markdown: string): PlanContract | string {
     }
     if (kind === 'test' && !TEST_REF.test(value)) {
       return `plan.md ac_checks entry for criterion ${ac} test must be "<file>::<name>".`;
+    }
+    if (kind === 'test') {
+      const file = testFile({ ac, test: value });
+      if (file !== undefined && !isUsablePath(file)) {
+        return `plan.md ac_checks entry for criterion ${ac} test file "${file}" must be a relative path with no ".." segment and no "*" or "?".`;
+      }
     }
     checks.push({ ac, [kind]: value });
   }

@@ -21,10 +21,10 @@ The prompt names the context pack by its absolute path and does not copy it into
 | --- | --- |
 | `allowed_paths` | Non-empty list of non-empty strings. Each entry is a worktree-relative glob: no leading `/`, no `\`, no empty segment, and no `.` or `..` segment. One trailing `/` is a folder. |
 | `deny_paths` | The same glob rule. The list may be empty. |
-| `ac_checks` | List of `{ ac, test }` or `{ ac, manual }`; `test` is `<file>::<name>`; one entry for every criterion |
+| `ac_checks` | List of `{ ac, test }` or `{ ac, manual }`; `test` is `<file>::<name>`, and the file is a worktree-relative path that does not end in `/` and has no `..` segment and no `*` or `?`; one entry for every criterion |
 | `open_questions` | Optional list of `{ question, blocking }`; `blocking` defaults to false |
 
-Any other key, including `ticket`, is refused. An `ac_checks` entry for a criterion that does not exist is ignored. `validatePlan` is pure and returns the first error only, for example `plan.md front matter is missing allowed_paths.`
+Any other key, including `ticket`, is refused. An `ac_checks` entry for a criterion that does not exist is ignored. A test file that is absolute, ends in `/`, or has a `..` segment or a `*` or `?` is refused with `plan.md ac_checks entry for criterion 1 test file "../x.test.ts" must be a relative path with no ".." segment and no "*" or "?".` The criterion number and the file are the ones from the entry. `validatePlan` is pure and returns the first error only, for example `plan.md front matter is missing allowed_paths.`
 
 A question with `blocking: true` means the plan cannot be approved: the run stops at `awaiting_approval`, `factory plan` exits 0 with `approvable: false` and no `next_command`, and `factory status <ticket>` says so. `factory approve` checks the plan again with `validatePlan`, using `criteria` and `protected_globs` from `context/pack.json`, and the approval rule is on [Run folder](/reference/run-folder#approval-integrity).
 

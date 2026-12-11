@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { CostOptions } from '../cost/types.js';
@@ -9,17 +9,12 @@ import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { testsPrompt } from '../plan/builder-prompt.js';
+import { testFile, type AcCheck } from '../plan/contract.js';
 import { existingRunFolder, writeSecureFile } from '../run-folder/files.js';
 import { runSteps } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeConfig, WriteScopeOptions } from '../write-scope/types.js';
-
-interface PlanCheck {
-  ac: number;
-  test?: string;
-  manual?: string;
-}
 
 interface MappedCriterion {
   ac: number;
@@ -30,7 +25,6 @@ interface MappedCriterion {
 interface TestGroup {
   path: string;
   criteria: MappedCriterion[];
-  usable: boolean;
 }
 
 interface FrozenFile {
@@ -55,7 +49,7 @@ interface RunFrozenTestsOptions {
   model: string;
   planPath: string;
   packPath: string;
-  acChecks: readonly PlanCheck[];
+  acChecks: readonly AcCheck[];
   runtime: WorkerRuntime;
   writeScope: WriteScopeOptions;
   cost: CostOptions;
@@ -64,20 +58,15 @@ interface RunFrozenTestsOptions {
 const MISSING_NEXT =
   'A mapped acceptance test is missing from the worktree. Fix the plan or the missing file, then inspect the worktree.';
 
-function isUsablePath(path: string): boolean {
-  if (isAbsolute(path) || path.endsWith('/')) return false;
-  return !path.split('/').some((segment) => segment === '..' || segment.includes('*') || segment.includes('?'));
-}
-
-function groupTests(checks: readonly PlanCheck[]): TestGroup[] {
+function groupTests(checks: readonly AcCheck[]): TestGroup[] {
   const groups: TestGroup[] = [];
   for (const check of checks) {
-    if (check.test === undefined) continue;
-    const splitAt = check.test.indexOf('::');
-    const path = splitAt < 0 ? check.test : check.test.slice(0, splitAt);
-    const mapped: MappedCriterion = { ac: check.ac, path, ref: check.test };
+    const ref = check.test;
+    const path = testFile(check);
+    if (ref === undefined || path === undefined) continue;
+    const mapped: MappedCriterion = { ac: check.ac, path, ref };
     const existing = groups.find((group) => group.path === path);
-    if (existing === undefined) groups.push({ path, criteria: [mapped], usable: isUsablePath(path) });
+    if (existing === undefined) groups.push({ path, criteria: [mapped] });
     else existing.criteria.push(mapped);
   }
   return groups;
@@ -94,7 +83,7 @@ function isRegularFile(cwd: string, path: string): boolean {
 function missingLabels(groups: readonly TestGroup[], cwd: string): string[] {
   const labels: string[] = [];
   for (const group of groups) {
-    if (group.usable && isRegularFile(cwd, group.path)) continue;
+    if (isRegularFile(cwd, group.path)) continue;
     for (const criterion of group.criteria) labels.push(`criterion ${criterion.ac} (${group.path})`);
   }
   return labels;
@@ -139,14 +128,10 @@ function readRecord(path: string, ticket: string): readonly string[] {
 export async function runFrozenTests(options: RunFrozenTestsOptions): Promise<FrozenTestsResult> {
   const groups = groupTests(options.acChecks);
   if (groups.length === 0) return { paths: [], skipped: [] };
-  const usable: string[] = [];
-  for (const group of groups) if (group.usable) usable.push(group.path);
-  // shortcut: an empty builder list keeps the default **; start the step when an empty role_write_globs entry replaces the default.
-  if (usable.length === 0) stopMissing(options, missingLabels(groups, options.cwd));
 
   const config: WriteScopeConfig = {
     ...options.writeScope.config,
-    role_write_globs: { ...options.writeScope.config.role_write_globs, builder: usable },
+    role_write_globs: { ...options.writeScope.config.role_write_globs, builder: groups.map((group) => group.path) },
   };
   const outcome = await runSteps({
     env: options.env,

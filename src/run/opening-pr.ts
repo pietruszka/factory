@@ -7,6 +7,7 @@ import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
+import { acCheckText, type AcCheck } from '../plan/contract.js';
 import type { CodeHost, PullRequest } from '../ports/code-host.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
@@ -28,12 +29,6 @@ export interface OpenedPullRequest {
   data: OpenedPullRequestData;
 }
 
-interface CriterionCheck {
-  ac: number;
-  test?: string;
-  manual?: string;
-}
-
 interface RunOpeningPrOptions {
   env: NodeJS.ProcessEnv;
   deps: Deps;
@@ -46,7 +41,7 @@ interface RunOpeningPrOptions {
   checkout: string;
   worktree: string;
   planPath: string;
-  checks: readonly CriterionCheck[];
+  checks: readonly AcCheck[];
   codeHost: CodeHost;
 }
 
@@ -109,7 +104,7 @@ function pullRequestBody(options: RunOpeningPrOptions, summary: string): string 
   const latest = (gate: string, item: string): StoredCheck | undefined =>
     rows.filter((row) => row.gate === gate && row.item === item).at(-1);
   const criteria = options.checks.map(
-    (check) => `| ${check.ac} | ${check.test ?? check.manual ?? ''} | ${cellOf(latest('ac_check', `ac-${check.ac}`))} | ${cellOf(latest('review', `ac-${check.ac}`))} |`,
+    (check) => `| ${check.ac} | ${acCheckText(check)} | ${cellOf(latest('ac_check', `ac-${check.ac}`))} | ${cellOf(latest('review', `ac-${check.ac}`))} |`,
   );
   const gates = GATE_NAMES.flatMap((name) => {
     const row = rows.filter((candidate) => candidate.gate === name).at(-1);
