@@ -14,7 +14,7 @@ The code is `src/config/`. The public functions are `loadGlobalConfig({ env })` 
 | File | Purpose |
 | --- | --- |
 | `<home>/config.yaml` | Global settings. Required. |
-| `<home>/repos/<name>.yaml` | One file per repo. Chosen by its `match`, not by its name. |
+| `<home>/repos/<name>.yaml` | One file per repo. Chosen by its `match`, not by its name. `<name>` must be a slug: letters, digits, `.`, `_` or `-`, and not `.` or `..`. |
 
 `<home>` comes from `resolveFactoryPaths` (see [Configuration](/reference/configuration)): `$FACTORY_HOME`, or `~/.factory`. Only those two kinds of file are read. Other extensions and sub-folders under `repos/` are ignored (`repos/<repo>/agents/` is not read yet). A `config.yaml` or `.factory/config.yaml` inside the work repo is never read.
 
@@ -24,7 +24,7 @@ Every file in `repos/` is parsed and validated on each load, so a broken file fo
 
 ## Starter config
 
-`factory init` writes `<home>/config.yaml` and `<home>/repos/<checkout-folder>.yaml` from the checkout it runs in. It never overwrites a file. A file that already exists is skipped; when it lacks the `models` roles or the three `risk_tiers`, the command prints the missing section for you to paste in. It writes no secret values and does not need the `.factory-dev-home` marker. See [The factory command](/reference/cli#factory-init) for exit codes.
+`factory init` writes `<home>/config.yaml` and `<home>/repos/<checkout-folder>.yaml` from the checkout it runs in. The checkout folder must be that same slug. If it is not, `factory init` refuses with `repo_name_invalid` and writes nothing. It never overwrites a file. A file that already exists is skipped; when it lacks the `models` roles or the three `risk_tiers`, the command prints the missing section for you to paste in. It writes no secret values and does not need the `.factory-dev-home` marker. See [The factory command](/reference/cli#factory-init) for exit codes.
 
 The global file:
 

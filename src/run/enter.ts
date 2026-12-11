@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 
+import type { RepoName } from '../cli/checkout.js';
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
@@ -42,7 +43,7 @@ interface EnterTicketOptions {
   env: NodeJS.ProcessEnv;
   deps: Deps;
   checkout: string;
-  repo: string;
+  repo: RepoName;
   config: Config;
   configHash: string;
   ticket: string;

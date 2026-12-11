@@ -16,6 +16,7 @@ import { refused } from '../platform/errors.js';
 import { isJsonRecord, jsonText } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { runGit } from '../worktree/git.js';
+import { repoNameFromFile } from './checkout.js';
 import type { CommandDef } from './router.js';
 
 const TIERS = ['T0', 'T1', 'T2'] as const;
@@ -114,6 +115,8 @@ export const initCommand: CommandDef = {
         reposDir,
       );
       const byName = join(reposDir, `${basename(checkout)}.yaml`);
+      // A non-slug folder is refused before any branch writes, including when the file already exists.
+      repoNameFromFile(byName);
       if (match) {
         skipped.push(match.parsed.file);
         if (TIERS.some((tier) => (match.repo.risk_tiers?.[tier] ?? []).length === 0)) {
