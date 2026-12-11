@@ -25,9 +25,11 @@ export function StepDetail() {
   const explicit = attempt === '' ? null : attempt;
   const resolved = explicit ?? (run === null || named === null ? null : latestAttempt(run.steps, named));
   const stepDetail = useRunStep(id, named, resolved, run?.status ?? null);
+  if (runDetail.isError && runDetail.data === undefined) return <p data-testid="step-detail.error">could not load run</p>;
   if (runDetail.data === undefined) return <p>Loading</p>;
   if (run == null) return <p data-testid="step-detail.empty">run not found</p>;
   if (resolved === null || named === null) return <p data-testid="step-detail.empty">step not found</p>;
+  if (stepDetail.isError && stepDetail.data === undefined) return <p data-testid="step-detail.error">could not load step</p>;
   if (stepDetail.data === undefined) return <p>Loading</p>;
   const files = stepDetail.data.step;
   const row = run.steps.find((item) => item.step === named && item.attempt === Number(resolved));

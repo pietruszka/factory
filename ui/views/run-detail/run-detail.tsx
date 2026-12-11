@@ -13,6 +13,7 @@ export function RunDetail() {
   const id = runId === '' ? null : runId;
   const runDetail = useRunDetail(id);
   const runEvents = useRunEvents(id, runDetail.data?.run?.status ?? null);
+  if (runDetail.isError && runDetail.data === undefined) return <p data-testid="run-detail.error">could not load run</p>;
   if (runDetail.data === undefined) return <p>Loading</p>;
   const run = runDetail.data.run;
   if (run == null) return <p data-testid="run-detail.empty">run not found</p>;
@@ -22,9 +23,11 @@ export function RunDetail() {
       <LiveProcesses processes={run.processes} />
       <Timeline run={run} />
       <Steps run={run} />
-      {runEvents.data === undefined ? <p>Loading</p> : (
-        <EventLog events={runEvents.data.events} gaps={run.gaps} approvals={run.approvals} />
-      )}
+      {runEvents.isError && runEvents.data === undefined
+        ? <p data-testid="run-detail.events.error">could not load events</p>
+        : runEvents.data === undefined
+          ? <p>Loading</p>
+          : <EventLog events={runEvents.data.events} gaps={run.gaps} approvals={run.approvals} />}
     </>
   );
 }

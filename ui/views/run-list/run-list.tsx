@@ -50,7 +50,9 @@ export function RunList() {
         </div>
         {list === undefined ? null : <Tiles list={list} />}
       </div>
-      {list === undefined || serverPending ? <p>Loading</p> : (
+      {runList.isError && list === undefined ? (
+        <p data-testid="run-list.error">could not load runs</p>
+      ) : list === undefined || serverPending ? <p>Loading</p> : (
         <>
           <Filters
             runs={runs}
