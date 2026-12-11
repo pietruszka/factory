@@ -15,7 +15,7 @@ import { checkReview, parseReviewVerdict, type ReviewCheck, type ReviewVerdict }
 import { existingRunFolder, writeSecureFile } from '../run-folder/files.js';
 import { writeReport } from '../run-folder/report.js';
 import { enterLoop } from '../run-state/loops.js';
-import { runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -283,6 +283,16 @@ export async function runReviewing(options: RunReviewingOptions): Promise<Opened
     writeSecureFile(join(runFolder, 'review.md'), reviewMarkdown(verdict, check, shown));
   }
 
+  /** Done `review-1` .. `stepId` attempts. A later review step is not counted. */
+  function doneReviews(stepId: string): number {
+    let count = 0;
+    for (const id of REVIEW_STEPS) {
+      if (isStepDone(context, runId, id)) count += 1;
+      if (id === stepId) break;
+    }
+    return count;
+  }
+
   /** One review step. Undefined for a consistent approve; otherwise the round that sends the work back. */
   async function oneReview(round: number): Promise<ReviewRound | undefined> {
     const stepId = `review-${round}`;
@@ -295,6 +305,9 @@ export async function runReviewing(options: RunReviewingOptions): Promise<Opened
       readOnly: true,
       outputSchema: REVIEW_OUTPUT_SCHEMA,
     };
+    const reviewEvents = reader.query("SELECT id FROM events WHERE run_id = ? AND type = 'review'", runId).length;
+    // A done attempt is not a verdict until record() writes the review event. The cap can stop the run between the two.
+    const rerun = isStepDone(context, runId, stepId) && reviewEvents < doneReviews(stepId) ? [stepId] : undefined;
     const outcome = await runSteps({
       ...context,
       runtime: readingRuntime(options.runtime, stored),
@@ -304,6 +317,7 @@ export async function runReviewing(options: RunReviewingOptions): Promise<Opened
       writeScope,
       cost,
       steps: [step],
+      rerun,
     });
     if (outcome.status !== 'reviewing') {
       const breach = outcome.status === 'breach';
