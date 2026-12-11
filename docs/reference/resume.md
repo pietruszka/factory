@@ -27,32 +27,28 @@ All checks come first. Nothing is stopped, written or started when one of them r
 2. **Back to the phase the run left.** A stopped run goes back, through `transition`, to the phase it left, never to a later one. A run that was left in a phase stays in it. A later phase is entered only by finishing the steps before it.
 3. **New base.** `runs.base_commit` is set to the current `HEAD` of the worktree recorded on this run's `worktree_created` event. That path lives under the cache root (D-39). A run started before the per-run folder still resumes from the `<repo>/<ticket>` path already on its event. Commits you made in the worktree become the new base, and the next step starts with that commit as `HEAD`. No second worktree is created. A run with no recorded worktree, or a recorded folder that is gone, is refused as `worktree_missing`. The worktree is never removed.
 4. **Plan hash.** `assertApprovalCurrent` runs on every resume, including one that already reached `building`. A missing approval is `approval_missing`. A `plan.md` that no longer matches the approval is `plan_changed_since_approval`. Nothing is stopped or written. The progress section is outside the hash.
-5. **The real pipeline.** The command re-enters at the phase the run left. `building` and `awaiting_approval` call `runBuild`: a recorded successful install is not run again, a done `write_tests` step is not run again, and the `build` step resumes the stored CLI session when the runtime can. `gating`, `verifying` and `reviewing` continue from that phase through to the draft pull request. A run already in `opening_pr` calls `runOpeningPr` directly. A clean resume returns the same opened-pull-request result as `factory run` and exits 0. A step that does not finish stops the run again. A `build` step that stops `needs_human` names the step, the model and the agent text. `next_command` stays `factory status <ticket>`.
+5. **The real pipeline.** The command re-enters at the phase the run left. `building` and `awaiting_approval` call `runBuild`: a recorded successful install is not run again, a done `write_tests` step is not run again, and the `build` step resumes the stored CLI session when the runtime can. `gating`, `verifying` and `reviewing` continue from that phase through to the draft pull request. A `review-1`, `review-2` or `review-3` whose latest attempt is `done`, but which has fewer `review` events than done review steps up to that id, is started again. A done review that already has its event is not started again. A run already in `opening_pr` calls `runOpeningPr` directly. A clean resume returns the same opened-pull-request result as `factory run` and exits 0. A step that does not finish stops the run again. A `build` step that stops `needs_human` names the step, the model and the agent text. `next_command` stays `factory status <ticket>`. Flow A reaches `passed` only when an approving `review` event and a `draft_pr` event exist.
 
 ```mermaid
 flowchart TD
-  subgraph before [Before]
-    R1["factory resume"] --> S1["resumeRun + DEFAULT_STAGES"]
-    S1 --> I1["runSteps implement / stub-model"]
-    I1 --> F1["finishStubRun"]
-    F1 --> P1["passed or needs_human"]
-  end
-  subgraph after [After]
-    R2["factory resume"] --> Pre["resumeRun preamble + assertApprovalCurrent"]
-    Pre --> Ph{"phase left"}
-    Ph -->|building| B2["runBuild"]
-    Ph -->|gating| G2["runGating"]
-    Ph -->|verifying| V2["runVerifying"]
-    Ph -->|reviewing or opening_pr| Rv["runReviewing"]
-    B2 --> G2
-    G2 --> V2
-    V2 --> Rv
-    Rv --> O2["runOpeningPr"]
-    O2 --> P2["passed"]
-  end
+  R["factory resume"] --> Pre["resumeRun"]
+  Pre --> Ph{"phase left"}
+  Ph -->|building| B["runBuild"]
+  Ph -->|gating or verifying| GV["runGating or runVerifying"]
+  Ph -->|reviewing| Rv["runReviewing"]
+  Ph -->|opening_pr| O["runOpeningPr"]
+  B --> GV
+  GV --> Rv
+  Rv --> Q{"verdict event missing"}
+  Q -->|yes| Re["rerun review-N"]
+  Q -->|no| O
+  Re --> O
+  O --> P{"approving review and draft_pr"}
+  P -->|yes| Pass["passed"]
+  P -->|no| Ref["passed_refused"]
 ```
 
-The diagram shows the resume entry before and after this change. A run that is already in `opening_pr` calls `runOpeningPr` directly, because `runReviewing` would move it back to `reviewing`.
+The diagram shows resume re-entering the real pipeline. A done review step with no stored verdict is started again. A run already in `opening_pr` calls `runOpeningPr` directly, because `runReviewing` would move it back to `reviewing`. Flow A reaches `passed` only when an approving `review` event and a `draft_pr` event exist.
 
 A `resumed` event carries `from`, `step`, `base_commit`, `cap_usd_effective`, `processes`, and `minutes_added`, in that order. `minutes_added` is the whole minutes just granted, or `null` when `--minutes` was omitted. The event is written only after the plan hash check passes.
 

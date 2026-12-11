@@ -24,7 +24,7 @@ A run ends when it is `passed` or in a stop status. It is never left in a phase 
 | From | To |
 | --- | --- |
 | A phase | The next phase in the order above, or any stop status. `awaiting_approval` may also move back to `planning` (a revision); `building` may not. |
-| `opening_pr` | `passed`, but only when `canPassFromReport` is true (below). |
+| `opening_pr` | `passed`, but only when `canPassFromReport` is true, and for flow A an approving `review` event and a `draft_pr` event exist (below). |
 | A stop status other than `refused`, `breach` and `abandoned` | The phase the run left (library continue), or `abandoned`. |
 | `passed`, `refused`, `breach`, `abandoned` | Nothing. These are not resumable. |
 
@@ -35,7 +35,7 @@ A run ends when it is `passed` or in a stop status. It is never left in a phase 
 
 ### `passed` and the report
 
-`passed` is allowed only from `opening_pr`, and only when `canPassFromReport(runFolder)` is true: the `report.md` in the run folder names a flow with a defined required list, lists every required artifact as present, and each of them is still a file on disk (see [Run folder](/reference/run-folder)). Otherwise `transition` throws `passed_refused` (exit 2, with a next action) and the status stays `opening_pr`.
+`passed` is allowed only from `opening_pr`, and only when `canPassFromReport(runFolder)` is true: the `report.md` in the run folder names a flow with a defined required list, lists every required artifact as present, and each of them is still a file on disk (see [Run folder](/reference/run-folder)). Flow A also needs a `review` event whose `outcome` is `approve` and a `draft_pr` event. Otherwise `transition` throws `passed_refused` (exit 2, with a next action) and the status stays `opening_pr`.
 
 ## Steps and checkpoints
 
@@ -76,7 +76,7 @@ The `preflight` library in [Preflight](/reference/preflight) checks a run in `pr
 
 ## Stub pipeline
 
-`runStubPlan` and `runStubBuild` in `src/run-state/stub-pipeline.ts` exist for tests. They drive one run with a fake worker: `preflight` to `routing` to `planning` with a stub plan step, then `awaiting_approval`. After an approval was recorded by the test (`runStubBuild` calls `assertApprovalCurrent`: `approval_missing` without one, `plan_changed_since_approval` when `plan.md` changed after it), one stub build step runs, the later phases are entered without work, a stub diff and the report are written, and the run becomes `passed` when `canPassFromReport` allows it, or `needs_human` when it does not. A build step that fails or times out ends the run in the matching stop status.
+`runStubPlan` and `runStubBuild` in `src/run-state/stub-pipeline.ts` exist for tests. They drive one run with a fake worker: `preflight` to `routing` to `planning` with a stub plan step, then `awaiting_approval`. After an approval was recorded by the test (`runStubBuild` calls `assertApprovalCurrent`: `approval_missing` without one, `plan_changed_since_approval` when `plan.md` changed after it), one stub build step runs, the later phases are entered without work, a stub diff and the report are written, and the run becomes `passed` when `canPassFromReport` allows it. The helper writes a stand-in approving `review` and a stand-in `draft_pr` (number 1) so the flow A guard can succeed. It becomes `needs_human` when the required artifacts are missing. A build step that fails or times out ends the run in the matching stop status.
 
 ## Plan step
 
