@@ -12,6 +12,7 @@ import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings, type EventL
 import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
+import type { TicketKey } from '../platform/ticket-key.js';
 import { jsonText } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { writeContextPack } from '../plan/context-pack.js';
@@ -46,7 +47,7 @@ interface EnterTicketOptions {
   repo: RepoName;
   config: Config;
   configHash: string;
-  ticket: string;
+  ticket: TicketKey;
   packageVersion: string;
   source: TicketSource;
   runtime?: PlanCommandOptions['runtime'];

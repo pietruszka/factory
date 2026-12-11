@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
+import { parseTicketKey } from '../../src/platform/ticket-key.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 
@@ -79,7 +80,7 @@ describe('a TicketSource recording fake', () => {
   test('returns a scripted ticket and records the fetch; it has no write method', async () => {
     const source = createRecordingTicketSource({ tickets: { 'FE-123': TICKET } });
 
-    await expect(source.fetchTicket('FE-123')).resolves.toEqual(TICKET);
+    await expect(source.fetchTicket(parseTicketKey('FE-123', 'factory plan FE-123'))).resolves.toEqual(TICKET);
 
     expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
     expect(Object.keys(source).sort()).toEqual(['calls', 'fetchTicket']);

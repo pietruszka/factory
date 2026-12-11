@@ -1,8 +1,7 @@
 import type { CostOptions } from '../cost/types.js';
 import type { GateRunner } from '../gates/gate.js';
-import { refused } from '../platform/errors.js';
+import { parseTicketKey } from '../platform/ticket-key.js';
 import type { CodeHost } from '../ports/code-host.js';
-import { isSlug } from '../run-folder/path.js';
 import { enterTicket } from '../run/enter.js';
 import type { CommandRunner } from '../worktree/install.js';
 import { ticketEnterOptions, type PlanCommandOptions } from './plan.js';
@@ -25,15 +24,7 @@ export function createRunCommand(options: RunCommandOptions = {}): CommandDef {
     description: 'Plan a ticket, or build it once the plan is approved and the ticket is unchanged.',
     positionals: ['ticket'],
     run: async ({ positionals, cwd, packageVersion }) => {
-      const ticket = positionals[0] ?? '';
-      if (!isSlug(ticket)) {
-        throw refused({
-          code: 'ticket_invalid',
-          message: `The ticket "${ticket}" is not a valid ticket key. Use letters, digits, ".", "_" or "-" only.`,
-          where: 'ticket',
-          next: 'Pass the ticket key, for example `factory run FE-123`.',
-        });
-      }
+      const ticket = parseTicketKey(positionals[0] ?? '', 'factory run FE-123');
       return enterTicket(ticketEnterOptions(options, { command: 'run', ticket, cwd, packageVersion }));
     },
   };

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import { FactoryError } from '../platform/errors.js';
+import type { TicketKey } from '../platform/ticket-key.js';
 import type { Ticket, TicketSource } from '../ports/ticket-source.js';
 import { existingRunFolder, writeSecureFile } from './files.js';
 import { runFolderPath } from './path.js';
@@ -11,7 +12,7 @@ import { runFolderPath } from './path.js';
 export interface IntakeTicketOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
-  ticket: string;
+  ticket: TicketKey;
   source: TicketSource;
 }
 

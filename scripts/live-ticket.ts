@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 
 import { assertLive } from '../src/dev/live-guard.js';
+import { parseTicketKey } from '../src/platform/ticket-key.js';
 import { createAcliTicketSource } from '../src/ports/acli-ticket-source.js';
 import { runCommand, type RunCommand } from '../src/ports/run-command.js';
 import type { Ticket } from '../src/ports/ticket-source.js';
@@ -20,10 +21,11 @@ function shape(ticket: Ticket): string {
 /** Reads one real ticket twice through acli and reports whether the two reads match. Returns the exit code. */
 export async function liveTicketCheck({ env, run, stdout }: LiveTicketOptions): Promise<number> {
   assertLive(env);
-  const key = env.FACTORY_LIVE_TICKET;
-  if (!key) {
+  const raw = env.FACTORY_LIVE_TICKET;
+  if (!raw) {
     throw new Error('Set FACTORY_LIVE_TICKET to one Jira key.');
   }
+  const key = parseTicketKey(raw, 'factory plan FE-123');
   const source = createAcliTicketSource({ run });
   const first = await source.fetchTicket(key);
   const second = await source.fetchTicket(key);

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 
 import { repoNameOf } from '../../src/cli/checkout.js';
+import { parseTicketKey } from '../../src/platform/ticket-key.js';
 import { loadConfig } from '../../src/config/load.js';
 import { openEventLogReadOnly, type EventLogReadOnly } from '../../src/event-log/open.js';
 import { runGate } from '../../src/gates/gate.js';
@@ -181,7 +182,7 @@ test('a route event records the clock when routing starts and the clock when it 
       repo: repoNameOf(sb.env, repo.path),
       config: loaded.config,
       configHash: loaded.hash.digest,
-      ticket: 'FE-123',
+      ticket: parseTicketKey('FE-123', 'factory plan FE-123'),
       packageVersion: '0.0.0-test',
       model: 'test-model',
       probe: probe(),
@@ -258,7 +259,7 @@ test('an accepted route event ends before preflight starts', async () => {
       repo: repoNameOf(sb.env, repo.path),
       config: loaded.config,
       configHash: loaded.hash.digest,
-      ticket: 'FE-123',
+      ticket: parseTicketKey('FE-123', 'factory plan FE-123'),
       packageVersion: '0.0.0-test',
       model: 'test-model',
       probe: probe('v24.1.0', async () => 'git version 1.0.0'),

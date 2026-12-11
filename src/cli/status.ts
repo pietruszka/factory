@@ -3,11 +3,10 @@ import { existsSync } from 'node:fs';
 import { openEventLogReadOnly } from '../event-log/open.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { parseTicketKey } from '../platform/ticket-key.js';
 import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
 import { diskReport, measureDiskUse, renderDisk, type MeasureDisk } from '../retention/disk-usage.js';
-import { isSlug } from '../run-folder/path.js';
 import { listRuns, type ListRunsOptions, type StatusRow } from '../status/list-runs.js';
-import { refused } from '../platform/errors.js';
 import type { CommandDef } from './router.js';
 
 /** What a test can inject into the command; the rest comes from the real system. */
@@ -61,15 +60,8 @@ export function createStatusCommand(options: Partial<StatusCommandOptions> = {})
     skipGitCheck: true,
     optionalPositionals: ['ticket'],
     run: async ({ positionals }) => {
-      const ticket = positionals[0];
-      if (ticket !== undefined && !isSlug(ticket)) {
-        throw refused({
-          code: 'ticket_invalid',
-          message: `The ticket "${ticket}" is not a valid ticket key. Use letters, digits, ".", "_" or "-" only.`,
-          where: 'ticket',
-          next: 'Pass the ticket key, for example `factory status FE-123`, or no ticket to list every run.',
-        });
-      }
+      const rawTicket = positionals[0];
+      const ticket = rawTicket === undefined ? undefined : parseTicketKey(rawTicket, 'factory status FE-123');
       const env = process.env;
       // A home with no event log has no runs. Opening it writably would create it, so it is not opened at all.
       if (!existsSync(resolveFactoryPaths(env).dbPath)) {

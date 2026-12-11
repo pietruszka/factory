@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { parseTicketKey } from '../../src/platform/ticket-key.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { createRunFolder } from '../../src/run-folder/create.js';
 import { intakeTicket } from '../../src/run-folder/intake.js';
@@ -37,7 +38,7 @@ function sandbox(): Sandbox {
 
 async function intake(env: NodeJS.ProcessEnv, ticket: typeof FIXTURE) {
   const source = createRecordingTicketSource({ tickets: { 'FE-123': ticket } });
-  await intakeTicket({ env, repo: 'example-frontend', ticket: 'FE-123', source });
+  await intakeTicket({ env, repo: 'example-frontend', ticket: parseTicketKey('FE-123', 'factory plan FE-123'), source });
   return source;
 }
 

@@ -6,8 +6,9 @@ import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { internal, refused, type FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { parseTicketKey } from '../platform/ticket-key.js';
 import { writeReport } from '../run-folder/report.js';
-import { runFolderPath, isSlug } from '../run-folder/path.js';
+import { runFolderPath } from '../run-folder/path.js';
 import { findLatestRun } from '../run-state/find-run.js';
 import { PHASES } from '../run-state/transition.js';
 import { recordedWorktree } from '../worktree/recorded.js';
@@ -75,16 +76,8 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
     positionals: ['ticket', 'outcome'],
     options: { reason: { type: 'string' }, note: { type: 'string' } },
     run: ({ positionals, values, cwd, packageVersion }) => {
-      const ticket = positionals[0] ?? '';
+      const ticket = parseTicketKey(positionals[0] ?? '', 'factory outcome FE-123 accepted');
       const text = positionals[1] ?? '';
-      if (!isSlug(ticket)) {
-        throw refused({
-          code: 'ticket_invalid',
-          message: `The ticket "${ticket}" is not a valid ticket key. Use letters, digits, ".", "_" or "-" only.`,
-          where: 'ticket',
-          next: 'Pass the ticket key, for example `factory outcome FE-123 accepted`.',
-        });
-      }
       const outcome = OUTCOMES.find((item) => item === text);
       if (outcome === undefined) {
         throw refused({

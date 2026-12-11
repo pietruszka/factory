@@ -112,7 +112,7 @@ Every step the command takes, with the exit code where it ends. Red boxes end th
 ```mermaid
 flowchart TB
   S(["factory plan TICKET"]) --> A["Check platform, command, Node and git, then flags and arguments"]
-  A --> B{"Ticket key is a slug?"}
+  A --> B{"Ticket key is a Jira key?"}
   B -->|"yes"| C["Find the checkout, name the repo, load the config"]
   C --> D{"Planner model set?"}
   D -->|"yes"| E["Read HEAD with git rev-parse"]
@@ -229,7 +229,7 @@ factory status --json
 
 `status` lists runs from the event log. It does not need a checkout or a repo config, and it does not check git. With no ticket it lists every active run and the 10 most recent finished runs, in every repo. With a ticket it lists only that ticket's runs, in every repo. Active runs (stored status is a phase) come first; recent runs follow, newest last event first. Each row shows ticket, repo, flow, stored status, current step, cost marked `reported` or `estimated`, and time since the last event. A run in a phase whose process is gone is marked `stale`; this is only shown, and nothing is written (the status is not changed to `interrupted`). With `--json`, `data` is `{ "schema_version": 1, "rows": [...], "disk": {...} }`; `disk` has the bytes of the worktrees, runs and db areas and their total, plus a `warning` above 10 GiB.
 
-When `factory.db` is missing, it prints an empty list, leaves `disk` out and exits 0 without creating anything. A ticket that is not a slug is refused as `ticket_invalid` (exit 2). Details, the text format and the JSON fields: [factory status](/reference/status).
+When `factory.db` is missing, it prints an empty list, leaves `disk` out and exits 0 without creating anything. A ticket that is not a Jira key such as `FE-123` is refused as `ticket_invalid` (exit 2), and nothing is written. Details, the text format and the JSON fields: [factory status](/reference/status).
 
 ### `factory inspect`
 
@@ -311,7 +311,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `unknown_command` | 2 | The command is not in the table | run `factory help` |
 | `unknown_flag` | 2 | A flag the command does not accept | run `factory help` |
 | `invalid_usage` | 2 | Another argument problem, for example a stray argument or a second ticket for `status` | run `factory help` |
-| `ticket_invalid` | 2 | `abandon`, `kill`, `plan`, `run`, `approve`, `revise`, `resume`, `outcome` or `status` got a ticket that is not a slug, or the `acli` read got a key that is not a Jira key | pass a ticket key such as `FE-123` |
+| `ticket_invalid` | 2 | `abandon`, `kill`, `plan`, `run`, `approve`, `revise`, `resume`, `outcome`, `dev-approve` or `status` got a ticket that is not a Jira key such as `FE-123`. Nothing is written | pass a ticket key such as `FE-123` |
 | `checkout_invalid` | 2 | `abandon`, `kill`, `plan`, `approve`, `revise`, `resume` or `outcome` ran in a folder that is not inside a git checkout | run it from inside the work-repo checkout |
 | `ticket_source_missing` | 2 | `plan` could not start `acli`; nothing was started | install acli, then run `factory plan` again |
 | `ticket_source_unauthenticated` | 2 | `acli` is not signed in to Jira; nothing was started | run `acli jira auth login` yourself, then run `factory plan` again |

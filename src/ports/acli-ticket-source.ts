@@ -3,7 +3,6 @@ import { isJsonRecord, jsonFinite, jsonText, type JsonValue } from '../platform/
 import { runCommand, type RunCommand } from './run-command.js';
 import type { Ticket, TicketSource } from './ticket-source.js';
 
-const KEY = /^[A-Z][A-Z0-9_]+-\d+$/; // shortcut: one-letter project keys are refused; widen the regex when a real key is refused.
 const FIELDS = 'key,summary,status,description,labels,issuelinks';
 const NOT_STARTED = 127;
 
@@ -107,14 +106,6 @@ export function createAcliTicketSource(options: { run?: RunCommand } = {}): Tick
   const run = options.run ?? runCommand;
   return {
     fetchTicket: async (key) => {
-      if (!KEY.test(key)) {
-        throw refused({
-          code: 'ticket_invalid',
-          message: `The ticket "${key}" is not a Jira work item key.`,
-          where: 'ticket',
-          next: 'Pass a Jira key such as FE-123.',
-        });
-      }
       const retry = `factory plan ${key}`;
       const auth = await run('acli', ['jira', 'auth', 'status']);
       if (auth.exitCode === NOT_STARTED) {

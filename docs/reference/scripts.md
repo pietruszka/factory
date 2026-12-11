@@ -78,7 +78,7 @@ Runs `scripts/run-layer.ts`, which starts `vitest run test/l3/`, prints `L3 took
 
 ## `ticket:live`
 
-Reads one real Jira ticket twice through `acli` and prints whether the two reads match, plus the ticket key, status, summary and the lengths of the description and criteria (never their text). It needs `FACTORY_LIVE=1` and `FACTORY_LIVE_TICKET=<one Jira key>`; without them it stops before starting anything. It writes no file and does not touch a factory home. Exit 0 when the reads match, 1 when they differ. `npm test` and `npm run check` do not run it.
+Reads one real Jira ticket twice through `acli` and prints whether the two reads match, plus the ticket key, status, summary and the lengths of the description and criteria (never their text). It needs `FACTORY_LIVE=1` and `FACTORY_LIVE_TICKET=<one Jira key>`; without them it stops before starting anything. A `FACTORY_LIVE_TICKET` that is not a Jira key is `ticket_invalid` before `acli` starts. It writes no file and does not touch a factory home. Exit 0 when the reads match, 1 when they differ. `npm test` and `npm run check` do not run it.
 
 Run only with Piotr's approval.
 

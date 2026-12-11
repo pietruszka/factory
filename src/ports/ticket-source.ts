@@ -1,3 +1,5 @@
+import type { TicketKey } from '../platform/ticket-key.js';
+
 export interface Ticket {
   key: string;
   summary: string;
@@ -10,7 +12,7 @@ export interface Ticket {
 
 /** Read-only view of the ticket system. It has no write method. */
 export interface TicketSource {
-  fetchTicket(key: string): Promise<Ticket>;
+  fetchTicket(key: TicketKey): Promise<Ticket>;
 }
 
 interface TicketSourceCall {
