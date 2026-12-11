@@ -134,16 +134,6 @@ export function resumeCli(
   return runCapture(['resume', ...args], { cwd, commands: { resume: command } });
 }
 
-/** `factory resume ...` with a fake worker and the command's own default stages (no injected `stages`). */
-export function resumeCliWithDefaultStages(
-  state: RunStateFixture,
-  args: string[],
-  worker: InstrumentedRuntime,
-): Promise<CliRun> {
-  const command = createResumeCommand({ deps: state.fx.deps, runtime: worker.runtime, cost: RESUME_COST });
-  return runCapture(['resume', ...args], { cwd: state.fx.repo.path, commands: { resume: command } });
-}
-
 /** `factory resume ...` through the command as `defaultCommands` registers it. Only for runs that are refused. */
 export const resumeCliDefault = (args: string[], cwd: string): Promise<CliRun> => runCapture(['resume', ...args], { cwd });
 

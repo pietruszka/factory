@@ -28,7 +28,7 @@ A per-repo file replaces a flow's values for that repo only; other repos keep th
 `checkCaps({ ...context, runId, minutes })` compares the run with its caps and returns `within`, `budget` or `timeout`.
 
 - **Cost** is the sum of `events.cost_usd` for the run, over every attempt. An event with no `cost_usd` adds nothing; an absent field is never counted as zero.
-- **Wall-clock** is active time: `Deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase. The cap is the flow's minutes plus the sum of `minutes_added` over the run's `resumed` events. A run with no stop interval and no `resumed` event is still `Deps.now()` minus `runs.started_at`, and a recorded `worktree_install` interval counts. Install time counts toward the time cap, not toward model cost.
+- **Wall-clock** is active time: `Deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase. The cap is the flow's minutes plus the sum of `minutes_added` over the run's `resumed` events. A run with no stop interval and no `resumed` event is still `Deps.now()` minus `runs.started_at`, and a recorded `worktree_install` interval counts. Install time counts toward the time cap, not toward model cost. Time the machine is asleep counts, because the cap uses wall time minus stopped intervals only.
 - A cap counts as reached when the value is equal to it.
 
 ## Reported and estimated cost

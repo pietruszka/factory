@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
@@ -36,5 +36,25 @@ describe('a fake-worker stub pipeline reaches awaiting_approval, then a terminal
     expect(canPassFromReport(passing.runFolder)).toBe(true);
     expect(STOP_STATUSES).toContain(stopped.final);
     expect(stopping.status()).toBe(stopped.final);
+  });
+});
+
+function tsFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) return tsFiles(full);
+    return entry.name.endsWith('.ts') ? [full] : [];
+  });
+}
+
+describe('the stub pipeline stays a test helper', () => {
+  test('no file under src names stub-pipeline', () => {
+    const root = join(import.meta.dirname, '../../src');
+    const hits = tsFiles(root)
+      .filter((file) => readFileSync(file, 'utf8').includes('stub-pipeline'))
+      .map((file) => file.slice(file.indexOf('/src/') + 1))
+      .sort();
+
+    expect(hits).toEqual([]);
   });
 });

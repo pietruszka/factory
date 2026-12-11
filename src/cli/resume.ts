@@ -4,16 +4,22 @@ import { loadConfig } from '../config/load.js';
 import { createCursorAgentRuntime } from '../adapters/cursor-agent.js';
 import { flowCaps } from '../cost/caps.js';
 import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
+import type { GateRunner } from '../gates/gate.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
+import type { CodeHost } from '../ports/code-host.js';
+import { createGhCodeHost } from '../ports/gh-code-host.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
+import { runCommand } from '../ports/run-command.js';
 import { createPosixSpawner } from '../ports/spawner.js';
+import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
+import { continueRun } from '../run/build.js';
 import { resumeRun, runNotFound, type ResumeRunOptions } from '../resume/resume-run.js';
 import { runFolderPath } from '../run-folder/path.js';
 import { findLatestRun } from '../run-state/find-run.js';
-import { STUB_BUILD_STEP } from '../run-state/stub-pipeline.js';
 import { recordedWorktree } from '../worktree/recorded.js';
+import type { CommandRunner } from '../worktree/install.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { runApprove } from './approve.js';
@@ -22,22 +28,13 @@ import { runRevise } from './revise.js';
 import type { CommandDef } from './router.js';
 
 /** What a test (or a later caller) can inject into the command; the rest comes from the real system. */
-export type ResumeCommandOptions = Pick<
-  ResumeRunOptions,
-  'deps' | 'runtime' | 'spawner' | 'processTable' | 'stages' | 'cost'
->;
-
-/**
- * The only pipeline there is until `factory run` exists: the stub build step, then the later stub phases,
- * which are only entered (they have no work yet). Listing them lets `--from verify` name a real phase.
- */
-const DEFAULT_STAGES: ResumeRunOptions['stages'] = [
-  { phase: 'building', steps: [STUB_BUILD_STEP] },
-  { phase: 'gating', steps: [] },
-  { phase: 'verifying', steps: [] },
-  { phase: 'reviewing', steps: [] },
-  { phase: 'opening_pr', steps: [] },
-];
+export type ResumeCommandOptions = Partial<
+  Pick<ResumeRunOptions, 'deps' | 'runtime' | 'spawner' | 'processTable' | 'stages' | 'cost'>
+> & {
+  codeHost?: CodeHost;
+  installRun?: CommandRunner;
+  gateRun?: GateRunner;
+};
 
 /** `--cap` is a plus sign and a dollar amount above zero: `+$2` or `+$0.50`. Returns the dollars. */
 function parseCap(value: string): number {
@@ -73,7 +70,7 @@ function parseMinutes(value: string): number {
  * (`minutes_required`) and a raise that still leaves it at the cap is `minutes_reached`. `--approve` and
  * `--changes` are aliases of `factory approve` and `factory revise`.
  */
-export function createResumeCommand(options: Partial<ResumeCommandOptions> = {}): CommandDef {
+export function createResumeCommand(options: ResumeCommandOptions = {}): CommandDef {
   return {
     description: 'Continue a stopped run of a ticket from its checkpoint.',
     options: {
@@ -129,27 +126,57 @@ export function createResumeCommand(options: Partial<ResumeCommandOptions> = {})
         const processTable = options.processTable ?? createPosixProcessTable();
         const spawner = options.spawner ?? createPosixSpawner({ processTable, deps });
         const config = loadConfig({ env, repoPath: checkout }).config;
-        const resumeOptions: ResumeRunOptions = {
+        const cost = options.cost ?? {
+          rateTable: config.rate_table,
+          minutes: flowCaps(config.caps, run.flow).minutes,
+          expectedUsage: [],
+        };
+        const runtime = options.runtime ?? createCursorAgentRuntime({ spawner, processTable, deps, eventLog: log });
+        const shared = {
           env,
           deps,
           log,
           reader,
-          runtime: options.runtime ?? createCursorAgentRuntime({ spawner, processTable, deps, eventLog: log }),
+          runtime,
           spawner,
           processTable,
           repo,
           ticket,
-          stages: options.stages ?? DEFAULT_STAGES,
-          cost: options.cost ?? {
-            rateTable: config.rate_table,
-            minutes: flowCaps(config.caps, run.flow).minutes,
-            expectedUsage: [],
-          },
+          cost,
+          from,
+          capIncrementUsd,
+          minutesIncrement,
         };
-        if (from !== undefined) resumeOptions.from = from;
-        if (capIncrementUsd !== undefined) resumeOptions.capIncrementUsd = capIncrementUsd;
-        if (minutesIncrement !== undefined) resumeOptions.minutesIncrement = minutesIncrement;
-        const outcome = await resumeRun(resumeOptions);
+        if (options.stages === undefined) {
+          const opened = await resumeRun({
+            ...shared,
+            continue: (ready) =>
+              continueRun({
+                env,
+                deps,
+                log,
+                reader,
+                repo,
+                ticket,
+                runId: ready.runId,
+                flow: run.flow,
+                checkout,
+                codeHost: options.codeHost ?? createGhCodeHost({ run: runCommand }),
+                config,
+                runtime: () => runtime,
+                cost,
+                installRun: options.installRun ?? runShellCommand,
+                gateRun: options.gateRun ?? createGateCommandRunner(deps),
+                phase: ready.phase,
+                rerun: ready.rerun,
+              }),
+          });
+          return {
+            message: prependUpgradeWarnings(log.upgradeWarnings, opened.message),
+            data: opened.data,
+          };
+        }
+        const outcome = await resumeRun({ ...shared, stages: options.stages });
 
         const worktree = recordedWorktree(reader, outcome.runId) ?? '';
         const runFolder = runFolderPath(env, repo, ticket);
