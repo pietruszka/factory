@@ -116,7 +116,7 @@ Each is a `FactoryError` with `where` and `next`.
 
 | Code | Exit | When |
 | --- | --- | --- |
-| `run_folder_invalid` | 2 | A `repo`, `ticket` or `step` that is not a slug; a run folder inside the work repo; a folder that already contains `.git`; a writer called before `createRunFolder`; a `worktreePath` that is relative or not strictly inside the cache root. |
+| `run_folder_invalid` | 2 | A non-slug repo is refused earlier as `repo_name_invalid` by `repoNameOf` and `factory init`, before a run row is written. This code still refuses a `repo`, `ticket` or `step` that is not a slug when a path is built, including a repo stored by an older version; a run folder inside the work repo; a folder that already contains `.git`; a writer called before `createRunFolder`; a `worktreePath` that is relative or not strictly inside the cache root. |
 | `run_not_found` | 2 | `writeReport` was given a `runId` that is not in the event log. |
 
 ## Not in this ticket

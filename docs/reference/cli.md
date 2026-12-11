@@ -63,7 +63,7 @@ cd path/to/example-frontend
 factory init
 ```
 
-`init` writes `<home>/config.yaml` and `<home>/repos/<checkout-folder>.yaml` as described in [Starter config](/reference/factory-config#starter-config). It takes no flags and no arguments; there is no `--force`. Outside a git checkout it can still write the global file.
+`init` writes `<home>/config.yaml` and `<home>/repos/<checkout-folder>.yaml` as described in [Starter config](/reference/factory-config#starter-config). It takes no flags and no arguments; there is no `--force`. Outside a git checkout it can still write the global file. A checkout folder that is not a slug is `repo_name_invalid` (exit 2) before any file is written. The message names `<folder>.yaml` and a rename such as `my-app.yaml`.
 
 Exit 0 when at least one file was written; `next_command` is null. Exit 2 `init_present` when nothing was written, for example both files already exist. A printed section to paste in is part of the message. A file that does not load stops the command with its own error before anything is written. With `--json`, `data` is `{ "written": [...], "skipped": [...], "models_section": string or null, "risk_tiers_section": string or null }`.
 
@@ -74,7 +74,7 @@ cd path/to/example-frontend
 factory kill FE-123
 ```
 
-`kill` finds the repo from the current folder: the git top folder of `cwd`, the repo config that matches it, and the config file name without `.yaml` (for example `repos/example-frontend.yaml` gives `example-frontend`). It then takes the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. A run that is already `killed` counts.
+`kill` finds the repo from the current folder: the git top folder of `cwd`, the repo config that matches it, and the config file name without `.yaml` (for example `repos/example-frontend.yaml` gives `example-frontend`). A repo config whose name is not a slug is refused as `repo_name_invalid` before the event log is opened. It then takes the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. A run that is already `killed` counts.
 
 It stops the recorded process trees (children first, a polite stop before SIGKILL), moves the run to `killed`, writes a `killed` event and keeps the worktree. On success `next_command` is `factory resume FE-123` and the text names the ticket, that the worktree was kept, and the run folder path. Details: [factory kill](/reference/kill); to continue the run, see [`factory resume`](#factory-resume-ticket).
 
@@ -88,7 +88,7 @@ factory abandon FE-123
 factory abandon FE-123 --reason scope --note "wrong ticket"
 ```
 
-`abandon` finds the repo the same way `kill` does, then takes the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. That includes a stop that is not a phase, such as `timeout`, `killed`, `needs_human`, `budget`, `cost_missing`, `interrupted`, `config_drift` or `cannot_reproduce`.
+`abandon` finds the repo the same way `kill` does. A repo config whose name is not a slug is refused as `repo_name_invalid` before the event log is opened. It then takes the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. That includes a stop that is not a phase, such as `timeout`, `killed`, `needs_human`, `budget`, `cost_missing`, `interrupted`, `config_drift` or `cannot_reproduce`.
 
 It stops the recorded process trees the same way `kill` does, moves the run to `abandoned` through `transition`, writes one `abandoned` event and one outcomes row, and keeps the worktree. `--reason` is `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. Omitted, it is `superseded`. `--note` is optional and redacted. `report.md` is not rewritten. On success `next_command` is `factory run <ticket>`, and the text names the ticket, the previous status, that the worktree was kept, and the run folder.
 
@@ -101,7 +101,7 @@ cd path/to/example-frontend
 factory plan FE-123
 ```
 
-`plan` finds the repo from the current folder the same way `kill` does and reads the ticket. It then classifies the ticket, records the flow and tier on the run, and continues only for flow A at T0 or T1: anything else is refused, and empty acceptance criteria stop with three questions, before preflight, a run folder or a worktree exists. See [Router](/reference/router). For an accepted ticket it runs the preflight checks and writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), writes `context/pack.json`, moves the run to `routing`, makes a new worktree folder at `<worktrees root>/<repo>/<ticket>/<run-id>` and runs the planner. A failure while creating that worktree ends the run as `refused` and the error is the one from the worktree, so the ticket's slot is free for the next `factory plan`. An ended run's folder is left in place. The planner may change worktree `plan.md` and nothing else. The command validates `plan.md`, sends one invalid plan back once, copies a valid plan into the run folder and removes the worktree file. The plan step runs under the flow A caps, 5 dollars and 30 minutes. It runs no install and no build step. See [Plan contract](/reference/plan-contract).
+`plan` finds the repo from the current folder the same way `kill` does. A repo config whose name is not a slug is refused as `repo_name_invalid` before the ticket is read and before a run row is written. It then reads the ticket. It then classifies the ticket, records the flow and tier on the run, and continues only for flow A at T0 or T1: anything else is refused, and empty acceptance criteria stop with three questions, before preflight, a run folder or a worktree exists. See [Router](/reference/router). For an accepted ticket it runs the preflight checks and writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), writes `context/pack.json`, moves the run to `routing`, makes a new worktree folder at `<worktrees root>/<repo>/<ticket>/<run-id>` and runs the planner. A failure while creating that worktree ends the run as `refused` and the error is the one from the worktree, so the ticket's slot is free for the next `factory plan`. An ended run's folder is left in place. The planner may change worktree `plan.md` and nothing else. The command validates `plan.md`, sends one invalid plan back once, copies a valid plan into the run folder and removes the worktree file. The plan step runs under the flow A caps, 5 dollars and 30 minutes. It runs no install and no build step. See [Plan contract](/reference/plan-contract).
 
 On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A plan with a blocking question also ends `awaiting_approval` and exits 0, but `data.approvable` is `false`, `data.open_questions` lists the blocking questions and there is no `next_command`. A second validation failure exits 1 as `plan_invalid`. A stop in `breach` exits 3 as `plan_breach`. A budget stop is still `plan_stopped`, with run status `budget`. The ticket is read with `acli` before the run starts, and the read is read-only. A failed read is refused and leaves no run, no run folder and no worktree. `acli` missing, not signed in, not found and unreadable are the codes `ticket_source_missing`, `ticket_source_unauthenticated`, `ticket_not_found` and `ticket_unreadable`. Factory never runs `acli jira auth login`; sign in yourself. An opt-in live read exists, see [npm scripts](/reference/scripts#ticket-live); it runs only with Piotr's approval.
 
@@ -146,6 +146,7 @@ flowchart TB
   A -->|"no_command, unknown_command, unknown_flag, invalid_usage, node_too_old, git_missing, git_too_old"| R0
   B -->|"no, ticket_invalid"| R0
   C -->|"checkout_invalid or a config error, next is factory init"| R0
+  C -->|"repo_name_invalid: the repo config name is not a slug"| R0
   D -->|"no, model_missing"| R0
   E -->|"fails, checkout_invalid"| R0
   F -->|"ticket_source_missing, ticket_source_unauthenticated, ticket_not_found, ticket_unreadable"| R0
@@ -322,6 +323,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `plan_stopped` | 1 | The plan step stopped before approval | `factory status <ticket>` |
 | `plan_breach` | 3 | The plan step stopped as `breach` | `factory status <ticket>` |
 | `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | run `factory init` |
+| `repo_name_invalid` | 2 | `plan`, `run`, `kill`, `abandon`, `resume`, `approve`, `outcome` or `dev-approve` matched a repo config whose name is not a slug, or `init` ran in a checkout folder that is not a slug. Nothing is written | rename the file to a slug, for example `my-app.yaml` |
 | `config_missing` | 2 | `<home>/config.yaml` does not exist | run `factory init` |
 | `model_missing` | 2 | `plan`, or the planning path of a first `run`, found no planner model in the config, or the build of `run` no builder model | run `factory init` |
 | `init_present` | 2 | `init` wrote nothing because the files are already there | edit the existing files; `init` never overwrites |

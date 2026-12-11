@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 
+import { repoNameOf } from '../../src/cli/checkout.js';
 import { loadConfig } from '../../src/config/load.js';
 import { openEventLogReadOnly, type EventLogReadOnly } from '../../src/event-log/open.js';
 import { runGate } from '../../src/gates/gate.js';
@@ -177,7 +178,7 @@ test('a route event records the clock when routing starts and the clock when it 
       env: sb.env,
       deps: routeClock(),
       checkout: repo.path,
-      repo: 'example-frontend',
+      repo: repoNameOf(sb.env, repo.path),
       config: loaded.config,
       configHash: loaded.hash.digest,
       ticket: 'FE-123',
@@ -254,7 +255,7 @@ test('an accepted route event ends before preflight starts', async () => {
       env: sb.env,
       deps: acceptedRouteClock(),
       checkout: repo.path,
-      repo: 'example-frontend',
+      repo: repoNameOf(sb.env, repo.path),
       config: loaded.config,
       configHash: loaded.hash.digest,
       ticket: 'FE-123',

@@ -46,14 +46,16 @@ interface Box {
   checkout: string;
 }
 
-/** A temp HOME, a temp FACTORY_HOME inside it (not created) and a disposable checkout named example-frontend. */
-function setup(options: { origin?: string | null; files?: Record<string, string>; label?: string } = {}): Box {
+/** A temp HOME, a temp FACTORY_HOME inside it (not created) and a disposable checkout. The folder name is the repo name init would write. */
+function setup(
+  options: { origin?: string | null; files?: Record<string, string>; label?: string; folder?: string } = {},
+): Box {
   const home = makeTempHome();
   const label = options.label ?? 'main';
   process.env.HOME = home;
   const factoryHome = join(home, `factory-home-${label}`);
   process.env.FACTORY_HOME = factoryHome;
-  const checkout = join(home, `work-${label}`, 'example-frontend');
+  const checkout = join(home, `work-${label}`, options.folder ?? 'example-frontend');
   mkdirSync(checkout, { recursive: true });
   git(checkout, 'init', '-q', '-b', 'main');
   const origin = options.origin === undefined ? ORIGIN : options.origin;
@@ -476,5 +478,46 @@ describe('factory init', () => {
     expect(cli).toContain('init_present');
     const index = readFileSync(join(REPO_ROOT, 'docs', 'index.md'), 'utf8');
     expect(index).toContain('init');
+  });
+
+  test('a checkout folder named My App is refused as repo_name_invalid and writes no file', async () => {
+    const box = setup({ folder: 'My App', label: 'space' });
+
+    const run = await runInit(box);
+
+    expect(run.exitCode).toBe(2);
+    expect(parseEnvelope(run).command).toBe('init');
+    expect(parseEnvelope(run).errors).toEqual([
+      {
+        code: 'repo_name_invalid',
+        message:
+          'The repo name "My App" comes from "My App.yaml", which is not a slug. Rename it to a slug, for example "my-app.yaml".',
+        where: join(box.reposDir, 'My App.yaml'),
+        next: 'Use letters, digits, ".", "_" or "-" only, and not "." or "..".',
+      },
+    ]);
+    expect(existsSync(box.reposDir)).toBe(false);
+    expect(existsSync(box.configPath)).toBe(false);
+  });
+
+  test('a checkout folder named my.app, my_app or my-app is written as that repo file', async () => {
+    const folders = ['my.app', 'my_app', 'my-app'] as const;
+    const outcomes = [];
+    for (const folder of folders) {
+      const box = setup({ folder, label: folder });
+      const run = await runInit(box);
+      const written = (parseEnvelope(run).data as { written?: string[] } | undefined)?.written;
+      outcomes.push({
+        folder,
+        exitCode: run.exitCode,
+        repoFile: written?.includes(join(box.reposDir, `${folder}.yaml`)) ? `${folder}.yaml` : null,
+      });
+      expect(written).toEqual([box.configPath, join(box.reposDir, `${folder}.yaml`)]);
+    }
+    expect(outcomes).toEqual([
+      { folder: 'my.app', exitCode: 0, repoFile: 'my.app.yaml' },
+      { folder: 'my_app', exitCode: 0, repoFile: 'my_app.yaml' },
+      { folder: 'my-app', exitCode: 0, repoFile: 'my-app.yaml' },
+    ]);
   });
 });
