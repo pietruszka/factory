@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import { isoNow, type RunStateContext } from '../run-state/context.js';
 import { evaluateChanges } from './evaluate.js';
 import { restorePaths } from './restore.js';
@@ -8,7 +10,7 @@ const WRITE_SCOPE_EVENT = 'write_scope';
 const GATE = 'write_scope';
 
 /** One worker attempt that is checked: where it runs and who it is. */
-export interface ScopedAttempt {
+interface ScopedAttempt {
   context: RunStateContext;
   runId: string;
   writeScope: WriteScopeOptions;
@@ -20,13 +22,13 @@ export interface ScopedAttempt {
 }
 
 /** The state before the attempt: the snapshot tree and the clock time it was taken. */
-export interface ScopeMark {
+interface ScopeMark {
   tree: string;
   startedAt: string;
 }
 
 /** Snapshots the worktree before the worker starts. */
-export function markBefore({ context, writeScope, cwd }: ScopedAttempt): ScopeMark {
+function markBefore({ context, writeScope, cwd }: ScopedAttempt): ScopeMark {
   const startedAt = isoNow(context);
   const tree = takeSnapshot({ env: context.env, cwd, snapshotIgnore: writeScope.config.snapshot_ignore, tempDir: writeScope.tempDir });
   return { tree, startedAt };
@@ -38,7 +40,7 @@ export function markBefore({ context, writeScope, cwd }: ScopedAttempt): ScopeMa
  * and restores nothing). Returns true when at least one path was out of scope. The caller ends the step and
  * moves the run to `breach`.
  */
-export function checkAfter(scoped: ScopedAttempt, mark: ScopeMark): boolean {
+function checkAfter(scoped: ScopedAttempt, mark: ScopeMark): boolean {
   const { context, runId, writeScope, cwd, role, stepId, attempt } = scoped;
   const { env } = context;
   const after = takeSnapshot({ env, cwd, snapshotIgnore: writeScope.config.snapshot_ignore, tempDir: writeScope.tempDir });
@@ -66,4 +68,54 @@ export function checkAfter(scoped: ScopedAttempt, mark: ScopeMark): boolean {
     );
   }
   return violated.length > 0;
+}
+
+export interface GuardAttempt {
+  role: string;
+  stepId: string;
+  attempt: number;
+  /** The run's worktree. */
+  cwd: string;
+}
+
+export interface GuardOutcome<T> {
+  result: T;
+  breach: boolean;
+}
+
+export interface WriteScope {
+  tempFile(name: string): string;
+  guard<T>(attempt: GuardAttempt, work: () => Promise<T>): Promise<GuardOutcome<T>>;
+  guard<T>(attempt: GuardAttempt, work: () => T): GuardOutcome<T>;
+}
+
+/** One write-scope handle for a run. The temp folder is the one `options` already holds. */
+export function openWriteScope(bound: { context: RunStateContext; runId: string }, options: WriteScopeOptions): WriteScope {
+  const { context, runId } = bound;
+  function guard<T>(attempt: GuardAttempt, work: () => Promise<T>): Promise<GuardOutcome<T>>;
+  function guard<T>(attempt: GuardAttempt, work: () => T): GuardOutcome<T>;
+  function guard<T>(attempt: GuardAttempt, work: () => T | Promise<T>): GuardOutcome<T> | Promise<GuardOutcome<T>> {
+    const scoped: ScopedAttempt = {
+      context,
+      runId,
+      writeScope: options,
+      cwd: attempt.cwd,
+      role: attempt.role,
+      stepId: attempt.stepId,
+      attempt: attempt.attempt,
+    };
+    const mark = markBefore(scoped);
+    const result = work();
+    if (result instanceof Promise) {
+      return result.then((value) => ({ result: value, breach: checkAfter(scoped, mark) }));
+    }
+    return { result, breach: checkAfter(scoped, mark) };
+  }
+  return {
+    tempFile(name) {
+      // shortcut: a name that escapes tempDir is returned as-is, upgrade when a caller passes a non-literal.
+      return join(options.tempDir, name);
+    },
+    guard,
+  };
 }

@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
@@ -23,6 +22,7 @@ import { PHASES, transition } from '../run-state/transition.js';
 import { openWorktreeAt, requireWorktree } from '../worktree/handle.js';
 import { type CommandRunner } from '../worktree/install.js';
 import { assertCanStart } from '../worktree/start.js';
+import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
 import { runFrozenTests } from './frozen-tests.js';
@@ -78,10 +78,11 @@ function evidenceNext(ticket: string): string {
 }
 
 /** Writes `evidence/diff.patch` from the worktree. A failure stops the run `needs_human` as `evidence_diff_failed`. */
-function saveEvidence(options: RunBuildOptions, worktree: string, tempDir: string): void {
+function saveEvidence(options: RunBuildOptions, worktree: string, writeScope: WriteScopeOptions): void {
   const { env, deps, log, reader, repo, ticket, runId } = options;
   const next = evidenceNext(ticket);
   const baseCommit = String(reader.query('SELECT base_commit FROM runs WHERE run_id = ?', runId)[0]?.base_commit);
+  const indexPath = openWriteScope({ context: { env, deps, log, reader }, runId }, writeScope).tempFile('evidence.index');
   try {
     writeEvidenceDiff({
       env,
@@ -89,7 +90,7 @@ function saveEvidence(options: RunBuildOptions, worktree: string, tempDir: strin
       ticket,
       diff: openWorktreeAt({ env, deps, log, reader, runId }, worktree).diff({
         baseCommit,
-        indexPath: join(tempDir, 'evidence.index'),
+        indexPath,
       }),
     });
   } catch (error) {
@@ -286,7 +287,7 @@ async function rerunWriteTests(options: RunBuildOptions, loaded: LoadedPlan): Pr
 }
 
 function reviewArgs(options: RunBuildOptions, loaded: LoadedPlan, scope: WriteScopeOptions) {
-  const saveDiff = (): void => saveEvidence(options, loaded.worktree, loaded.bindings.writeScope.tempDir);
+  const saveDiff = (): void => saveEvidence(options, loaded.worktree, loaded.bindings.writeScope);
   return {
     env: options.env,
     deps: options.deps,
@@ -358,7 +359,7 @@ async function runTail(
   };
   if (from === 'gating') {
     const gated = await runGating(shared);
-    if (gated.fixed) saveEvidence(options, loaded.worktree, loaded.bindings.writeScope.tempDir);
+    if (gated.fixed) saveEvidence(options, loaded.worktree, loaded.bindings.writeScope);
   }
   if (from === 'gating' || from === 'verifying') {
     const verified = await runVerifying({
@@ -367,7 +368,7 @@ async function runTail(
       denyPaths: loaded.denyPaths,
       checks: loaded.checks,
     });
-    if (verified.fixed) saveEvidence(options, loaded.worktree, loaded.bindings.writeScope.tempDir);
+    if (verified.fixed) saveEvidence(options, loaded.worktree, loaded.bindings.writeScope);
   }
   return runReviewing(reviewArgs(options, loaded, scope));
 }
@@ -443,7 +444,7 @@ export async function runBuild(options: RunBuildOptions): Promise<OpenedPullRequ
     steps: [step],
   });
   if (outcome.status !== 'building') buildStopped(ticket, outcome);
-  saveEvidence(options, loaded.worktree, loaded.bindings.writeScope.tempDir);
+  saveEvidence(options, loaded.worktree, loaded.bindings.writeScope);
   return runTail(options, loaded, scope, 'gating');
 }
 

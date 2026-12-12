@@ -4,7 +4,7 @@ import { enforceCaps, recordUsage, remainingMs } from '../cost/enforce.js';
 import type { CostOptions } from '../cost/types.js';
 import { promptStem, savePrompt } from '../run-folder/prompts.js';
 import type { StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
-import { checkAfter, markBefore, type ScopedAttempt } from '../write-scope/enforce.js';
+import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { isoNow, readRun, type RunStateContext, type RunStatus } from './context.js';
 import { transition } from './transition.js';
@@ -144,10 +144,6 @@ async function startAttempt(
     timeoutMs: stepTimeout(options, spec),
     env: {},
   };
-  const scoped: ScopedAttempt | undefined =
-    options.writeScope === undefined
-      ? undefined
-      : { context: options, runId, writeScope: options.writeScope, cwd, role: spec.role, stepId: spec.stepId, attempt };
   try {
     if (prompt !== '') {
       const { repo, ticket } = readRun(options, runId);
@@ -155,11 +151,15 @@ async function startAttempt(
       const step = promptStem(spec.stepId, attempt);
       savePrompt({ env: options.env, repo, ticket, step, prompt });
     }
-    const mark = scoped === undefined ? undefined : markBefore(scoped);
-    const result = await runtime.start(request).result;
+    const started =
+      options.writeScope === undefined
+        ? { result: await runtime.start(request).result, breach: false }
+        : await openWriteScope({ context: options, runId }, options.writeScope).guard(
+            { role: spec.role, stepId: spec.stepId, attempt, cwd },
+            () => runtime.start(request).result,
+          );
     // A breach outranks every other exit reason: the step is recorded as failed and the run stops.
-    const checked: AttemptResult =
-      scoped !== undefined && mark !== undefined && checkAfter(scoped, mark) ? { ...result, exitReason: 'breach' } : result;
+    const checked: AttemptResult = started.breach ? { ...started.result, exitReason: 'breach' } : started.result;
     return withUsage(options, spec, attempt, checked);
   } catch (error) {
     log.upsertStep({ ...base, status: 'failed', exit_reason: 'error', ended_at: isoNow(options) });
