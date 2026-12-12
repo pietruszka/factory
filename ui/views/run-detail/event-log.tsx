@@ -306,7 +306,7 @@ function EventRow({ event, gaps }: { event: LogEvent; gaps: readonly string[] })
   const prefix = `run-detail.log.row.${String(event.id)}`;
   return (
     <tr data-testid={prefix}>
-      <td className={`${cell} ${logId}`}>{cellText(event.id === null ? null : String(event.id))}</td>
+      <td className={`${cell} ${logId}`} data-testid={`${prefix}.id`}>{cellText(event.id === null ? null : String(event.id))}</td>
       <td className={cell} data-testid={`${prefix}.time`}>{clock(event.started_at)}</td>
       <td className={cell} data-testid={`${prefix}.step`}>{cellText(event.step)}</td>
       <td className={cell} data-testid={`${prefix}.role`}>{cellText(event.role)}</td>

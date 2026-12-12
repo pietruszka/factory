@@ -270,7 +270,7 @@ describe('inspect read model', () => {
     const events = await httpGet(port, '/api/runs/run-131/events');
 
     expect(detail.status).toBe(200);
-    expect(detail.body).toMatchObject({ run: { ticket: 'FE-131', gaps: ['events.7.payload'] } });
+    expect(detail.body).toMatchObject({ run: { ticket: 'FE-131', gaps: ['events.7.payload', 'runs/example-frontend/FE-131'] } });
     expect(events.status).toBe(200);
     expect(events.body).toEqual({
       schema_version: 1,
@@ -360,7 +360,7 @@ describe('inspect read model', () => {
       run: { gaps: string[]; steps: unknown[] };
     };
 
-    expect(body.run.gaps).toEqual(['steps.implement.ended_at']);
+    expect(body.run.gaps).toEqual(['steps.implement.ended_at', 'runs/example-frontend/FE-160']);
     expect(body.run.steps).toEqual([
       {
         step: 'implement',
@@ -495,7 +495,7 @@ describe('inspect read model', () => {
             recorded_at: '2026-03-01T12:00:00.000Z',
           },
         ],
-        gaps: [],
+        gaps: ['runs/example-frontend/FE-145'],
         lanes: [
           { source: 'event', id: 1, lane: null },
           { source: 'step', step: 'implement', attempt: 1, lane: 'builder' },

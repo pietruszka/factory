@@ -715,3 +715,19 @@ export const processLabel = style({
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
 });
+
+export const namedGaps = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '6px',
+  margin: 0,
+  padding: 0,
+  listStyle: 'none',
+});
+
+export const namedGap = style({
+  margin: 0,
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '13px',
+});
