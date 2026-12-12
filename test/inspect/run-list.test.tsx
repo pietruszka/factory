@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { notifyManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { http as mockHttp, HttpResponse } from 'msw';
-import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router';
+import { createBrowserRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect';
@@ -20,7 +20,9 @@ import { click } from '../support/click';
 import { runCapture } from '../support/cli-harness';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { createFakeDeps } from '../support/fake-deps';
-import { mockRunDetail, mockRunList, server as mockServer } from '../support/msw';
+import { EMPTY_TOTALS } from '../support/inspect-fixtures';
+import { DEFAULT_SERVER, mockRunDetail, mockRunList, server as mockServer } from '../support/msw';
+import { openAt } from '../support/render-routes';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
 import { text } from '../support/text';
 import { matchesStatus } from '../../ui/views/run-list/display';
@@ -63,14 +65,6 @@ const LANE_PENDING = {
   verifiers: 'pending',
   reviewer: 'pending',
 } as const;
-
-const FIXTURE_SERVER = {
-  host: '127.0.0.1',
-  port: 4317,
-  factory_version: '0.1.0',
-  db_schema_version: 1 as number | null,
-  poll_interval_ms: 1000,
-};
 
 afterEach(async () => {
   cleanup();
@@ -181,11 +175,9 @@ async function fixtureView(): Promise<ListView> {
   });
 }
 
-function renderAt(body: unknown, entry = '/runs', server: typeof FIXTURE_SERVER = FIXTURE_SERVER) {
+function renderAt(body: unknown, entry = '/runs', server: typeof DEFAULT_SERVER = DEFAULT_SERVER) {
   mockRunList([body], server);
-  const router = createMemoryRouter(routes, { initialEntries: [entry] });
-  render(<RouterProvider router={router} />);
-  return router;
+  return openAt(entry);
 }
 
 function runCard(over: Record<string, unknown> = {}) {
@@ -636,7 +628,7 @@ test('footer shows the count, version, schema, address and poll interval', async
   renderAt(
     listPayload([runCard({ ticket: 'FE-501' })]),
     '/runs',
-    { ...FIXTURE_SERVER, db_schema_version: null },
+    { ...DEFAULT_SERVER, db_schema_version: null },
   );
   await screen.findByTestId('run-list.footer');
   expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs \u00b7 factory 0.1.0 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
@@ -649,7 +641,7 @@ test('/runs shows runs when GET /api/server fails', async () => {
     status: 200,
     headers: { 'content-type': 'text/html' },
   })));
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
+  openAt('/runs');
   await screen.findByTestId('run-list.card.FE-101');
   expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs');
   expect(text('app.chip.server')).toBe('read-only');
@@ -661,7 +653,7 @@ test('the list polls once per interval', async () => {
     listPayload([runCard({ ticket: 'FE-101' })]),
     listPayload([runCard({ ticket: 'FE-101' }), runCard({ run_id: 'run-2', ticket: 'FE-102' })]),
   ]);
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
+  openAt('/runs');
   await advance(0);
   expect(cardIds()).toEqual(['run-list.card.FE-101']);
   expect(text('app.chip.server')).toBe('read-only \u00b7 127.0.0.1:4317');
@@ -678,7 +670,7 @@ test('the run page does not call GET /api/list', async () => {
     mockHttp.get('/api/runs/:runId/events', () => new HttpResponse(null, { status: 500 })),
     mockHttp.get('/api/runs/:runId', () => new HttpResponse(null, { status: 500 })),
   );
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs/run-1'] })} />);
+  openAt('/runs/run-1');
   await advance(0);
   expect(text('app.chip.server')).toBe('read-only \u00b7 127.0.0.1:4317');
   expect(poll.requests()).toBe(0);
@@ -697,7 +689,7 @@ test('the step page does not call GET /api/list', async () => {
     mockHttp.get('/api/runs/:runId/steps/:step/:attempt', () => new HttpResponse(null, { status: 500 })),
     mockHttp.get('/api/runs/:runId', () => new HttpResponse(null, { status: 500 })),
   );
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs/run-1/steps/build/1'] })} />);
+  openAt('/runs/run-1/steps/build/1');
   await advance(0);
   expect(text('app.chip.server')).toBe('read-only \u00b7 127.0.0.1:4317');
   expect(poll.requests()).toBe(0);
@@ -719,7 +711,7 @@ test('a poll does not start while the previous poll is in flight', async () => {
     held,
     listPayload([runCard({ ticket: 'FE-101' }), runCard({ run_id: 'run-2', ticket: 'FE-102' })]),
   ]);
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
+  openAt('/runs');
   await advance(0);
   expect(cardIds()).toEqual(['run-list.card.FE-101']);
   const started = poll.requests();
@@ -742,7 +734,7 @@ test('a failed poll keeps the last list', async () => {
     listPayload([runCard({ ticket: 'FE-101' })]),
     new HttpResponse(null, { status: 500 }),
   ]);
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/runs'] })} />);
+  openAt('/runs');
   await advance(0);
   expect(cardIds()).toEqual(['run-list.card.FE-101']);
   expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs \u00b7 factory 0.1.0 \u00b7 schema v1 \u00b7 127.0.0.1:4317 \u00b7 polling every 1 s');
@@ -773,20 +765,6 @@ test('a poll keeps the search, the flow filter and the search box', async () => 
   expect(screen.getByTestId('run-list.filters.search')).toHaveProperty('value', 'FE-101');
   router.dispose();
 });
-
-const EMPTY_TOTALS = {
-  cost: DASH,
-  detail: null,
-  reported_usd: 0,
-  estimated_usd: 0,
-  input_tokens: null,
-  output_tokens: null,
-  cache_read_tokens: null,
-  cache_write_tokens: null,
-  reasoning_tokens: null,
-  context_used: null,
-  context_window: null,
-};
 
 function detailBody(ticket: string, runId: string) {
   return {

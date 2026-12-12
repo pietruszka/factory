@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 
 export const server = setupServer();
 
-const DEFAULT_SERVER = {
+export const DEFAULT_SERVER = {
   host: '127.0.0.1',
   port: 4317,
   factory_version: '0.1.0',

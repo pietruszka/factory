@@ -27,6 +27,8 @@ How tests stay isolated. Details: [Testing](../../../docs/reference/testing.md),
 - Files under `test/`, names end in `.test.ts`. Titles are plain behaviour names.
 - `text(id)` from `test/support/text.ts` is the text of that `data-testid`. Pass the full id, as in `text('run-list.card.FE-101.flow')`. Do not wrap it in a helper that hides the path.
 - `click(id)` from `test/support/click.ts` clicks that `data-testid`. Pass the full id, as in `click('run-list.filters.flow.A')`. Do not wrap it in a helper that hides the path.
+- `see(id)` from `test/support/text.ts` waits for that `data-testid`, then returns its text. Pass the full id, as in `see('run-detail.header.title')`. Do not wrap it in a helper that hides the path.
+- Inspector route tests render with `openAt(path)` from `test/support/render-routes.tsx`. It only renders `routes` at `path`. Mocks stay in the test file.
 - Pipeline / fake-worker scenarios go in `test/l3/` (120 s budget via `npm run test:l3`).
 - Sample install gates are opt-in (`npm run test:sample-gates`), not part of `npm test`.
 
