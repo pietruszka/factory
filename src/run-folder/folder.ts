@@ -1,0 +1,157 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { z } from 'zod';
+
+import type { Config } from '../config/schema.js';
+import { splitCriteria, type PlanCriterion } from '../plan/contract.js';
+import type { Ticket } from '../ports/ticket-source.js';
+import { createRunFolder } from './create.js';
+import { writeSecureFile } from './files.js';
+import { runFolderInvalid, runFolderPath } from './path.js';
+
+export interface ContextPackInput {
+  fetched: Ticket;
+  flow: string;
+  tier: string;
+  baseCommit: string;
+  gates: Config['gates'];
+  gatesCwd: string;
+  protectedGlobs: readonly string[];
+  forbiddenGlobs: readonly string[];
+}
+
+export interface RunFolder {
+  /** `<runsRoot>/<repo>/<ticket>`. Pure. Does not check that the folder exists. */
+  readonly path: string;
+  /** Calls `createRunFolder({ env, repo, ticket, workRepoPath })` and returns its path. */
+  create(workRepoPath?: string): string;
+  /**
+   * The moved `existingRunFolder` check. Same `run_folder_invalid` message, `where` and `next`.
+   * Returns `path`.
+   */
+  require(): string;
+  readonly plan: {
+    readonly path: string;
+    /** UTF-8 text, or `undefined` when the read throws. Same as the local `readText` helpers. */
+    read(): string | undefined;
+  };
+  readonly pack: {
+    readonly path: string;
+    read(): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[] } | undefined;
+    write(input: ContextPackInput): { path: string; criteria: PlanCriterion[] };
+  };
+  readonly diff: {
+    readonly path: string;
+    /** `require()`, then `writeSecureFile` of the patch, then the path. Mode 0600. */
+    write(diff: string): string;
+  };
+  readonly frozenTests: {
+    /** Pure join. Does not call `require()`. */
+    readonly path: string;
+  };
+}
+
+const contextPackSchema = z.object({
+  criteria: z.array(z.object({ ac: z.number().int(), text: z.string() })),
+  protected_globs: z.array(z.string()),
+});
+
+function readText(path: string): string | undefined {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+/** Same refusal `existingRunFolder` threw: the folder must already exist. */
+function requireFolder(path: string): string {
+  if (!existsSync(path)) {
+    throw runFolderInvalid(
+      `The run folder ${path} does not exist.`,
+      path,
+      'Create it first with createRunFolder, then write into it.',
+    );
+  }
+  return path;
+}
+
+function readPack(path: string): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[] } | undefined {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return undefined;
+  }
+  const result = contextPackSchema.safeParse(raw);
+  return result.success ? { path, criteria: result.data.criteria, protectedGlobs: result.data.protected_globs } : undefined;
+}
+
+function writePack(path: string, input: ContextPackInput) {
+  const { fetched } = input;
+  const criteria = splitCriteria(fetched.acceptanceCriteria);
+  const pack = {
+    schema_version: 1,
+    key: fetched.key,
+    summary: fetched.summary,
+    description: fetched.description,
+    acceptance_criteria: fetched.acceptanceCriteria,
+    criteria,
+    status: fetched.status,
+    labels: fetched.labels ?? [],
+    links: fetched.links ?? [],
+    flow: input.flow,
+    tier: input.tier,
+    base_commit: input.baseCommit,
+    gates: input.gates,
+    gates_cwd: input.gatesCwd,
+    protected_globs: input.protectedGlobs,
+    forbidden_globs: input.forbiddenGlobs,
+  };
+  writeSecureFile(path, `${JSON.stringify(pack, null, 2)}\n`);
+  return { path, criteria };
+}
+
+/** Pure: checks `repo` and `ticket` once through `runFolderPath` and creates nothing. */
+export function openRunFolder(env: NodeJS.ProcessEnv, ids: { repo: string; ticket: string }): RunFolder {
+  const { repo, ticket } = ids;
+  const path = runFolderPath(env, repo, ticket);
+  const planPath = join(path, 'plan.md');
+  const packPath = join(path, 'context', 'pack.json');
+  const diffPath = join(path, 'evidence', 'diff.patch');
+  const frozenPath = join(path, 'frozen-tests.json');
+  return {
+    path,
+    create(workRepoPath?: string) {
+      return createRunFolder({ env, repo, ticket, workRepoPath });
+    },
+    require() {
+      return requireFolder(path);
+    },
+    plan: {
+      path: planPath,
+      read() {
+        return readText(planPath);
+      },
+    },
+    pack: {
+      path: packPath,
+      read() {
+        return readPack(packPath);
+      },
+      write(input) {
+        return writePack(packPath, input);
+      },
+    },
+    diff: {
+      path: diffPath,
+      write(diff) {
+        requireFolder(path);
+        writeSecureFile(diffPath, diff);
+        return diffPath;
+      },
+    },
+    frozenTests: { path: frozenPath },
+  };
+}
