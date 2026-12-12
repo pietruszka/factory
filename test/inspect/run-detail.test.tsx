@@ -426,7 +426,7 @@ test('an unknown run id says the run was not found', async () => {
   expect(window.location.pathname).toBe('/runs');
 });
 
-test('the run page has no files tab, event log link, or write control', async () => {
+test('the run page has no files tab or write control', async () => {
   const sb = home();
   const log = openLog(sb);
   insertRun(log, { run_id: 'run-plain', ticket: 'FE-216' });
@@ -436,7 +436,7 @@ test('the run page has no files tab, event log link, or write control', async ()
   await show('/runs/run-plain', port);
   expect(await see('run-detail.steps.heading')).toBe('Steps');
   expect(screen.queryByRole('tab', { name: 'Files' })).toBeNull();
-  expect(screen.queryByRole('link', { name: 'Event log' })).toBeNull();
+  expect(screen.getByTestId('run-detail.tabs.event-log').getAttribute('href')).toBe('/runs/run-plain/events');
   for (const name of ['Approve', 'Kill', 'Stop', 'Save', 'Revise', 'Resume']) {
     expect(screen.queryByRole('button', { name })).toBeNull();
   }
@@ -932,7 +932,7 @@ test('the event log sits on the run screen', async () => {
   });
   log.close();
   const port = await start(createFakeProcessTable());
-  await show('/runs/run-log', port);
+  await show('/runs/run-log/events', port);
   expect(await see('run-detail.log.row.6.time')).toBe('10:06:00');
   expect(text('run-detail.log.row.5.time')).toBe('10:05:00');
   expect(text('run-detail.log.row.4.time')).toBe('10:04:00');
@@ -1053,5 +1053,6 @@ test('a valid event id and a malformed payload are both shown', async () => {
   const port = await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-12-01T00:00:00.000Z') }));
   await show('/runs/run-1', port);
   expect(await see('run-detail.gap.events.2.payload')).toBe('events.2.payload');
+  click('run-detail.tabs.event-log');
   expect(await see('run-detail.log.row.1.id')).toBe('1');
 });

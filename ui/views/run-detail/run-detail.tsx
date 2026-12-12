@@ -34,20 +34,26 @@ export function RunTimeline() {
   const { run } = useOutletContext<RunOutlet>();
   const { runId = '' } = useParams();
   const id = runId === '' ? null : runId;
-  const runEvents = useRunEvents(id, run.status);
+  // Keeps the events query warm on Timeline. The log renders on /events.
+  useRunEvents(id, run.status);
   return (
     <>
       <Gaps gaps={run.gaps} />
       <LiveProcesses processes={run.processes} />
       <Timeline run={run} />
       <Steps run={run} />
-      {runEvents.isError && runEvents.data === undefined
-        ? <p data-testid="run-detail.events.error">could not load events</p>
-        : runEvents.data === undefined
-          ? <p>Loading</p>
-          : <EventLog events={runEvents.data.events} gaps={run.gaps} approvals={run.approvals} />}
     </>
   );
+}
+
+export function RunEvents() {
+  const { run } = useOutletContext<RunOutlet>();
+  const { runId = '' } = useParams();
+  const id = runId === '' ? null : runId;
+  const runEvents = useRunEvents(id, run.status);
+  if (runEvents.isError && runEvents.data === undefined) return <p data-testid="run-detail.events.error">could not load events</p>;
+  if (runEvents.data === undefined) return <p>Loading</p>;
+  return <EventLog events={runEvents.data.events} gaps={run.gaps} approvals={run.approvals} />;
 }
 
 export function RunGates() {

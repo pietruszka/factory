@@ -131,8 +131,7 @@ test('opening /runs/run-1/gates shows the gate panel and marks Gates active', as
   expect(screen.queryByTestId('run-detail.steps.heading')).toBeNull();
   expect(screen.getByTestId('run-detail.tabs.gates').getAttribute('aria-current')).toBe('page');
   expect(screen.getByTestId('run-detail.tabs.timeline').getAttribute('aria-current')).toBeNull();
-  expect(screen.getByTestId('run-detail.tabs.event-log').tagName).toBe('SPAN');
-  expect(screen.queryByRole('link', { name: 'Event log' })).toBeNull();
+  expect(screen.getByTestId('run-detail.tabs.event-log').tagName).toBe('A');
   expect(screen.queryByRole('link', { name: 'Steps' })).toBeNull();
 });
 
@@ -144,7 +143,7 @@ test('clicking Timeline from the gates URL opens /runs/run-1 and the timeline', 
   expect(router.state.location.pathname).toBe('/runs/run-1');
   expect(await see('run-detail.timeline.legend.agent-step')).toBe('agent step');
   expect(text('run-detail.steps.heading')).toBe('Steps');
-  expect(await see('run-detail.log.count')).toBe('0 events \u00b7 newest first');
+  expect(screen.queryByTestId('run-detail.log.count')).toBeNull();
   expect(screen.queryByTestId('gate-evidence.gate.1.command')).toBeNull();
   expect(screen.getByTestId('run-detail.tabs.timeline').getAttribute('aria-current')).toBe('page');
   expect(screen.getByTestId('run-detail.tabs.gates').getAttribute('aria-current')).toBeNull();
@@ -161,7 +160,7 @@ test('back from Gates returns to the timeline', async () => {
   expect(router.state.location.pathname).toBe('/runs/run-1');
   expect(await see('run-detail.timeline.legend.agent-step')).toBe('agent step');
   expect(text('run-detail.steps.heading')).toBe('Steps');
-  expect(await see('run-detail.log.count')).toBe('0 events \u00b7 newest first');
+  expect(screen.queryByTestId('run-detail.log.count')).toBeNull();
   expect(screen.queryByTestId('gate-evidence.gate.1.command')).toBeNull();
 });
 
@@ -170,11 +169,67 @@ test('an unknown tab segment replaces the location with the timeline', async () 
   const router = open('/runs/run-1/nope');
   expect(await see('run-detail.timeline.legend.agent-step')).toBe('agent step');
   expect(text('run-detail.steps.heading')).toBe('Steps');
-  expect(await see('run-detail.log.count')).toBe('0 events \u00b7 newest first');
+  expect(screen.queryByTestId('run-detail.log.count')).toBeNull();
   expect(router.state.location.pathname).toBe('/runs/run-1');
   expect(router.state.historyAction).toBe('REPLACE');
   await act(() => router.navigate(-1));
   expect(router.state.location.pathname).toBe('/runs/run-1');
+});
+
+test('clicking Event log opens /runs/run-1/events and the event log', async () => {
+  install();
+  const router = open('/runs/run-1');
+  await screen.findByTestId('run-detail.header.title');
+  click('run-detail.tabs.event-log');
+  expect(router.state.location.pathname).toBe('/runs/run-1/events');
+  expect(screen.getByRole('heading', { name: 'Event log' }).textContent).toBe('Event log');
+  expect(await see('run-detail.log.count')).toBe('0 events \u00b7 newest first');
+  expect(screen.queryByTestId('run-detail.steps.heading')).toBeNull();
+  expect(screen.getByTestId('run-detail.tabs.event-log').getAttribute('aria-current')).toBe('page');
+  expect(screen.getByTestId('run-detail.tabs.timeline').getAttribute('aria-current')).toBeNull();
+});
+
+test('opening /runs/run-1/events shows the empty event log', async () => {
+  install();
+  const router = open('/runs/run-1/events');
+  expect(await see('run-detail.log.count')).toBe('0 events \u00b7 newest first');
+  expect(screen.getByRole('heading', { name: 'Event log' }).textContent).toBe('Event log');
+  expect(router.state.location.pathname).toBe('/runs/run-1/events');
+  expect(screen.queryByTestId('run-detail.steps.heading')).toBeNull();
+});
+
+test('the timeline shows the steps table and not the event log', async () => {
+  install();
+  open('/runs/run-1');
+  expect(await see('run-detail.steps.heading')).toBe('Steps');
+  expect(screen.queryByTestId('run-detail.log.count')).toBeNull();
+  expect(text('run-detail.header.steps')).toBe('0 steps');
+});
+
+test('the tab bar is Timeline, Gates & verifiers and Event log', async () => {
+  install();
+  open('/runs/run-1');
+  await screen.findByTestId('run-detail.tabs.timeline');
+  const ids = ['run-detail.tabs.timeline', 'run-detail.tabs.gates', 'run-detail.tabs.event-log'];
+  expect(ids.map((id) => screen.getByTestId(id).tagName)).toEqual(['A', 'A', 'A']);
+  expect(ids.map((id) => text(id))).toEqual(['Timeline', 'Gates & verifiers', 'Event log']);
+  const bar = screen.getByTestId('run-detail.tabs.timeline').parentElement;
+  expect(bar?.childElementCount).toBe(3);
+  expect(bar?.textContent).toBe('TimelineGates & verifiersEvent log');
+  expect(screen.queryByRole('link', { name: 'Steps' })).toBeNull();
+});
+
+test('back from Gates returns to the event log', async () => {
+  install();
+  const router = open('/runs/run-1/events');
+  expect(await see('run-detail.log.count')).toBe('0 events \u00b7 newest first');
+  click('run-detail.tabs.gates');
+  expect(await see('gate-evidence.gate.1.command')).toBe('npm test');
+  expect(router.state.location.pathname).toBe('/runs/run-1/gates');
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/runs/run-1/events');
+  expect(await see('run-detail.log.count')).toBe('0 events \u00b7 newest first');
+  expect(screen.queryByTestId('gate-evidence.gate.1.command')).toBeNull();
 });
 
 test('switching tabs fetches the run once', async () => {
@@ -182,6 +237,8 @@ test('switching tabs fetches the run once', async () => {
   open('/runs/run-1');
   await screen.findByTestId('run-detail.steps.heading');
   expect(poll.runFetches()).toBe(1);
+  click('run-detail.tabs.event-log');
+  await screen.findByTestId('run-detail.log.count');
   click('run-detail.tabs.gates');
   await screen.findByTestId('gate-evidence.gate.1.command');
   click('run-detail.tabs.timeline');

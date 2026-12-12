@@ -134,18 +134,6 @@ export const tabOn = style({
   boxShadow: `inset 0 -2px 0 ${vars.color.accent}`,
 });
 
-export const count = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  height: '18px',
-  padding: '0 6px',
-  borderRadius: vars.radius.badge,
-  background: vars.color.panel2,
-  color: vars.color.muted,
-  fontFamily: vars.font.mono,
-  fontSize: '11px',
-});
-
 export const tiles = style({
   display: 'grid',
   gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
