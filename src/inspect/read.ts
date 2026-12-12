@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SQLOutputValue } from 'node:sqlite';
 
@@ -8,6 +8,7 @@ import { formatUsd } from '../cost/format.js';
 import { fixLoopCap } from '../config/load.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { isKnownEventType, readPayload } from '../event-log/payloads.js';
+import { FactoryError } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { runFolderPath } from '../run-folder/path.js';
@@ -269,6 +270,9 @@ function formatSpan(startedAt: string | null, endedAt: string | null): string {
   return clockWords(ms);
 }
 
+/** Inclusive: the ticket says 7 days or more. This is not the worktree age in `factory clean`. */
+const OUTCOME_MISSING_MS = 7 * 24 * 60 * 60 * 1000;
+
 function durationOf(status: string | null, startedAt: string | null, endedAt: string | null, nowIso: string): string {
   if (endedAt !== null) return formatSpan(startedAt, endedAt);
   if (status !== null && isPhase(status)) return formatSpan(startedAt, nowIso);
@@ -500,6 +504,24 @@ function readApprovals(rows: readonly SqlRow[]): ApprovalJson[] {
   }));
 }
 
+// shortcut: a folder with no run row is not listed; scan runs/ when a screen must show it.
+function missingFolder(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | null): string | null {
+  if (repo === null || ticket === null) return null;
+  try {
+    if (existsSync(runFolderPath(env, repo, ticket))) return null;
+  } catch (error) {
+    if (error instanceof FactoryError) return null;
+    throw error;
+  }
+  return `runs/${repo}/${ticket}`;
+}
+
+function outcomeGap(status: string | null, endedAt: string | null, nowMs: number, count: number): boolean {
+  if (status !== 'passed' || count > 0 || endedAt === null) return false;
+  const age = nowMs - Date.parse(endedAt);
+  return Number.isFinite(age) && age >= OUTCOME_MISSING_MS;
+}
+
 function readOutcomes(rows: readonly SqlRow[]): OutcomeJson[] {
   return rows.map((row) => ({
     outcome: nullableCell(row.outcome),
@@ -560,8 +582,9 @@ export async function readRun(options: {
   runId: string;
   env: NodeJS.ProcessEnv;
   nowIso: string;
+  nowMs: number;
 }): Promise<RunPage> {
-  const { reader, processTable, runId, env, nowIso } = options;
+  const { reader, processTable, runId, env, nowIso, nowMs } = options;
   const row = reader.query(
     `SELECT r.run_id, r.ticket, r.repo, r.flow, r.status, r.started_at, r.ended_at, r.tier, r.base_commit, r.config_hash,
             COALESCE((SELECT MAX(e.started_at) FROM events e WHERE e.run_id = r.run_id), r.started_at) AS last_event_at
@@ -646,6 +669,13 @@ export async function readRun(options: {
   }));
   for (const gap of endGaps) gaps.push(gap);
   for (const gap of fieldGaps) gaps.push(gap);
+  const folderGap = missingFolder(env, summary.repo, summary.ticket);
+  if (folderGap !== null) gaps.push(folderGap);
+  const outcomeRows = reader.query(
+    'SELECT outcome, reason, recorded_at FROM outcomes WHERE run_id = ? ORDER BY id',
+    runId,
+  );
+  if (outcomeGap(summary.status, endedAt, nowMs, outcomeRows.length)) gaps.push('outcome missing');
   const snapshot = summary.repo !== null && summary.ticket !== null
     ? readTicketSnapshot({ env, repo: summary.repo, ticket: summary.ticket })
     : undefined;
@@ -679,10 +709,7 @@ export async function readRun(options: {
       steps: withUsage,
       processes: readProcesses(processes),
       approvals,
-      outcomes: readOutcomes(reader.query(
-        'SELECT outcome, reason, recorded_at FROM outcomes WHERE run_id = ? ORDER BY id',
-        runId,
-      )),
+      outcomes: readOutcomes(outcomeRows),
       gaps,
       lanes,
     },

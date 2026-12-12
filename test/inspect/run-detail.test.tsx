@@ -9,6 +9,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect';
+import { createRunFolder } from '../../src/run-folder/create';
 import { runFolderPath } from '../../src/run-folder/path';
 import { approvalHash } from '../../src/run-folder/progress';
 import { openEventLog, type EventLog } from '../../src/event-log/open';
@@ -978,4 +979,79 @@ test('a step label links to that attempt and opens the step page', async () => {
   expect(window.location.pathname).toBe('/runs/run-rows/steps/plan/1');
   expect(await see('step-detail.request.role')).toBe('planner');
   expect(text('step-detail.prompt.gap')).toBe('missing');
+});
+
+test('a passed run with no outcome 8 days after the end says outcome missing', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-1', ticket: 'FE-123', ended_at: '2026-12-01T00:00:00.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-12-09T00:00:00.000Z') }));
+  await show('/runs/run-1', port);
+  expect(await see('run-detail.gap.outcome missing')).toBe('outcome missing');
+});
+
+test('a passed run that ended 6 days ago does not say outcome missing', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-1', ticket: 'FE-123', ended_at: '2026-12-03T00:00:00.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-12-09T00:00:00.000Z') }));
+  await show('/runs/run-1', port);
+  expect(await see('run-detail.header.title')).toBe('FE-123');
+  expect(screen.queryByTestId('run-detail.gap.outcome missing')).toBeNull();
+});
+
+test('a passed run that ended exactly 7 days ago says outcome missing', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-1', ticket: 'FE-123', ended_at: '2026-12-01T00:00:00.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-12-08T00:00:00.000Z') }));
+  await show('/runs/run-1', port);
+  expect(await see('run-detail.gap.outcome missing')).toBe('outcome missing');
+});
+
+test('a passed run with an outcome row does not say outcome missing', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-1', ticket: 'FE-123', ended_at: '2026-12-01T00:00:00.000Z' });
+  log.appendOutcome({ run_id: 'run-1', outcome: 'accepted', recorded_at: '2026-12-02T00:00:00.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-12-09T00:00:00.000Z') }));
+  await show('/runs/run-1', port);
+  expect(await see('run-detail.header.title')).toBe('FE-123');
+  expect(screen.queryByTestId('run-detail.gap.outcome missing')).toBeNull();
+});
+
+test('a run row with no run folder names runs/example-frontend/FE-123 and still shows the ticket', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, {
+    run_id: 'run-1',
+    ticket: 'FE-123',
+    ended_at: '2026-12-02T00:00:00.000Z',
+  });
+  log.close();
+  const port = await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-12-02T00:00:00.000Z') }));
+  await show('/runs/run-1', port);
+  expect(await see('run-detail.gap.runs/example-frontend/FE-123')).toBe('runs/example-frontend/FE-123');
+  expect(text('run-detail.header.title')).toBe('FE-123');
+});
+
+test('a valid event id and a malformed payload are both shown', async () => {
+  const sb = home();
+  createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-1', ticket: 'FE-123', ended_at: '2026-12-01T00:00:00.000Z' });
+  openRaw(sb.dbPath).prepare(
+    `INSERT INTO events (id, run_id, type, started_at, payload_json) VALUES
+      (1, 'run-1', 'loop', '2026-12-01T00:00:00.000Z', '{"kind":"fix"}'),
+      (2, 'run-1', 'gate', '2026-12-01T00:01:00.000Z', '{')`,
+  ).run();
+  log.close();
+  const port = await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-12-01T00:00:00.000Z') }));
+  await show('/runs/run-1', port);
+  expect(await see('run-detail.gap.events.2.payload')).toBe('events.2.payload');
+  expect(await see('run-detail.log.row.1.id')).toBe('1');
 });

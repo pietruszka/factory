@@ -275,7 +275,7 @@ describe('inspector lanes', () => {
       { source: 'event', id: 4, lane: 'verifiers' },
       { source: 'event', id: 5, lane: null },
     ]);
-    expect(run.gaps).toEqual(['events.5.payload']);
+    expect(run.gaps).toEqual(['events.5.payload', 'runs/example-frontend/FE-216']);
     expect(events.body).toEqual({
       schema_version: 1,
       events: [

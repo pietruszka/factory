@@ -5,6 +5,7 @@ import { useRunDetail } from '../../hooks/use-run-detail';
 import { useRunEvents } from '../../hooks/use-run-events';
 import { GateEvidence } from '../gate-evidence/gate-evidence';
 import { EventLog } from './event-log';
+import { Gaps } from './gaps';
 import { Header } from './header';
 import { LiveProcesses } from './process';
 import { Steps } from './steps';
@@ -25,6 +26,7 @@ export function RunDetail() {
       <Header run={run} tab={tab} onTab={setTab} />
       {tab === 'gates' && id !== null ? <GateEvidence runId={id} status={run.status} /> : (
         <>
+          <Gaps gaps={run.gaps} />
           <LiveProcesses processes={run.processes} />
           <Timeline run={run} />
           <Steps run={run} />
