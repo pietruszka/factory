@@ -9,6 +9,7 @@ function promptFile(step: string, attempt: string): string {
 }
 
 export function StepMain({ files, step, attempt }: { files: StepFiles; step: string; attempt: string }) {
+  const promptGap = files.gaps.find((gap) => gap === 'expired' || gap === 'missing');
   return (
     <div className={stack}>
       <section className={stack}>
@@ -17,8 +18,8 @@ export function StepMain({ files, step, attempt }: { files: StepFiles; step: str
           <p className={note}>{promptFile(step, attempt)}</p>
         </div>
         <div className={card}>
-          {files.prompt === null
-            ? <p className={code} data-testid="step-detail.prompt.gap">missing</p>
+          {promptGap !== undefined
+            ? <p className={code} data-testid="step-detail.prompt.gap">{promptGap}</p>
             : <p className={code} data-testid="step-detail.prompt.body">{files.prompt}</p>}
         </div>
       </section>

@@ -117,6 +117,7 @@ async function openBuild(options: {
   usage?: Parameters<EventLog['appendEvent']>[0];
   review?: string;
   plan?: boolean;
+  cleaned?: boolean;
 } = {}): Promise<void> {
   const attempt = options.attempt ?? 1;
   const sb = home();
@@ -163,6 +164,14 @@ async function openBuild(options: {
       payload: { verdict: 'changes_requested', outcome: 'changes_requested', problems: [options.review] },
     });
   }
+  if (options.cleaned === true) {
+    log.appendEvent({
+      run_id: RUN,
+      type: 'retention_cleaned',
+      started_at: DAY_BEFORE,
+      payload: { run_folder: 'runs/example-frontend/FE-123', paths: ['prompts/build.md'] },
+    });
+  }
   log.close();
   const port = await start(createFakeProcessTable(), options.deps);
   await show(`/runs/${RUN}/steps/build/${attempt}`, port);
@@ -181,6 +190,23 @@ test('a missing prompt on a run that ended a day ago is missing', async () => {
     deps: createFakeDeps({ start: Date.parse(DAY) }),
   });
   expect(await see('step-detail.prompt.gap')).toBe('missing');
+});
+
+test('a missing prompt on a run that ended 30 days ago is expired', async () => {
+  await openBuild({
+    endedAt: DAY_BEFORE,
+    deps: createFakeDeps({ start: Date.parse('2026-12-31T00:00:00.000Z') }),
+  });
+  expect(await see('step-detail.prompt.gap')).toBe('expired');
+});
+
+test('a retention_cleaned path names a young missing prompt expired', async () => {
+  await openBuild({
+    endedAt: DAY_BEFORE,
+    deps: createFakeDeps({ start: Date.parse(DAY) }),
+    cleaned: true,
+  });
+  expect(await see('step-detail.prompt.gap')).toBe('expired');
 });
 
 test('a reported step shows each token component as reported', async () => {

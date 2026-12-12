@@ -14,6 +14,8 @@ import { promptStem } from '../run-folder/prompts.js';
 
 const ATTEMPT = /^[1-9]\d*$/;
 const slugText = z.string().min(1);
+/** Inclusive: the ticket says 30 days or more. `factory clean` deletes only after a strict 30 days. */
+const PROMPT_EXPIRE_MS = 30 * 24 * 60 * 60 * 1000;
 
 interface PlanRow {
   ac: number;
@@ -42,6 +44,35 @@ interface StepPage {
 function textCell(value: SQLOutputValue | undefined): string | null {
   const parsed = slugText.safeParse(value);
   return parsed.success ? parsed.data : null;
+}
+
+function endedAtOf(value: SQLOutputValue | undefined): string | null {
+  const parsed = z.string().min(1).safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+function cleanedPaths(reader: EventLogReadOnly, runId: string): string[] {
+  const rows = reader.query(
+    `SELECT payload_json FROM events WHERE run_id = ? AND type = 'retention_cleaned' ORDER BY id`,
+    runId,
+  );
+  const paths: string[] = [];
+  for (const row of rows) {
+    try {
+      for (const path of readPayload(row, 'retention_cleaned').paths) paths.push(path);
+    } catch {
+      // readRun already names a payload readPayload rejects.
+    }
+  }
+  return paths;
+}
+
+function promptGap(endedAt: string | null, nowMs: number, paths: readonly string[], stem: string): 'expired' | 'missing' {
+  if (paths.includes(`prompts/${stem}.md`)) return 'expired';
+  if (endedAt === null) return 'missing';
+  const age = nowMs - Date.parse(endedAt);
+  if (Number.isFinite(age) && age >= PROMPT_EXPIRE_MS) return 'expired';
+  return 'missing';
 }
 
 function readText(path: string): string | undefined {
@@ -99,25 +130,27 @@ export function readStep(options: {
   runId: string;
   step: string;
   attempt: string;
+  nowMs: number;
 }): StepPage {
-  const { reader, env, runId, step, attempt } = options;
+  const { reader, env, runId, step, attempt, nowMs } = options;
   const attemptNumber = Number(attempt);
   if (!isSlug(step) || !ATTEMPT.test(attempt) || !Number.isSafeInteger(attemptNumber)) {
     return { schema_version: 1, step: null };
   }
-  const row = reader.query('SELECT repo, ticket FROM runs WHERE run_id = ?', runId)[0];
+  const row = reader.query('SELECT repo, ticket, ended_at FROM runs WHERE run_id = ?', runId)[0];
   if (row === undefined) return { schema_version: 1, step: null };
   const repo = textCell(row.repo);
   const ticket = textCell(row.ticket);
+  const endedAt = endedAtOf(row.ended_at);
   const folder = folderOf(env, repo, ticket);
   const gaps: string[] = [];
   let prompt: string | null = null;
   let diff: string | null = null;
   let plan: PlanRow[] = [];
   if (folder !== undefined && repo !== null && ticket !== null) {
-    const saved = readText(join(folder, 'prompts', `${promptStem(step, attemptNumber)}.md`));
-    // shortcut: a missing prompt is always missing; INS-11 names it expired after 30 days
-    if (saved === undefined) gaps.push('missing');
+    const stem = promptStem(step, attemptNumber);
+    const saved = readText(join(folder, 'prompts', `${stem}.md`));
+    if (saved === undefined) gaps.push(promptGap(endedAt, nowMs, cleanedPaths(reader, runId), stem));
     else prompt = saved;
     const line = readText(join(folder, 'evidence', 'diff.patch'))?.split('\n')[0];
     diff = line === undefined || line === '' ? null : line;

@@ -214,7 +214,14 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           res.json({ schema_version: 1, step: null });
           return;
         }
-        res.json(readStep({ reader, env: process.env, runId: id.data, step: step.data, attempt: attempt.data }));
+        res.json(readStep({
+          reader,
+          env: process.env,
+          runId: id.data,
+          step: step.data,
+          attempt: attempt.data,
+          nowMs: deps.now(),
+        }));
       });
       app.get('/api/server', (_req, res) => {
         res.json({ schema_version: 1, server: serverInfo(server, reader, factoryVersion) });
