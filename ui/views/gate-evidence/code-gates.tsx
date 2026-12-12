@@ -1,5 +1,5 @@
 import type { GateResponse } from '../../hooks/use-gate-evidence';
-import { cell, head, heading, mono, state as stateClass, table } from './gate-evidence.css';
+import { cell, checkCol, command, commandCol, durationCol, evidence, evidenceCol, exitCol, gateCol, head, heading, lines, note, prompt, quiet, resultCol, section, sectionHead, state as stateClass, table, tableWrap } from './gate-evidence.css';
 
 interface Shown {
   text: string;
@@ -15,51 +15,78 @@ function gateName(checks: readonly { item: string }[]): string {
 
 export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number] & { shown: Shown }> }) {
   return (
-    <section>
-      <h2 className={heading}>Code gates</h2>
-      <table className={table}>
-        <thead>
-          <tr>
-            <th className={`${cell} ${head}`}>Gate</th>
-            <th className={`${cell} ${head}`}>Command</th>
-            <th className={`${cell} ${head}`}>Exit</th>
-            <th className={`${cell} ${head}`}>Check row</th>
-            <th className={`${cell} ${head}`}>Evidence</th>
-            <th className={`${cell} ${head}`}>Count</th>
-            <th className={`${cell} ${head}`}>Result</th>
-          </tr>
-        </thead>
-        <tbody>
-          {gates.map((gate) => {
-            const id = gate.id === null ? 'unknown' : String(gate.id);
-            return (
-              <tr key={id}>
-                <td className={`${cell} ${mono}`}>{gateName(gate.checks)}</td>
-                <td className={`${cell} ${mono}`} data-testid={`gate-evidence.gate.${id}.command`}>{gate.command ?? DASH}</td>
-                <td className={`${cell} ${mono}`} data-testid={`gate-evidence.gate.${id}.exit`}>{gate.exit_code === null ? DASH : String(gate.exit_code)}</td>
-                <td className={cell}>
-                  {gate.checks.map((check) => (
-                    <span key={check.item}>
-                      <span className={mono} data-testid={`gate-evidence.gate.${id}.row.${check.item}`}>{check.item}</span>
-                      {check.note === null ? null : (
-                        <>
-                          {' \u00b7 '}
-                          <span className={mono} data-testid={`gate-evidence.gate.${id}.row.${check.item}.note`}>{check.note}</span>
-                        </>
-                      )}
-                    </span>
-                  ))}
-                </td>
-                <td className={`${cell} ${mono}`} data-testid={`gate-evidence.gate.${id}.log`}>{gate.log_path ?? DASH}</td>
-                <td className={`${cell} ${mono}`} data-testid={`gate-evidence.gate.${id}.count`}>{String(gate.checks.length)}</td>
-                <td className={cell}>
-                  <span className={stateClass} data-state={gate.shown.data} data-testid={`gate-evidence.gate.${id}.state`}>{gate.shown.text}</span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <section className={section}>
+      <div className={sectionHead}>
+        <h2 className={heading}>Code gates</h2>
+        <p className={note}>in config order, the first failure stops the round</p>
+      </div>
+      <div className={tableWrap}>
+        <table className={table}>
+          <colgroup>
+            <col className={gateCol} />
+            <col className={commandCol} />
+            <col className={exitCol} />
+            <col className={checkCol} />
+            <col className={durationCol} />
+            <col className={evidenceCol} />
+            <col className={resultCol} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th className={`${cell} ${head}`}>Gate</th>
+              <th className={`${cell} ${head}`}>Command</th>
+              <th className={`${cell} ${head}`}>Exit</th>
+              <th className={`${cell} ${head}`}>Check row</th>
+              <th className={`${cell} ${head}`}>Duration</th>
+              <th className={`${cell} ${head}`}>Evidence</th>
+              <th className={`${cell} ${head}`}>Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {gates.map((gate) => {
+              const id = gate.id === null ? 'unknown' : String(gate.id);
+              return (
+                <tr key={id}>
+                  <td className={cell}>{gateName(gate.checks)}</td>
+                  <td className={`${cell} ${command}`}>
+                    {gate.command === null ? DASH : (
+                      <>
+                        <span className={prompt}>$ </span>
+                        <span data-testid={`gate-evidence.gate.${id}.command`}>{gate.command}</span>
+                      </>
+                    )}
+                  </td>
+                  <td className={cell} data-testid={`gate-evidence.gate.${id}.exit`}>{gate.exit_code === null ? DASH : String(gate.exit_code)}</td>
+                  <td className={cell}>
+                    {gate.checks.length === 0 ? DASH : (
+                      <span className={lines}>
+                        {gate.checks.map((check) => (
+                          <span key={check.item}>
+                            <span data-testid={`gate-evidence.gate.${id}.row.${check.item}`}>{check.item}</span>
+                            {check.note === null ? null : (
+                              <>
+                                {' \u00b7 '}
+                                <span data-testid={`gate-evidence.gate.${id}.row.${check.item}.note`}>{check.note}</span>
+                              </>
+                            )}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${cell} ${quiet}`}>{DASH}</td>
+                  <td className={cell}>
+                    <span className={gate.log_path === null ? undefined : evidence} data-testid={`gate-evidence.gate.${id}.log`}>{gate.log_path ?? DASH}</span>
+                  </td>
+                  <td className={cell}>
+                    <span className={stateClass} data-state={gate.shown.data} data-testid={`gate-evidence.gate.${id}.state`}>{gate.shown.text}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
