@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs';
-
 import { MINUTE_MS, spentUsdOf, wallClock, type WallClock } from '../cost/caps.js';
 import { formatUsd } from '../cost/format.js';
 import type { CostOptions } from '../cost/types.js';
@@ -16,8 +14,7 @@ import { findLatestRun } from '../run-state/find-run.js';
 import { assertApprovalCurrent } from '../run-state/approval.js';
 import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, phaseToResume, transition } from '../run-state/transition.js';
-import { runGit } from '../worktree/git.js';
-import { recordedWorktree } from '../worktree/recorded.js';
+import { requireWorktree } from '../worktree/handle.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 
 /** The steps of one phase, in order. */
@@ -207,29 +204,6 @@ function checkMinutes(options: ResumeRunBase, runId: string): void {
   }
 }
 
-/** The HEAD of the recorded worktree. Refuses a missing event or a folder that is gone: resume never creates one. */
-function worktreeHead(env: NodeJS.ProcessEnv, reader: ResumeRunBase['reader'], runId: string, ticket: string) {
-  const path = recordedWorktree(reader, runId);
-  if (path === undefined) {
-    throw refused({
-      code: 'worktree_missing',
-      message: `Run ${runId} of ${ticket} has no recorded worktree. Nothing was started.`,
-      where: runId,
-      next: `Start a run with factory plan ${ticket}.`,
-    });
-  }
-  const head = existsSync(path) ? runGit(env, path, ['rev-parse', 'HEAD'], { profile: 'user' }) : undefined;
-  if (!head?.ok || head.stdout === '') {
-    throw refused({
-      code: 'worktree_missing',
-      message: `The worktree ${path} of ${ticket} is missing or is not a git checkout, and resume does not create one.`,
-      where: path,
-      next: 'Restore the worktree, or start a new run for the ticket.',
-    });
-  }
-  return { path, head: head.stdout };
-}
-
 /** Moves the run forward through the phases without work, up to and including `target`. */
 function advanceTo(context: RunStateContext, runId: string, target: RunStatus): void {
   // SAFETY: the runs row for runId was written by transition with a RunStatus, so its status column is one of that union.
@@ -340,13 +314,14 @@ export async function resumeRun(options: ResumeRunOptions | ResumeContinueOption
   }
   const newCap = capAfter(options, runId);
   checkMinutes(options, runId);
-  const worktree = worktreeHead(context.env, context.reader, runId, ticket);
+  const tree = requireWorktree(context, runId, ticket);
+  const head = tree.head(ticket);
 
   // Everything is checked. First stop what the crashed or killed attempt left running.
   const stopped = await stopRunProcesses({ ...context, runId, spawner, processTable });
   for (const row of stopped.rows) context.log.endProcess(row.id);
   transition(context, runId, startPhase);
-  context.log.updateRunBaseCommit(runId, worktree.head);
+  context.log.updateRunBaseCommit(runId, head);
   if (newCap !== undefined) context.log.updateRunCap(runId, newCap);
   context.log.appendEvent({
     run_id: runId,
@@ -354,7 +329,7 @@ export async function resumeRun(options: ResumeRunOptions | ResumeContinueOption
     payload: {
       from: previousStatus,
       step: resumedStep,
-      base_commit: worktree.head,
+      base_commit: head,
       cap_usd_effective: newCap ?? null,
       processes: stopped.processes,
       minutes_added: options.minutesIncrement ?? null,
@@ -378,7 +353,7 @@ export async function resumeRun(options: ResumeRunOptions | ResumeContinueOption
       ticket,
       progress: { currentStep: resumedStep ?? entryPhase, doneSteps: [], lastResult: `resumed from ${previousStatus}` },
     });
-    return next({ runId, previousStatus, phase: entryPhase, worktree: worktree.path, rerun });
+    return next({ runId, previousStatus, phase: entryPhase, worktree: tree.path, rerun });
   }
   progress(`resumed from ${previousStatus}`);
 
@@ -394,7 +369,7 @@ export async function resumeRun(options: ResumeRunOptions | ResumeContinueOption
         runtime,
         runId,
         phase: stage.phase,
-        cwd: worktree.path,
+        cwd: tree.path,
         steps: [resumeSessionId === undefined || !runtime.capabilities().resume ? spec : { ...spec, resumeSessionId }],
         cost,
         rerun,

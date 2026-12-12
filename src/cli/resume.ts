@@ -18,7 +18,7 @@ import { continueRun } from '../run/build.js';
 import { resumeRun, runNotFound, type ResumeRunOptions } from '../resume/resume-run.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { findLatestRun } from '../run-state/find-run.js';
-import { recordedWorktree } from '../worktree/recorded.js';
+import { openRecordedWorktree } from '../worktree/handle.js';
 import type { CommandRunner } from '../worktree/install.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
@@ -178,7 +178,7 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
         }
         const outcome = await resumeRun({ ...shared, stages: options.stages });
 
-        const worktree = recordedWorktree(reader, outcome.runId) ?? '';
+        const worktree = openRecordedWorktree({ env, deps, log, reader }, outcome.runId)?.path ?? '';
         const runFolder = openRunFolder(env, { repo, ticket }).path;
         const commandResult = {
           message: prependUpgradeWarnings(log.upgradeWarnings, [

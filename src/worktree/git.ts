@@ -58,3 +58,10 @@ export function runGit(
     stderr: (result.error?.message ?? result.stderr).trim(),
   };
 }
+
+/** The worktree's origin URL, or undefined when git fails or the value is empty. */
+export function worktreeOriginUrl(env: NodeJS.ProcessEnv, path: string): string | undefined {
+  const origin = runGit(env, path, ['config', '--get', 'remote.origin.url'], { profile: 'user' });
+  if (!origin.ok || origin.stdout === '') return undefined;
+  return origin.stdout;
+}

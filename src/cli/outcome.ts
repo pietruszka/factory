@@ -11,7 +11,7 @@ import { writeReport } from '../run-folder/report.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { findLatestRun } from '../run-state/find-run.js';
 import { PHASES } from '../run-state/transition.js';
-import { recordedWorktree } from '../worktree/recorded.js';
+import { openRecordedWorktree } from '../worktree/handle.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
 
@@ -109,7 +109,8 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
       const env = process.env;
       const repo = repoNameOf(env, checkoutRoot(env, cwd, 'outcome'));
       if (!existsSync(resolveFactoryPaths(env).dbPath)) throw runNotFound(repo, ticket);
-      const log = openEventLog({ env, deps: options.deps ?? createSystemDeps(), factoryVersion: packageVersion });
+      const deps = options.deps ?? createSystemDeps();
+      const log = openEventLog({ env, deps, factoryVersion: packageVersion });
       try {
         const reader = openEventLogReadOnly({ env });
         try {
@@ -128,7 +129,7 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
           if (note !== undefined) input.note = note;
           log.appendOutcome(input);
           const hasFolder = existsSync(openRunFolder(env, { repo, ticket }).path);
-          const worktree = recordedWorktree(reader, run.runId);
+          const worktree = openRecordedWorktree({ env, deps, log, reader }, run.runId)?.path;
           if (hasFolder && worktree !== undefined) {
             writeReport({ env, log: reader, runId: run.runId, worktreePath: worktree });
           }

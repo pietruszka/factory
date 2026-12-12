@@ -10,9 +10,7 @@ import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-help
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { PHASES } from '../run-state/transition.js';
 import { draftBranch } from '../run/opening-pr.js';
-import { removeWorktree } from '../worktree/remove.js';
-import { recordedWorktree } from '../worktree/recorded.js';
-import { runGit } from '../worktree/git.js';
+import { openRecordedWorktree, openWorktreeAt } from '../worktree/handle.js';
 import { realPathInside } from './confine.js';
 import type { ApplyRetentionOptions, RetentionResult, RetentionSkip } from './clean.js';
 
@@ -58,11 +56,15 @@ function pullRequestNumber(reader: EventLogReadOnly, runId: string): number | un
 
 type Verdict = { due: true } | { due: false; skip?: { reason: string; next: string } };
 
+function recordedCtx(options: ApplyRetentionOptions) {
+  return { env: options.env, deps: options.deps, log: options.log, reader: options.reader };
+}
+
 /** gh's `--repo` value from the worktree origin, or the bare repo name when that origin is not a host/path. */
-function codeHostRepo(env: NodeJS.ProcessEnv, path: string, fallback: string): string {
-  const origin = runGit(env, path, ['config', '--get', 'remote.origin.url'], { profile: 'user' });
-  if (!origin.ok || origin.stdout === '') return fallback;
-  return normaliseOrigin(origin.stdout) ?? fallback;
+function codeHostRepo(options: ApplyRetentionOptions, runId: string, path: string, fallback: string): string {
+  const origin = openWorktreeAt({ ...recordedCtx(options), runId }, path).originUrl();
+  if (origin === undefined) return fallback;
+  return normaliseOrigin(origin) ?? fallback;
 }
 
 /**
@@ -86,7 +88,7 @@ async function worktreeDue(options: ApplyRetentionOptions, run: RetentionRun, pa
   const number = pullRequestNumber(reader, run.run_id);
   if (number === undefined) return { due: false };
   // The run stores a bare repo name. gh needs host/owner/name, which is the worktree's origin.
-  const repo = codeHostRepo(options.env, path, run.repo);
+  const repo = codeHostRepo(options, run.run_id, path, run.repo);
   try {
     const { mergedAt } = await codeHost.fetchPullRequest(repo, number);
     const merged = jsonText.safeParse(mergedAt);
@@ -105,12 +107,12 @@ async function worktreeDue(options: ApplyRetentionOptions, run: RetentionRun, pa
 }
 
 /** The work-repo checkout a worktree was made from, or a reason it cannot be found. */
-function checkoutOf(env: NodeJS.ProcessEnv, path: string): { repoPath: string } | { missing: string } {
+function checkoutOf(options: ApplyRetentionOptions, runId: string, path: string): { repoPath: string } | { missing: string } {
   const dotGit = join(path, '.git');
   if (statSync(dotGit).isDirectory()) {
     // A standalone clone: its origin is the work repo. `removeWorktree` checks that before it deletes anything.
-    const origin = runGit(env, path, ['config', '--get', 'remote.origin.url'], { profile: 'user' });
-    return origin.ok && origin.stdout !== '' ? { repoPath: origin.stdout } : { missing: `${path} has no origin to tell which work repo it came from.` };
+    const origin = openWorktreeAt({ ...recordedCtx(options), runId }, path).originUrl();
+    return origin !== undefined ? { repoPath: origin } : { missing: `${path} has no origin to tell which work repo it came from.` };
   }
   // A linked worktree: `.git` holds `gitdir: <checkout>/.git/worktrees/<name>`.
   const gitdir = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim();
@@ -123,10 +125,10 @@ function checkoutOf(env: NodeJS.ProcessEnv, path: string): { repoPath: string } 
  * True when another run's recorded path is strictly inside `path` and that child's `.git` is still there.
  * shortcut: a parent worktree stays while a recorded path inside it still has .git. The next clean removes the parent. Upgrade if one clean must remove both.
  */
-function containsRecordedChild(reader: EventLogReadOnly, path: string, runId: string): boolean {
+function containsRecordedChild(options: ApplyRetentionOptions, path: string, runId: string): boolean {
   const parent = resolveComparablePath(path);
-  for (const row of reader.query('SELECT run_id FROM runs WHERE run_id <> ?', runId)) {
-    const child = recordedWorktree(reader, String(row.run_id));
+  for (const row of options.reader.query('SELECT run_id FROM runs WHERE run_id <> ?', runId)) {
+    const child = openRecordedWorktree(recordedCtx(options), String(row.run_id))?.path;
     if (child === undefined || !existsSync(join(child, '.git'))) continue;
     const candidate = resolveComparablePath(child);
     if (candidate !== parent && isWithinOrSamePath(parent, candidate)) return true;
@@ -137,7 +139,7 @@ function containsRecordedChild(reader: EventLogReadOnly, path: string, runId: st
 /** True when a newer run still has this worktree path and still needs it (a phase, or not past 7 days). */
 async function newerNeedsWorktree(options: ApplyRetentionOptions, path: string, newer: readonly RetentionRun[]): Promise<boolean> {
   for (const other of newer) {
-    const otherPath = recordedWorktree(options.reader, other.run_id);
+    const otherPath = openRecordedWorktree(recordedCtx(options), other.run_id)?.path;
     if (otherPath === undefined || !samePath(otherPath, path)) continue;
     if (isActiveRun(other.status)) return true;
     const verdict = await worktreeDue(options, other, otherPath);
@@ -149,14 +151,14 @@ async function newerNeedsWorktree(options: ApplyRetentionOptions, path: string, 
 /** Deletes this run's draft branch when the worktree origin is a code-host URL. No draft, or no such origin, does nothing. */
 async function deletePublishedBranch(options: ApplyRetentionOptions, run: RetentionRun, path: string): Promise<void> {
   if (pullRequestNumber(options.reader, run.run_id) === undefined) return;
-  const origin = runGit(options.env, path, ['config', '--get', 'remote.origin.url'], { profile: 'user' });
-  if (!origin.ok || origin.stdout === '') return;
-  const repo = normaliseOrigin(origin.stdout);
+  const origin = openWorktreeAt({ ...recordedCtx(options), runId: run.run_id }, path).originUrl();
+  if (origin === undefined) return;
+  const repo = normaliseOrigin(origin);
   if (repo === undefined) return;
   await options.codeHost.deleteBranch({
     repo,
     branch: draftBranch(run.ticket, run.run_id),
-    remote: origin.stdout,
+    remote: origin,
     worktree: path,
   });
 }
@@ -168,10 +170,10 @@ async function deletePublishedBranch(options: ApplyRetentionOptions, run: Retent
  * A run in a phase, and a path a newer run still needs, are left with no skip line and no branch delete.
  */
 export async function retainWorktree(options: ApplyRetentionOptions, run: RetentionRun, newer: readonly RetentionRun[]): Promise<Outcome> {
-  const { env, deps, log, reader } = options;
-  const path = recordedWorktree(reader, run.run_id);
+  const { env } = options;
+  const path = openRecordedWorktree(recordedCtx(options), run.run_id)?.path;
   if (path === undefined || !existsSync(join(path, '.git'))) return none();
-  if (isActiveRun(run.status) || containsRecordedChild(reader, path, run.run_id) || (await newerNeedsWorktree(options, path, newer))) {
+  if (isActiveRun(run.status) || containsRecordedChild(options, path, run.run_id) || (await newerNeedsWorktree(options, path, newer))) {
     return none();
   }
 
@@ -190,7 +192,7 @@ export async function retainWorktree(options: ApplyRetentionOptions, run: Retent
     return skip(`${path} is outside the factory worktrees folder.`, 'Remove it by hand if it is yours, or leave it.');
   }
 
-  const checkout = checkoutOf(env, realPath);
+  const checkout = checkoutOf(options, run.run_id, realPath);
   if ('missing' in checkout) {
     return skip(checkout.missing, 'Restore the work-repo checkout, or run `git worktree prune` there, then run `factory clean` again.');
   }
@@ -202,7 +204,7 @@ export async function retainWorktree(options: ApplyRetentionOptions, run: Retent
     skipped.push({ run_id: run.run_id, path, reason: error.message, next: error.next });
   }
   try {
-    removeWorktree({ env, deps, log, runId: run.run_id, repoPath: checkout.repoPath, path: realPath });
+    openWorktreeAt({ ...recordedCtx(options), runId: run.run_id }, realPath).remove({ repoPath: checkout.repoPath });
   } catch (error) {
     if (!(error instanceof FactoryError)) throw error;
     skipped.push({ run_id: run.run_id, path, reason: error.message, next: error.next });

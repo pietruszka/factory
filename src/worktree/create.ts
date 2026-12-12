@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 
 import { loadConfig } from '../config/load.js';
-import type { WORKTREE_MODES } from '../config/schema.js';
+import type { Config, WORKTREE_MODES } from '../config/schema.js';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
 import { assertNotProtectedFolder } from '../platform/paths.js';
@@ -29,6 +29,8 @@ export interface CreateWorktreeOptions {
   allowedPaths?: readonly string[];
   /** Overrides `worktree.mode` from config. */
   mode?: WorktreeMode;
+  /** When set, the mode comes from this config and `loadConfig` is not called. */
+  config?: Config;
   /** Overrides the computed path under the cache worktrees root. */
   path?: string;
 }
@@ -80,7 +82,8 @@ function chooseMode(options: CreateWorktreeOptions): WorktreeMode {
   if (options.mode !== undefined) {
     return options.mode;
   }
-  return loadConfig({ env: options.env, repoPath: options.repoPath }).config.worktree?.mode ?? 'linked';
+  const config = options.config ?? loadConfig({ env: options.env, repoPath: options.repoPath }).config;
+  return config.worktree?.mode ?? 'linked';
 }
 
 /** Runs the git commands for one mode. The destination must not exist yet. */
@@ -110,7 +113,7 @@ function undo(env: NodeJS.ProcessEnv, repoPath: string, path: string): void {
 
 /**
  * Creates the worktree for a run at `<worktreesRoot>/<repo>/<ticket>/<runId>` from the pinned base
- * commit and records a `worktree_created` event. This is the only caller of `worktreePath`. The
+ * commit and records a `worktree_created` event. `openWorktree` also calls `worktreePath`. The
  * work-repo checkout keeps its working tree, index and branches (NFR-2). On any failure nothing
  * is left behind. An existing folder is never deleted or reused.
  */
