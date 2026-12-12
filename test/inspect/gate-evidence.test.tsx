@@ -160,7 +160,6 @@ test('a passing gate shows the command, the exit code, the row, and the note', a
   expect(await see(`gate-evidence.gate.${id}.exit`)).toBe('0');
   expect(await see(`gate-evidence.gate.${id}.row.gates.test`)).toBe('gates.test');
   expect(await see(`gate-evidence.gate.${id}.row.gates.test.note`)).toBe('exit 0');
-  expect(await see(`gate-evidence.gate.${id}.count`)).toBe('1');
   expect(await see(`gate-evidence.gate.${id}.state`)).toBe('pass');
 });
 
@@ -247,7 +246,7 @@ test('a realistic ac_check row keeps the frozen path and the item', async () => 
   expect(path).toHaveLength(1);
   expect(path[0]?.textContent).toBe('src/list.test.ts');
   expect(item).toHaveLength(1);
-  expect(item[0]?.textContent).toBe('ac-1');
+  expect(item[0]?.textContent).toBe('AC-1');
 });
 
 test('a gate with no rows is inspected_nothing', async () => {
@@ -262,7 +261,7 @@ test('a gate with no rows is inspected_nothing', async () => {
   });
   const id = gateId(body);
   expect(await see(`gate-evidence.gate.${id}.state`)).toBe('inspected_nothing');
-  expect(await see(`gate-evidence.gate.${id}.count`)).toBe('0');
+  expect(screen.queryByTestId(`gate-evidence.gate.${id}.count`)).toBeNull();
 });
 
 test('the gate view controls do not submit a write', async () => {

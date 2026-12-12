@@ -1,7 +1,7 @@
-import { useGateEvidence, type GateResponse } from '../../hooks/use-gate-evidence';
+import { useGateEvidence } from '../../hooks/use-gate-evidence';
 import { AcMap } from './ac-map';
 import { CodeGates } from './code-gates';
-import { stack } from './gate-evidence.css';
+import { pair, stack } from './gate-evidence.css';
 import { Verifiers } from './verifiers';
 
 interface Shown {
@@ -16,22 +16,6 @@ function stateOf(checks: readonly { ok: boolean }[], status: string | null): Sho
   return { text: 'pass', data: 'pass' };
 }
 
-function mapLines(page: GateResponse): string[] {
-  const seen = new Set<string>();
-  const lines: string[] = [];
-  const add = (value: string): void => {
-    if (seen.has(value)) return;
-    seen.add(value);
-    lines.push(value);
-  };
-  for (const path of page.frozen_paths) add(path);
-  for (const verifier of page.verifiers) {
-    if (verifier.verifier !== 'ac_check') continue;
-    for (const check of verifier.checks) add(check.item);
-  }
-  return lines;
-}
-
 export function GateEvidence({ runId, status }: { runId: string; status: string | null }) {
   const gateEvidence = useGateEvidence(runId, status);
   if (gateEvidence.isError && gateEvidence.data === undefined) return <p data-testid="gate-evidence.error">could not load gates</p>;
@@ -40,8 +24,10 @@ export function GateEvidence({ runId, status }: { runId: string; status: string 
   return (
     <div className={stack}>
       <CodeGates gates={page.gates.map((gate) => ({ ...gate, shown: stateOf(gate.checks, null) }))} />
-      <Verifiers verifiers={page.verifiers.map((verifier) => ({ ...verifier, shown: stateOf(verifier.checks, verifier.status) }))} />
-      <AcMap lines={mapLines(page)} />
+      <div className={pair}>
+        <Verifiers verifiers={page.verifiers.map((verifier) => ({ ...verifier, shown: stateOf(verifier.checks, verifier.status) }))} />
+        <AcMap verifiers={page.verifiers} frozen={page.frozen_paths} />
+      </div>
     </div>
   );
 }
