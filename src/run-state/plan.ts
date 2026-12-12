@@ -6,7 +6,7 @@ import type { CostOptions } from '../cost/types.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { plannerPrompt, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
 import { evaluateShadowVerdict } from '../plan/shadow-verdict.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { approvalHash } from '../run-folder/progress.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -162,7 +162,7 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
       return { status: 'needs_human', error: verdict.error };
     }
     const run = readRun(context, runId);
-    writeSecureFile(join(runFolderPath(context.env, run.repo, run.ticket), output), markdown);
+    writeSecureFile(openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).plan.path, markdown);
     transition(context, runId, stopAt);
     // The shadow verdict only records what a person would be told; it never blocks and never approves.
     const shadow = evaluateShadowVerdict({

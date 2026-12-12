@@ -5,8 +5,8 @@ import { z } from 'zod';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { writeSecureFile } from '../run-folder/files.js';
-import { runFolderPath } from '../run-folder/path.js';
 import { approvalHash } from '../run-folder/progress.js';
 
 interface RecordApprovalOptions {
@@ -71,12 +71,12 @@ function parseApprovedFile(path: string): z.infer<typeof approvedFileSchema> | u
 }
 
 function approvalCurrency({ env, reader, repo, ticket, runId }: ApprovalCurrentOptions): 'current' | 'missing' | 'stale' {
-  const folder = runFolderPath(env, repo, ticket);
-  const file = parseApprovedFile(join(folder, APPROVED_FILE));
+  const folder = openRunFolder(env, { repo, ticket });
+  const file = parseApprovedFile(join(folder.path, APPROVED_FILE));
   if (file === undefined && reader.query('SELECT id FROM approvals WHERE run_id = ? LIMIT 1', runId).length === 0) {
     return 'missing';
   }
-  const markdown = readText(join(folder, 'plan.md'));
+  const markdown = folder.plan.read();
   if (file === undefined || markdown === undefined || file.hash !== approvalHash(markdown)) return 'stale';
   const row = reader.query('SELECT id FROM approvals WHERE run_id = ? AND plan_hash = ? LIMIT 1', runId, file.hash);
   return row.length > 0 ? 'current' : 'stale';
@@ -108,7 +108,7 @@ export function recordApproval({
     approved_at: approvedAt,
   });
   writeSecureFile(
-    join(runFolderPath(env, repo, ticket), APPROVED_FILE),
+    join(openRunFolder(env, { repo, ticket }).path, APPROVED_FILE),
     `hash: ${planHash}\napprover: ${approver}\nclient: ${client}\napproved_at: ${approvedAt}\n`,
   );
   return { planHash };
@@ -145,7 +145,7 @@ export function assertApprovalCurrent(options: ApprovalCurrentOptions): void {
 /** Removes `plan.approved`. The `approvals` row stays; a missing file is fine. */
 export function voidApproval({ env, repo, ticket }: VoidApprovalOptions): void {
   try {
-    unlinkSync(join(runFolderPath(env, repo, ticket), APPROVED_FILE));
+    unlinkSync(join(openRunFolder(env, { repo, ticket }).path, APPROVED_FILE));
   } catch (error) {
     if (!(error instanceof Error && isEnoent(error))) throw error;
   }

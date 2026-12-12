@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { loadConfig } from '../config/load.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
@@ -7,7 +6,7 @@ import type { CostOptions } from '../cost/types.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { voidApproval } from '../run-state/approval.js';
 import { enterLoop } from '../run-state/loops.js';
 import { runPlan } from '../run-state/plan.js';
@@ -132,7 +131,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
       });
     }
     voidApproval({ env, repo, ticket });
-    const revised = readFileSync(join(runFolderPath(env, repo, ticket), 'plan.md'), 'utf8');
+    const revised = readFileSync(openRunFolder(env, { repo, ticket }).plan.path, 'utf8');
     const questions = outcome.questions ?? [];
     const commandResult = {
       message: prependUpgradeWarnings(opened.log.upgradeWarnings, [

@@ -8,7 +8,7 @@ import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { findOpenRun } from '../run-state/find-run.js';
 import { recordedWorktree } from '../worktree/recorded.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
@@ -44,7 +44,7 @@ export const killCommand: CommandDef = {
       const result = await killRun({ env, deps, log, reader, runId, spawner, processTable });
 
       const worktree = recordedWorktree(reader, runId);
-      const runFolder = runFolderPath(env, repo, ticket);
+      const runFolder = openRunFolder(env, { repo, ticket }).path;
       return {
         message: prependUpgradeWarnings(log.upgradeWarnings, [
           `Killed ${ticket} (run ${runId}); it was ${result.previousStatus}. Stopped ${result.processes.length} recorded process(es).`,

@@ -12,7 +12,8 @@ import { isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.j
 import { acCheckText, type AcCheck, type PlanCriterion } from '../plan/contract.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { checkReview, parseReviewVerdict, type ReviewCheck, type ReviewVerdict } from '../review/verdict.js';
-import { existingRunFolder, writeSecureFile } from '../run-folder/files.js';
+import { writeSecureFile } from '../run-folder/files.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { writeReport } from '../run-folder/report.js';
 import { enterLoop } from '../run-state/loops.js';
 import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
@@ -208,8 +209,9 @@ function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]): Worker
 export async function runReviewing(options: RunReviewingOptions): Promise<OpenedPullRequest> {
   const { env, deps, log, reader, repo, ticket, runId, worktree, writeScope, cost } = options;
   const context = { env, deps, log, reader };
-  const runFolder = existingRunFolder(env, repo, ticket);
-  const diffPath = join(runFolder, 'evidence', 'diff.patch');
+  const opened = openRunFolder(env, { repo, ticket });
+  opened.require();
+  const diffPath = opened.diff.path;
   const shown: ReviewCriterion[] = options.checks.map((check) => ({
     ac: check.ac,
     text: options.criteria.find((criterion) => criterion.ac === check.ac)?.text ?? '',
@@ -280,7 +282,7 @@ export async function runReviewing(options: RunReviewingOptions): Promise<Opened
         }),
       );
     }
-    writeSecureFile(join(runFolder, 'review.md'), reviewMarkdown(verdict, check, shown));
+    writeSecureFile(join(opened.path, 'review.md'), reviewMarkdown(verdict, check, shown));
   }
 
   /** Done `review-1` .. `stepId` attempts. A later review step is not counted. */

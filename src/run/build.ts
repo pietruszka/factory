@@ -16,7 +16,7 @@ import { builderPrompt, testsPrompt } from '../plan/builder-prompt.js';
 import { testFile, validatePlan, type AcCheck, type PlanCriterion } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { writeEvidenceDiff } from '../run-folder/evidence.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
 import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, transition } from '../run-state/transition.js';
@@ -146,7 +146,7 @@ function frozenRecordInvalid(ticket: string): never {
 
 /** Paths already frozen. No file means the plan had no test check. A bad file is `frozen_record_invalid`. */
 function readFrozenPaths(env: NodeJS.ProcessEnv, repo: string, ticket: string): readonly string[] {
-  const path = join(runFolderPath(env, repo, ticket), 'frozen-tests.json');
+  const path = openRunFolder(env, { repo, ticket }).frozenTests.path;
   if (!existsSync(path)) return [];
   let parsed: unknown;
   try {
@@ -177,17 +177,18 @@ function advanceTo(options: RunBuildOptions, target: RunStatus): void {
 
 function loadApproved(options: RunBuildOptions): LoadedPlan {
   const { env, deps, log, repo, ticket, runId, flow, config } = options;
+  const folder = openRunFolder(env, { repo, ticket });
   const pack = readContextPack({ env, repo, ticket });
   if (pack === undefined) {
     throw refused({
       code: 'pack_missing',
       message: `Run ${runId} has no readable context pack, so the plan cannot be checked.`,
-      where: join(runFolderPath(env, repo, ticket), 'context', 'pack.json'),
+      where: folder.pack.path,
       next: `Run \`factory plan ${ticket}\` again.`,
       nextCommand: `factory plan ${ticket}`,
     });
   }
-  const planPath = join(runFolderPath(env, repo, ticket), 'plan.md');
+  const planPath = folder.plan.path;
   const verdict = validatePlan({
     markdown: readFileSync(planPath, 'utf8'),
     criteria: pack.criteria,

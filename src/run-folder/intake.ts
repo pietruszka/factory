@@ -6,8 +6,8 @@ import { z } from 'zod';
 import { FactoryError } from '../platform/errors.js';
 import type { TicketKey } from '../platform/ticket-key.js';
 import type { Ticket, TicketSource } from '../ports/ticket-source.js';
-import { existingRunFolder, writeSecureFile } from './files.js';
-import { runFolderPath } from './path.js';
+import { writeSecureFile } from './files.js';
+import { openRunFolder } from './folder.js';
 
 export interface IntakeTicketOptions {
   env: NodeJS.ProcessEnv;
@@ -52,7 +52,7 @@ export function readTicketSnapshot({
 }: ReadTicketSnapshotOptions): { ticket: Ticket; hash: { digest: string } } | undefined {
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(join(runFolderPath(env, repo, ticket), 'ticket.json'), 'utf8'));
+    raw = JSON.parse(readFileSync(join(openRunFolder(env, { repo, ticket }).path, 'ticket.json'), 'utf8'));
   } catch {
     return undefined;
   }
@@ -89,7 +89,7 @@ export function assertTicketUnchanged(snapshot: { hash: { digest: string } }, ti
  */
 export async function intakeTicket(options: IntakeTicketOptions): Promise<string> {
   const { env, repo, ticket, source } = options;
-  const folder = existingRunFolder(env, repo, ticket);
+  const folder = openRunFolder(env, { repo, ticket }).require();
   const fetched = await source.fetchTicket(ticket);
   const path = join(folder, 'ticket.json');
   const snapshot = { ticket: fetched, hash: { algorithm: 'sha256', digest: countedDigest(fetched) } };

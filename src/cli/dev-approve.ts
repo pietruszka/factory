@@ -6,7 +6,7 @@ import { createSystemDeps } from '../platform/deps.js';
 import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { recordApproval } from '../run-state/approval.js';
 import { findOpenRun } from '../run-state/find-run.js';
 import { refused } from '../platform/errors.js';
@@ -72,7 +72,7 @@ export const devApproveCommand: CommandDef = {
           });
         }
 
-        const planPath = join(runFolderPath(env, repo, ticket), 'plan.md');
+        const planPath = openRunFolder(env, { repo, ticket }).plan.path;
         if (!existsSync(planPath)) {
           throw refused({
             code: 'plan_missing',

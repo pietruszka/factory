@@ -10,7 +10,8 @@ import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { testsPrompt } from '../plan/builder-prompt.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
-import { existingRunFolder, writeSecureFile } from '../run-folder/files.js';
+import { writeSecureFile } from '../run-folder/files.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { runSteps } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -169,7 +170,9 @@ export async function runFrozenTests(options: RunFrozenTestsOptions): Promise<Fr
     });
   }
 
-  const path = join(existingRunFolder(options.env, options.repo, options.ticket), 'frozen-tests.json');
+  const opened = openRunFolder(options.env, { repo: options.repo, ticket: options.ticket });
+  opened.require();
+  const path = opened.frozenTests.path;
   if (existsSync(path)) return { paths: readRecord(path, options.ticket), skipped: outcome.skipped };
   const labels = missingLabels(groups, options.cwd);
   if (labels.length > 0) stopMissing(options, labels);

@@ -1,9 +1,8 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { FactoryError } from '../platform/errors.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { assertApprovalCurrent } from './approval.js';
-import { runFolderPath } from '../run-folder/path.js';
 import { writeEvidenceDiff } from '../run-folder/evidence.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { writeReport } from '../run-folder/report.js';
@@ -53,7 +52,7 @@ export async function runStubPlan(options: StubPipelineOptions): Promise<RunStat
     return outcome.status;
   }
   const run = readRun(context, runId);
-  writeSecureFile(join(runFolderPath(context.env, run.repo, run.ticket), 'plan.md'), '# Plan\n\nA stub plan.\n');
+  writeSecureFile(openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).plan.path, '# Plan\n\nA stub plan.\n');
   transition(context, runId, 'awaiting_approval');
   return 'awaiting_approval';
 }
@@ -83,7 +82,7 @@ export async function runStubBuild(options: StubPipelineOptions): Promise<RunSta
  */
 function finishStubRun(context: RunStateContext, runId: string, worktree: string): RunStatus {
   const run = readRun(context, runId);
-  const diffPath = join(runFolderPath(context.env, run.repo, run.ticket), 'evidence', 'diff.patch');
+  const diffPath = openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).diff.path;
   if (!existsSync(diffPath)) {
     writeEvidenceDiff({ env: context.env, repo: run.repo, ticket: run.ticket, diff: '# stub diff\n' });
   }

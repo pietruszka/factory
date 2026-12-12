@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 
 import { FactoryError } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { realPathInside } from './confine.js';
 import type { ApplyRetentionOptions, RetentionArtifacts } from './clean.js';
 import { isActiveRun, isOlderThan, type RetentionRun } from './worktrees.js';
@@ -39,7 +39,7 @@ function removeEntry(path: string, base: string, removed: string[]): void {
  */
 function runFolderOf(env: NodeJS.ProcessEnv, run: RetentionRun): string | undefined {
   try {
-    return realPathInside(resolveFactoryPaths(env).runsRoot, runFolderPath(env, run.repo, run.ticket));
+    return realPathInside(resolveFactoryPaths(env).runsRoot, openRunFolder(env, { repo: run.repo, ticket: run.ticket }).path);
   } catch (error) {
     if (error instanceof FactoryError) return undefined;
     throw error;

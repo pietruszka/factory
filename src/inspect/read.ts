@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
@@ -11,7 +10,7 @@ import { isKnownEventType, readPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { laneOf, type Lane } from './lanes.js';
 import { countFixLoops } from './fix-loops.js';
@@ -289,7 +288,7 @@ function matchingApproval(
   if (repo === null || ticket === null) return { line: null, endedAt: null };
   let markdown: string;
   try {
-    markdown = readFileSync(join(runFolderPath(env, repo, ticket), 'plan.md'), 'utf8');
+    markdown = readFileSync(openRunFolder(env, { repo, ticket }).plan.path, 'utf8');
   } catch {
     return { line: null, endedAt: null };
   }
@@ -508,7 +507,7 @@ function readApprovals(rows: readonly SqlRow[]): ApprovalJson[] {
 function missingFolder(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | null): string | null {
   if (repo === null || ticket === null) return null;
   try {
-    if (existsSync(runFolderPath(env, repo, ticket))) return null;
+    if (existsSync(openRunFolder(env, { repo, ticket }).path)) return null;
   } catch (error) {
     if (error instanceof FactoryError) return null;
     throw error;
