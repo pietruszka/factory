@@ -64,7 +64,7 @@ The muted dashed **`later`** tag marks a part of a frame that no filed acceptanc
 9. **Lanes:** six lanes (router, planner, builder, gates, verifiers, reviewer). The run-list strip labels them `router`, `planner`, `builder`, `gates`, `verify`, `review`, and each bar is `pending`, `running`, `done` or `failed`. A vision judge on verifiers is M4; `laneOf` has no vision-judge rule yet (D11).
 10. **Cost labels:** cost is always labelled `reported` or `est.` (or `reported + est.`). A run cost with an unpriced usage event gets `≥` (`≥ $3.12 reported`). No recorded cost is `–`, never `$0.00`. The run-detail cost tile shows `$X reported + $Y est.` only when both sources exist. Tokens never get `≥`.
 11. **Flow F:** on the run list the card title is the PR (`PR #213`, `titleOf`) and the ticket goes on the start line. The run detail header shows the ticket.
-12. **Run page layout** (owner's decision, 2026-12-07): header and tiles, then the timeline, then the Steps table, stacked on one page. `Gates & verifiers` (INS-8) and `Event log` (INS-9) are later run tabs and are tagged **later** on 02, 05 and 06.
+12. **Run page layout** (owner's decision, 2026-12-07): header and tiles, then the timeline, then the Steps table, stacked on one page. The tab bar is Timeline, Gates & verifiers and Event log. Event log is `/runs/<run_id>/events`. The Steps label is not in the tab bar. The frame's Run label is not the page label.
 13. **Gate rounds** (owner's decision, 2026-12-07): the chips on 04 are gate rounds (round 1, 2, 3): one pass of the gates, then the verifiers. There is no `verify` step. Fix loops are steps of their own (`fix-1`, `fix-2`), not attempts of `build`.
 
 ## Tokens
@@ -119,11 +119,11 @@ Type, sizes and radii:
 - **02 run detail** (`ui/views/run-detail/`): header chips (flow, tier, status, repo, run id, base, config hash, draft PR; the plan hash appears only while `awaiting_approval`); six tiles (cost with label and the reported + est. split, wall-clock duration with `incl. <wait> approval wait`, tokens in, tokens out, `fix loops <n> / <cap>`, `<n> steps`); the timeline; the Steps table with columns Step, Role, Model, Start, Duration, Cost, Tokens, Context (`used / window` or `–`), Status, Purpose, and a Σ row (`<n> steps`, wall-clock duration, total cost, total tokens, approver `operator · cli`).
 - **05 live run**: the 02 page while `building`, plus the FAC-108 process row (pid, step, start, command) and polling.
 
-The event log under the steps table follows the table on frame 05: role chips, step and type filters, follow newest, and a one-line detail from the payload. The process strip is part of the built page. The live chip, the cap lines, and the `now` line stay later.
+The event log is the `/runs/<run_id>/events` tab: role chips, step and type filters, follow newest, and a one-line detail from the payload. It is not under the steps table. The process strip stays on the timeline. The live chip, the cap lines, and the `now` line stay later.
 
 **Not built yet** (the frames are the target for these stories): 06 gaps (INS-11). The 03 deep link is FAC-113. The rest of frame 03 has no filed AC.
 
-**Later** (tagged in the frames, no filed AC): the `Event log` run tab before INS-9; on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the round chips, the duration column, and the mockup-vs-UI panel (FR-25, M4).
+**Later** (tagged in the frames, no filed AC): on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the round chips, the duration column, and the mockup-vs-UI panel (FR-25, M4).
 
 ## Real data vs sample data
 
@@ -152,7 +152,6 @@ The event log under the steps table follows the table on frame 05: role chips, s
 - The `inspected_nothing` amber tone.
 - The derived purpose wording.
 - Stacked marker labels on dense gate clusters.
-- The `Run` / `Gates & verifiers` / `Event log` tab row.
 
 ## Editing
 

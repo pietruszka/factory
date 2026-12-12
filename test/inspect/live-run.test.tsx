@@ -158,15 +158,15 @@ function install() {
   };
 }
 
-function renderRun(): void {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [RUN] })} />);
+function renderRun(path = RUN): void {
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
 }
 
 test('a new event 12 is on the page one second after it is armed', async () => {
   usePollClock();
   const poll = install();
   poll.arm();
-  renderRun();
+  renderRun(`${RUN}/events`);
   await advance(0);
   expect(eventRowIds()).toEqual(['6', '5', '4']);
   expect(advanced).toBe(0);
@@ -186,7 +186,7 @@ test('a passed run makes no further events request on the tick after it is seen'
   usePollClock();
   const poll = install();
   poll.arm();
-  renderRun();
+  renderRun(`${RUN}/events`);
   await advance(0);
   await advance(1000);
   expect(text('run-detail.log.row.12.type')).toBe('output');
@@ -244,7 +244,7 @@ test('follow newest puts event 12 first on the live screen', async () => {
   usePollClock();
   const poll = install();
   poll.arm();
-  renderRun();
+  renderRun(`${RUN}/events`);
   await advance(0);
   expect(eventRowIds()).toEqual(['6', '5', '4']);
   const follow = screen.getByTestId('run-detail.log.follow');

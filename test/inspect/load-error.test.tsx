@@ -285,10 +285,10 @@ test('a run page shows could not load events when the events route answers HTML'
     run: () => HttpResponse.json(runResponse('passed')),
     events: () => failure('200 HTML'),
   });
-  open('/runs/run-1');
+  open('/runs/run-1/events');
   expect(await see('run-detail.events.error')).toBe('could not load events');
   expect(text('run-detail.header.title')).toBe('FE-123');
-  expect(text('run-detail.steps.heading')).toBe('Steps');
+  expect(screen.queryByTestId('run-detail.steps.heading')).toBeNull();
   expect(screen.queryByTestId('run-detail.log.count')).toBeNull();
   expect(pageHasLoading()).toBe(false);
 });
@@ -368,7 +368,7 @@ test('a failed events poll keeps the event log', async () => {
     run: () => HttpResponse.json(runResponse('building')),
     events: () => events.take(),
   });
-  open('/runs/run-1');
+  open('/runs/run-1/events');
   await advance(0);
   await advance(1000);
   expect(text('run-detail.log.count')).toBe('0 events \u00b7 newest first');

@@ -4,7 +4,7 @@ import type { DetailRun } from '../../hooks/use-run-detail';
 // shortcut: token, cost and badge display live in the run-list folder, move them when a third screen needs them
 import { compactTokens, splitCost, variant } from '../run-list/display';
 import {
-  badge, count, crumb, crumbLink, draft, figure, identity, identityKey, meta, metaItem, metaKey,
+  badge, crumb, crumbLink, draft, figure, identity, identityKey, meta, metaItem, metaKey,
   page, prLink, sub, summary, tab, tabButton, tabOn, tabs, tile, tileLabel, tiles, title, titleRow,
 } from './run-detail.css';
 
@@ -72,9 +72,8 @@ export function Header({ run }: { run: DetailRun }) {
       </div>
       <div className={tabs}>
         <NavLink end className={tabClass} to={`/runs/${runId}`} data-testid="run-detail.tabs.timeline">Timeline</NavLink>
-        <span className={tab}>Steps <span className={count}>{run.steps.length}</span></span>
         <NavLink className={tabClass} to={`/runs/${runId}/gates`} data-testid="run-detail.tabs.gates">Gates & verifiers</NavLink>
-        <span className={tab} data-testid="run-detail.tabs.event-log">Event log</span>
+        <NavLink className={tabClass} to={`/runs/${runId}/events`} data-testid="run-detail.tabs.event-log">Event log</NavLink>
       </div>
       <div className={tiles}>
         <section className={tile}>
