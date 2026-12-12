@@ -1,31 +1,17 @@
 // @vitest-environment jsdom
 import { notifyManager } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { EMPTY_TOTALS } from '../support/inspect-fixtures';
 import { mockRunList, server } from '../support/msw';
+import { openAt } from '../support/render-routes';
 import { text } from '../support/text';
-import { routes } from '../../ui/routes';
 
 const DASH = '\u2013';
 const STARTED = '2026-12-01T00:00:00.000Z';
 const RUN = '/runs/run-148';
-
-const TOTALS = {
-  cost: DASH,
-  detail: null,
-  reported_usd: 0,
-  estimated_usd: 0,
-  input_tokens: null,
-  output_tokens: null,
-  cache_read_tokens: null,
-  cache_write_tokens: null,
-  reasoning_tokens: null,
-  context_used: null,
-  context_window: null,
-};
 
 let advanced = 0;
 let slept = 0;
@@ -109,7 +95,7 @@ function detail(status: 'building' | 'passed' | 'killed') {
       approval_ended_at: null,
       pr: null,
       fix_loops: { count: 0, cap: 2 },
-      totals: TOTALS,
+      totals: EMPTY_TOTALS,
       steps: [],
       marks: [],
       approvals: [],
@@ -158,15 +144,11 @@ function install() {
   };
 }
 
-function renderRun(path = RUN): void {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
-}
-
 test('a new event 12 is on the page one second after it is armed', async () => {
   usePollClock();
   const poll = install();
   poll.arm();
-  renderRun(`${RUN}/events`);
+  openAt(`${RUN}/events`);
   await advance(0);
   expect(eventRowIds()).toEqual(['6', '5', '4']);
   expect(advanced).toBe(0);
@@ -186,7 +168,7 @@ test('a passed run makes no further events request on the tick after it is seen'
   usePollClock();
   const poll = install();
   poll.arm();
-  renderRun(`${RUN}/events`);
+  openAt(`${RUN}/events`);
   await advance(0);
   await advance(1000);
   expect(text('run-detail.log.row.12.type')).toBe('output');
@@ -202,7 +184,7 @@ test('a passed run makes no further events request on the tick after it is seen'
 
 test('a live process shows pid 4242, the command, and the start', async () => {
   const poll = install();
-  renderRun();
+  openAt(RUN);
   await screen.findByTestId('run-detail.process.4242.pid');
   expect(text('run-detail.process.4242.pid')).toBe('4242');
   expect(text('run-detail.process.4242.command')).toBe('agent --mode ask');
@@ -214,7 +196,7 @@ test('a live process shows pid 4242, the command, and the start', async () => {
 test('after the killed run is fetched the pid 4242 line is gone and the status is killed', async () => {
   usePollClock();
   const poll = install();
-  renderRun();
+  openAt(RUN);
   await advance(0);
   expect(text('run-detail.process.4242.pid')).toBe('4242');
   // The next detail body is the run killRun leaves: status killed, and the process row has ended_at.
@@ -229,7 +211,7 @@ test('after the killed run is fetched the pid 4242 line is gone and the status i
 
 test('the live run has no kill control', async () => {
   install();
-  renderRun();
+  openAt(RUN);
   await screen.findByTestId('run-detail.header.status');
   const names = [
     ...screen.getAllByRole('button').map((node) => node.textContent ?? ''),
@@ -244,7 +226,7 @@ test('follow newest puts event 12 first on the live screen', async () => {
   usePollClock();
   const poll = install();
   poll.arm();
-  renderRun(`${RUN}/events`);
+  openAt(`${RUN}/events`);
   await advance(0);
   expect(eventRowIds()).toEqual(['6', '5', '4']);
   const follow = screen.getByTestId('run-detail.log.follow');

@@ -1,37 +1,15 @@
 // @vitest-environment jsdom
 import { notifyManager } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { server } from '../support/msw';
-import { text } from '../support/text';
-import { routes } from '../../ui/routes';
+import { EMPTY_TOTALS } from '../support/inspect-fixtures';
+import { DEFAULT_SERVER, server } from '../support/msw';
+import { openAt } from '../support/render-routes';
+import { see, text } from '../support/text';
 
 const DASH = '\u2013';
-
-const SERVER = {
-  host: '127.0.0.1',
-  port: 4317,
-  factory_version: '0.1.0',
-  db_schema_version: 1,
-  poll_interval_ms: 1000,
-};
-
-const EMPTY_TOTALS = {
-  cost: DASH,
-  detail: null,
-  reported_usd: 0,
-  estimated_usd: 0,
-  input_tokens: null,
-  output_tokens: null,
-  cache_read_tokens: null,
-  cache_write_tokens: null,
-  reasoning_tokens: null,
-  context_used: null,
-  context_window: null,
-};
 
 const STEP_ROW = {
   step: 'build',
@@ -95,15 +73,6 @@ async function advance(ms: number): Promise<void> {
     if (ms > 0) vi.advanceTimersByTime(ms);
     await vi.advanceTimersByTimeAsync(0);
   });
-}
-
-function open(path: string): void {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
-}
-
-async function see(id: string): Promise<string> {
-  await screen.findByTestId(id);
-  return text(id);
 }
 
 function pageHasLoading(): boolean {
@@ -228,11 +197,11 @@ function listen(handlers: {
       if (handlers.holdServer === true) {
         return new Promise<Response>((resolve) => {
           releaseServer = () => {
-            resolve(HttpResponse.json({ schema_version: 1, server: SERVER }));
+            resolve(HttpResponse.json({ schema_version: 1, server: DEFAULT_SERVER }));
           };
         });
       }
-      return HttpResponse.json({ schema_version: 1, server: SERVER });
+      return HttpResponse.json({ schema_version: 1, server: DEFAULT_SERVER });
     }),
   ];
   if (handlers.events !== undefined) used.push(http.get('/api/runs/:runId/events', handlers.events));
@@ -247,7 +216,7 @@ test.each(FAILURES)('a step page shows could not load step when the step answer 
     run: () => HttpResponse.json(runResponse('passed')),
     step: () => failure(kind),
   });
-  open('/runs/run-1/steps/build/1');
+  openAt('/runs/run-1/steps/build/1');
   expect(await see('step-detail.error')).toBe('could not load step');
   expect(pageHasLoading()).toBe(false);
   expect(screen.queryByTestId('step-detail.prompt.body')).toBeNull();
@@ -258,14 +227,14 @@ test('a step page shows could not load run when the run route answers HTML', asy
     run: () => failure('200 HTML'),
     step: () => HttpResponse.json(STEP_BODY),
   });
-  open('/runs/run-1/steps/build/1');
+  openAt('/runs/run-1/steps/build/1');
   expect(await see('step-detail.error')).toBe('could not load run');
   expect(pageHasLoading()).toBe(false);
 });
 
 test('a short step url shows could not load run when the run route answers HTML', async () => {
   listen({ run: () => failure('200 HTML') });
-  open('/runs/run-1/steps/build');
+  openAt('/runs/run-1/steps/build');
   expect(await see('step-detail.error')).toBe('could not load run');
   expect(pageHasLoading()).toBe(false);
 });
@@ -275,7 +244,7 @@ test.each(FAILURES)('a run page shows could not load run when the run answer is 
     run: () => failure(kind),
     events: () => eventsOk(),
   });
-  open('/runs/run-1');
+  openAt('/runs/run-1');
   expect(await see('run-detail.error')).toBe('could not load run');
   expect(pageHasLoading()).toBe(false);
 });
@@ -285,7 +254,7 @@ test('a run page shows could not load events when the events route answers HTML'
     run: () => HttpResponse.json(runResponse('passed')),
     events: () => failure('200 HTML'),
   });
-  open('/runs/run-1/events');
+  openAt('/runs/run-1/events');
   expect(await see('run-detail.events.error')).toBe('could not load events');
   expect(text('run-detail.header.title')).toBe('FE-123');
   expect(screen.queryByTestId('run-detail.steps.heading')).toBeNull();
@@ -297,7 +266,7 @@ test.each(FAILURES)('a run list shows could not load runs and then the list when
   usePollClock();
   const list = scripted([() => failure(kind), () => HttpResponse.json(listBody())]);
   listen({ list: () => list.take() });
-  open('/runs');
+  openAt('/runs');
   await advance(0);
   expect(text('run-list.error')).toBe('could not load runs');
   expect(pageHasLoading()).toBe(false);
@@ -309,7 +278,7 @@ test.each(FAILURES)('a run list shows could not load runs and then the list when
 
 test('a failed list shows could not load runs while GET /api/server is still pending', async () => {
   listen({ list: () => failure('200 HTML'), holdServer: true });
-  open('/runs');
+  openAt('/runs');
   expect(await see('run-list.error')).toBe('could not load runs');
   expect(pageHasLoading()).toBe(false);
 });
@@ -321,7 +290,7 @@ test('a building run shows could not load step and then the step', async () => {
     run: () => HttpResponse.json(runResponse('building')),
     step: () => step.take(),
   });
-  open('/runs/run-1/steps/build/1');
+  openAt('/runs/run-1/steps/build/1');
   await advance(0);
   expect(text('step-detail.error')).toBe('could not load step');
   await advance(1000);
@@ -337,7 +306,7 @@ test('a failed step poll keeps the step', async () => {
     run: () => HttpResponse.json(runResponse('building')),
     step: () => step.take(),
   });
-  open('/runs/run-1/steps/build/1');
+  openAt('/runs/run-1/steps/build/1');
   await advance(0);
   expect(text('step-detail.prompt.body')).toBe('Write the list view.');
   expect(screen.queryByTestId('step-detail.error')).toBeNull();
@@ -354,7 +323,7 @@ test('a failed run poll keeps the run', async () => {
     run: () => run.take(),
     events: () => eventsOk(),
   });
-  open('/runs/run-1');
+  openAt('/runs/run-1');
   await advance(0);
   await advance(1000);
   expect(text('run-detail.header.title')).toBe('FE-123');
@@ -368,7 +337,7 @@ test('a failed events poll keeps the event log', async () => {
     run: () => HttpResponse.json(runResponse('building')),
     events: () => events.take(),
   });
-  open('/runs/run-1/events');
+  openAt('/runs/run-1/events');
   await advance(0);
   await advance(1000);
   expect(text('run-detail.log.count')).toBe('0 events \u00b7 newest first');

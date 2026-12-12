@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -18,7 +18,7 @@ import { runCapture } from '../support/cli-harness';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
-import { text } from '../support/text';
+import { see, text } from '../support/text';
 import { routes } from '../../ui/routes';
 
 const REPO = 'example-frontend';
@@ -85,11 +85,6 @@ async function show(path: string, port: number): Promise<void> {
   window.history.pushState({}, '', path);
   stubServer(port);
   render(<RouterProvider router={createBrowserRouter(routes)} />);
-}
-
-async function see(id: string): Promise<string> {
-  await screen.findByTestId(id);
-  return text(id);
 }
 
 function insertRun(log: EventLog, fields: Partial<RunInput> = {}): void {

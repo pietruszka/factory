@@ -19,7 +19,7 @@ import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../suppo
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
 import { createFakeDeps } from '../support/fake-deps';
 import { click } from '../support/click';
-import { text } from '../support/text';
+import { see, text } from '../support/text';
 import { routes } from '../../ui/routes';
 
 const REPO = 'example-frontend';
@@ -248,11 +248,6 @@ async function openGates(setup: (log: EventLog) => void): Promise<GateBody> {
   const body = await httpGet(port, `/api/runs/${RUN}/gates`) as GateBody;
   await show(port);
   return body;
-}
-
-async function see(id: string): Promise<string> {
-  await screen.findByTestId(id);
-  return text(id);
 }
 
 function gateId(body: GateBody): string {
