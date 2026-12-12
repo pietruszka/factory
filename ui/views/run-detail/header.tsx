@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { Link, NavLink, useParams } from 'react-router';
 
 import type { DetailRun } from '../../hooks/use-run-detail';
 // shortcut: token, cost and badge display live in the run-list folder, move them when a third screen needs them
@@ -14,11 +14,12 @@ function tokens(value: number | null): string {
   return value === null ? DASH : compactTokens(String(Math.trunc(value)));
 }
 
-export function Header({ run, tab: current, onTab }: {
-  run: DetailRun;
-  tab: 'timeline' | 'gates';
-  onTab: (tab: 'timeline' | 'gates') => void;
-}) {
+function tabClass({ isActive }: { isActive: boolean }): string {
+  return `${tabButton} ${isActive ? tabOn : tab}`;
+}
+
+export function Header({ run }: { run: DetailRun }) {
+  const { runId = '' } = useParams();
   const cost = splitCost(run.totals.cost);
   const latest = run.approvals[run.approvals.length - 1];
   const planHash = run.status === 'awaiting_approval' ? latest?.plan_hash ?? null : null;
@@ -70,9 +71,9 @@ export function Header({ run, tab: current, onTab }: {
         {planHash === null ? null : <span data-testid="run-detail.header.plan-hash">{planHash}</span>}
       </div>
       <div className={tabs}>
-        <button type="button" className={`${tabButton} ${current === 'timeline' ? tabOn : tab}`} onClick={() => onTab('timeline')}>Timeline</button>
+        <NavLink end className={tabClass} to={`/runs/${runId}`} data-testid="run-detail.tabs.timeline">Timeline</NavLink>
         <span className={tab}>Steps <span className={count}>{run.steps.length}</span></span>
-        <button type="button" className={`${tabButton} ${current === 'gates' ? tabOn : tab}`} data-testid="run-detail.tabs.gates" onClick={() => onTab('gates')}>Gates & verifiers</button>
+        <NavLink className={tabClass} to={`/runs/${runId}/gates`} data-testid="run-detail.tabs.gates">Gates & verifiers</NavLink>
         <span className={tab} data-testid="run-detail.tabs.event-log">Event log</span>
       </div>
       <div className={tiles}>
