@@ -2,6 +2,8 @@
 import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render, screen } from '@testing-library/react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -10,6 +12,8 @@ import { createInspectCommand, openInspectServers } from '../../src/cli/inspect'
 import { openEventLog, type EventLog } from '../../src/event-log/open';
 import type { RunInput } from '../../src/event-log/schema';
 import { createFakeProcessTable } from '../../src/ports/process-table';
+import { createRunFolder } from '../../src/run-folder/create.js';
+import { approvalHash } from '../../src/run-folder/progress.js';
 import { runCapture } from '../support/cli-harness';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
@@ -27,6 +31,90 @@ const GATE_LOG = 'evidence/gates/test-1.log';
 interface GateBody {
   gates: Array<{ id: number | null }>;
   verifiers: Array<{ id: number | null }>;
+}
+
+interface AcItem {
+  ac: number;
+  text: string;
+  check: string | null;
+  path: string | null;
+  manual: boolean;
+  result: string;
+  note: string | null;
+}
+
+interface MapBody {
+  ac_map: AcItem[];
+  gaps: string[];
+}
+
+const PLAN_ONE = [
+  '---',
+  'allowed_paths:',
+  '  - src/list.ts',
+  'deny_paths: []',
+  'ac_checks:',
+  '  - ac: 1',
+  '    test: "src/list.test.ts::shows empty message"',
+  'open_questions: []',
+  '---',
+  '',
+  '# Goal',
+  '',
+  'Show an empty message.',
+  '',
+].join('\n');
+
+const PLAN_MANUAL = [
+  '---',
+  'allowed_paths:',
+  '  - src/list.ts',
+  'deny_paths: []',
+  'ac_checks:',
+  '  - ac: 3',
+  '    manual: "look at the screen"',
+  'open_questions: []',
+  '---',
+  '',
+  '# Goal',
+  '',
+  'Show an empty message.',
+  '',
+].join('\n');
+
+function packJson(criteria: ReadonlyArray<{ ac: number; text: string }>): string {
+  return `${JSON.stringify({ criteria, protected_globs: [] })}\n`;
+}
+
+function writeRunFiles(sb: EventLogSandbox, files: { plan?: string; pack?: string }): void {
+  const folder = createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
+  if (files.plan !== undefined) writeFileSync(join(folder, 'plan.md'), files.plan);
+  if (files.pack !== undefined) writeFileSync(join(folder, 'context', 'pack.json'), files.pack);
+}
+
+function approvePlan(log: EventLog, markdown: string): void {
+  log.appendApproval({
+    run_id: RUN,
+    plan_hash: approvalHash(markdown),
+    approver: 'user',
+    client: 'cli',
+    approved_at: AT,
+  });
+}
+
+function acCheck(log: EventLog, rows: Array<{ item: string; ok: boolean; note?: string }>): void {
+  const event = log.appendEvent({
+    run_id: RUN,
+    type: 'verifier',
+    started_at: AT,
+    status: rows.every((row) => row.ok) ? 'ok' : 'failed',
+    payload: { verifier: 'ac_check', status: rows.every((row) => row.ok) ? 'pass' : 'fail' },
+  });
+  log.appendCheckRows(event.id, rows.map((row) => (
+    row.note === undefined
+      ? { gate: 'ac_check', item: row.item, ok: row.ok }
+      : { gate: 'ac_check', item: row.item, ok: row.ok, note: row.note }
+  )));
 }
 
 const methods: string[] = [];
@@ -113,6 +201,16 @@ function insertRun(log: EventLog, fields: Partial<RunInput> = {}): void {
     ended_at: '2026-12-01T00:02:00.000Z',
     ...fields,
   }));
+}
+
+async function fetchMap(fields: Partial<RunInput>, setup: (log: EventLog, sb: EventLogSandbox) => void): Promise<MapBody> {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, fields);
+  setup(log, sb);
+  log.close();
+  const port = await start();
+  return await httpGet(port, `/api/runs/${RUN}/gates`) as MapBody;
 }
 
 async function openGates(setup: (log: EventLog) => void): Promise<GateBody> {
@@ -286,4 +384,84 @@ test('the gate view controls do not submit a write', async () => {
   }
   expect(document.querySelector('[formaction]')).toBeNull();
   expect(methods.every((method) => method === 'GET')).toBe(true);
+});
+
+test('GET /api/runs/run-1/gates returns the paired ac_map item', async () => {
+  const body = await fetchMap({ status: 'verifying' }, (log, sb) => {
+    writeRunFiles(sb, { plan: PLAN_ONE, pack: packJson([{ ac: 1, text: 'Message when a filter is empty' }]) });
+    approvePlan(log, PLAN_ONE);
+    acCheck(log, [{ item: 'ac-1', ok: true }]);
+  });
+  expect(body.ac_map).toEqual([{
+    ac: 1,
+    text: 'Message when a filter is empty',
+    check: 'src/list.test.ts::shows empty message',
+    path: 'src/list.test.ts',
+    manual: false,
+    result: 'pass',
+    note: null,
+  }]);
+  expect(body.gaps).toEqual([]);
+});
+
+test('a manual ac_checks entry is manual on ac_map', async () => {
+  const body = await fetchMap({ status: 'verifying' }, (log, sb) => {
+    writeRunFiles(sb, {
+      plan: PLAN_MANUAL,
+      pack: packJson([{ ac: 3, text: 'Matches the approved mockup' }]),
+    });
+    approvePlan(log, PLAN_MANUAL);
+    acCheck(log, [{ item: 'ac-3', ok: true, note: 'manual check' }]);
+  });
+  expect(body.ac_map).toEqual([{
+    ac: 3,
+    text: 'Matches the approved mockup',
+    check: 'look at the screen',
+    path: null,
+    manual: true,
+    result: 'manual',
+    note: null,
+  }]);
+  expect(body.gaps).toEqual([]);
+});
+
+test('a plan.md hash that differs from the approved plan_hash is a hash mismatch with no pairing', async () => {
+  const body = await fetchMap({ status: 'verifying' }, (log, sb) => {
+    writeRunFiles(sb, { plan: PLAN_ONE, pack: packJson([{ ac: 1, text: 'Message when a filter is empty' }]) });
+    approvePlan(log, PLAN_ONE);
+    writeRunFiles(sb, { plan: `${PLAN_ONE}Changed.\n` });
+    acCheck(log, [{ item: 'ac-1', ok: true }]);
+  });
+  expect(body.gaps).toEqual(['hash mismatch']);
+  expect(body.ac_map).toEqual([{
+    ac: 1,
+    text: 'Message when a filter is empty',
+    check: null,
+    path: null,
+    manual: false,
+    result: 'pass',
+    note: null,
+  }]);
+});
+
+test('a run with no plan.md and no pack.json names both gaps', async () => {
+  const body = await fetchMap({}, () => {});
+  expect(body.gaps).toEqual(['plan.md missing', 'pack.json missing']);
+  expect(body.ac_map).toEqual([]);
+});
+
+test('a run with a pack and no plan.md names plan.md missing', async () => {
+  const body = await fetchMap({}, (_log, sb) => {
+    writeRunFiles(sb, { pack: packJson([{ ac: 1, text: 'Message when a filter is empty' }]) });
+  });
+  expect(body.gaps).toEqual(['plan.md missing']);
+  expect(body.ac_map).toEqual([]);
+});
+
+test('a run with a plan and no pack.json names pack.json missing', async () => {
+  const body = await fetchMap({}, (_log, sb) => {
+    writeRunFiles(sb, { plan: PLAN_ONE });
+  });
+  expect(body.gaps).toEqual(['pack.json missing']);
+  expect(body.ac_map).toEqual([]);
 });

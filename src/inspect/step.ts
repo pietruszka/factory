@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { readContextPack } from '../plan/context-pack.js';
-import { acCheckText, validatePlan } from '../plan/contract.js';
+import { acCheckText, validatePlan, type AcCheck } from '../plan/contract.js';
 import { FactoryError } from '../platform/errors.js';
 import { isSlug, runFolderPath } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
@@ -26,6 +26,9 @@ interface PlanRow {
 interface PlanSlice {
   rows: PlanRow[];
   gap: boolean;
+  gaps: string[];
+  /** Kept `ac_checks`, same order as `rows`. Empty when `gap` is true. `readStep` does not copy this. */
+  entries: AcCheck[];
 }
 
 interface StepFiles {
@@ -93,12 +96,15 @@ function folderOf(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | 
   }
 }
 
-function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string, folder: string): PlanSlice {
+export function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string, folder: string): PlanSlice {
   const markdown = readText(join(folder, 'plan.md'));
   const pack = readContextPack({ env, repo, ticket });
-  if (markdown === undefined || pack === undefined) return { rows: [], gap: true };
+  const gaps: string[] = [];
+  if (markdown === undefined) gaps.push('plan.md missing');
+  if (pack === undefined) gaps.push('pack.json missing');
+  if (markdown === undefined || pack === undefined) return { rows: [], gap: true, gaps, entries: [] };
   const verdict = validatePlan({ markdown, criteria: pack.criteria, protectedGlobs: pack.protectedGlobs });
-  if (!verdict.ok) return { rows: [], gap: true };
+  if (!verdict.ok) return { rows: [], gap: true, gaps: ['plan.md'], entries: [] };
   return {
     rows: verdict.plan.ac_checks.map((entry) => ({
       ac: entry.ac,
@@ -106,6 +112,8 @@ function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string, folder: st
       check: acCheckText(entry),
     })),
     gap: false,
+    gaps: [],
+    entries: verdict.plan.ac_checks,
   };
 }
 
