@@ -4,8 +4,8 @@ import type { DetailRun } from '../../hooks/use-run-detail';
 // shortcut: token, cost and badge display live in the run-list folder, move them when a third screen needs them
 import { compactTokens, splitCost, variant } from '../run-list/display';
 import {
-  badge, count, crumb, crumbLink, draft, figure, identity, identityKey, later, meta, metaItem, metaKey,
-  page, prLink, sub, summary, tab, tabOn, tabs, tile, tileLabel, tiles, title, titleRow,
+  badge, count, crumb, crumbLink, draft, figure, identity, identityKey, meta, metaItem, metaKey,
+  page, prLink, sub, summary, tab, tabButton, tabOn, tabs, tile, tileLabel, tiles, title, titleRow,
 } from './run-detail.css';
 
 const DASH = '\u2013';
@@ -14,7 +14,11 @@ function tokens(value: number | null): string {
   return value === null ? DASH : compactTokens(String(Math.trunc(value)));
 }
 
-export function Header({ run }: { run: DetailRun }) {
+export function Header({ run, tab: current, onTab }: {
+  run: DetailRun;
+  tab: 'timeline' | 'gates';
+  onTab: (tab: 'timeline' | 'gates') => void;
+}) {
   const cost = splitCost(run.totals.cost);
   const latest = run.approvals[run.approvals.length - 1];
   const planHash = run.status === 'awaiting_approval' ? latest?.plan_hash ?? null : null;
@@ -66,9 +70,9 @@ export function Header({ run }: { run: DetailRun }) {
         {planHash === null ? null : <span data-testid="run-detail.header.plan-hash">{planHash}</span>}
       </div>
       <div className={tabs}>
-        <span className={tabOn}>Timeline</span>
+        <button type="button" className={`${tabButton} ${current === 'timeline' ? tabOn : tab}`} onClick={() => onTab('timeline')}>Timeline</button>
         <span className={tab}>Steps <span className={count}>{run.steps.length}</span></span>
-        <span className={tab}>Gates & verifiers <span className={later}>later</span></span>
+        <button type="button" className={`${tabButton} ${current === 'gates' ? tabOn : tab}`} data-testid="run-detail.tabs.gates" onClick={() => onTab('gates')}>Gates & verifiers</button>
         <span className={tab} data-testid="run-detail.tabs.event-log">Event log</span>
       </div>
       <div className={tiles}>
