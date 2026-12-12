@@ -113,6 +113,7 @@ export const tabButton = style({
   background: 'none',
   font: 'inherit',
   cursor: 'pointer',
+  textDecoration: 'none',
 });
 
 export const tab = style({
