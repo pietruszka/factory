@@ -12,7 +12,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 | File | What it shows |
 | --- | --- |
-| `inspector.figcraft` | FigCraft source, 8 frames on one page. Open it in FigCraft. |
+| `inspector.figcraft` | FigCraft source, 9 frames on one page. Frame 09 sits under frame 05. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
@@ -23,6 +23,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `06-broken-events-gaps.png` | A run with gaps (FE-131): `steps.build.ended_at`, `events.4131.payload`, `events.4127.step`, a DB-vs-files mismatch and an expired prompt. The page stays up and names every gap. Not built yet (INS-11). |
 | `07-run-list-light.png` | The run list in the light theme. |
 | `08-status-tokens.png` | The approved status, check-state, lane, tier, cost-label and link tokens. |
+| `09-run-detail-event-log.png` | Run page at `/runs/:runId/events` (FAC-168): exactly three tabs (Timeline, Gates & verifiers, Event log; Event log active; no Steps tab), frame 02's header and tiles, then the Event log card. Count line `14 events · newest first`, the role/step/type filters, and a newest-first event table with one malformed-payload row shown as a gap. Liberties: the red row tint and `malformed` pill are a design proposal (the code prints the gap name as plain text); the URL bar shows a `#/` hash address while the shipped router uses path routes; it shows a passed run, not a live one. Placeholder data only (`example-frontend`, FE-123, `run-1`). |
 
 All frame PNGs are 1440 px wide at 1x. `00-overview.png` is 2760 × 1612.
 
