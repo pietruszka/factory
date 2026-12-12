@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { loadGlobalConfig } from '../config/load.js';
 import { openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.js';
 import { readListView, type ListView } from '../inspect/list-view.js';
+import { readGateEvidence } from '../inspect/gates.js';
 import { readEvents, readRun, readRunList } from '../inspect/read.js';
 import { readStep } from '../inspect/step.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
@@ -111,6 +112,7 @@ function listen(server: Server, port: number): Promise<number> {
 
 /** `factory inspect`: read-only page on 127.0.0.1. Never writes the event log. */
 const EMPTY_LIST: ListView = { schema_version: 1, runs: [], active: { count: 0 }, week: { count: 0, cost: '\u2013' } };
+const EMPTY_GATES = { schema_version: 1 as const, gates: [], verifiers: [], frozen_paths: [] };
 
 function packageVersion(): string {
   const parsed: unknown = JSON.parse(readFileSync(join(packageRoot(), 'package.json'), 'utf8'));
@@ -187,6 +189,18 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         }
         const since = z.string().optional().safeParse(req.query.since);
         res.json(readEvents({ reader, runId: id.data, since: since.success ? since.data : 'nope' }));
+      });
+      app.get('/api/runs/:id/gates', (req, res) => {
+        if (reader === undefined) {
+          res.json(EMPTY_GATES);
+          return;
+        }
+        const id = z.string().min(1).safeParse(req.params.id);
+        if (!id.success) {
+          res.json(EMPTY_GATES);
+          return;
+        }
+        res.json(readGateEvidence({ reader, runId: id.data }));
       });
       app.get('/api/runs/:id/steps/:step/:attempt', (req, res) => {
         if (reader === undefined) {
