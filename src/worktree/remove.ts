@@ -7,7 +7,7 @@ import { assertNotProtectedFolder } from '../platform/paths.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import type { WorktreeMode } from './create.js';
 import { refused } from '../platform/errors.js';
-import { runGit } from './git.js';
+import { runGit, worktreeOriginUrl } from './git.js';
 
 export interface RemoveWorktreeOptions {
   env: NodeJS.ProcessEnv;
@@ -36,8 +36,8 @@ function modeOnDisk(path: string): WorktreeMode {
 
 /** Standalone only: deletes the clone, after checking it is a clone of this work repo and not the repo itself. */
 function removeClone(env: NodeJS.ProcessEnv, repoPath: string, path: string): void {
-  const origin = runGit(env, path, ['config', '--get', 'remote.origin.url'], { profile: 'user' });
-  const isCloneOfRepo = origin.ok && resolveComparablePath(origin.stdout) === resolveComparablePath(repoPath);
+  const origin = worktreeOriginUrl(env, path);
+  const isCloneOfRepo = origin !== undefined && resolveComparablePath(origin) === resolveComparablePath(repoPath);
   const comparable = resolveComparablePath(path);
   if (!isCloneOfRepo || isWithinOrSamePath(comparable, resolveComparablePath(repoPath))) {
     throw removeFailed(`${path} is not a clone of ${repoPath}.`, path);

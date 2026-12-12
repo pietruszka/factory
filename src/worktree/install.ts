@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 
 import { loadConfig } from '../config/load.js';
+import type { Config } from '../config/schema.js';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
@@ -23,6 +24,8 @@ export interface InstallWorktreeOptions {
   /** The worktree root; the install command runs here. */
   path: string;
   run: CommandRunner;
+  /** When set, the install command comes from this config and `loadConfig` is not called. */
+  config?: Config;
 }
 
 function isDirectory(path: string): boolean {
@@ -72,7 +75,7 @@ export async function installWorktree(options: InstallWorktreeOptions): Promise<
     });
   }
 
-  const command = loadConfig({ env: options.env, repoPath: options.repoPath }).config.install;
+  const command = (options.config ?? loadConfig({ env: options.env, repoPath: options.repoPath }).config).install;
   const startedAt = deps.now();
   let exitCode: number | null = null;
   try {

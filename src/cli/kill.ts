@@ -10,7 +10,7 @@ import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { findOpenRun } from '../run-state/find-run.js';
-import { recordedWorktree } from '../worktree/recorded.js';
+import { openRecordedWorktree } from '../worktree/handle.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
 
@@ -43,7 +43,7 @@ export const killCommand: CommandDef = {
       const spawner = createPosixSpawner({ processTable, deps });
       const result = await killRun({ env, deps, log, reader, runId, spawner, processTable });
 
-      const worktree = recordedWorktree(reader, runId);
+      const worktree = openRecordedWorktree({ env, deps, log, reader }, runId)?.path;
       const runFolder = openRunFolder(env, { repo, ticket }).path;
       return {
         message: prependUpgradeWarnings(log.upgradeWarnings, [

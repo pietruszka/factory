@@ -9,7 +9,7 @@ Each run builds in its own checkout of the work repo, made from a pinned commit.
 
 | Function | What it does |
 | --- | --- |
-| `worktreePath(env, repo, ticket, runId)` | Pure: returns `<worktrees root>/<repo>/<ticket>/<runId>`. Creates nothing. Only `createWorktree` calls it. |
+| `worktreePath(env, repo, ticket, runId)` | Pure: returns `<worktrees root>/<repo>/<ticket>/<runId>`. Creates nothing. `openWorktree` and `createWorktree` call it. |
 | `assertCanStart({ reader, runId?, allowedPaths? })` | Refuses a third active run and overlapping allowed paths. Reads the event log only. |
 | `createWorktree({ env, deps, log, reader, runId, repo, ticket, repoPath, baseCommit, allowedPaths?, mode?, path? })` | Creates the worktree and appends `worktree_created`. This is the only place that builds the path. |
 | `recordedWorktree(reader, runId)` | The path on the run's latest `worktree_created`, or none when a later `worktree_removed` names that same path. |
@@ -21,7 +21,7 @@ Each run builds in its own checkout of the work repo, made from a pinned commit.
 
 `<worktrees root>/<repo>/<ticket>/<run-id>/`, for example `worktrees/example-frontend/FE-123/run_0001/` under the cache folder. The root comes from `resolveFactoryPaths` (see [Configuration](/reference/configuration)): `~/.cache/factory/worktrees` by default, or `$FACTORY_HOME/cache/worktrees` when `FACTORY_HOME` is set. D-39 is that cache root. It does not fix the folder to the ticket alone.
 
-Only `createWorktree` builds this path, through `worktreePath`. `resume`, `kill`, `abandon`, `revise`, `outcome`, the build step and the plan step after create read the path recorded on that run's `worktree_created` event (`src/worktree/recorded.ts`). A later `worktree_removed` for the same path drops it. A run created before this layout keeps the path already on its event, including `<worktrees root>/<repo>/<ticket>/`. A new run never reuses, replaces or removes an ended run's folder. `factory clean` removes it when the retention rule says so.
+`openWorktree` and `createWorktree` build this path, through `worktreePath`. `resume`, `kill`, `abandon`, `revise`, `outcome`, the build step and the plan step after create read the path recorded on that run's `worktree_created` event (`src/worktree/recorded.ts`). A later `worktree_removed` for the same path drops it. A run created before this layout keeps the path already on its event, including `<worktrees root>/<repo>/<ticket>/`. A new run never reuses, replaces or removes an ended run's folder. `factory clean` removes it when the retention rule says so.
 
 - `repo`, `ticket` and `runId` are slugs, the same rule as the [run folder](/reference/run-folder): `^[A-Za-z0-9._-]+$`, not `.` or `..`. A slash or `..` is refused as `worktree_invalid`.
 - A path at or inside `<HOME>/Documents`, `<HOME>/Desktop` or `<HOME>/Downloads` is refused as `protected_folder`. This covers the computed path and a `path` the caller passes.

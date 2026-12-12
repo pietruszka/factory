@@ -20,9 +20,8 @@ import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
 import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, transition } from '../run-state/transition.js';
-import { worktreeDiff } from '../worktree/diff.js';
-import { installWorktree, type CommandRunner } from '../worktree/install.js';
-import { requireRecordedWorktree } from '../worktree/recorded.js';
+import { openWorktreeAt, requireWorktree } from '../worktree/handle.js';
+import { type CommandRunner } from '../worktree/install.js';
 import { assertCanStart } from '../worktree/start.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
@@ -88,7 +87,10 @@ function saveEvidence(options: RunBuildOptions, worktree: string, tempDir: strin
       env,
       repo,
       ticket,
-      diff: worktreeDiff({ env, worktree, baseCommit, indexPath: join(tempDir, 'evidence.index') }),
+      diff: openWorktreeAt({ env, deps, log, reader, runId }, worktree).diff({
+        baseCommit,
+        indexPath: join(tempDir, 'evidence.index'),
+      }),
     });
   } catch (error) {
     const cause = error instanceof Error ? error.message : String(error);
@@ -221,7 +223,7 @@ function loadApproved(options: RunBuildOptions): LoadedPlan {
       writeScope: options.writeScope,
       cost: options.cost,
     }),
-    worktree: requireRecordedWorktree(options.reader, runId, ticket),
+    worktree: requireWorktree({ env, deps, log, reader: options.reader, config }, runId, ticket).path,
   };
 }
 
@@ -387,18 +389,10 @@ async function runTail(
 export async function runBuild(options: RunBuildOptions): Promise<OpenedPullRequest> {
   const { env, deps, log, reader, repo, ticket, runId } = options;
   const loaded = loadApproved(options);
+  const tree = requireWorktree({ env, deps, log, reader, config: options.config }, runId, ticket);
   assertCanStart({ reader, runId, allowedPaths: loaded.allowedPaths });
   if (!alreadyInstalled(reader, runId, loaded.worktree)) {
-    await installWorktree({
-      env,
-      deps,
-      log,
-      reader,
-      runId,
-      repoPath: options.checkout,
-      path: loaded.worktree,
-      run: options.installRun,
-    });
+    await tree.install({ repoPath: options.checkout, run: options.installRun });
   }
   await rerunWriteTests(options, loaded);
   const frozen = await runFrozenTests({

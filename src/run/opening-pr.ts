@@ -14,6 +14,7 @@ import { readTicketSnapshot } from '../run-folder/intake.js';
 import { writeReport } from '../run-folder/report.js';
 import { transition } from '../run-state/transition.js';
 import { runGit } from '../worktree/git.js';
+import { openWorktreeAt } from '../worktree/handle.js';
 
 interface OpenedPullRequestData {
   run_id: string;
@@ -170,10 +171,11 @@ export async function runOpeningPr(options: RunOpeningPrOptions): Promise<Opened
     stop('pr_commit_failed', `Ticket ${ticket} has an empty summary, so nothing was committed and branch ${branch} was not pushed.`, 'commit');
   }
 
-  const added = runGit(env, worktree, ['add', '-A'], { profile: 'user' });
-  if (!added.ok) stop('pr_commit_failed', `git add failed for ${ticket} on ${branch}: ${added.stderr}`, 'commit');
-  const committed = runGit(env, worktree, ['commit', '-m', `feat(${ticket}): ${summary}`], { profile: 'user' });
-  if (!committed.ok) stop('pr_commit_failed', `git commit failed for ${ticket} on ${branch}: ${committed.stderr}`, 'commit');
+  const committed = openWorktreeAt({ env, deps, log, reader, runId }, worktree).commitAll(`feat(${ticket}): ${summary}`);
+  if (!committed.ok) {
+    const command = committed.step === 'add' ? 'git add' : 'git commit';
+    stop('pr_commit_failed', `${command} failed for ${ticket} on ${branch}: ${committed.stderr}`, 'commit');
+  }
 
   const origin = runGit(env, options.checkout, ['remote', 'get-url', 'origin'], { profile: 'user' });
   if (!origin.ok || origin.stdout === '') {

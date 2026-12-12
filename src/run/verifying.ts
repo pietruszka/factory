@@ -21,7 +21,7 @@ import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
 import { acCheck, latestGatesTestOk, planConformance } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
-import { worktreeChangedPaths } from '../worktree/diff.js';
+import { openWorktreeAt } from '../worktree/handle.js';
 import { checkAfter, markBefore, type ScopedAttempt } from '../write-scope/enforce.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
@@ -234,7 +234,7 @@ function store(
 /** One pass of both verifiers under role `verifier`, which may change nothing. */
 function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefined {
   const { options, context, frozenFiles, baseCommit } = shared;
-  const { env, reader, runId, ticket, worktree, writeScope } = options;
+  const { env, deps, log, reader, runId, ticket, worktree, writeScope } = options;
   const scoped: ScopedAttempt = {
     context,
     runId,
@@ -245,7 +245,10 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
     attempt: 1,
   };
   const mark = markBefore(scoped);
-  const changedPaths = worktreeChangedPaths({ env, worktree, baseCommit, indexPath: join(writeScope.tempDir, 'verify.index') });
+  const changedPaths = openWorktreeAt({ env, deps, log, reader, runId }, worktree).changedPaths({
+    baseCommit,
+    indexPath: join(writeScope.tempDir, 'verify.index'),
+  });
   const planStarted = options.deps.toIso(options.deps.now());
   const conformance = store(
     shared,
