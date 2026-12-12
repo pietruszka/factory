@@ -106,6 +106,15 @@ export const tabs = style({
   borderBottom: `1px solid ${vars.color.border}`,
 });
 
+export const tabButton = style({
+  margin: 0,
+  padding: 0,
+  border: 'none',
+  background: 'none',
+  font: 'inherit',
+  cursor: 'pointer',
+});
+
 export const tab = style({
   display: 'inline-flex',
   alignItems: 'center',
@@ -134,18 +143,6 @@ export const count = style({
   color: vars.color.muted,
   fontFamily: vars.font.mono,
   fontSize: '11px',
-});
-
-export const later = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  height: '18px',
-  padding: '0 6px',
-  borderRadius: vars.radius.badge,
-  border: `1px dashed ${vars.color.borderStrong}`,
-  color: vars.color.muted,
-  fontFamily: vars.font.mono,
-  fontSize: '10.5px',
 });
 
 export const tiles = style({

@@ -18,7 +18,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
 | `02-run-detail-timeline.png` | Run detail (FE-145), one stacked page: header and six tiles, then the timeline, then the Steps table. No Timeline / Steps tabs. Bars are worker steps; router, gates and verifiers are point markers. The header equals the Σ row. |
 | `03-step-detail.png` | Step detail (FE-145 `fix-1`): request and exact prompt (`prompts/fix-1.md`), outputs, plan slice, time, cost, token split, context window, worker process, identifiers. The step page is FAC-109. The steps-table link and an omitted attempt are FAC-113. The rest of the frame is not a filed AC. |
-| `04-gate-evidence-mockup-check.png` | Gate evidence (FE-147, gate round 3) on the `Gates & verifiers` run tab: gates with command, exit code, check row and log path; verifiers with check rows; a failed check and `inspected_nothing` as different states; the AC-to-test map. The mockup-vs-UI panel is muted and tagged **later** (FR-25, M4). Not built yet (INS-8). |
+| `04-gate-evidence-mockup-check.png` | Gate evidence (FE-147, gate round 3) on the `Gates & verifiers` run tab: gates with command, exit code, check row and log path; verifiers with check rows; a failed check and `inspected_nothing` as different states; the AC-to-test map. The tables and the two states are built (FAC-111). Round chips, the duration column, and the mockup-vs-UI panel stay later (FR-25, M4). |
 | `05-live-run.png` | Live run (FE-148): the same page as 02 while a step runs, with the FAC-108 process row, an open bar for the running step and the event log. Live chip, cap lines and the `now` line are tagged **later**. |
 | `06-broken-events-gaps.png` | A run with gaps (FE-131): `steps.build.ended_at`, `events.4131.payload`, `events.4127.step`, a DB-vs-files mismatch and an expired prompt. The page stays up and names every gap. Not built yet (INS-11). |
 | `07-run-list-light.png` | The run list in the light theme. |
@@ -49,7 +49,7 @@ The muted dashed **`later`** tag marks a part of a frame that no filed acceptanc
    - `budget`, `timeout`, `cost_missing`, `cannot_reproduce`, `config_drift`: amber.
    - `refused`, `killed`, `interrupted`: neutral.
    - Step statuses: `pending` neutral, `running` cyan, `done` green, `failed` red.
-   - **Proposed:** check states `pass` green, `fail` red, `inspected_nothing` amber. `inspected_nothing` is its own state, never shown as a failed check (FAC-111).
+   - Check states (FAC-111): `pass` green, `failed check` red, `inspected_nothing` amber. `inspected_nothing` is its own state.
 2. **Timeline:** agent steps (planner, builder, reviewer) are cyan-tinted bars. A bar shows the step id, the model (builder and reviewer only), the purpose and the duration; the context line and `used / window` appear only when the step has a context window. Router, gates and verifiers are **point markers**, one per `route`, `gate`, `verifier` and `draft_pr` event, with no duration (FAC-135). Failures are red. Bars are not coloured per role. `preflight` is not drawn. A running step is an open bar that ends at the latest stored time. Dense marker clusters list their labels stacked next to the cluster (**Proposed**: the merged page does not stack them yet).
 3. **Approval wait:** a violet band that takes a fixed **12% share of the axis** (FAC-135; 12% was a Proposed answer the owner accepted). The band reads `awaiting approval` and the wait (`4m 12s`); the timeline heading says `axis compressed`. While a run is still `awaiting_approval` the band is open and shows no time.
 4. **Violet** means human or compare only: the approval wait, approval rows, the approver, and mockup diff regions. T2 tiers use amber.
@@ -60,7 +60,7 @@ The muted dashed **`later`** tag marks a part of a frame that no filed acceptanc
    - `/runs?flow=<flow|all>&status=<status|all>`, the run list;
    - `/runs/<run_id>`, the run page. An unknown id shows `run not found`;
    - `/runs/<run_id>/steps/<step>/<attempt>`, and `/runs/<run_id>/steps/<step>` where a missing attempt is the latest (FAC-113);
-   - **Proposed:** the gate round on the `Gates & verifiers` run tab (frame 04, not built).
+   - **Proposed:** gate-round chips and `?tab=gates&round=` on frame 04. The tab itself is a button on `/runs/<run_id>` (FAC-111).
 9. **Lanes:** six lanes (router, planner, builder, gates, verifiers, reviewer). The run-list strip labels them `router`, `planner`, `builder`, `gates`, `verify`, `review`, and each bar is `pending`, `running`, `done` or `failed`. A vision judge on verifiers is M4; `laneOf` has no vision-judge rule yet (D11).
 10. **Cost labels:** cost is always labelled `reported` or `est.` (or `reported + est.`). A run cost with an unpriced usage event gets `≥` (`≥ $3.12 reported`). No recorded cost is `–`, never `$0.00`. The run-detail cost tile shows `$X reported + $Y est.` only when both sources exist. Tokens never get `≥`.
 11. **Flow F:** on the run list the card title is the PR (`PR #213`, `titleOf`) and the ticket goes on the start line. The run detail header shows the ticket.
@@ -121,9 +121,9 @@ Type, sizes and radii:
 
 The event log under the steps table follows the table on frame 05: role chips, step and type filters, follow newest, and a one-line detail from the payload. The process strip is part of the built page. The live chip, the cap lines, and the `now` line stay later.
 
-**Not built yet** (the frames are the target for these stories): 04 gate evidence (INS-8), 06 gaps (INS-11). The 03 deep link is FAC-113. The rest of frame 03 has no filed AC.
+**Not built yet** (the frames are the target for these stories): 06 gaps (INS-11). The 03 deep link is FAC-113. The rest of frame 03 has no filed AC.
 
-**Later** (tagged in the frames, no filed AC): the `Gates & verifiers` and `Event log` run tabs before INS-8 and INS-9; on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the mockup-vs-UI panel and verifier (FR-25, M4).
+**Later** (tagged in the frames, no filed AC): the `Event log` run tab before INS-9; on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the round chips, the duration column, and the mockup-vs-UI panel (FR-25, M4).
 
 ## Real data vs sample data
 
