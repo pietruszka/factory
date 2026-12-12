@@ -10,7 +10,8 @@ import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
-import { existingRunFolder, writeSecureFile } from './files.js';
+import { writeSecureFile } from './files.js';
+import { openRunFolder } from './folder.js';
 import { runFolderInvalid } from './path.js';
 
 export interface WriteReportOptions {
@@ -271,7 +272,7 @@ export function writeReport(options: WriteReportOptions): string {
   const { env, log, runId, worktreePath } = options;
   assertWorktreeUnderCache(env, worktreePath);
   const run = readRun(log, runId);
-  const folder = existingRunFolder(env, String(run.repo), String(run.ticket));
+  const folder = openRunFolder(env, { repo: String(run.repo), ticket: String(run.ticket) }).require();
   const path = join(folder, REPORT_FILE);
   writeSecureFile(path, renderReport(run, String(run.flow), folder, worktreePath, log, runId));
   return path;

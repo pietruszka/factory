@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 
 import { collectSecretValues, redactText } from '../redaction/redact.js';
-import { existingRunFolder, writeSecureFile } from './files.js';
+import { openRunFolder } from './folder.js';
+import { writeSecureFile } from './files.js';
 import { assertSlug } from './path.js';
 
 /** Attempt 1 keeps the step id. A later attempt adds `-<n>` so the earlier file stays. */
@@ -26,7 +27,7 @@ export interface SavePromptOptions {
 export function savePrompt(options: SavePromptOptions): string {
   const { env, repo, ticket, step, prompt, extraSecrets } = options;
   assertSlug('step', step);
-  const path = join(existingRunFolder(env, repo, ticket), 'prompts', `${step}.md`);
+  const path = join(openRunFolder(env, { repo, ticket }).require(), 'prompts', `${step}.md`);
   writeSecureFile(path, redactText(prompt, collectSecretValues(env, extraSecrets)));
   return path;
 }

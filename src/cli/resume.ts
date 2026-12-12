@@ -16,7 +16,7 @@ import { createPosixSpawner } from '../ports/spawner.js';
 import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
 import { continueRun } from '../run/build.js';
 import { resumeRun, runNotFound, type ResumeRunOptions } from '../resume/resume-run.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { findLatestRun } from '../run-state/find-run.js';
 import { recordedWorktree } from '../worktree/recorded.js';
 import type { CommandRunner } from '../worktree/install.js';
@@ -179,7 +179,7 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
         const outcome = await resumeRun({ ...shared, stages: options.stages });
 
         const worktree = recordedWorktree(reader, outcome.runId) ?? '';
-        const runFolder = runFolderPath(env, repo, ticket);
+        const runFolder = openRunFolder(env, { repo, ticket }).path;
         const commandResult = {
           message: prependUpgradeWarnings(log.upgradeWarnings, [
             `Resumed ${ticket} (run ${outcome.runId}) from ${outcome.previousStatus}; it is now ${outcome.status}.`,

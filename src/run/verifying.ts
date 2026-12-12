@@ -13,7 +13,7 @@ import { judgeGate, runGate, type GateName, type GateRunner } from '../gates/gat
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal, refused } from '../platform/errors.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
-import { existingRunFolder } from '../run-folder/files.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { writeReport } from '../run-folder/report.js';
 import type { RunStateContext } from '../run-state/context.js';
 import { enterLoop } from '../run-state/loops.js';
@@ -142,7 +142,9 @@ function invalidRecord(ticket: string): never {
 
 /** The files `write_tests` froze. No record means a plan with no test check. */
 function readFrozenFiles(options: VerifyBase): HashedFile[] {
-  const path = join(existingRunFolder(options.env, options.repo, options.ticket), 'frozen-tests.json');
+  const opened = openRunFolder(options.env, { repo: options.repo, ticket: options.ticket });
+  opened.require();
+  const path = opened.frozenTests.path;
   if (!existsSync(path)) return [];
   let parsed: unknown;
   try {

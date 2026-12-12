@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
+import { openRunFolder } from './folder.js';
 import { writeSecureFile } from './files.js';
-import { runFolderPath } from './path.js';
 
 /** What the pipeline records about itself in the run folder's `plan.md`. */
 interface PlanProgress {
@@ -21,7 +20,6 @@ export interface WriteProgressOptions {
 
 const BEGIN = '<!-- factory:progress:begin -->';
 const END = '<!-- factory:progress:end -->';
-const PLAN_FILE = 'plan.md';
 
 /** The section, including both markers, with no newline after the end marker. */
 function renderSection({ currentStep, doneSteps, lastResult }: PlanProgress): string {
@@ -57,7 +55,7 @@ export function approvalHash(markdown: string): string {
  * the file as it was. A missing `plan.md` is created holding only the section.
  */
 export function writeProgress({ env, repo, ticket, progress }: WriteProgressOptions): void {
-  const path = join(runFolderPath(env, repo, ticket), PLAN_FILE);
+  const path = openRunFolder(env, { repo, ticket }).plan.path;
   const plan = approvedContent(existsSync(path) ? readFileSync(path, 'utf8') : '');
   const section = renderSection(progress);
   writeSecureFile(path, plan === '' ? section : `${plan}\n${section}`);

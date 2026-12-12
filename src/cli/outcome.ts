@@ -8,7 +8,7 @@ import { jsonText } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import { writeReport } from '../run-folder/report.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { findLatestRun } from '../run-state/find-run.js';
 import { PHASES } from '../run-state/transition.js';
 import { recordedWorktree } from '../worktree/recorded.js';
@@ -127,7 +127,7 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
           if (reason !== undefined) input.reason = reason;
           if (note !== undefined) input.note = note;
           log.appendOutcome(input);
-          const hasFolder = existsSync(runFolderPath(env, repo, ticket));
+          const hasFolder = existsSync(openRunFolder(env, { repo, ticket }).path);
           const worktree = recordedWorktree(reader, run.runId);
           if (hasFolder && worktree !== undefined) {
             writeReport({ env, log: reader, runId: run.runId, worktreePath: worktree });

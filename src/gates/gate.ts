@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
-import { existingRunFolder, writeSecureFile } from '../run-folder/files.js';
+import { writeSecureFile } from '../run-folder/files.js';
+import { openRunFolder } from '../run-folder/folder.js';
 
 export type GateName = 'lint' | 'typecheck' | 'test' | 'build' | 'e2e';
 
@@ -80,7 +81,7 @@ export async function runGate(options: RunGateOptions): Promise<GateResult> {
     )[0]?.n ?? 0,
   );
   const logPath = `evidence/gates/${gate}-${prior + 1}.log`;
-  writeSecureFile(join(existingRunFolder(env, repo, ticket), logPath), output);
+  writeSecureFile(join(openRunFolder(env, { repo, ticket }).require(), logPath), output);
   const { id } = log.appendEvent({
     run_id: runId,
     type: 'gate',

@@ -2,7 +2,7 @@ import { readPayload } from '../event-log/payloads.js';
 import { NON_RESUMABLE_RUN_STATUSES, PHASES } from '../event-log/schema.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { canPassFromReport } from '../run-folder/report.js';
 import { isoNow, readRun, type RunStateContext, type RunStatus } from './context.js';
 
@@ -138,7 +138,7 @@ export function transition(context: RunStateContext, runId: string, to: RunStatu
     throw illegal(runId, run.status, to, targets);
   }
   if (to === 'passed') {
-    const folder = runFolderPath(context.env, run.repo, run.ticket);
+    const folder = openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).path;
     if (!canPassFromReport(folder)) {
       throw cannotPass(runId, folder);
     }

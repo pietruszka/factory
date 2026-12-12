@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
@@ -8,8 +7,8 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
 import { FactoryError } from '../platform/errors.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { approvalHash } from '../run-folder/progress.js';
-import { runFolderPath } from '../run-folder/path.js';
 import { planOf } from './step.js';
 
 interface CheckJson {
@@ -108,7 +107,7 @@ function textCell(value: SQLOutputValue | undefined): string | null {
 function folderOf(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | null): string | undefined {
   if (repo === null || ticket === null) return undefined;
   try {
-    return runFolderPath(env, repo, ticket);
+    return openRunFolder(env, { repo, ticket }).path;
   } catch (error) {
     if (error instanceof FactoryError) return undefined;
     throw error;
@@ -189,9 +188,9 @@ function acMapOf(
   if (repo === null || ticket === null || folder === undefined) {
     return { ac_map: [], gaps: ['plan.md missing', 'pack.json missing'] };
   }
-  const slice = planOf(env, repo, ticket, folder);
+  const slice = planOf(env, repo, ticket);
   if (slice.gap) return { ac_map: [], gaps: slice.gaps };
-  const paired = hashMatches(reader, runId, readFileSync(join(folder, 'plan.md'), 'utf8'));
+  const paired = hashMatches(reader, runId, readFileSync(openRunFolder(env, { repo, ticket }).plan.path, 'utf8'));
   return {
     ac_map: slice.rows.map((row, index) => pairedItem(row, slice.entries[index], paired, reached, checks)),
     gaps: paired ? [] : ['hash mismatch'],

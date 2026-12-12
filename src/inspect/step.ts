@@ -9,7 +9,8 @@ import { readPayload } from '../event-log/payloads.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { acCheckText, validatePlan, type AcCheck } from '../plan/contract.js';
 import { FactoryError } from '../platform/errors.js';
-import { isSlug, runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
+import { isSlug } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
 
 const ATTEMPT = /^[1-9]\d*$/;
@@ -89,15 +90,15 @@ function readText(path: string): string | undefined {
 function folderOf(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | null): string | undefined {
   if (repo === null || ticket === null) return undefined;
   try {
-    return runFolderPath(env, repo, ticket);
+    return openRunFolder(env, { repo, ticket }).path;
   } catch (error) {
     if (error instanceof FactoryError) return undefined;
     throw error;
   }
 }
 
-export function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string, folder: string): PlanSlice {
-  const markdown = readText(join(folder, 'plan.md'));
+export function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string): PlanSlice {
+  const markdown = openRunFolder(env, { repo, ticket }).plan.read();
   const pack = readContextPack({ env, repo, ticket });
   const gaps: string[] = [];
   if (markdown === undefined) gaps.push('plan.md missing');
@@ -160,9 +161,9 @@ export function readStep(options: {
     const saved = readText(join(folder, 'prompts', `${stem}.md`));
     if (saved === undefined) gaps.push(promptGap(endedAt, nowMs, cleanedPaths(reader, runId), stem));
     else prompt = saved;
-    const line = readText(join(folder, 'evidence', 'diff.patch'))?.split('\n')[0];
+    const line = readText(openRunFolder(env, { repo, ticket }).diff.path)?.split('\n')[0];
     diff = line === undefined || line === '' ? null : line;
-    const slice = planOf(env, repo, ticket, folder);
+    const slice = planOf(env, repo, ticket);
     plan = slice.rows;
     if (slice.gap) gaps.push('plan.md');
   } else {

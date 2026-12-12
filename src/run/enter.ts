@@ -24,7 +24,7 @@ import type { TicketSource } from '../ports/ticket-source.js';
 import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
 import { assertTicketUnchanged, changedTicketFields, intakeTicket, readTicketSnapshot } from '../run-folder/intake.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { assertApprovalCurrent } from '../run-state/approval.js';
 import type { RunStateContext } from '../run-state/context.js';
 import { findLatestRun, type FoundRun } from '../run-state/find-run.js';
@@ -228,7 +228,7 @@ async function planTicket(options: EnterTicketOptions) {
           ticket,
           repo,
           status: outcome.status,
-          run_folder: runFolderPath(env, repo, ticket),
+          run_folder: openRunFolder(env, { repo, ticket }).path,
           approvable: questions.length === 0,
           open_questions: questions,
         },

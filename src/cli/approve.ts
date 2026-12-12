@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
@@ -9,7 +8,7 @@ import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import { validatePlan } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
-import { runFolderPath } from '../run-folder/path.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { approvalIsCurrent, recordApproval } from '../run-state/approval.js';
 import { findOpenRun } from '../run-state/find-run.js';
@@ -77,7 +76,8 @@ export function openTicketRun({ command, ticket: rawTicket, cwd, packageVersion,
         nextCommand: `factory status ${ticket}`,
       });
     }
-    const planPath = join(runFolderPath(env, repo, ticket), 'plan.md');
+    const folder = openRunFolder(env, { repo, ticket });
+    const planPath = folder.plan.path;
     if (!existsSync(planPath)) {
       throw refused({
         code: 'plan_missing',
@@ -92,7 +92,7 @@ export function openTicketRun({ command, ticket: rawTicket, cwd, packageVersion,
       throw refused({
         code: 'pack_missing',
         message: `Run ${runId} has no readable context pack, so the plan cannot be checked.`,
-        where: join(runFolderPath(env, repo, ticket), 'context', 'pack.json'),
+        where: folder.pack.path,
         next: `Run \`factory plan ${ticket}\` again.`,
         nextCommand: `factory plan ${ticket}`,
       });
