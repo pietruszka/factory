@@ -22,7 +22,7 @@ import { transition } from '../run-state/transition.js';
 import { acCheck, latestGatesTestOk, planConformance } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import { openWorktreeAt } from '../worktree/handle.js';
-import { checkAfter, markBefore, type ScopedAttempt } from '../write-scope/enforce.js';
+import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
 
@@ -235,40 +235,34 @@ function store(
 function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefined {
   const { options, context, frozenFiles, baseCommit } = shared;
   const { env, deps, log, reader, runId, ticket, worktree, writeScope } = options;
-  const scoped: ScopedAttempt = {
-    context,
-    runId,
-    writeScope,
-    cwd: worktree,
-    role: 'verifier',
-    stepId,
-    attempt: 1,
-  };
-  const mark = markBefore(scoped);
-  const changedPaths = openWorktreeAt({ env, deps, log, reader, runId }, worktree).changedPaths({
-    baseCommit,
-    indexPath: join(writeScope.tempDir, 'verify.index'),
+  const scope = openWriteScope({ context, runId }, writeScope);
+  const outcome = scope.guard({ role: 'verifier', stepId, attempt: 1, cwd: worktree }, () => {
+    const changedPaths = openWorktreeAt({ env, deps, log, reader, runId }, worktree).changedPaths({
+      baseCommit,
+      indexPath: scope.tempFile('verify.index'),
+    });
+    const planStarted = options.deps.toIso(options.deps.now());
+    const conformance = store(
+      shared,
+      'plan_conformance',
+      planConformance({ changedPaths, allowedPaths: options.allowedPaths, denyPaths: options.denyPaths, frozenPaths: frozenFiles.map((file) => file.path) }),
+      planStarted,
+    );
+    const acStarted = options.deps.toIso(options.deps.now());
+    const criteria = store(
+      shared,
+      'ac_check',
+      acCheck({
+        checks: options.checks,
+        frozenFiles,
+        presentFiles: presentFiles(worktree, options.checks),
+        gatesTestPassed: latestGatesTestOk(reader, runId),
+      }),
+      acStarted,
+    );
+    return { conformance, criteria };
   });
-  const planStarted = options.deps.toIso(options.deps.now());
-  const conformance = store(
-    shared,
-    'plan_conformance',
-    planConformance({ changedPaths, allowedPaths: options.allowedPaths, denyPaths: options.denyPaths, frozenPaths: frozenFiles.map((file) => file.path) }),
-    planStarted,
-  );
-  const acStarted = options.deps.toIso(options.deps.now());
-  const criteria = store(
-    shared,
-    'ac_check',
-    acCheck({
-      checks: options.checks,
-      frozenFiles,
-      presentFiles: presentFiles(worktree, options.checks),
-      gatesTestPassed: latestGatesTestOk(reader, runId),
-    }),
-    acStarted,
-  );
-  if (checkAfter(scoped, mark)) {
+  if (outcome.breach) {
     transition(context, runId, 'breach');
     throw new FactoryError({
       code: 'verify_breach',
@@ -279,7 +273,7 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
       exitCode: EXIT_CODES.breach,
     });
   }
-  return failureOf([conformance, criteria].filter((verified) => !verified.ok));
+  return failureOf([outcome.result.conformance, outcome.result.criteria].filter((verified) => !verified.ok));
 }
 
 /** Every configured gate again, from lint, without moving the phase. The first failure is the round's failure. */
