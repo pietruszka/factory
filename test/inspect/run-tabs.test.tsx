@@ -76,6 +76,8 @@ const GATES = {
   }],
   verifiers: [],
   frozen_paths: [],
+  ac_map: [],
+  gaps: [],
 };
 
 afterEach(() => {

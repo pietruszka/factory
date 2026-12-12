@@ -3,68 +3,44 @@ import { acCol, cell, criterion, criterionCol, evidence, foot, head, heading, ma
 
 const DASH = '\u2013';
 
-interface MapRow {
-  key: string;
-  ac: string;
-  acId: string | null;
-  check: string;
-  checkId: string | null;
-  result: string;
-  tone: 'ok' | 'err' | 'warn';
-}
-
-function acLabel(item: string): string {
-  const match = /^ac-(\d+)$/.exec(item);
-  return match === null ? item : `AC-${match[1]}`;
-}
-
-function judged(ok: boolean): Pick<MapRow, 'result' | 'tone'> {
-  return ok ? { result: 'pass', tone: 'ok' } : { result: 'failed check', tone: 'err' };
-}
-
-function rowsOf(verifiers: GateResponse['verifiers'], frozen: readonly string[]): MapRow[] {
-  const checks = verifiers.filter((verifier) => verifier.verifier === 'ac_check').flatMap((verifier) => verifier.checks);
-  const byItem = new Map(checks.map((check) => [check.item, check]));
-  const seen = new Set<string>();
-  const rows: MapRow[] = [];
-  for (const path of frozen) {
-    if (seen.has(path)) continue;
-    seen.add(path);
-    const check = byItem.get(path);
-    rows.push({
-      key: path,
-      ac: DASH,
-      acId: null,
-      check: path,
-      checkId: `gate-evidence.map.${path}`,
-      ...(check === undefined ? { result: 'no row', tone: 'warn' as const } : judged(check.ok)),
-    });
+function latestCount(verifiers: GateResponse['verifiers']): number {
+  for (let index = verifiers.length - 1; index >= 0; index -= 1) {
+    const verifier = verifiers[index];
+    if (verifier !== undefined && verifier.verifier === 'ac_check') return verifier.checks.length;
   }
-  for (const check of checks) {
-    if (seen.has(check.item)) continue;
-    seen.add(check.item);
-    rows.push({
-      key: check.item,
-      ac: acLabel(check.item),
-      acId: `gate-evidence.map.${check.item}`,
-      check: check.note ?? DASH,
-      checkId: null,
-      ...judged(check.ok),
-    });
-  }
-  return rows;
+  return 0;
 }
 
-export function AcMap({ verifiers, frozen }: { verifiers: GateResponse['verifiers']; frozen: readonly string[] }) {
-  const acRows = verifiers.reduce((sum, verifier) => (
-    verifier.verifier === 'ac_check' ? sum + verifier.checks.length : sum
-  ), 0);
+function toneOf(result: GateResponse['ac_map'][number]['result']): 'ok' | 'err' | 'warn' {
+  if (result === 'pass') return 'ok';
+  if (result === 'fail') return 'err';
+  return 'warn';
+}
+
+function checkText(row: GateResponse['ac_map'][number]): string {
+  if (row.path !== null) return row.path;
+  if (row.manual) return 'manual';
+  return DASH;
+}
+
+export function AcMap({
+  acMap,
+  gaps,
+  verifiers,
+  frozen,
+}: {
+  acMap: GateResponse['ac_map'];
+  gaps: readonly string[];
+  verifiers: GateResponse['verifiers'];
+  frozen: readonly string[];
+}) {
   return (
     <section className={section}>
       <div className={sectionHead}>
         <h2 className={heading}>AC-to-test map</h2>
         <p className={note}>ac_check rows · frozen_tests paths</p>
       </div>
+      {gaps.map((gap) => <p key={gap} className={note} data-testid="gate-evidence.map.gap">{gap}</p>)}
       <div className={tableWrap}>
         <table className={table}>
           <colgroup>
@@ -82,24 +58,28 @@ export function AcMap({ verifiers, frozen }: { verifiers: GateResponse['verifier
             </tr>
           </thead>
           <tbody>
-            {rowsOf(verifiers, frozen).map((row) => (
-              <tr key={row.key}>
-                <td className={cell} data-testid={row.acId ?? undefined}>{row.ac}</td>
-                {/* shortcut: plan criterion text is not on the gate payload, show it when the payload has it */}
-                <td className={`${cell} ${criterion}`}>{DASH}</td>
-                <td className={cell}>
-                  <span className={row.check.includes('/') ? evidence : undefined} data-testid={row.checkId ?? undefined}>{row.check}</span>
-                </td>
-                <td className={cell}>
-                  <span className={mapResult} data-tone={row.tone}>{row.result}</span>
-                </td>
-              </tr>
-            ))}
+            {acMap.map((row) => {
+              const id = `gate-evidence.map.ac-${row.ac}`;
+              return (
+                <tr key={row.ac}>
+                  <td className={cell} data-testid={id}>{`AC-${row.ac}`}</td>
+                  <td className={`${cell} ${criterion}`} data-testid={`${id}.text`}>{row.text}</td>
+                  <td className={cell}>
+                    <span className={row.path !== null ? evidence : undefined} data-testid={`${id}.check`}>{checkText(row)}</span>
+                  </td>
+                  <td className={cell}>
+                    <span className={mapResult} data-tone={toneOf(row.result)} data-testid={`${id}.result`}>{row.result}</span>
+                    {row.note === null ? null : ' '}
+                    {row.note === null ? null : <span data-testid={`${id}.note`}>{row.note}</span>}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
           <tfoot>
             <tr>
               <td className={`${cell} ${foot}`} />
-              <td className={`${cell} ${criterion} ${foot}`} colSpan={3}>{acRows} ac_check rows · {frozen.length} frozen tests</td>
+              <td className={`${cell} ${criterion} ${foot}`} colSpan={3} data-testid="gate-evidence.map.footer">{latestCount(verifiers)} ac_check rows · {frozen.length} frozen tests</td>
             </tr>
           </tfoot>
         </table>

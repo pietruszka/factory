@@ -10,6 +10,16 @@ const checkSchema = z.object({
   note: z.string().nullable(),
 });
 
+const acMapSchema = z.object({
+  ac: z.number().int(),
+  text: z.string(),
+  check: z.string().nullable(),
+  path: z.string().nullable(),
+  manual: z.boolean(),
+  result: z.enum(['pass', 'fail', 'manual', 'no row', 'not run yet']),
+  note: z.string().nullable(),
+});
+
 const gateSchema = z.object({
   schema_version: z.literal(1),
   gates: z.array(z.object({
@@ -27,6 +37,8 @@ const gateSchema = z.object({
     checks: z.array(checkSchema),
   })),
   frozen_paths: z.array(z.string()),
+  ac_map: z.array(acMapSchema),
+  gaps: z.array(z.string()),
 });
 
 export type GateResponse = z.infer<typeof gateSchema>;
