@@ -88,6 +88,18 @@ function finishStubRun(context: RunStateContext, runId: string, worktree: string
     writeEvidenceDiff({ env: context.env, repo: run.repo, ticket: run.ticket, diff: '# stub diff\n' });
   }
   writeReport({ env: context.env, log: context.reader, runId, worktreePath: worktree });
+  // shortcut: stand-in review and draft_pr, the stub never runs those phases; delete them if the stub should stop at needs_human.
+  context.log.appendEvent({
+    run_id: runId,
+    type: 'review',
+    status: 'ok',
+    payload: { verdict: 'approve', outcome: 'approve', problems: [] },
+  });
+  context.log.appendEvent({
+    run_id: runId,
+    type: 'draft_pr',
+    payload: { number: 1, url: 'https://example.invalid/pull/1' },
+  });
   try {
     transition(context, runId, 'passed');
     return 'passed';

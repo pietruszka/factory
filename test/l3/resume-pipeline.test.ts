@@ -10,7 +10,7 @@ import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.
 import { createWorktree } from '../../src/worktree/create.js';
 import { transition } from '../../src/run-state/transition.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
-import { pointEnvAt } from '../support/resume.js';
+import { capOf, pointEnvAt } from '../support/resume.js';
 import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 import { git, gitSucceeds } from '../support/work-repo.js';
 
@@ -36,6 +36,8 @@ const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
 const OPENED =
   'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123-run-1: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
 const REVIEW_STEPS = ['review-1', 'review-2', 'review-3'];
+const FIX_PROMPT = 'src/app.ts:1 [blocking] The heading is wrong\nFix the review findings. Change only allowed paths. Do not edit a frozen test.';
+const APPROVE_REVIEW = '{"verdict":"approve","outcome":"approve","problems":[]}';
 const PROMPT_LINES = [
   'Allowed paths: src/todos.ts, src/app.ts, src/new-file.ts, src/wide.txt.',
   'Denied paths: none.',
@@ -105,6 +107,69 @@ function timedOutBuild(plan = PLAN_BODY): RunStateFixture {
   return state;
 }
 
+/** A flow A run stopped as budget in `left`, with the plan, approval and worktree a resume needs. */
+function budgetStop(left: 'gating' | 'verifying' | 'reviewing' | 'opening_pr'): RunStateFixture {
+  const state = runStateFixture({ run: { cap_usd_effective: 5 } });
+  pointEnvAt(state);
+  appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
+  writeFileSync(join(state.runFolder, 'plan.md'), PLAN_BODY);
+  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'context', 'pack.json'), PACK);
+  writeFileSync(
+    join(state.runFolder, 'ticket.json'),
+    `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
+  );
+  injectApproval(state);
+  createWorktree(state.fx.options());
+  mkdirSync(join(state.runFolder, 'evidence'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'evidence', 'diff.patch'), 'diff\n');
+  const now = state.fx.deps.toIso(state.fx.deps.now());
+  const seed = (step: string, attempt: number, status: 'done' | 'failed'): void => {
+    state.fx.log.upsertStep({
+      run_id: 'run-1',
+      step,
+      attempt,
+      role: step.startsWith('review') ? 'reviewer' : 'builder',
+      model: 'gpt-5.3-codex-high',
+      status,
+      exit_reason: status === 'failed' ? 'malformed' : undefined,
+      started_at: now,
+      ended_at: now,
+    });
+  };
+  seed('plan', 1, 'done');
+  seed('build', 1, 'done');
+  if (left === 'reviewing') {
+    seed('review-1', 1, 'failed');
+    seed('review-1', 2, 'done');
+    state.fx.log.appendEvent({
+      run_id: 'run-1',
+      type: 'usage',
+      step: 'review-1',
+      attempt: 2,
+      cost_usd: 5.45,
+      usage_source: 'reported',
+    });
+  }
+  if (left === 'opening_pr') {
+    state.fx.log.appendEvent({
+      run_id: 'run-1',
+      type: 'review',
+      status: 'ok',
+      payload: { verdict: 'approve', outcome: 'approve', problems: [] },
+    });
+  }
+  state.arrange(left);
+  transition(state.context, 'run-1', 'budget');
+  return state;
+}
+
+/** An allowed-path edit so verifiers see a change and the draft PR has something to commit. */
+function touchApp(state: RunStateFixture): void {
+  mkdirSync(join(state.worktree, 'src'), { recursive: true });
+  writeFileSync(join(state.worktree, 'src', 'app.ts'), 'export const app = 9;\n');
+}
+
 function routingRuntime(state: RunStateFixture, scenario: string): { runtime: WorkerRuntime; requests: StepRequest[] } {
   const worker = state.scenarioRuntime(scenario);
   const reviewer = state.scenarioRuntime('review-approve');
@@ -121,8 +186,29 @@ function routingRuntime(state: RunStateFixture, scenario: string): { runtime: Wo
   return { runtime, requests };
 }
 
-async function resume(state: RunStateFixture, scenario: string, args: string[] = []): Promise<{ result: CliRun; requests: StepRequest[]; installs: string[]; gates: string[]; methods: string[] }> {
-  const { runtime, requests } = routingRuntime(state, scenario);
+function playedRuntime(state: RunStateFixture, plays: Readonly<Record<string, string>>): { runtime: WorkerRuntime; requests: StepRequest[] } {
+  const bound = new Map(Object.entries(plays).map(([id, name]) => [id, state.scenarioRuntime(name)]));
+  const fallback = state.scenarioRuntime('fix-ok');
+  const requests: StepRequest[] = [];
+  const runtime: WorkerRuntime = {
+    id: fallback.runtime.id,
+    capabilities: () => fallback.runtime.capabilities(),
+    detectVersion: () => fallback.runtime.detectVersion(),
+    start: (request) => {
+      requests.push(request);
+      return (bound.get(request.stepId) ?? fallback).runtime.start(request);
+    },
+  };
+  return { runtime, requests };
+}
+
+async function resume(
+  state: RunStateFixture,
+  scenario: string,
+  args: string[] = [],
+  plays?: Readonly<Record<string, string>>,
+): Promise<{ result: CliRun; requests: StepRequest[]; installs: string[]; gates: string[]; methods: string[] }> {
+  const { runtime, requests } = plays === undefined ? routingRuntime(state, scenario) : playedRuntime(state, plays);
   const installs: string[] = [];
   const gates: string[] = [];
   const codeHost = createRecordingCodeHost({});
@@ -230,5 +316,96 @@ describe('factory resume continues the real pipeline', () => {
     );
     expect(envelope.next_command).toBe('factory status FE-123');
     expect(state.status()).toBe('needs_human');
+  });
+});
+
+describe('factory resume after a budget stop', () => {
+  test('a budget stop whose review-1 is done and has no review event runs review-1 again and opens the draft PR', async () => {
+    const state = budgetStop('reviewing');
+    touchApp(state);
+
+    const { result, requests, methods } = await resume(state, 'build-edit', ['--cap', '+$2']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const envelope = parseEnvelope(result);
+    expect(envelope.message).toBe(OPENED);
+    expect(envelope.next_command).toBeNull();
+    expect(state.status()).toBe('passed');
+    expect(capOf(state)).toBe(7);
+    expect(requests.map((request) => request.stepId)).toEqual(['review-1']);
+    expect(requests[0]).toMatchObject({ attempt: 3, role: 'reviewer', readOnly: true });
+    expect(state.rows("SELECT payload_json FROM events WHERE type = 'review'")).toEqual([{ payload_json: APPROVE_REVIEW }]);
+    expect(state.rows("SELECT id FROM events WHERE type = 'draft_pr'")).toHaveLength(1);
+    expect(methods).toEqual(['push', 'openDraftPr']);
+    expect(readFileSync(join(state.runFolder, 'review.md'), 'utf8').startsWith('# Review\n\nVerdict: approve\nOutcome: approve\n')).toBe(true);
+  });
+
+  test('a resumed review that keeps asking for changes stops needs_human and is never passed', async () => {
+    const state = budgetStop('reviewing');
+    touchApp(state);
+
+    const { result, requests } = await resume(state, 'fix-ok', ['--cap', '+$2'], {
+      'review-1': 'review-changes',
+      'review-2': 'review-changes',
+      'review-3': 'review-changes',
+      'review-fix-1': 'fix-ok',
+      'review-fix-2': 'fix-ok',
+    });
+
+    expect(result.exitCode, result.stderr).toBe(1);
+    const envelope = parseEnvelope(result);
+    expect(envelope.errors[0]).toMatchObject({
+      code: 'review_failed',
+      message: 'Review of FE-123 needs a human: 1 blocking finding.',
+    });
+    expect(envelope.next_command).toBe('factory status FE-123');
+    expect(state.status()).toBe('needs_human');
+    expect(requests.map((request) => request.stepId)).toEqual(['review-1', 'review-fix-1', 'review-2', 'review-fix-2', 'review-3']);
+    expect(requests[0]).toMatchObject({ attempt: 3 });
+    expect(requests.find((request) => request.stepId === 'review-fix-1')?.prompt).toBe(FIX_PROMPT);
+  });
+
+  test('a budget stop in gating runs the gates and the review, and does not pass with no work', async () => {
+    const state = budgetStop('gating');
+    touchApp(state);
+
+    const { result, requests, gates } = await resume(state, 'build-edit', ['--cap', '+$2']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(gates).toEqual(['npm run lint', 'npm run typecheck', 'npm test']);
+    expect(requests.map((request) => request.stepId)).toEqual(['review-1']);
+    expect(state.status()).toBe('passed');
+    expect(state.rows("SELECT payload_json FROM events WHERE type = 'review'")).toEqual([{ payload_json: APPROVE_REVIEW }]);
+    expect(state.rows("SELECT id FROM events WHERE type = 'draft_pr'")).toHaveLength(1);
+  });
+
+  test('a budget stop in verifying runs the review and does not pass with no work', async () => {
+    const state = budgetStop('verifying');
+    touchApp(state);
+
+    const { result, requests, gates } = await resume(state, 'build-edit', ['--cap', '+$2']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(gates).toEqual([]);
+    expect(requests.map((request) => request.stepId)).toEqual(['review-1']);
+    expect(state.rows("SELECT payload_json FROM events WHERE type = 'verifier' ORDER BY id")).toEqual([
+      { payload_json: '{"verifier":"plan_conformance","status":"pass"}' },
+      { payload_json: '{"verifier":"ac_check","status":"pass"}' },
+    ]);
+    expect(state.status()).toBe('passed');
+    expect(state.rows("SELECT id FROM events WHERE type = 'draft_pr'")).toHaveLength(1);
+  });
+
+  test('a run stopped in opening_pr opens the draft PR and does not start review-1', async () => {
+    const state = budgetStop('opening_pr');
+    touchApp(state);
+
+    const { result, requests, methods } = await resume(state, 'build-edit', ['--cap', '+$2']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(requests).toEqual([]);
+    expect(methods).toEqual(['push', 'openDraftPr']);
+    expect(state.status()).toBe('passed');
+    expect(state.rows("SELECT id FROM events WHERE type = 'draft_pr'")).toHaveLength(1);
   });
 });

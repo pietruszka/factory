@@ -86,20 +86,46 @@ function illegal(runId: string, from: RunStatus, to: RunStatus, targets: readonl
   });
 }
 
-function cannotPass(runId: string, runFolder: string): FactoryError {
+function cannotPass(runId: string, runFolder: string, gap?: 'review' | 'draft_pr'): FactoryError {
+  const message =
+    gap === 'review'
+      ? `Run ${runId} cannot pass: flow A has no approving review event.`
+      : gap === 'draft_pr'
+        ? `Run ${runId} cannot pass: flow A has no draft_pr event.`
+        : `Run ${runId} cannot pass: the report in ${runFolder} does not list every required artifact as present.`;
+  const next =
+    gap === 'review'
+      ? 'Record an approving review event, then move the run to passed.'
+      : gap === 'draft_pr'
+        ? 'Record a draft_pr event, then move the run to passed.'
+        : 'Write the missing artifacts and the report again, then move the run to passed.';
   return new FactoryError({
     code: 'passed_refused',
-    message: `Run ${runId} cannot pass: the report in ${runFolder} does not list every required artifact as present.`,
+    message,
     where: runFolder,
-    next: 'Write the missing artifacts and the report again, then move the run to passed.',
+    next,
     exitCode: 2,
   });
+}
+
+function flowOf(context: RunStateContext, runId: string): string {
+  return String(context.reader.query('SELECT flow FROM runs WHERE run_id = ?', runId)[0]?.flow ?? '');
+}
+
+/** A review event whose outcome is approve. A changes_requested outcome does not count. */
+function approvingReview(context: RunStateContext, runId: string): boolean {
+  const rows = context.reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'review'", runId);
+  return rows.some((row) => readPayload(row, 'review').outcome === 'approve');
+}
+
+function hasDraftPr(context: RunStateContext, runId: string): boolean {
+  return context.reader.query("SELECT id FROM events WHERE run_id = ? AND type = 'draft_pr' LIMIT 1", runId).length > 0;
 }
 
 /**
  * Moves a run to `to`. The only production writer of `runs.status`: it refuses an illegal move as
  * `illegal_transition` and leaves the stored status unchanged. `passed` also needs `canPassFromReport`.
- * Moving to the status the run already has changes nothing.
+ * Flow A also needs an approving `review` event and a `draft_pr` event. Moving to the status the run already has changes nothing.
  */
 export function transition(context: RunStateContext, runId: string, to: RunStatus): void {
   const run = readRun(context, runId);
@@ -115,6 +141,10 @@ export function transition(context: RunStateContext, runId: string, to: RunStatu
     const folder = runFolderPath(context.env, run.repo, run.ticket);
     if (!canPassFromReport(folder)) {
       throw cannotPass(runId, folder);
+    }
+    if (flowOf(context, runId) === 'A') {
+      if (!approvingReview(context, runId)) throw cannotPass(runId, folder, 'review');
+      if (!hasDraftPr(context, runId)) throw cannotPass(runId, folder, 'draft_pr');
     }
   }
   context.log.updateRunStatus(runId, to, isPhase(to) ? undefined : isoNow(context));

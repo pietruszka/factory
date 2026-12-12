@@ -63,7 +63,7 @@ describe('only legal transitions are allowed and every run ends in a terminal or
     }
   });
 
-  test('passed is refused when canPassFromReport is false, and allowed from opening_pr when it is true', () => {
+  test('passed is refused when the report is missing, and flow A files alone are not enough', () => {
     const state = runStateFixture();
     state.arrange('opening_pr');
 
@@ -75,9 +75,78 @@ describe('only legal transitions are allowed and every run ends in a terminal or
     expect(state.status()).toBe('opening_pr');
 
     makePassable(state);
-    transition(state.context, 'run-1', 'passed');
+    const filesOnly = errorFields(thrownBy(() => transition(state.context, 'run-1', 'passed')));
 
-    expect(state.status()).toBe('passed');
+    expect(filesOnly).toMatchObject({
+      code: 'passed_refused',
+      message: 'Run run-1 cannot pass: flow A has no approving review event.',
+      exitCode: 2,
+    });
+    expect(state.status()).toBe('opening_pr');
+  });
+
+  test('passed is refused for flow A when the approving review or the draft PR is missing', () => {
+    const reviewOnly = runStateFixture();
+    reviewOnly.arrange('opening_pr');
+    makePassable(reviewOnly);
+    reviewOnly.fx.log.appendEvent({
+      run_id: 'run-1',
+      type: 'review',
+      status: 'ok',
+      payload: { verdict: 'approve', outcome: 'approve', problems: [] },
+    });
+
+    const missingDraft = errorFields(thrownBy(() => transition(reviewOnly.context, 'run-1', 'passed')));
+
+    expect(missingDraft).toMatchObject({
+      code: 'passed_refused',
+      message: 'Run run-1 cannot pass: flow A has no draft_pr event.',
+      exitCode: 2,
+    });
+    expect(reviewOnly.status()).toBe('opening_pr');
+
+    const changes = runStateFixture();
+    changes.arrange('opening_pr');
+    makePassable(changes);
+    changes.fx.log.appendEvent({
+      run_id: 'run-1',
+      type: 'review',
+      status: 'failed',
+      payload: { verdict: 'changes_requested', outcome: 'changes_requested', problems: ['a blocking finding'] },
+    });
+    changes.fx.log.appendEvent({
+      run_id: 'run-1',
+      type: 'draft_pr',
+      payload: { number: 1, url: 'https://example.invalid/pull/1' },
+    });
+
+    const notApproving = errorFields(thrownBy(() => transition(changes.context, 'run-1', 'passed')));
+
+    expect(notApproving).toMatchObject({
+      code: 'passed_refused',
+      message: 'Run run-1 cannot pass: flow A has no approving review event.',
+      exitCode: 2,
+    });
+    expect(changes.status()).toBe('opening_pr');
+
+    const ready = runStateFixture();
+    ready.arrange('opening_pr');
+    makePassable(ready);
+    ready.fx.log.appendEvent({
+      run_id: 'run-1',
+      type: 'review',
+      status: 'ok',
+      payload: { verdict: 'approve', outcome: 'approve', problems: [] },
+    });
+    ready.fx.log.appendEvent({
+      run_id: 'run-1',
+      type: 'draft_pr',
+      payload: { number: 1, url: 'https://example.invalid/pull/1' },
+    });
+
+    transition(ready.context, 'run-1', 'passed');
+
+    expect(ready.status()).toBe('passed');
   });
 
   test('a run driven by the step runner is not left in a phase: it ends as passed or as a stop status', async () => {
