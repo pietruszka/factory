@@ -19,6 +19,7 @@ import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
 import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, transition } from '../run-state/transition.js';
+import { stop } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { openWorktreeAt, requireWorktree } from '../worktree/handle.js';
 import { type CommandRunner } from '../worktree/install.js';
@@ -82,7 +83,8 @@ function evidenceNext(ticket: string): string {
 function saveEvidence(options: RunBuildOptions, worktree: string, writeScope: WriteScopeOptions): void {
   const { env, deps, log, reader, repo, ticket, runId } = options;
   const next = evidenceNext(ticket);
-  const baseCommit = sessionOf({ env, deps, log, reader }).getRun(runId).baseCommit();
+  const run = sessionOf({ env, deps, log, reader }).getRun(runId);
+  const baseCommit = run.baseCommit();
   const indexPath = openWriteScope({ context: { env, deps, log, reader }, runId }, writeScope).tempFile('evidence.index');
   try {
     writeEvidenceDiff({
@@ -96,8 +98,7 @@ function saveEvidence(options: RunBuildOptions, worktree: string, writeScope: Wr
     });
   } catch (error) {
     const cause = error instanceof Error ? error.message : String(error);
-    transition({ env, deps, log, reader }, runId, 'needs_human');
-    log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next } });
+    stop(run, 'needs_human', { next });
     throw new FactoryError({
       code: 'evidence_diff_failed',
       message: `The build of ${ticket} finished but its diff could not be saved: ${cause}`,

@@ -31,6 +31,8 @@ import { findLatestRun, type FoundRun } from '../run-state/find-run.js';
 import { runPlan } from '../run-state/plan.js';
 import { startRun } from '../run-state/start.js';
 import { transition } from '../run-state/transition.js';
+import { stop } from '../session/run.js';
+import { sessionOf } from '../session/session.js';
 import { runGit } from '../worktree/git.js';
 import { openWorktree } from '../worktree/handle.js';
 import type { CommandRunner } from '../worktree/install.js';
@@ -151,17 +153,16 @@ async function planTicket(options: EnterTicketOptions) {
       transition(context, runId, 'routing');
       if (result.decision !== 'accept') {
         const status = result.decision;
-        transition(context, runId, status);
-        log.appendEvent({ run_id: runId, type: 'run_stop', status, payload: { next: result.next } });
+        stop(sessionOf(context).getRun(runId), status, { next: result.next });
         type RouteStop = { code: string; message: string; where: string; next: string; nextCommand?: string };
-        const stop: RouteStop = {
+        const routeStop: RouteStop = {
           code: status === 'refused' ? 'route_refused' : 'route_questions',
           message: result.reason,
           where: 'routing',
           next: result.next,
         };
-        if (result.rule === 'risk_tiers_missing') stop.nextCommand = FACTORY_INIT_COMMAND;
-        throw status === 'refused' ? refused(stop) : new FactoryError({ ...stop, exitCode: EXIT_CODES.needsAttention });
+        if (result.rule === 'risk_tiers_missing') routeStop.nextCommand = FACTORY_INIT_COMMAND;
+        throw status === 'refused' ? refused(routeStop) : new FactoryError({ ...routeStop, exitCode: EXIT_CODES.needsAttention });
       }
       let worktree: string;
       try {
@@ -171,8 +172,7 @@ async function planTicket(options: EnterTicketOptions) {
         }).path;
       } catch (error) {
         const next = error instanceof FactoryError ? error.next : `Run factory plan ${ticket} again.`;
-        log.appendEvent({ run_id: runId, type: 'run_stop', status: 'refused', payload: { next } });
-        transition(context, runId, 'refused');
+        stop(sessionOf(context).getRun(runId), 'refused', { next });
         throw error;
       }
 

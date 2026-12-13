@@ -14,11 +14,11 @@ import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal, refused } from '../platform/errors.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { writeReport } from '../run-folder/report.js';
 import type { RunStateContext } from '../run-state/context.js';
 import { enterLoop } from '../run-state/loops.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
+import { stop } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { acCheck, latestGatesTestOk, planConformance } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -318,8 +318,7 @@ export async function runVerifying(options: RunVerifyingOptions): Promise<Verify
 
   function stopFailed(failure: RoundFailure): never {
     const next = `Check ${failure.name} failed (${failure.reason}). The run is needs_human. Review and PR are not built yet.`;
-    log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next } });
-    writeReport({ env, log: reader, runId, worktreePath: worktree });
+    stop(sessionOf(context).getRun(runId), 'needs_human', { next, worktreePath: worktree });
     throw new FactoryError({
       code: 'verify_failed',
       message: `Verifiers for ${ticket} failed on ${failure.name}: ${failure.reason}.`,

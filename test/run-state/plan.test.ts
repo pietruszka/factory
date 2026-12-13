@@ -153,6 +153,20 @@ describe('runPlan puts the worktree plan.md back on every exit', () => {
     ).toEqual([{ next: SYMLINK_ERROR }]);
   });
 
+  test('a symlink at plan.md stops needs_human with one run_stop and no report.md', async () => {
+    const arranged = arrangePlan('plan-quiet', (paths) => {
+      linkToOutside(paths);
+    });
+    const { state, result } = await runArranged(arranged);
+
+    expect(result).toEqual({ status: 'needs_human', error: 'plan.md in the worktree is a symlink.' });
+    expect(state.status()).toBe('needs_human');
+    expect(
+      state.rows("SELECT payload_json FROM events WHERE type = 'run_stop'").map((row) => JSON.parse(String(row.payload_json))),
+    ).toEqual([{ next: 'plan.md in the worktree is a symlink.' }]);
+    expect(existsSync(join(state.runFolder, 'report.md'))).toBe(false);
+  });
+
   test('a pre-step symlink is restored and its target is not copied', async () => {
     const arranged = arrangePlan('plan-quiet');
     const outside = linkToOutside({ worktree: arranged.state.worktree, tempDir: arranged.tempDir });
