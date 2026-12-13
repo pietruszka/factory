@@ -103,7 +103,7 @@ factory plan FE-123
 
 `plan` finds the repo from the current folder the same way `kill` does. A repo config whose name is not a slug is refused as `repo_name_invalid` before the ticket is read and before a run row is written. It then reads the ticket. It then classifies the ticket, records the flow and tier on the run, and continues only for flow A at T0 or T1: anything else is refused, and empty acceptance criteria stop with three questions, before preflight, a run folder or a worktree exists. See [Router](/reference/router). For an accepted ticket it runs the preflight checks and writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), writes `context/pack.json`, moves the run to `routing`, makes a new worktree folder at `<worktrees root>/<repo>/<ticket>/<run-id>` and runs the planner. A failure while creating that worktree ends the run as `refused` and the error is the one from the worktree, so the ticket's slot is free for the next `factory plan`. An ended run's folder is left in place. The planner may change worktree `plan.md` and nothing else. The command validates `plan.md`, sends one invalid plan back once, copies a valid plan into the run folder and removes the worktree file. The plan step runs under the flow A caps, 5 dollars and 30 minutes. It runs no install and no build step. See [Plan contract](/reference/plan-contract).
 
-On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A plan with a blocking question also ends `awaiting_approval` and exits 0, but `data.approvable` is `false`, `data.open_questions` lists the blocking questions and there is no `next_command`. A second validation failure exits 1 as `plan_invalid`. A stop in `breach` exits 3 as `plan_breach`. A budget stop is still `plan_stopped`, with run status `budget`. The ticket is read with `acli` before the run starts, and the read is read-only. A failed read is refused and leaves no run, no run folder and no worktree. `acli` missing, not signed in, not found and unreadable are the codes `ticket_source_missing`, `ticket_source_unauthenticated`, `ticket_not_found` and `ticket_unreadable`. Factory never runs `acli jira auth login`; sign in yourself. An opt-in live read exists, see [npm scripts](/reference/scripts#ticket-live); it runs only with Piotr's approval.
+On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A plan with a blocking question also ends `awaiting_approval` and exits 0, but `data.approvable` is `false`, `data.open_questions` lists the blocking questions and there is no `next_command`. A second validation failure exits 1 as `plan_invalid`. A stop in `breach` exits 3 as `plan_breach`. A budget stop is still `plan_stopped`, with run status `budget`. The ticket is read with `acli` before the run starts, and the read is read-only. The event log is opened, and created if missing, before HEAD and before the fetch. A failed read is refused and leaves no run, no run folder and no worktree, and leaves that file at mode 0600 with no run row. `acli` missing, not signed in, not found and unreadable are the codes `ticket_source_missing`, `ticket_source_unauthenticated`, `ticket_not_found` and `ticket_unreadable`. Factory never runs `acli jira auth login`; sign in yourself. An opt-in live read exists, see [npm scripts](/reference/scripts#ticket-live); it runs only with Piotr's approval.
 
 #### How factory plan runs
 
@@ -114,11 +114,12 @@ flowchart TB
   S(["factory plan TICKET"]) --> A["Check platform, command, Node and git, then flags and arguments"]
   A --> B{"Ticket key is a Jira key?"}
   B -->|"yes"| C["Find the checkout, name the repo, load the config"]
-  C --> D{"Planner model set?"}
+  C --> Db["Open the event log, creating it if missing"]
+  Db --> D{"Planner model set?"}
   D -->|"yes"| E["Read HEAD with git rev-parse"]
   E --> F["Read the ticket with acli, read only"]
   F --> G["Route the ticket, pure"]
-  G --> H["Open the event log, start the run and write the route event"]
+  G --> H["Start the run and write the route event"]
   H --> I{"Route decision"}
   I -->|"stop"| J["Move to routing, set refused or needs_human, write run_stop"]
   J --> K["Exit 2 route_refused or exit 1 route_questions. No preflight, run folder, context pack, worktree or worker"]
@@ -162,7 +163,7 @@ flowchart TB
   classDef ok fill:#dcfce7,stroke:#15803d,color:#14532d,stroke-width:1.5px
   classDef stop fill:#ffe4e6,stroke:#be123c,color:#9f1239,stroke-width:1.5px
   class S start
-  class A,C,E,F,G,H,J,N,O,P,Q,Z core
+  class A,C,Db,E,F,G,H,J,N,O,P,Q,Z core
   class R,V agent
   class B,D,I,L,T,U,W decision
   class Ok1,Ok2 ok
