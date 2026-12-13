@@ -16,6 +16,7 @@ Instructions for coding agents working **on this repository**. This is not the p
 | Outside-system ports + recording fakes | `src/ports/` |
 | Clock / ids (`Deps`), paths, errors | `src/platform/` |
 | Config, event log, run folder, run state | `src/config/`, `src/event-log/`, `src/run-folder/`, `src/run-state/` |
+| Event-log session (open, find, close) | `src/session/` |
 | Worker runtime, adapters, worktree, write-scope, cost | matching folders under `src/` |
 | Tests | `test/` (L3 under `test/l3/`) |
 | Inspector page | `ui/` |

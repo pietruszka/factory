@@ -44,6 +44,7 @@ The repository holds the TypeScript `factory` CLI (M1 foundation), its tests, ag
 │   ├── retention/                # factory clean
 │   ├── run-folder/ · run-state/  # run artefacts and state machine
 │   ├── sandbox/                  # sample to-do unpack
+│   ├── session/                  # event-log session: open, find, close
 │   ├── skill/                    # front-door skill installer
 │   ├── worker-runtime/           # worker steps + fake worker
 │   ├── worktree/                 # git worktree manager
