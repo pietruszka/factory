@@ -128,15 +128,7 @@ describe('commands use the recorded worktree path', () => {
     writeSecureFile(join(building.runFolder, 'plan.md'), PLAN);
     writeSecureFile(join(building.runFolder, 'context', 'pack.json'), PACK);
     let cwd = '';
-    await runBuild({
-      env: building.fx.sb.env,
-      deps: building.fx.deps,
-      log: building.fx.log,
-      reader: building.fx.reader,
-      repo: 'example-frontend',
-      ticket: 'FE-123',
-      runId: 'run-1',
-      flow: 'A',
+    await runBuild(building.run, {
       checkout: building.fx.repo.path,
       codeHost: createRecordingCodeHost({}),
       model: 'test-model',

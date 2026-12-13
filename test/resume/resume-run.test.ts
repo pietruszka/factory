@@ -25,7 +25,7 @@ describe('resuming a stopped run', () => {
     const phasesSeenByWorker: string[] = [];
     const worker = state.scenarioRuntime('session-id', () => phasesSeenByWorker.push(state.status()));
 
-    const outcome = await resumeRun(resumeOptions(state, worker));
+    const outcome = await resumeRun(state.run, resumeOptions(state, worker));
 
     // The first step started while the run was in building, not in gating or later; then the run moved on.
     expect(phasesSeenByWorker).toEqual(['building', 'verifying', 'reviewing']);
@@ -46,7 +46,7 @@ describe('commits made in the worktree become the new base', () => {
     const headAtStart: string[] = [];
     const worker = state.scenarioRuntime('session-id', (request) => headAtStart.push(headOf(request.cwd)));
 
-    await resumeRun(resumeOptions(state, worker));
+    await resumeRun(state.run, resumeOptions(state, worker));
 
     expect(operatorHead).not.toBe(pinned);
     expect(baseCommitOf(state)).toBe(operatorHead);
@@ -67,6 +67,7 @@ describe('cost is summed across attempts', () => {
     const worker = state.scenarioRuntime('usage-reported-cost');
 
     const outcome = await resumeRun(
+      state.run,
       resumeOptions(state, worker, {
         cost: { ...RESUME_COST, expectedUsage: ['tokens'] },
         stages: [{ phase: 'building', steps: [stepSpec('implement'), stepSpec('polish')] }],
@@ -94,7 +95,7 @@ describe('a stored CLI session id is reused', () => {
     });
     const worker = state.scenarioRuntime('session-id');
 
-    await resumeRun(resumeOptions(state, worker));
+    await resumeRun(state.run, resumeOptions(state, worker));
 
     const implement = worker.requests.find((request) => request.stepId === 'implement');
     expect(implement).toMatchObject({ attempt: 2, resumeSessionId: 'session-example-seed' });
@@ -113,7 +114,7 @@ describe('a stored CLI session id is reused', () => {
     });
     const worker = state.scenarioRuntime('session-id');
 
-    await resumeRun(resumeOptions(state, worker));
+    await resumeRun(state.run, resumeOptions(state, worker));
 
     // `implement` never ran, but the implementer role stored a session in `prepare`.
     const implement = worker.requests.find((request) => request.stepId === 'implement');

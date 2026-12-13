@@ -3,7 +3,7 @@ import { createCursorAgentRuntime } from '../adapters/cursor-agent.js';
 import { flowCaps } from '../cost/caps.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
 import type { GateRunner } from '../gates/gate.js';
-import { createSystemDeps } from '../platform/deps.js';
+import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { createGhCodeHost } from '../ports/gh-code-host.js';
@@ -26,8 +26,9 @@ import type { CommandDef } from './router.js';
 
 /** What a test (or a later caller) can inject into the command; the rest comes from the real system. */
 export type ResumeCommandOptions = Partial<
-  Pick<ResumeRunOptions, 'deps' | 'runtime' | 'spawner' | 'processTable' | 'stages' | 'cost'>
+  Pick<ResumeRunOptions, 'runtime' | 'spawner' | 'processTable' | 'stages' | 'cost'>
 > & {
+  deps?: Deps;
   codeHost?: CodeHost;
   installRun?: CommandRunner;
   gateRun?: GateRunner;
@@ -126,7 +127,7 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
           where: ticket,
         },
         async (run, session) => {
-          const { log, reader } = session;
+          const { log } = session;
           const processTable = options.processTable ?? createPosixProcessTable();
           const spawner = options.spawner ?? createPosixSpawner({ processTable, deps });
           const config = loadConfig({ env, repoPath: checkout }).config;
@@ -137,33 +138,19 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
           };
           const runtime = options.runtime ?? createCursorAgentRuntime({ spawner, processTable, deps, eventLog: log });
           const shared = {
-            env,
-            deps,
-            log,
-            reader,
             runtime,
             spawner,
             processTable,
-            repo,
-            ticket,
             cost,
             from,
             capIncrementUsd,
             minutesIncrement,
           };
           if (options.stages === undefined) {
-            const opened = await resumeRun({
+            const opened = await resumeRun(run, {
               ...shared,
               continue: (ready) =>
-                continueRun({
-                  env,
-                  deps,
-                  log,
-                  reader,
-                  repo,
-                  ticket,
-                  runId: ready.runId,
-                  flow: run.flow,
+                continueRun(run, {
                   checkout,
                   codeHost: options.codeHost ?? createGhCodeHost({ run: runCommand }),
                   config,
@@ -180,9 +167,9 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
               data: opened.data,
             };
           }
-          const outcome = await resumeRun({ ...shared, stages: options.stages });
+          const outcome = await resumeRun(run, { ...shared, stages: options.stages });
 
-          const worktree = openRecordedWorktree({ env, deps, log, reader }, outcome.runId)?.path ?? '';
+          const worktree = openRecordedWorktree(run.context, outcome.runId)?.path ?? '';
           const runFolder = openRunFolder(env, { repo, ticket }).path;
           const commandResult = {
             message: prependUpgradeWarnings(log.upgradeWarnings, [

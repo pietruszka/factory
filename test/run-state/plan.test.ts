@@ -28,10 +28,8 @@ async function runArrangedPlan(scenario: string) {
 }
 
 async function runArranged(arranged: ReturnType<typeof arrangePlan>) {
-  const result = await runPlan({
-    ...arranged.state.context,
+  const result = await runPlan(arranged.state.run, {
     runtime: arranged.worker.runtime,
-    runId: 'run-1',
     worktree: arranged.state.worktree,
     model: 'test-model',
     writeScope: { config: scopeConfig(), tempDir: arranged.tempDir },

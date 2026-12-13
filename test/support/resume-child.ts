@@ -5,6 +5,7 @@ import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js'
 import { createPosixProcessTable } from '../../src/ports/process-table.js';
 import { createPosixSpawner } from '../../src/ports/spawner.js';
 import { resumeRun } from '../../src/resume/resume-run.js';
+import { sessionOf } from '../../src/session/session.js';
 import { createFakeDeps } from './fake-deps.js';
 import { createFakeWorkerRuntime, loadScenario } from './fake-worker.js';
 import { RESUME_COST, RESUME_STAGES } from './resume-stages.js';
@@ -24,16 +25,10 @@ const reader = openEventLogReadOnly({ env });
 const runtime = createFakeWorkerRuntime({ scenario: loadScenario(scenarioPath), spawner, processTable, deps, eventLog: log });
 
 try {
-  const outcome = await resumeRun({
-    env,
-    deps,
-    log,
-    reader,
+  const outcome = await resumeRun(sessionOf({ env, deps, log, reader }).getRun('run-1'), {
     runtime,
     spawner,
     processTable,
-    repo: 'example-frontend',
-    ticket: 'FE-123',
     stages: RESUME_STAGES,
     cost: RESUME_COST,
   });

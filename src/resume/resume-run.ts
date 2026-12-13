@@ -4,17 +4,16 @@ import type { CostOptions } from '../cost/types.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
 import { stopRunProcesses } from '../kill/kill-run.js';
 import { refused, type FactoryError } from '../platform/errors.js';
-import { notFound, sessionOf } from '../session/session.js';
 import { jsonNumber, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
 import { writeProgress } from '../run-folder/progress.js';
 import type { OpenedPullRequest } from '../run/opening-pr.js';
-import { readRun, type RunStateContext, type RunStatus } from '../run-state/context.js';
-import { findLatestRun } from '../run-state/find-run.js';
+import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import { assertApprovalCurrent } from '../run-state/approval.js';
 import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
-import { PHASES, phaseToResume, transition } from '../run-state/transition.js';
+import { PHASES, phaseToResume } from '../run-state/transition.js';
+import type { Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 
@@ -24,18 +23,17 @@ export interface ResumeStage {
   steps: readonly StepSpec[];
 }
 
-interface ResumeRunBase extends RunStateContext {
+interface ResumeRunBase {
   runtime: WorkerRuntime;
   spawner: Spawner;
   processTable: ProcessTable;
-  repo: string;
-  ticket: string;
+  /** CostOptions until FAC-180. */
   cost: CostOptions;
   /** `--from <step>`: re-run this step and the later ones. */
   from?: string;
-  /** `--cap +$N`: dollars added to `runs.cap_usd_effective`. Absent means the cap is not raised. */
+  /** `--cap +$N`: dollars added to `runs.cap_usd_effective`. Absent means the cap is not raised. Until FAC-180. capAfter stays in this file. */
   capIncrementUsd?: number;
-  /** `--minutes +N`: whole minutes added to the wall-clock allowance. Absent means it is not raised. */
+  /** `--minutes +N`: whole minutes added to the wall-clock allowance. Absent means it is not raised. Until FAC-180. checkMinutes stays in this file. */
   minutesIncrement?: number;
 }
 
@@ -168,8 +166,10 @@ function unknownReal(from: string): FactoryError {
 }
 
 /** The cap after `--cap`, refusing a run whose spend already reaches it. Nothing is written here. */
-function capAfter(options: ResumeRunBase, runId: string): number | undefined {
-  const { reader, capIncrementUsd, ticket } = options;
+function capAfter(run: Run, input: ResumeRunBase): number | undefined {
+  const { reader } = run.context;
+  const { capIncrementUsd } = input;
+  const { ticket, runId } = run;
   const stored = reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', runId)[0]?.cap;
   const parsedCap = jsonNumber.safeParse(stored);
   const current = parsedCap.success ? parsedCap.data : undefined;
@@ -187,10 +187,11 @@ function capAfter(options: ResumeRunBase, runId: string): number | undefined {
 }
 
 /** Refuses a `--minutes` raise that would still leave the active time at or over the wall-clock cap. Nothing is written here. */
-function checkMinutes(options: ResumeRunBase, runId: string): void {
-  const { minutesIncrement, ticket, cost } = options;
+function checkMinutes(run: Run, input: ResumeRunBase): void {
+  const { minutesIncrement, cost } = input;
+  const { ticket, runId } = run;
   if (minutesIncrement === undefined) return;
-  const clock: WallClock = wallClock({ deps: options.deps, reader: options.reader, runId });
+  const clock: WallClock = wallClock({ deps: run.context.deps, reader: run.context.reader, runId });
   const granted = cost.minutes + clock.addedMinutes;
   const proposed = granted + minutesIncrement;
   if (clock.elapsedMs >= proposed * MINUTE_MS) {
@@ -205,10 +206,10 @@ function checkMinutes(options: ResumeRunBase, runId: string): void {
 }
 
 /** Moves the run forward through the phases without work, up to and including `target`. */
-function advanceTo(context: RunStateContext, runId: string, target: RunStatus): void {
-  const current = sessionOf(context).getRun(runId).status();
+function advanceTo(run: Run, target: RunStatus): void {
+  const current = run.status();
   for (const phase of PHASES.slice(phaseIndex(current) + 1, phaseIndex(target) + 1)) {
-    transition(context, runId, phase);
+    run.transition(phase);
   }
 }
 
@@ -246,17 +247,16 @@ const latestSessionId = ({ reader }: RunStateContext, runId: string, spec: StepS
  * With `continue` and no `stages`, that callback runs the real pipeline from the phase the run left. With `stages`, the
  * injected steps run and the run stays in the last phase they reach.
  */
-export async function resumeRun(options: ResumeContinueOptions): Promise<OpenedPullRequest>;
-export async function resumeRun(options: ResumeRunOptions): Promise<ResumeRunOutcome>;
-export async function resumeRun(options: ResumeRunOptions | ResumeContinueOptions): Promise<ResumeRunOutcome | OpenedPullRequest> {
-  const { runtime, spawner, processTable, repo, ticket, cost, from } = options;
-  const real = !('stages' in options);
-  const stages = 'stages' in options ? options.stages : [];
-  const next = 'continue' in options ? options.continue : undefined;
-  const context: RunStateContext = { env: options.env, deps: options.deps, log: options.log, reader: options.reader };
-  const run = findLatestRun(context.reader, repo, ticket);
-  if (run === undefined) throw notFound({ ...resumeNotFound, repo, ticket, where: ticket });
-  const { runId, status: previousStatus } = run;
+export async function resumeRun(run: Run, input: ResumeContinueOptions): Promise<OpenedPullRequest>;
+export async function resumeRun(run: Run, input: ResumeRunOptions): Promise<ResumeRunOutcome>;
+export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContinueOptions): Promise<ResumeRunOutcome | OpenedPullRequest> {
+  const { runtime, spawner, processTable, cost, from } = input;
+  const real = !('stages' in input);
+  const stages = 'stages' in input ? input.stages : [];
+  const next = 'continue' in input ? input.continue : undefined;
+  const context = run.context;
+  const { repo, ticket, runId } = run;
+  const previousStatus = run.status();
   // SAFETY: NON_RESUMABLE_RUN_STATUSES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
   const nonResumable = (NON_RESUMABLE_RUN_STATUSES as readonly RunStatus[]).includes(previousStatus);
   if (nonResumable) {
@@ -303,7 +303,7 @@ export async function resumeRun(options: ResumeRunOptions | ResumeContinueOption
     });
   }
   assertApprovalCurrent({ env: context.env, reader: context.reader, repo, ticket, runId });
-  if (previousStatus === 'timeout' && options.minutesIncrement === undefined) {
+  if (previousStatus === 'timeout' && input.minutesIncrement === undefined) {
     throw refused({
       code: 'minutes_required',
       message: `Run ${runId} stopped as timeout. Resuming it needs an explicit wall-clock raise. Nothing was started.`,
@@ -311,15 +311,15 @@ export async function resumeRun(options: ResumeRunOptions | ResumeContinueOption
       next: `Raise the wall-clock cap explicitly, for example: factory resume ${ticket} --minutes +15.`,
     });
   }
-  const newCap = capAfter(options, runId);
-  checkMinutes(options, runId);
+  const newCap = capAfter(run, input);
+  checkMinutes(run, input);
   const tree = requireWorktree(context, runId, ticket);
   const head = tree.head(ticket);
 
   // Everything is checked. First stop what the crashed or killed attempt left running.
   const stopped = await stopRunProcesses({ ...context, runId, spawner, processTable });
   for (const row of stopped.rows) context.log.endProcess(row.id);
-  transition(context, runId, startPhase);
+  run.transition(startPhase);
   context.log.updateRunBaseCommit(runId, head);
   if (newCap !== undefined) context.log.updateRunCap(runId, newCap);
   context.log.appendEvent({
@@ -331,7 +331,7 @@ export async function resumeRun(options: ResumeRunOptions | ResumeContinueOption
       base_commit: head,
       cap_usd_effective: newCap ?? null,
       processes: stopped.processes,
-      minutes_added: options.minutesIncrement ?? null,
+      minutes_added: input.minutesIncrement ?? null,
     },
   });
 
@@ -360,7 +360,7 @@ export async function resumeRun(options: ResumeRunOptions | ResumeContinueOption
   const skipped: string[] = [];
   const outcome = (status: RunStatus): ResumeRunOutcome => ({ runId, previousStatus, status, ran, skipped });
   for (const stage of stages.filter((each) => phaseIndex(each.phase) >= phaseIndex(startPhase))) {
-    advanceTo(context, runId, stage.phase);
+    advanceTo(run, stage.phase);
     for (const spec of stage.steps) {
       const resumeSessionId = latestSessionId(context, runId, spec);
       const stepOutcome = await runSteps({
@@ -380,7 +380,7 @@ export async function resumeRun(options: ResumeRunOptions | ResumeContinueOption
       if (stepOutcome.status !== stage.phase) return outcome(stepOutcome.status);
     }
   }
-  const status = readRun(context, runId).status;
+  const status = run.status();
   progress(`run ${status}`);
   return outcome(status);
 }

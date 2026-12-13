@@ -6,8 +6,7 @@ import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import type { Config } from '../config/schema.js';
 import type { CostOptions } from '../cost/types.js';
 import { EVENT_PAYLOAD_SCHEMAS } from '../event-log/payloads.js';
-import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
-import type { Deps } from '../platform/deps.js';
+import type { EventLogReadOnly } from '../event-log/open.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import type { CodeHost } from '../ports/code-host.js';
@@ -17,8 +16,8 @@ import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
 import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
-import { PHASES, transition } from '../run-state/transition.js';
-import { sessionOf } from '../session/session.js';
+import { PHASES } from '../run-state/transition.js';
+import type { Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
 import { type CommandRunner } from '../worktree/install.js';
 import { assertCanStart } from '../worktree/start.js';
@@ -32,21 +31,17 @@ import { runOpeningPr } from './opening-pr.js';
 import { runReviewing } from './reviewing.js';
 import { runVerifying } from './verifying.js';
 
-interface RunBuildOptions {
-  env: NodeJS.ProcessEnv;
-  deps: Deps;
-  log: EventLog;
-  reader: EventLogReadOnly;
-  repo: string;
-  ticket: string;
-  runId: string;
-  flow: string;
+interface RunBuildInput {
   checkout: string;
   codeHost: CodeHost;
   config: Config;
+  /** Injected planner/builder runtime. No runtime handle. */
   runtime?: PlanCommandOptions['runtime'];
+  /** Injected model. No model handle. */
   model?: string;
+  /** WriteScopeOptions until a caller can pass the FAC-171 handle. runSteps still opens it. */
   writeScope?: WriteScopeOptions;
+  /** CostOptions until FAC-180. There is no cost handle. */
   cost?: CostOptions;
   installRun: CommandRunner;
   gateRun: GateRunner;
@@ -54,7 +49,7 @@ interface RunBuildOptions {
   rerun?: readonly string[];
 }
 
-export interface ContinueRunOptions extends RunBuildOptions {
+interface ContinueRunInput extends RunBuildInput {
   /** The phase to enter. The caller has already moved the run back to the phase it left. */
   phase: RunStatus;
 }
@@ -134,17 +129,17 @@ function phaseIndex(phase: RunStatus): number {
 }
 
 /** Moves the run forward through the phases up to and including `target`. */
-function advanceTo(options: RunBuildOptions, target: RunStatus): void {
-  const context = { env: options.env, deps: options.deps, log: options.log, reader: options.reader };
-  const current = sessionOf(context).getRun(options.runId).status();
-  const from = phaseIndex(current);
+function advanceTo(run: Run, target: RunStatus): void {
+  const from = phaseIndex(run.status());
   const to = phaseIndex(target);
   if (from < 0 || to < from) return;
-  for (const phase of PHASES.slice(from + 1, to + 1)) transition(context, options.runId, phase);
+  for (const phase of PHASES.slice(from + 1, to + 1)) run.transition(phase);
 }
 
-function loadApproved(options: RunBuildOptions): LoadedPlan {
-  const { env, deps, log, repo, ticket, runId, flow, config } = options;
+function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
+  const { env, deps, log, reader } = run.context;
+  const { repo, ticket, runId, flow } = run;
+  const { config } = input;
   const folder = openRunFolder(env, { repo, ticket });
   const pack = readContextPack({ env, repo, ticket });
   if (pack === undefined) {
@@ -179,18 +174,18 @@ function loadApproved(options: RunBuildOptions): LoadedPlan {
     allowedPaths: verdict.plan.allowed_paths,
     denyPaths: verdict.plan.deny_paths,
     checks: verdict.plan.ac_checks,
-    model: plannerModel({ config, model: options.model, role: 'builder' }),
+    model: plannerModel({ config, model: input.model, role: 'builder' }),
     bindings: plannerBindings({
       env,
       deps,
       config,
       flow,
       log,
-      runtime: options.runtime,
-      writeScope: options.writeScope,
-      cost: options.cost,
+      runtime: input.runtime,
+      writeScope: input.writeScope,
+      cost: input.cost,
     }),
-    worktree: requireWorktree({ env, deps, log, reader: options.reader, config }, runId, ticket).path,
+    worktree: requireWorktree({ env, deps, log, reader, config }, runId, ticket).path,
   };
 }
 
@@ -206,8 +201,8 @@ function scopeWith(loaded: LoadedPlan, frozenPaths: readonly string[]): WriteSco
  * A done `write_tests` is skipped by `runFrozenTests`, which also does not take `rerun`.
  * shortcut: an existing frozen-tests.json is reused after this rerun, so its hashes stay as they were; refresh the record when a rerun must refreeze.
  */
-async function rerunWriteTests(options: RunBuildOptions, loaded: LoadedPlan): Promise<void> {
-  if (!options.rerun?.includes('write_tests') || !isStepDone(options, options.runId, 'write_tests')) return;
+async function rerunWriteTests(run: Run, input: RunBuildInput, loaded: LoadedPlan): Promise<void> {
+  if (!input.rerun?.includes('write_tests') || !isStepDone(run.context, run.runId, 'write_tests')) return;
   const tests = loaded.checks.flatMap((check) => {
     const path = testFile(check);
     return check.test !== undefined && path !== undefined ? [{ ac: check.ac, ref: check.test, path }] : [];
@@ -216,12 +211,9 @@ async function rerunWriteTests(options: RunBuildOptions, loaded: LoadedPlan): Pr
   const paths = [...new Set(tests.map((item) => item.path))];
   const { writeScope } = loaded.bindings;
   const outcome = await runSteps({
-    env: options.env,
-    deps: options.deps,
-    log: options.log,
-    reader: options.reader,
+    ...run.context,
     runtime: loaded.bindings.runtime,
-    runId: options.runId,
+    runId: run.runId,
     phase: 'building',
     cwd: loaded.worktree,
     writeScope: {
@@ -229,7 +221,7 @@ async function rerunWriteTests(options: RunBuildOptions, loaded: LoadedPlan): Pr
       config: { ...writeScope.config, role_write_globs: { ...writeScope.config.role_write_globs, builder: paths } },
     },
     cost: loaded.bindings.cost,
-    rerun: options.rerun,
+    rerun: input.rerun,
     steps: [
       {
         stepId: 'write_tests',
@@ -243,10 +235,10 @@ async function rerunWriteTests(options: RunBuildOptions, loaded: LoadedPlan): Pr
   if (outcome.status !== 'building') {
     throw new FactoryError({
       code: outcome.status === 'breach' ? 'tests_breach' : 'tests_stopped',
-      message: `The write_tests step for ${options.ticket} stopped as ${outcome.status}.`,
+      message: `The write_tests step for ${run.ticket} stopped as ${outcome.status}.`,
       where: 'write_tests',
-      next: `Check the run with \`factory status ${options.ticket}\`.`,
-      nextCommand: `factory status ${options.ticket}`,
+      next: `Check the run with \`factory status ${run.ticket}\`.`,
+      nextCommand: `factory status ${run.ticket}`,
       exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
     });
   }
@@ -254,28 +246,28 @@ async function rerunWriteTests(options: RunBuildOptions, loaded: LoadedPlan): Pr
 
 /** Gates, verifiers, review, or the pull request, from the phase the resume enters. */
 async function runTail(
-  options: RunBuildOptions,
+  run: Run,
+  input: RunBuildInput,
   loaded: LoadedPlan,
   scope: WriteScopeOptions,
   from: 'gating' | 'verifying' | 'reviewing' | 'opening_pr',
 ): Promise<OpenedPullRequest> {
-  const run = sessionOf({ env: options.env, deps: options.deps, log: options.log, reader: options.reader }).getRun(options.runId);
   if (from === 'opening_pr') {
     return runOpeningPr(run, {
-      config: options.config,
-      checkout: options.checkout,
-      codeHost: options.codeHost,
+      config: input.config,
+      checkout: input.checkout,
+      codeHost: input.codeHost,
       checks: loaded.checks,
     });
   }
   const stage = {
-    config: options.config,
+    config: input.config,
     worktree: loaded.worktree,
     model: loaded.model,
     runtime: loaded.bindings.runtime,
     writeScope: scope,
     cost: loaded.bindings.cost,
-    gateRun: options.gateRun,
+    gateRun: input.gateRun,
   };
   if (from === 'gating') {
     const gated = await runGating(run, stage);
@@ -289,15 +281,15 @@ async function runTail(
     if (verified.fixed) saveEvidence(run, loaded.bindings.writeScope);
   }
   return runReviewing(run, {
-    config: options.config,
-    checkout: options.checkout,
-    codeHost: options.codeHost,
+    config: input.config,
+    checkout: input.checkout,
+    codeHost: input.codeHost,
     model: loaded.model,
-    reviewerModel: plannerModel({ config: options.config, role: 'reviewer' }),
+    reviewerModel: plannerModel({ config: input.config, role: 'reviewer' }),
     runtime: loaded.bindings.runtime,
     writeScope: scope,
     cost: loaded.bindings.cost,
-    gateRun: options.gateRun,
+    gateRun: input.gateRun,
     plan: {
       path: loaded.planPath,
       allowedPaths: loaded.allowedPaths,
@@ -322,16 +314,15 @@ async function runTail(
  * `awaiting_approval`; `runSteps` is what moves it to `building`. A failure of the diff or of writing
  * `evidence/diff.patch` also stops the run `needs_human`.
  */
-export async function runBuild(options: RunBuildOptions): Promise<OpenedPullRequest> {
-  const { env, deps, log, reader, ticket, runId } = options;
-  const loaded = loadApproved(options);
-  const run = sessionOf({ env, deps, log, reader }).getRun(runId);
-  const tree = requireWorktree({ env, deps, log, reader, config: options.config }, runId, ticket);
-  assertCanStart({ reader, runId, allowedPaths: loaded.allowedPaths });
-  if (!alreadyInstalled(reader, runId, loaded.worktree)) {
-    await tree.install({ repoPath: options.checkout, run: options.installRun });
+export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPullRequest> {
+  const { reader } = run.context;
+  const loaded = loadApproved(run, input);
+  const tree = requireWorktree({ ...run.context, config: input.config }, run.runId, run.ticket);
+  assertCanStart({ reader, runId: run.runId, allowedPaths: loaded.allowedPaths });
+  if (!alreadyInstalled(reader, run.runId, loaded.worktree)) {
+    await tree.install({ repoPath: input.checkout, run: input.installRun });
   }
-  await rerunWriteTests(options, loaded);
+  await rerunWriteTests(run, input, loaded);
   const frozen = await runFrozenTests(run, {
     cwd: loaded.worktree,
     model: loaded.model,
@@ -343,7 +334,7 @@ export async function runBuild(options: RunBuildOptions): Promise<OpenedPullRequ
     cost: loaded.bindings.cost,
   });
   const scope = scopeWith(loaded, frozen.paths);
-  const session = loaded.bindings.runtime.capabilities().resume ? latestBuilderSession(reader, runId) : undefined;
+  const session = loaded.bindings.runtime.capabilities().resume ? latestBuilderSession(reader, run.runId) : undefined;
   const step: StepSpec = {
     stepId: 'build',
     role: 'builder',
@@ -359,39 +350,36 @@ export async function runBuild(options: RunBuildOptions): Promise<OpenedPullRequ
   };
   if (session !== undefined) step.resumeSessionId = session;
   const outcome = await runSteps({
-    env,
-    deps,
-    log,
-    reader,
+    ...run.context,
     runtime: loaded.bindings.runtime,
-    runId,
+    runId: run.runId,
     phase: 'building',
     cwd: loaded.worktree,
     writeScope: scope,
     cost: loaded.bindings.cost,
-    rerun: options.rerun,
+    rerun: input.rerun,
     steps: [step],
   });
-  if (outcome.status !== 'building') buildStopped(ticket, outcome);
+  if (outcome.status !== 'building') buildStopped(run.ticket, outcome);
   saveEvidence(run, loaded.bindings.writeScope);
-  return runTail(options, loaded, scope, 'gating');
+  return runTail(run, input, loaded, scope, 'gating');
 }
 
 /**
  * Continues a run that `resumeRun` already put back in the phase it left.
  * `opening_pr` calls `runOpeningPr` on its own: `runReviewing` would move the run back to `reviewing`.
  */
-export async function continueRun(options: ContinueRunOptions): Promise<OpenedPullRequest> {
-  const { phase } = options;
+export async function continueRun(run: Run, input: ContinueRunInput): Promise<OpenedPullRequest> {
+  const { phase } = input;
   if (phase === 'building' || phase === 'awaiting_approval' || EARLY_PHASES.includes(phase)) {
-    if (EARLY_PHASES.includes(phase)) advanceTo(options, 'awaiting_approval');
-    return runBuild(options);
+    if (EARLY_PHASES.includes(phase)) advanceTo(run, 'awaiting_approval');
+    return runBuild(run, input);
   }
-  const loaded = loadApproved(options);
-  const scope = scopeWith(loaded, readFrozenPaths(options.env, options.repo, options.ticket));
-  advanceTo(options, phase);
+  const loaded = loadApproved(run, input);
+  const scope = scopeWith(loaded, readFrozenPaths(run.context.env, run.repo, run.ticket));
+  advanceTo(run, phase);
   if (phase === 'gating' || phase === 'verifying' || phase === 'reviewing' || phase === 'opening_pr') {
-    return runTail(options, loaded, scope, phase);
+    return runTail(run, input, loaded, scope, phase);
   }
   throw new Error(`resume cannot continue from ${phase}.`);
 }
