@@ -705,5 +705,22 @@ describe('factory plan shadow verdict', () => {
     expect(textAfter.stdout).toContain(`FE-123  approval: approved (plan ${SHADOW_HASH})`);
     expect(parseEnvelope(jsonAfter).data).toMatchObject(jsonRow('approved'));
   });
+
+  test('a worktree destination that already exists stops factory plan as refused with the error next', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    mkdirSync(worktreePath(process.env, 'todo-app', 'FE-123', 'run_0001'), { recursive: true });
+    const { planned } = await planFe123(checkout, factoryHome);
+
+    expect(planned.exitCode, planned.stderr).toBe(2);
+    expect(errorOf(planned).errors[0]).toMatchObject({ code: 'worktree_invalid' });
+    expect(query(process.env, 'SELECT run_id, status FROM runs')).toEqual([{ run_id: 'run_0001', status: 'refused' }]);
+    expect(runStops()).toEqual([
+      {
+        status: 'refused',
+        payload: { next: 'Remove it with removeWorktree, or pick another ticket. Existing content is never overwritten.' },
+      },
+    ]);
+    expect(existsSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'report.md'))).toBe(false);
+  });
 });
 
