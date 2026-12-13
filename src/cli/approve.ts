@@ -1,17 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 
-import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
+import { prependUpgradeWarnings, type EventLog, type EventLogReadOnly } from '../event-log/open.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
-import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import { validatePlan } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { approvalIsCurrent, recordApproval } from '../run-state/approval.js';
-import { findOpenRun } from '../run-state/find-run.js';
+import { withRun } from '../session/session.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
 
@@ -38,70 +37,93 @@ interface ApproveCommandOptions {
 const APPROVER = 'user';
 const CLIENT_PATTERN = /^[a-z0-9][a-z0-9._-]{0,31}$/;
 
+interface TicketRun {
+  env: NodeJS.ProcessEnv;
+  deps: Deps;
+  checkout: string;
+  repo: string;
+  ticket: string;
+  runId: string;
+  flow: string;
+  log: EventLog;
+  reader: EventLogReadOnly;
+  markdown: string;
+  pack: NonNullable<ReturnType<typeof readContextPack>>;
+}
+
 /**
- * Opens the event log for the open run of `ticket` in this checkout and reads its `plan.md` and context pack.
- * Refuses (exit 2) unless the run is `awaiting_approval` and both files are there. The caller closes the
- * handles with `close`.
+ * Finds the open run of `ticket` in this checkout and reads its `plan.md` and context pack.
+ * Refuses (exit 2) unless the run is `awaiting_approval` and both files are there.
  */
-export function openTicketRun({ command, ticket: rawTicket, cwd, packageVersion, deps }: OpenTicketRunOptions) {
+export function withTicketRun<T>(
+  { command, ticket: rawTicket, cwd, packageVersion, deps }: OpenTicketRunOptions,
+  body: (opened: TicketRun) => T | Promise<T>,
+): Promise<T> {
   const ticket = parseTicketKey(rawTicket, `factory ${command} FE-123`);
   const env = process.env;
   const checkout = checkoutRoot(env, cwd, command);
   const repo = repoNameOf(env, checkout);
-  const verb = command === 'approve' ? 'approved' : 'revised';
-  const notFound = refused({
-    code: 'run_not_found',
-    message: `There is no running or stopped run for ${ticket} in ${repo}. Nothing was ${verb}.`,
-    where: 'ticket',
-    next: 'Check the ticket and run the command from the checkout the run belongs to.',
-  });
-  if (!existsSync(resolveFactoryPaths(env).dbPath)) throw notFound;
   const systemDeps = deps ?? createSystemDeps();
-  const log = openEventLog({ env, deps: systemDeps, factoryVersion: packageVersion });
-  const reader = openEventLogReadOnly({ env });
-  const close = (): void => {
-    log.close();
-    reader.close();
-  };
-  try {
-    const run = findOpenRun(reader, repo, ticket);
-    if (run === undefined) throw notFound;
-    const { runId, status, flow } = run;
-    if (status !== 'awaiting_approval') {
-      throw refused({
-        code: 'not_awaiting_approval',
-        message: `Run ${runId} of ${ticket} is ${status}, not awaiting_approval.`,
-        where: `runs.status (${runId})`,
-        next: `Check the run with \`factory status ${ticket}\`.`,
-        nextCommand: `factory status ${ticket}`,
+  return withRun(
+    {
+      env,
+      deps: systemDeps,
+      factoryVersion: packageVersion,
+      repo,
+      ticket,
+      which: 'open',
+      lead: 'running-or-stopped',
+      did: command === 'approve' ? 'approved' : 'revised',
+      where: 'ticket',
+      next: 'Check the ticket and run the command from the checkout the run belongs to.',
+    },
+    async (run, session) => {
+      const { runId, status, flow } = run;
+      if (status !== 'awaiting_approval') {
+        throw refused({
+          code: 'not_awaiting_approval',
+          message: `Run ${runId} of ${ticket} is ${status}, not awaiting_approval.`,
+          where: `runs.status (${runId})`,
+          next: `Check the run with \`factory status ${ticket}\`.`,
+          nextCommand: `factory status ${ticket}`,
+        });
+      }
+      const folder = openRunFolder(env, { repo, ticket });
+      const planPath = folder.plan.path;
+      if (!existsSync(planPath)) {
+        throw refused({
+          code: 'plan_missing',
+          message: `Run ${runId} has no plan.md, so there is nothing to ${command}.`,
+          where: planPath,
+          next: `Run \`factory plan ${ticket}\` again.`,
+          nextCommand: `factory plan ${ticket}`,
+        });
+      }
+      const pack = readContextPack({ env, repo, ticket });
+      if (pack === undefined) {
+        throw refused({
+          code: 'pack_missing',
+          message: `Run ${runId} has no readable context pack, so the plan cannot be checked.`,
+          where: folder.pack.path,
+          next: `Run \`factory plan ${ticket}\` again.`,
+          nextCommand: `factory plan ${ticket}`,
+        });
+      }
+      return body({
+        env,
+        deps: systemDeps,
+        checkout,
+        repo,
+        ticket,
+        runId,
+        flow,
+        log: session.log,
+        reader: session.reader,
+        markdown: readFileSync(planPath, 'utf8'),
+        pack,
       });
-    }
-    const folder = openRunFolder(env, { repo, ticket });
-    const planPath = folder.plan.path;
-    if (!existsSync(planPath)) {
-      throw refused({
-        code: 'plan_missing',
-        message: `Run ${runId} has no plan.md, so there is nothing to ${command}.`,
-        where: planPath,
-        next: `Run \`factory plan ${ticket}\` again.`,
-        nextCommand: `factory plan ${ticket}`,
-      });
-    }
-    const pack = readContextPack({ env, repo, ticket });
-    if (pack === undefined) {
-      throw refused({
-        code: 'pack_missing',
-        message: `Run ${runId} has no readable context pack, so the plan cannot be checked.`,
-        where: folder.pack.path,
-        next: `Run \`factory plan ${ticket}\` again.`,
-        nextCommand: `factory plan ${ticket}`,
-      });
-    }
-    return { env, deps: systemDeps, checkout, repo, ticket, runId, flow, log, reader, close, markdown: readFileSync(planPath, 'utf8'), pack };
-  } catch (error) {
-    close();
-    throw error;
-  }
+    },
+  );
 }
 
 /** Records an approval of the current `plan.md`, or says it is already approved. Does not build. */
@@ -114,8 +136,7 @@ export function runApprove({ ticket, cwd, packageVersion, client = 'cli', deps }
       next: 'Use letters, digits, ".", "_" or "-", up to 32 characters, starting with a letter or digit. For example --client opencode.',
     });
   }
-  const opened = openTicketRun({ command: 'approve', ticket, cwd, packageVersion, deps });
-  try {
+  return withTicketRun({ command: 'approve', ticket, cwd, packageVersion, deps }, (opened) => {
     const { env, repo, runId, markdown, pack } = opened;
     const verdict = validatePlan({ markdown, criteria: pack.criteria, protectedGlobs: pack.protectedGlobs });
     if (!verdict.ok) {
@@ -159,9 +180,7 @@ export function runApprove({ ticket, cwd, packageVersion, client = 'cli', deps }
       },
       nextCommand: `factory run ${ticket}`,
     };
-  } finally {
-    opened.close();
-  }
+  });
 }
 
 /** `factory approve <ticket> [--client <name>]`: approves the current plan.md and stops. */

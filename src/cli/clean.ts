@@ -1,8 +1,6 @@
-import { existsSync } from 'node:fs';
-
-import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
+import { prependUpgradeWarnings } from '../event-log/open.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
-import { resolveFactoryPaths } from '../platform/paths.js';
+import { openSession } from '../session/session.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { createGhCodeHost } from '../ports/gh-code-host.js';
 import type { RunCommand } from '../ports/run-command.js';
@@ -50,17 +48,15 @@ export function createCleanCommand(options: Partial<CleanCommandOptions> = {}): 
       const env = process.env;
       let result = EMPTY;
       let warnings: readonly string[] = [];
-      if (existsSync(resolveFactoryPaths(env).dbPath)) {
-        const deps = options.deps ?? createSystemDeps();
-        const log = openEventLog({ env, deps, factoryVersion: packageVersion });
-        const reader = openEventLogReadOnly({ env });
+      const deps = options.deps ?? createSystemDeps();
+      const session = openSession({ env, deps, factoryVersion: packageVersion });
+      if (session !== undefined) {
         try {
-          warnings = log.upgradeWarnings;
+          warnings = session.log.upgradeWarnings;
           const codeHost = options.codeHost ?? createGhCodeHost({ run: options.run });
-          result = await applyRetention({ env, deps, log, reader, codeHost });
+          result = await applyRetention({ env, deps, log: session.log, reader: session.reader, codeHost });
         } finally {
-          log.close();
-          reader.close();
+          session.close();
         }
       }
       const disk = diskReport((options.measureDisk ?? measureDiskUse)(env));

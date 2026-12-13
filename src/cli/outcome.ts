@@ -1,15 +1,14 @@
 import { existsSync } from 'node:fs';
 
-import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings, type EventLogReadOnly } from '../event-log/open.js';
+import { prependUpgradeWarnings, type EventLogReadOnly } from '../event-log/open.js';
 import { OUTCOMES, type OutcomeInput } from '../event-log/schema.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
-import { internal, refused, type FactoryError } from '../platform/errors.js';
+import { internal, refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
-import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import { writeReport } from '../run-folder/report.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { findLatestRun } from '../run-state/find-run.js';
+import { withRun } from '../session/session.js';
 import { PHASES } from '../run-state/transition.js';
 import { openRecordedWorktree } from '../worktree/handle.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
@@ -36,14 +35,6 @@ const trimmed = (text: string | undefined): string | undefined => {
   const value = text?.trim();
   return value === '' ? undefined : value;
 };
-
-const runNotFound = (repo: string, ticket: string): FactoryError =>
-  refused({
-    code: 'run_not_found',
-    message: `There is no run for ${ticket} in ${repo}. Nothing was recorded.`,
-    where: ticket,
-    next: 'Check the ticket and run the command from the checkout of the repo the run belongs to.',
-  });
 
 const reasonNext = `Pass --reason with one of: ${REASON_LIST}.`;
 
@@ -108,14 +99,22 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
 
       const env = process.env;
       const repo = repoNameOf(env, checkoutRoot(env, cwd, 'outcome'));
-      if (!existsSync(resolveFactoryPaths(env).dbPath)) throw runNotFound(repo, ticket);
       const deps = options.deps ?? createSystemDeps();
-      const log = openEventLog({ env, deps, factoryVersion: packageVersion });
-      try {
-        const reader = openEventLogReadOnly({ env });
-        try {
-          const run = findLatestRun(reader, repo, ticket);
-          if (run === undefined) throw runNotFound(repo, ticket);
+      return withRun(
+        {
+          env,
+          deps,
+          factoryVersion: packageVersion,
+          repo,
+          ticket,
+          which: 'latest',
+          lead: 'any',
+          did: 'recorded',
+          where: ticket,
+          next: 'Check the ticket and run the command from the checkout of the repo the run belongs to.',
+        },
+        (run, session) => {
+          const { log, reader } = session;
           if (PHASES.some((phase) => phase === run.status)) {
             throw refused({
               code: 'run_not_ended',
@@ -144,12 +143,8 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
             data: recordedOutcome(reader, run.runId),
             nextCommand: `factory status ${ticket}`,
           };
-        } finally {
-          reader.close();
-        }
-      } finally {
-        log.close();
-      }
+        },
+      );
     },
   };
 }

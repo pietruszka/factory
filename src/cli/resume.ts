@@ -1,12 +1,9 @@
-import { existsSync } from 'node:fs';
-
 import { loadConfig } from '../config/load.js';
 import { createCursorAgentRuntime } from '../adapters/cursor-agent.js';
 import { flowCaps } from '../cost/caps.js';
-import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
+import { prependUpgradeWarnings } from '../event-log/open.js';
 import type { GateRunner } from '../gates/gate.js';
 import { createSystemDeps } from '../platform/deps.js';
-import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { createGhCodeHost } from '../ports/gh-code-host.js';
@@ -15,9 +12,9 @@ import { runCommand } from '../ports/run-command.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
 import { continueRun } from '../run/build.js';
-import { resumeRun, runNotFound, type ResumeRunOptions } from '../resume/resume-run.js';
+import { resumeNotFound, resumeRun, type ResumeRunOptions } from '../resume/resume-run.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { findLatestRun } from '../run-state/find-run.js';
+import { withRun } from '../session/session.js';
 import { openRecordedWorktree } from '../worktree/handle.js';
 import type { CommandRunner } from '../worktree/install.js';
 import { refused } from '../platform/errors.js';
@@ -116,95 +113,100 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
       const checkout = checkoutRoot(env, cwd, 'resume');
       const repo = repoNameOf(env, checkout);
 
-      if (!existsSync(resolveFactoryPaths(env).dbPath)) throw runNotFound(repo, ticket);
       const deps = options.deps ?? createSystemDeps();
-      const log = openEventLog({ env, deps, factoryVersion: packageVersion });
-      const reader = openEventLogReadOnly({ env });
-      try {
-        const run = findLatestRun(reader, repo, ticket);
-        if (run === undefined) throw runNotFound(repo, ticket);
-        const processTable = options.processTable ?? createPosixProcessTable();
-        const spawner = options.spawner ?? createPosixSpawner({ processTable, deps });
-        const config = loadConfig({ env, repoPath: checkout }).config;
-        const cost = options.cost ?? {
-          rateTable: config.rate_table,
-          minutes: flowCaps(config.caps, run.flow).minutes,
-          expectedUsage: [],
-        };
-        const runtime = options.runtime ?? createCursorAgentRuntime({ spawner, processTable, deps, eventLog: log });
-        const shared = {
+      return withRun(
+        {
           env,
           deps,
-          log,
-          reader,
-          runtime,
-          spawner,
-          processTable,
+          factoryVersion: packageVersion,
           repo,
           ticket,
-          cost,
-          from,
-          capIncrementUsd,
-          minutesIncrement,
-        };
-        if (options.stages === undefined) {
-          const opened = await resumeRun({
-            ...shared,
-            continue: (ready) =>
-              continueRun({
-                env,
-                deps,
-                log,
-                reader,
-                repo,
-                ticket,
-                runId: ready.runId,
-                flow: run.flow,
-                checkout,
-                codeHost: options.codeHost ?? createGhCodeHost({ run: runCommand }),
-                config,
-                runtime: () => runtime,
-                cost,
-                installRun: options.installRun ?? runShellCommand,
-                gateRun: options.gateRun ?? createGateCommandRunner(deps),
-                phase: ready.phase,
-                rerun: ready.rerun,
-              }),
-          });
-          return {
-            message: prependUpgradeWarnings(log.upgradeWarnings, opened.message),
-            data: opened.data,
+          which: 'latest',
+          ...resumeNotFound,
+          where: ticket,
+        },
+        async (run, session) => {
+          const { log, reader } = session;
+          const processTable = options.processTable ?? createPosixProcessTable();
+          const spawner = options.spawner ?? createPosixSpawner({ processTable, deps });
+          const config = loadConfig({ env, repoPath: checkout }).config;
+          const cost = options.cost ?? {
+            rateTable: config.rate_table,
+            minutes: flowCaps(config.caps, run.flow).minutes,
+            expectedUsage: [],
           };
-        }
-        const outcome = await resumeRun({ ...shared, stages: options.stages });
-
-        const worktree = openRecordedWorktree({ env, deps, log, reader }, outcome.runId)?.path ?? '';
-        const runFolder = openRunFolder(env, { repo, ticket }).path;
-        const commandResult = {
-          message: prependUpgradeWarnings(log.upgradeWarnings, [
-            `Resumed ${ticket} (run ${outcome.runId}) from ${outcome.previousStatus}; it is now ${outcome.status}.`,
-            `Started ${outcome.ran.length} step(s) and skipped ${outcome.skipped.length} that were already done.`,
-            `Worktree: ${worktree}`,
-            `Run folder: ${runFolder}`,
-          ].join('\n')),
-          data: {
-            run_id: outcome.runId,
-            ticket,
+          const runtime = options.runtime ?? createCursorAgentRuntime({ spawner, processTable, deps, eventLog: log });
+          const shared = {
+            env,
+            deps,
+            log,
+            reader,
+            runtime,
+            spawner,
+            processTable,
             repo,
-            previous_status: outcome.previousStatus,
-            status: outcome.status,
-            ran: outcome.ran,
-            skipped: outcome.skipped,
-            worktree,
-            run_folder: runFolder,
-          },
-        };
-        if (outcome.status !== 'passed') return { ...commandResult, nextCommand: `factory resume ${ticket}` };
-        return commandResult;
-      } finally {
-        log.close();
-        reader.close();
-      }
+            ticket,
+            cost,
+            from,
+            capIncrementUsd,
+            minutesIncrement,
+          };
+          if (options.stages === undefined) {
+            const opened = await resumeRun({
+              ...shared,
+              continue: (ready) =>
+                continueRun({
+                  env,
+                  deps,
+                  log,
+                  reader,
+                  repo,
+                  ticket,
+                  runId: ready.runId,
+                  flow: run.flow,
+                  checkout,
+                  codeHost: options.codeHost ?? createGhCodeHost({ run: runCommand }),
+                  config,
+                  runtime: () => runtime,
+                  cost,
+                  installRun: options.installRun ?? runShellCommand,
+                  gateRun: options.gateRun ?? createGateCommandRunner(deps),
+                  phase: ready.phase,
+                  rerun: ready.rerun,
+                }),
+            });
+            return {
+              message: prependUpgradeWarnings(log.upgradeWarnings, opened.message),
+              data: opened.data,
+            };
+          }
+          const outcome = await resumeRun({ ...shared, stages: options.stages });
+
+          const worktree = openRecordedWorktree({ env, deps, log, reader }, outcome.runId)?.path ?? '';
+          const runFolder = openRunFolder(env, { repo, ticket }).path;
+          const commandResult = {
+            message: prependUpgradeWarnings(log.upgradeWarnings, [
+              `Resumed ${ticket} (run ${outcome.runId}) from ${outcome.previousStatus}; it is now ${outcome.status}.`,
+              `Started ${outcome.ran.length} step(s) and skipped ${outcome.skipped.length} that were already done.`,
+              `Worktree: ${worktree}`,
+              `Run folder: ${runFolder}`,
+            ].join('\n')),
+            data: {
+              run_id: outcome.runId,
+              ticket,
+              repo,
+              previous_status: outcome.previousStatus,
+              status: outcome.status,
+              ran: outcome.ran,
+              skipped: outcome.skipped,
+              worktree,
+              run_folder: runFolder,
+            },
+          };
+          if (outcome.status !== 'passed') return { ...commandResult, nextCommand: `factory resume ${ticket}` };
+          return commandResult;
+        },
+      );
     },
   };
 }

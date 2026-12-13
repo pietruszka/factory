@@ -257,3 +257,34 @@ describe('factory abandon upgrades a version 1 database', () => {
     }
   });
 });
+
+describe('factory abandon finds the open run', () => {
+  test('factory abandon FE-123 when the only run passed exits 2 and leaves the row', async () => {
+    const state = setup();
+    state.arrange('passed');
+
+    const run = await abandon(state, ['FE-123', '--json']);
+
+    expect(run.exitCode).toBe(2);
+    expect(parseEnvelope(run).errors).toEqual([
+      {
+        code: 'run_not_found',
+        message: 'There is no running or stopped run for FE-123 in example-frontend. Nothing was written.',
+        where: 'FE-123',
+        next: 'Check the ticket and run the command from the checkout of the repo the run belongs to.',
+      },
+    ]);
+    expect(state.status()).toBe('passed');
+    expect(eventsOf(state.fx.reader, 'run-1', 'abandoned')).toHaveLength(0);
+  });
+
+  test('factory abandon FE-123 on a killed run ends abandoned', async () => {
+    const state = setup();
+    state.arrange('killed');
+
+    const run = await abandon(state, ['FE-123', '--json']);
+
+    expect(run.exitCode).toBe(0);
+    expect(state.status()).toBe('abandoned');
+  });
+});

@@ -1,14 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { openEventLog, openEventLogReadOnly, prependUpgradeWarnings } from '../event-log/open.js';
+import { prependUpgradeWarnings } from '../event-log/open.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { recordApproval } from '../run-state/approval.js';
-import { findOpenRun } from '../run-state/find-run.js';
+import { withRun } from '../session/session.js';
 import { refused } from '../platform/errors.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import { throwawayHome } from './dev-init.js';
@@ -34,7 +34,7 @@ export const devApproveCommand: CommandDef = {
     const ticket = parseTicketKey(positionals[0] ?? '', 'factory dev-approve FE-123');
     const env = process.env;
     throwawayHome(env, 'dev-approve');
-    const { sandboxRoot, dbPath } = resolveFactoryPaths(env);
+    const { sandboxRoot } = resolveFactoryPaths(env);
 
     const checkout = checkoutRoot(env, cwd, 'dev-approve');
     if (resolveComparablePath(checkout) !== resolveComparablePath(join(sandboxRoot, SANDBOX_REPO))) {
@@ -47,21 +47,23 @@ export const devApproveCommand: CommandDef = {
     }
     const repo = repoNameOf(env, checkout);
 
-    const notFound = refused({
-      code: 'run_not_found',
-      message: `There is no running or stopped run for ${ticket} in ${repo}. Nothing was approved.`,
-      where: ticket,
-      next: 'Check the ticket and run the command from the sandbox checkout the run belongs to.',
-    });
-    if (!existsSync(dbPath)) throw notFound;
     const deps = createSystemDeps();
-    const log = openEventLog({ env, deps, factoryVersion: packageVersion });
-    try {
-      const reader = openEventLogReadOnly({ env });
-      try {
-        const runId = findOpenRun(reader, repo, ticket)?.runId;
-        if (runId === undefined) throw notFound;
-
+    return withRun(
+      {
+        env,
+        deps,
+        factoryVersion: packageVersion,
+        repo,
+        ticket,
+        which: 'open',
+        lead: 'running-or-stopped',
+        did: 'approved',
+        where: ticket,
+        next: 'Check the ticket and run the command from the sandbox checkout the run belongs to.',
+      },
+      (run, session) => {
+        const { log, reader } = session;
+        const { runId } = run;
         const commands = reader.query('SELECT command FROM processes WHERE run_id = ?', runId).map((row) => String(row.command));
         if (env.FACTORY_LIVE !== '1' && commands.some((command) => !command.includes(FAKE_WORKER_SCRIPT))) {
           throw refused({
@@ -101,11 +103,7 @@ export const devApproveCommand: CommandDef = {
           ),
           data: { run_id: runId, ticket, repo, plan_hash: planHash, hash_algo: 'sha256', approver: APPROVER, client: CLIENT },
         };
-      } finally {
-        reader.close();
-      }
-    } finally {
-      log.close();
-    }
+      },
+    );
   },
 };

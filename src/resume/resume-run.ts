@@ -4,6 +4,7 @@ import type { CostOptions } from '../cost/types.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
 import { stopRunProcesses } from '../kill/kill-run.js';
 import { refused, type FactoryError } from '../platform/errors.js';
+import { notFound } from '../session/session.js';
 import { jsonNumber, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
@@ -81,13 +82,12 @@ const SHORT_NAMES: ShortName = {
   review: 'reviewing',
 };
 
-export const runNotFound = (repo: string, ticket: string): FactoryError =>
-  refused({
-    code: 'run_not_found',
-    message: `There is no running or stopped run for ${ticket} in ${repo}. Nothing was started.`,
-    where: ticket,
-    next: 'Check the ticket and run the command from the checkout of the repo the run belongs to.',
-  });
+/** Shared with cli/resume.ts. where is the ticket key at the call. */
+export const resumeNotFound = {
+  lead: 'running-or-stopped',
+  did: 'started',
+  next: 'Check the ticket and run the command from the checkout of the repo the run belongs to.',
+} as const;
 
 // SAFETY: PHASES is a tuple of RunStatus values; widening it to readonly RunStatus[] only lets indexOf accept any RunStatus.
 const phaseIndex = (phase: RunStatus): number => (PHASES as readonly RunStatus[]).indexOf(phase);
@@ -256,7 +256,7 @@ export async function resumeRun(options: ResumeRunOptions | ResumeContinueOption
   const next = 'continue' in options ? options.continue : undefined;
   const context: RunStateContext = { env: options.env, deps: options.deps, log: options.log, reader: options.reader };
   const run = findLatestRun(context.reader, repo, ticket);
-  if (run === undefined) throw runNotFound(repo, ticket);
+  if (run === undefined) throw notFound({ ...resumeNotFound, repo, ticket, where: ticket });
   const { runId, status: previousStatus } = run;
   // SAFETY: NON_RESUMABLE_RUN_STATUSES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
   const nonResumable = (NON_RESUMABLE_RUN_STATUSES as readonly RunStatus[]).includes(previousStatus);
