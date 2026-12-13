@@ -12,6 +12,7 @@ import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { enterTicket } from '../../src/run/enter.js';
 import { runVerifying } from '../../src/run/verifying.js';
+import { sessionOf } from '../../src/session/session.js';
 import type { WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { eventLogSandbox, track } from '../support/event-log.js';
@@ -130,14 +131,14 @@ test('a verifier event records the clock before its checks and the clock after t
   const scratch = join(state.fx.sb.tmp, 'scratch');
   mkdirSync(scratch, { recursive: true });
 
-  await runVerifying({
+  const run = sessionOf({
     env: state.context.env,
     deps: state.fx.deps,
     log: state.fx.log,
     reader: acReader(state.fx.reader, state.fx.deps),
-    repo: 'example-frontend',
-    ticket: 'FE-123',
-    runId: 'run-1',
+  }).getRun('run-1');
+
+  await runVerifying(run, {
     config: loaded.config,
     worktree: state.worktree,
     model: 'test-model',
@@ -145,9 +146,11 @@ test('a verifier event records the clock before its checks and the clock after t
     writeScope: { config: scopeConfig(), tempDir: scratch },
     cost: { rateTable: {}, minutes: 30, expectedUsage: [] },
     gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
-    allowedPaths: ['src/app.ts'],
-    denyPaths: [],
-    checks: [{ ac: 1, manual: 'checked by hand' }],
+    plan: {
+      allowedPaths: ['src/app.ts'],
+      denyPaths: [],
+      checks: [{ ac: 1, manual: 'checked by hand' }],
+    },
   });
 
   const events = state.rows("SELECT payload_json, started_at, ended_at FROM events WHERE type = 'verifier' ORDER BY id");

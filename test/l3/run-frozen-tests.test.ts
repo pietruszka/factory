@@ -217,17 +217,17 @@ function frozenOptions(state: RunStateFixture, runtime: WorkerRuntime, acChecks:
   const tempDir = join(state.fx.sb.tmp, 'scratch');
   mkdirSync(tempDir, { recursive: true });
   return {
-    env: state.context.env,
-    deps: state.context.deps,
-    log: state.context.log,
-    reader: state.context.reader,
-    repo: 'example-frontend',
-    ticket: 'FE-123',
-    runId: 'run-1',
     cwd: state.worktree,
     model: 'gpt-5.3-codex-high',
     planPath: join(state.runFolder, 'plan.md'),
-    packPath: join(state.runFolder, 'context', 'pack.json'),
+    pack: {
+      path: join(state.runFolder, 'context', 'pack.json'),
+      criteria: [
+        { ac: 1, text: 'First criterion' },
+        { ac: 2, text: 'Second criterion' },
+      ],
+      protectedGlobs: [],
+    },
     acChecks,
     runtime,
     writeScope: { config: scopeConfig(), tempDir },
@@ -340,9 +340,9 @@ describe('frozen acceptance tests', () => {
     const worker = state.scenarioRuntime('tests-both');
     const options = frozenOptions(state, worker.runtime);
 
-    await runFrozenTests(options);
+    await runFrozenTests(state.run, options);
     expect(readFileSync(recordPath(state), 'utf8')).toBe(RECORD);
-    const second = await runFrozenTests(options);
+    const second = await runFrozenTests(state.run, options);
 
     expect(readFileSync(recordPath(state), 'utf8')).toBe(RECORD);
     expect(worker.requests).toHaveLength(1);
@@ -373,10 +373,10 @@ describe('frozen acceptance tests', () => {
     const state = arrange();
     const worker = state.scenarioRuntime('tests-both');
     const options = frozenOptions(state, worker.runtime);
-    await runFrozenTests(options);
+    await runFrozenTests(state.run, options);
     writeFileSync(recordPath(state), 'not json');
 
-    await expect(runFrozenTests(options)).rejects.toMatchObject({
+    await expect(runFrozenTests(state.run, options)).rejects.toMatchObject({
       code: 'frozen_record_invalid',
       exitCode: 2,
       where: 'frozen-tests.json',
