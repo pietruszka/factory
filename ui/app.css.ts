@@ -1,32 +1,58 @@
-import { style } from '@vanilla-extract/css';
+import { keyframes, style } from '@vanilla-extract/css';
 
 import { vars } from './theme.css';
+
+const fade = 'linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%)';
+
+// Scale stays ahead of the translate so the layer's clipped edge never enters the viewport.
+const glowDrift = keyframes({
+  '0%': { transform: 'translate(0, 0) scale(1)' },
+  '100%': { transform: 'translate(3%, -2%) scale(1.08)' },
+});
+
+const layer = {
+  content: '""',
+  position: 'absolute' as const,
+  top: 0,
+  left: 0,
+  right: 0,
+  height: '760px',
+  pointerEvents: 'none' as const,
+  maskImage: fade,
+  WebkitMaskImage: fade,
+};
 
 export const page = style({
   minHeight: '100vh',
   position: 'relative',
+  overflow: 'clip', // scaled glow must not widen scrollable overflow
   colorScheme: vars.scheme,
   fontFamily: vars.font.text,
   color: vars.color.text,
   background: vars.color.bg,
   '::before': {
-    content: '""',
-    position: 'absolute',
-    zIndex: 0,
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '760px',
-    pointerEvents: 'none',
+    ...layer,
+    zIndex: 1, // above the glow; the bar and main share 1 and paint later
     backgroundImage: [
       `linear-gradient(${vars.color.grid} 1px, transparent 1px)`,
       `linear-gradient(90deg, ${vars.color.grid} 1px, transparent 1px)`,
+    ].join(', '),
+    backgroundSize: '56px 56px, 56px 56px',
+  },
+  '::after': {
+    ...layer,
+    zIndex: 0,
+    backgroundImage: [
       `radial-gradient(450px 320px at 23% 60px, ${vars.color.glowA}, transparent)`,
       `radial-gradient(450px 310px at 84% 70px, ${vars.color.glowB}, transparent)`,
     ].join(', '),
-    backgroundSize: '56px 56px, 56px 56px, auto, auto',
-    maskImage: 'linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%)',
-    WebkitMaskImage: 'linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%)',
+  },
+  '@media': {
+    '(prefers-reduced-motion: no-preference)': {
+      '::after': {
+        animation: `${glowDrift} 30s ease-in-out infinite alternate`,
+      },
+    },
   },
 });
 
