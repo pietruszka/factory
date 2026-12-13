@@ -104,3 +104,20 @@ test('factory revise FE-123 with no event log exits 2 and nothing was revised', 
   ]);
   expect(existsSync(box.dbPath)).toBe(false);
 });
+
+test('factory outcome FE-123 accepted with no event log exits 2 and nothing was recorded', async () => {
+  const box = arrange();
+
+  const run = await runCapture(['outcome', 'FE-123', 'accepted', '--json'], { cwd: box.checkout });
+
+  expect(run.exitCode).toBe(2);
+  expect(parseEnvelope(run).errors).toEqual([
+    {
+      code: 'run_not_found',
+      message: 'There is no run for FE-123 in example-frontend. Nothing was recorded.',
+      where: 'FE-123',
+      next: CHECKOUT,
+    },
+  ]);
+  expect(existsSync(box.dbPath)).toBe(false);
+});

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createStatusCommand } from '../../src/cli/status.js';
+import { openEventLog } from '../../src/event-log/open.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
 import { parseEnvelope, runCapture } from '../support/cli-harness.js';
 import { eventLogSandbox } from '../support/event-log.js';
@@ -218,6 +219,20 @@ describe('factory clean: a missing db, other CLIs and the network', () => {
     expect(result.exitCode, result.stderr).toBe(0);
     expect(dataOf(result)).toMatchObject({ worktrees_removed: [], artifacts_deleted: [] });
     expect(existsSync(sb.home)).toBe(false);
+  });
+
+  test('factory clean on an event log with no runs exits 0 and deletes nothing', async () => {
+    const sb = eventLogSandbox();
+    pointEnvAt(sb);
+    const deps = freshDeps();
+    openEventLog({ env: sb.env, deps }).close();
+
+    const result = await cleanCliWith(sb.tmp, { deps, codeHost: scriptedCodeHost() }, ['--json']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(dataOf(result).worktrees_removed).toEqual([]);
+    expect(dataOf(result).artifacts_deleted).toEqual([]);
+    expect(existsSync(sb.dbPath)).toBe(true);
   });
 
   test('factory clean starts no agent, acli or gh CLI', async () => {
