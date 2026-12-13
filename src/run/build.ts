@@ -14,19 +14,17 @@ import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt, testsPrompt } from '../plan/builder-prompt.js';
 import { testFile, validatePlan, type AcCheck, type PlanCriterion } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
-import { writeEvidenceDiff } from '../run-folder/evidence.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
 import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, transition } from '../run-state/transition.js';
-import { stop } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
-import { openWorktreeAt, requireWorktree } from '../worktree/handle.js';
+import { requireWorktree } from '../worktree/handle.js';
 import { type CommandRunner } from '../worktree/install.js';
 import { assertCanStart } from '../worktree/start.js';
-import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
+import { saveEvidence } from './evidence.js';
 import { runFrozenTests } from './frozen-tests.js';
 import { runGating } from './gating.js';
 import type { OpenedPullRequest } from './opening-pr.js';
@@ -75,41 +73,6 @@ interface LoadedPlan {
 }
 
 const EARLY_PHASES: readonly RunStatus[] = ['preflight', 'routing', 'planning'];
-
-function evidenceNext(ticket: string): string {
-  return `The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then run factory resume ${ticket}.`;
-}
-
-/** Writes `evidence/diff.patch` from the worktree. A failure stops the run `needs_human` as `evidence_diff_failed`. */
-function saveEvidence(options: RunBuildOptions, worktree: string, writeScope: WriteScopeOptions): void {
-  const { env, deps, log, reader, repo, ticket, runId } = options;
-  const next = evidenceNext(ticket);
-  const run = sessionOf({ env, deps, log, reader }).getRun(runId);
-  const baseCommit = run.baseCommit();
-  const indexPath = openWriteScope({ context: { env, deps, log, reader }, runId }, writeScope).tempFile('evidence.index');
-  try {
-    writeEvidenceDiff({
-      env,
-      repo,
-      ticket,
-      diff: openWorktreeAt({ env, deps, log, reader, runId }, worktree).diff({
-        baseCommit,
-        indexPath,
-      }),
-    });
-  } catch (error) {
-    const cause = error instanceof Error ? error.message : String(error);
-    stop(run, 'needs_human', { next });
-    throw new FactoryError({
-      code: 'evidence_diff_failed',
-      message: `The build of ${ticket} finished but its diff could not be saved: ${cause}`,
-      where: 'evidence/diff.patch',
-      next,
-      nextCommand: `factory status ${ticket}`,
-      exitCode: EXIT_CODES.needsAttention,
-    });
-  }
-}
 
 function buildStopped(ticket: string, outcome: RunStepsOutcome): never {
   const detail =
@@ -289,53 +252,6 @@ async function rerunWriteTests(options: RunBuildOptions, loaded: LoadedPlan): Pr
   }
 }
 
-function reviewArgs(options: RunBuildOptions, loaded: LoadedPlan, scope: WriteScopeOptions) {
-  const saveDiff = (): void => saveEvidence(options, loaded.worktree, loaded.bindings.writeScope);
-  return {
-    env: options.env,
-    deps: options.deps,
-    log: options.log,
-    reader: options.reader,
-    repo: options.repo,
-    ticket: options.ticket,
-    runId: options.runId,
-    config: options.config,
-    checkout: options.checkout,
-    codeHost: options.codeHost,
-    worktree: loaded.worktree,
-    model: loaded.model,
-    reviewerModel: plannerModel({ config: options.config, role: 'reviewer' }),
-    runtime: loaded.bindings.runtime,
-    writeScope: scope,
-    cost: loaded.bindings.cost,
-    gateRun: options.gateRun,
-    allowedPaths: loaded.allowedPaths,
-    denyPaths: loaded.denyPaths,
-    checks: loaded.checks,
-    criteria: loaded.criteria,
-    planPath: loaded.planPath,
-    saveDiff,
-  };
-}
-
-function openPr(options: RunBuildOptions, loaded: LoadedPlan): Promise<OpenedPullRequest> {
-  return runOpeningPr({
-    env: options.env,
-    deps: options.deps,
-    log: options.log,
-    reader: options.reader,
-    repo: options.repo,
-    ticket: options.ticket,
-    runId: options.runId,
-    config: options.config,
-    checkout: options.checkout,
-    worktree: loaded.worktree,
-    planPath: loaded.planPath,
-    checks: loaded.checks,
-    codeHost: options.codeHost,
-  });
-}
-
 /** Gates, verifiers, review, or the pull request, from the phase the resume enters. */
 async function runTail(
   options: RunBuildOptions,
@@ -343,8 +259,15 @@ async function runTail(
   scope: WriteScopeOptions,
   from: 'gating' | 'verifying' | 'reviewing' | 'opening_pr',
 ): Promise<OpenedPullRequest> {
-  if (from === 'opening_pr') return openPr(options, loaded);
   const run = sessionOf({ env: options.env, deps: options.deps, log: options.log, reader: options.reader }).getRun(options.runId);
+  if (from === 'opening_pr') {
+    return runOpeningPr(run, {
+      config: options.config,
+      checkout: options.checkout,
+      codeHost: options.codeHost,
+      checks: loaded.checks,
+    });
+  }
   const stage = {
     config: options.config,
     worktree: loaded.worktree,
@@ -356,16 +279,33 @@ async function runTail(
   };
   if (from === 'gating') {
     const gated = await runGating(run, stage);
-    if (gated.fixed) saveEvidence(options, loaded.worktree, loaded.bindings.writeScope);
+    if (gated.fixed) saveEvidence(run, loaded.bindings.writeScope);
   }
   if (from === 'gating' || from === 'verifying') {
     const verified = await runVerifying(run, {
       ...stage,
       plan: { allowedPaths: loaded.allowedPaths, denyPaths: loaded.denyPaths, checks: loaded.checks },
     });
-    if (verified.fixed) saveEvidence(options, loaded.worktree, loaded.bindings.writeScope);
+    if (verified.fixed) saveEvidence(run, loaded.bindings.writeScope);
   }
-  return runReviewing(reviewArgs(options, loaded, scope));
+  return runReviewing(run, {
+    config: options.config,
+    checkout: options.checkout,
+    codeHost: options.codeHost,
+    model: loaded.model,
+    reviewerModel: plannerModel({ config: options.config, role: 'reviewer' }),
+    runtime: loaded.bindings.runtime,
+    writeScope: scope,
+    cost: loaded.bindings.cost,
+    gateRun: options.gateRun,
+    plan: {
+      path: loaded.planPath,
+      allowedPaths: loaded.allowedPaths,
+      denyPaths: loaded.denyPaths,
+      checks: loaded.checks,
+    },
+    criteria: loaded.criteria,
+  });
 }
 
 /**
@@ -433,7 +373,7 @@ export async function runBuild(options: RunBuildOptions): Promise<OpenedPullRequ
     steps: [step],
   });
   if (outcome.status !== 'building') buildStopped(ticket, outcome);
-  saveEvidence(options, loaded.worktree, loaded.bindings.writeScope);
+  saveEvidence(run, loaded.bindings.writeScope);
   return runTail(options, loaded, scope, 'gating');
 }
 

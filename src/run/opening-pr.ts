@@ -3,20 +3,18 @@ import { readFileSync } from 'node:fs';
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import { normaliseOrigin } from '../config/origin.js';
 import type { Config } from '../config/schema.js';
-import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
+import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
-import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
 import { acCheckText, type AcCheck } from '../plan/contract.js';
 import type { CodeHost, PullRequest } from '../ports/code-host.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { writeReport } from '../run-folder/report.js';
-import { transition } from '../run-state/transition.js';
-import { stop as stopRun } from '../session/run.js';
-import { sessionOf } from '../session/session.js';
+import { stop as stopRun, type Run } from '../session/run.js';
 import { runGit } from '../worktree/git.js';
-import { openWorktreeAt } from '../worktree/handle.js';
+import { requireWorktree } from '../worktree/handle.js';
 
 interface OpenedPullRequestData {
   run_id: string;
@@ -32,20 +30,11 @@ export interface OpenedPullRequest {
   data: OpenedPullRequestData;
 }
 
-interface RunOpeningPrOptions {
-  env: NodeJS.ProcessEnv;
-  deps: Deps;
-  log: EventLog;
-  reader: EventLogReadOnly;
-  repo: string;
-  ticket: string;
-  runId: string;
+interface RunOpeningPrInput {
   config: Config;
   checkout: string;
-  worktree: string;
-  planPath: string;
-  checks: readonly AcCheck[];
   codeHost: CodeHost;
+  checks: readonly AcCheck[];
 }
 
 /** One stored check row. `note` is undefined when the row has none. */
@@ -101,12 +90,14 @@ function reviewLines(reader: EventLogReadOnly, runId: string): string[] {
   return [`Verdict: ${review.verdict}`, `Outcome: ${review.outcome}`, `Problems: ${review.problems.length === 0 ? 'none' : review.problems.join(', ')}`];
 }
 
-function pullRequestBody(options: RunOpeningPrOptions, summary: string): string {
-  const { reader, runId, ticket } = options;
+function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string, summary: string): string {
+  const reader = run.context.reader;
+  const runId = run.runId;
+  const ticket = run.ticket;
   const rows = storedChecks(reader, runId);
   const latest = (gate: string, item: string): StoredCheck | undefined =>
     rows.filter((row) => row.gate === gate && row.item === item).at(-1);
-  const criteria = options.checks.map(
+  const criteria = checks.map(
     (check) => `| ${check.ac} | ${acCheckText(check)} | ${cellOf(latest('ac_check', `ac-${check.ac}`))} | ${cellOf(latest('review', `ac-${check.ac}`))} |`,
   );
   const gates = GATE_NAMES.flatMap((name) => {
@@ -116,7 +107,7 @@ function pullRequestBody(options: RunOpeningPrOptions, summary: string): string 
   return [
     `# ${ticket}`,
     '',
-    planSummary(readFileSync(options.planPath, 'utf8'), summary),
+    planSummary(readFileSync(planPath, 'utf8'), summary),
     '',
     '## Acceptance criteria',
     '',
@@ -146,12 +137,15 @@ function pullRequestBody(options: RunOpeningPrOptions, summary: string): string 
  * records `draft_pr`, writes the report and moves the run to `passed`. A failed commit, a missing origin, a failed
  * push or a failed open moves the run to `needs_human` and throws; nothing later than the failure is attempted.
  */
-export async function runOpeningPr(options: RunOpeningPrOptions): Promise<OpenedPullRequest> {
-  const { env, deps, log, reader, repo, ticket, runId, worktree, codeHost } = options;
+export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<OpenedPullRequest> {
+  const { env, log, reader } = run.context;
+  const { repo, ticket, runId } = run;
+  const tree = requireWorktree(run.context, run.runId, run.ticket);
+  const planPath = openRunFolder(env, { repo, ticket }).plan.path;
   const branch = draftBranch(ticket, runId);
 
   function stop(code: string, message: string, where: string): never {
-    stopRun(sessionOf({ env, deps, log, reader }).getRun(runId), 'needs_human', { next: message, worktreePath: worktree });
+    stopRun(run, 'needs_human', { next: message, worktreePath: tree.path });
     throw new FactoryError({
       code,
       message,
@@ -171,13 +165,13 @@ export async function runOpeningPr(options: RunOpeningPrOptions): Promise<Opened
     stop('pr_commit_failed', `Ticket ${ticket} has an empty summary, so nothing was committed and branch ${branch} was not pushed.`, 'commit');
   }
 
-  const committed = openWorktreeAt({ env, deps, log, reader, runId }, worktree).commitAll(`feat(${ticket}): ${summary}`);
+  const committed = tree.commitAll(`feat(${ticket}): ${summary}`);
   if (!committed.ok) {
     const command = committed.step === 'add' ? 'git add' : 'git commit';
     stop('pr_commit_failed', `${command} failed for ${ticket} on ${branch}: ${committed.stderr}`, 'commit');
   }
 
-  const origin = runGit(env, options.checkout, ['remote', 'get-url', 'origin'], { profile: 'user' });
+  const origin = runGit(env, input.checkout, ['remote', 'get-url', 'origin'], { profile: 'user' });
   if (!origin.ok || origin.stdout === '') {
     stop('pr_remote_missing', `Committed ${ticket} on ${branch}, but the work repo has no origin, so nothing was pushed.`, 'origin');
   }
@@ -187,7 +181,7 @@ export async function runOpeningPr(options: RunOpeningPrOptions): Promise<Opened
   }
 
   try {
-    await codeHost.push({ repo: slug, branch, worktree, remote: origin.stdout });
+    await input.codeHost.push({ repo: slug, branch, worktree: tree.path, remote: origin.stdout });
   } catch (error) {
     const code = error instanceof FactoryError ? error.code : 'error';
     const text = error instanceof Error ? error.message : String(error);
@@ -196,8 +190,8 @@ export async function runOpeningPr(options: RunOpeningPrOptions): Promise<Opened
 
   let pullRequest: PullRequest;
   try {
-    const body = redactText(pullRequestBody(options, summary), collectSecretValues(env));
-    pullRequest = await codeHost.openDraftPr({ repo: slug, branch, base: options.config.base_branch, title: `${ticket}: ${summary}`, body });
+    const body = redactText(pullRequestBody(run, input.checks, planPath, summary), collectSecretValues(env));
+    pullRequest = await input.codeHost.openDraftPr({ repo: slug, branch, base: input.config.base_branch, title: `${ticket}: ${summary}`, body });
   } catch (error) {
     const code = error instanceof FactoryError ? error.code : 'error';
     const text = error instanceof Error ? error.message : String(error);
@@ -205,8 +199,8 @@ export async function runOpeningPr(options: RunOpeningPrOptions): Promise<Opened
   }
 
   log.appendEvent({ run_id: runId, type: 'draft_pr', payload: { number: pullRequest.number, url: pullRequest.url } });
-  writeReport({ env, log: reader, runId, worktreePath: worktree });
-  transition({ env, deps, log, reader }, runId, 'passed');
+  writeReport({ env, log: reader, runId, worktreePath: tree.path });
+  run.transition('passed');
   return {
     message: `Opened draft PR #${pullRequest.number} for ${ticket} (run ${runId}) on ${branch}: ${pullRequest.url}.`,
     data: { run_id: runId, ticket, status: 'passed', number: pullRequest.number, url: pullRequest.url, branch },
