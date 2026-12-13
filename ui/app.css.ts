@@ -4,17 +4,17 @@ import { vars } from './theme.css';
 
 const fade = 'linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%)';
 
-// Registered so the browser can interpolate the gradient position. Rest values match the static glows.
+// Registered (@property) so the browser interpolates each glow centre on its own path, with no layer edges.
 const glowAX = createVar({ syntax: '<percentage>', inherits: false, initialValue: '23%' });
+const glowAY = createVar({ syntax: '<length>', inherits: false, initialValue: '60px' });
 const glowBX = createVar({ syntax: '<percentage>', inherits: false, initialValue: '84%' });
+const glowBY = createVar({ syntax: '<length>', inherits: false, initialValue: '70px' });
 
-const glowADrift = keyframes({
-  '0%': { vars: { [glowAX]: '23%' } },
-  '100%': { vars: { [glowAX]: '38%' } },
-});
-const glowBDrift = keyframes({
-  '0%': { vars: { [glowBX]: '84%' } },
-  '100%': { vars: { [glowBX]: '69%' } },
+const glowDrift = keyframes({
+  '0%': { vars: { [glowAX]: '23%', [glowAY]: '60px', [glowBX]: '84%', [glowBY]: '70px' } },
+  '33%': { vars: { [glowAX]: '38%', [glowAY]: '140px', [glowBX]: '70%', [glowBY]: '30px' } },
+  '66%': { vars: { [glowAX]: '30%', [glowAY]: '20px', [glowBX]: '60%', [glowBY]: '160px' } },
+  '100%': { vars: { [glowAX]: '14%', [glowAY]: '110px', [glowBX]: '78%', [glowBY]: '120px' } },
 });
 
 const layer = {
@@ -32,6 +32,7 @@ const layer = {
 export const page = style({
   minHeight: '100vh',
   position: 'relative',
+  overflow: 'clip',
   colorScheme: vars.scheme,
   fontFamily: vars.font.text,
   color: vars.color.text,
@@ -49,14 +50,14 @@ export const page = style({
     ...layer,
     zIndex: 0,
     backgroundImage: [
-      `radial-gradient(450px 320px at ${glowAX} 60px, ${vars.color.glowA}, transparent)`,
-      `radial-gradient(450px 310px at ${glowBX} 70px, ${vars.color.glowB}, transparent)`,
+      `radial-gradient(450px 320px at ${glowAX} ${glowAY}, ${vars.color.glowA}, transparent)`,
+      `radial-gradient(450px 310px at ${glowBX} ${glowBY}, ${vars.color.glowB}, transparent)`,
     ].join(', '),
   },
   '@media': {
     '(prefers-reduced-motion: no-preference)': {
       '::after': {
-        animation: `${glowADrift} 16s ease-in-out infinite alternate, ${glowBDrift} 13s ease-in-out infinite alternate`,
+        animation: `${glowDrift} 16s ease-in-out infinite alternate`,
       },
     },
   },
