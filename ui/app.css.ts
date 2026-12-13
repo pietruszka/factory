@@ -1,13 +1,20 @@
-import { keyframes, style } from '@vanilla-extract/css';
+import { createVar, keyframes, style } from '@vanilla-extract/css';
 
 import { vars } from './theme.css';
 
 const fade = 'linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%)';
 
-// Scale stays ahead of the translate so the layer's clipped edge never enters the viewport.
-const glowDrift = keyframes({
-  '0%': { transform: 'translate(0, 0) scale(1)' },
-  '100%': { transform: 'translate(3%, -2%) scale(1.08)' },
+// Registered so the browser can interpolate the gradient position. Rest values match the static glows.
+const glowAX = createVar({ syntax: '<percentage>', inherits: false, initialValue: '23%' });
+const glowBX = createVar({ syntax: '<percentage>', inherits: false, initialValue: '84%' });
+
+const glowADrift = keyframes({
+  '0%': { vars: { [glowAX]: '23%' } },
+  '100%': { vars: { [glowAX]: '38%' } },
+});
+const glowBDrift = keyframes({
+  '0%': { vars: { [glowBX]: '84%' } },
+  '100%': { vars: { [glowBX]: '69%' } },
 });
 
 const layer = {
@@ -25,7 +32,6 @@ const layer = {
 export const page = style({
   minHeight: '100vh',
   position: 'relative',
-  overflow: 'clip', // scaled glow must not widen scrollable overflow
   colorScheme: vars.scheme,
   fontFamily: vars.font.text,
   color: vars.color.text,
@@ -43,14 +49,14 @@ export const page = style({
     ...layer,
     zIndex: 0,
     backgroundImage: [
-      `radial-gradient(450px 320px at 23% 60px, ${vars.color.glowA}, transparent)`,
-      `radial-gradient(450px 310px at 84% 70px, ${vars.color.glowB}, transparent)`,
+      `radial-gradient(450px 320px at ${glowAX} 60px, ${vars.color.glowA}, transparent)`,
+      `radial-gradient(450px 310px at ${glowBX} 70px, ${vars.color.glowB}, transparent)`,
     ].join(', '),
   },
   '@media': {
     '(prefers-reduced-motion: no-preference)': {
       '::after': {
-        animation: `${glowDrift} 30s ease-in-out infinite alternate`,
+        animation: `${glowADrift} 16s ease-in-out infinite alternate, ${glowBDrift} 13s ease-in-out infinite alternate`,
       },
     },
   },
