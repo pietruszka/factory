@@ -17,6 +17,7 @@ export interface RunRow {
   status: RunStatus;
   repo: string;
   ticket: string;
+  flow: string;
 }
 
 /** The current clock time as ISO text. */
@@ -24,9 +25,9 @@ export function isoNow({ deps }: Pick<RunStateContext, 'deps'>): string {
   return deps.toIso(deps.now());
 }
 
-/** The status, repo and ticket of a run. A missing run is `run_not_found`. */
+/** The status, repo, ticket and flow of a run. A missing run is `run_not_found`. */
 export function readRun({ reader }: Pick<RunStateContext, 'reader'>, runId: string): RunRow {
-  const row = reader.query('SELECT status, repo, ticket FROM runs WHERE run_id = ?', runId)[0];
+  const row = reader.query('SELECT status, repo, ticket, flow FROM runs WHERE run_id = ?', runId)[0];
   if (row === undefined) {
     throw new FactoryError({
       code: 'run_not_found',
@@ -37,5 +38,10 @@ export function readRun({ reader }: Pick<RunStateContext, 'reader'>, runId: stri
     });
   }
   // SAFETY: run statuses are only written through transition with a RunStatus, so the stored column is one of that union.
-  return { status: row.status as RunStatus, repo: String(row.repo), ticket: String(row.ticket) };
+  return {
+    status: row.status as RunStatus,
+    repo: String(row.repo),
+    ticket: String(row.ticket),
+    flow: String(row.flow ?? ''),
+  };
 }

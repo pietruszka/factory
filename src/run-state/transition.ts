@@ -108,10 +108,6 @@ function cannotPass(runId: string, runFolder: string, gap?: 'review' | 'draft_pr
   });
 }
 
-function flowOf(context: RunStateContext, runId: string): string {
-  return String(context.reader.query('SELECT flow FROM runs WHERE run_id = ?', runId)[0]?.flow ?? '');
-}
-
 /** A review event whose outcome is approve. A changes_requested outcome does not count. */
 function approvingReview(context: RunStateContext, runId: string): boolean {
   const rows = context.reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'review'", runId);
@@ -142,7 +138,7 @@ export function transition(context: RunStateContext, runId: string, to: RunStatu
     if (!canPassFromReport(folder)) {
       throw cannotPass(runId, folder);
     }
-    if (flowOf(context, runId) === 'A') {
+    if (run.flow === 'A') {
       if (!approvingReview(context, runId)) throw cannotPass(runId, folder, 'review');
       if (!hasDraftPr(context, runId)) throw cannotPass(runId, folder, 'draft_pr');
     }

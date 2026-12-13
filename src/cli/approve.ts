@@ -78,7 +78,8 @@ export function withTicketRun<T>(
       next: 'Check the ticket and run the command from the checkout the run belongs to.',
     },
     async (run, session) => {
-      const { runId, status, flow } = run;
+      const { runId, flow } = run;
+      const status = run.status();
       if (status !== 'awaiting_approval') {
         throw refused({
           code: 'not_awaiting_approval',

@@ -115,10 +115,11 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
         },
         (run, session) => {
           const { log, reader } = session;
-          if (PHASES.some((phase) => phase === run.status)) {
+          const status = run.status();
+          if (PHASES.some((phase) => phase === status)) {
             throw refused({
               code: 'run_not_ended',
-              message: `Run ${run.runId} of ${ticket} has not ended (it is ${run.status}). Nothing was recorded.`,
+              message: `Run ${run.runId} of ${ticket} has not ended (it is ${status}). Nothing was recorded.`,
               where: `runs.status (${run.runId})`,
               next: `Wait until the run has left its phase, then run \`factory outcome ${ticket} <outcome>\` again.`,
             });
