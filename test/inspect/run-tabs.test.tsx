@@ -150,7 +150,8 @@ test('the tab bar is Timeline, Gates & verifiers and Event log', async () => {
   expect(ids.map((id) => screen.getByTestId(id).tagName)).toEqual(['A', 'A', 'A']);
   expect(ids.map((id) => text(id))).toEqual(['Timeline', 'Gates & verifiers', 'Event log']);
   const bar = screen.getByTestId('run-detail.tabs.timeline').parentElement;
-  expect(bar?.childElementCount).toBe(3);
+  expect(bar?.querySelectorAll('a').length).toBe(3);
+  expect(bar?.childElementCount).toBe(4);
   expect(bar?.textContent).toBe('TimelineGates & verifiersEvent log');
   expect(screen.queryByRole('link', { name: 'Steps' })).toBeNull();
 });
