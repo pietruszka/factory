@@ -2,11 +2,12 @@
 
 import { existsSync } from 'node:fs';
 
-import { openEventLog, openEventLogReadOnly, type EventLog, type EventLogReadOnly } from '../event-log/open.js';
+import { openEventLog, openEventLogReadOnly, type EventLog, type EventLogReadOnly, type RunInput } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
 import { refused, type FactoryError } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import type { RunStateContext } from '../run-state/context.js';
+import { startRun as startRunRow, type StartRunOptions } from '../run-state/start.js';
 import { findBoundRun, runById, type Run } from './run.js';
 
 export type { Run };
@@ -19,6 +20,7 @@ export interface Session {
   close(): void;
   getRun(runId: string): Run;
   findRun(target: { repo: string; ticket: string; which: 'open' | 'latest' }): Run | undefined;
+  startRun(input: Omit<RunInput, 'status'>, options?: StartRunOptions): Run;
 }
 
 export interface OpenSessionOptions {
@@ -78,10 +80,16 @@ function createSession(
     findRun(target) {
       return findBoundRun(context, target);
     },
+    startRun(input, options) {
+      const { run_id: runId } = startRunRow(context, input, options);
+      return runById(context, runId);
+    },
   };
 }
 
 /** Opens the writer, then the reader. A missing file returns undefined unless create is set, and creates nothing. */
+export function openSession(options: OpenSessionOptions & { create: true }): Session;
+export function openSession(options: OpenSessionOptions): Session | undefined;
 export function openSession(options: OpenSessionOptions): Session | undefined {
   const { dbPath } = resolveFactoryPaths(options.env);
   if (!existsSync(dbPath) && options.create !== true) return undefined;
