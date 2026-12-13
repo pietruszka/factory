@@ -64,6 +64,7 @@ export interface ContinueRunOptions extends RunBuildOptions {
 interface LoadedPlan {
   planPath: string;
   packPath: string;
+  pack: { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[] };
   criteria: PlanCriterion[];
   allowedPaths: string[];
   denyPaths: string[];
@@ -210,6 +211,7 @@ function loadApproved(options: RunBuildOptions): LoadedPlan {
   return {
     planPath,
     packPath: pack.path,
+    pack,
     criteria: pack.criteria,
     allowedPaths: verdict.plan.allowed_paths,
     denyPaths: verdict.plan.deny_paths,
@@ -342,14 +344,8 @@ async function runTail(
   from: 'gating' | 'verifying' | 'reviewing' | 'opening_pr',
 ): Promise<OpenedPullRequest> {
   if (from === 'opening_pr') return openPr(options, loaded);
-  const shared = {
-    env: options.env,
-    deps: options.deps,
-    log: options.log,
-    reader: options.reader,
-    repo: options.repo,
-    ticket: options.ticket,
-    runId: options.runId,
+  const run = sessionOf({ env: options.env, deps: options.deps, log: options.log, reader: options.reader }).getRun(options.runId);
+  const stage = {
     config: options.config,
     worktree: loaded.worktree,
     model: loaded.model,
@@ -359,15 +355,13 @@ async function runTail(
     gateRun: options.gateRun,
   };
   if (from === 'gating') {
-    const gated = await runGating(shared);
+    const gated = await runGating(run, stage);
     if (gated.fixed) saveEvidence(options, loaded.worktree, loaded.bindings.writeScope);
   }
   if (from === 'gating' || from === 'verifying') {
-    const verified = await runVerifying({
-      ...shared,
-      allowedPaths: loaded.allowedPaths,
-      denyPaths: loaded.denyPaths,
-      checks: loaded.checks,
+    const verified = await runVerifying(run, {
+      ...stage,
+      plan: { allowedPaths: loaded.allowedPaths, denyPaths: loaded.denyPaths, checks: loaded.checks },
     });
     if (verified.fixed) saveEvidence(options, loaded.worktree, loaded.bindings.writeScope);
   }
@@ -389,26 +383,20 @@ async function runTail(
  * `evidence/diff.patch` also stops the run `needs_human`.
  */
 export async function runBuild(options: RunBuildOptions): Promise<OpenedPullRequest> {
-  const { env, deps, log, reader, repo, ticket, runId } = options;
+  const { env, deps, log, reader, ticket, runId } = options;
   const loaded = loadApproved(options);
+  const run = sessionOf({ env, deps, log, reader }).getRun(runId);
   const tree = requireWorktree({ env, deps, log, reader, config: options.config }, runId, ticket);
   assertCanStart({ reader, runId, allowedPaths: loaded.allowedPaths });
   if (!alreadyInstalled(reader, runId, loaded.worktree)) {
     await tree.install({ repoPath: options.checkout, run: options.installRun });
   }
   await rerunWriteTests(options, loaded);
-  const frozen = await runFrozenTests({
-    env,
-    deps,
-    log,
-    reader,
-    repo,
-    ticket,
-    runId,
+  const frozen = await runFrozenTests(run, {
     cwd: loaded.worktree,
     model: loaded.model,
     planPath: loaded.planPath,
-    packPath: loaded.packPath,
+    pack: loaded.pack,
     acChecks: loaded.checks,
     runtime: loaded.bindings.runtime,
     writeScope: loaded.bindings.writeScope,

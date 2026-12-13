@@ -5,16 +5,13 @@ import { join } from 'node:path';
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { CostOptions } from '../cost/types.js';
 import { EVENT_PAYLOAD_SCHEMAS } from '../event-log/payloads.js';
-import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
-import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { testsPrompt } from '../plan/builder-prompt.js';
-import { testFile, type AcCheck } from '../plan/contract.js';
+import { testFile, type AcCheck, type PlanCriterion } from '../plan/contract.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { runSteps } from '../run-state/step-runner.js';
-import { stop } from '../session/run.js';
-import { sessionOf } from '../session/session.js';
+import { stop, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeConfig, WriteScopeOptions } from '../write-scope/types.js';
 
@@ -39,18 +36,11 @@ interface FrozenTestsResult {
   skipped: readonly string[];
 }
 
-interface RunFrozenTestsOptions {
-  env: NodeJS.ProcessEnv;
-  deps: Deps;
-  log: EventLog;
-  reader: EventLogReadOnly;
-  repo: string;
-  ticket: string;
-  runId: string;
+interface RunFrozenTestsInput {
   cwd: string;
   model: string;
   planPath: string;
-  packPath: string;
+  pack: { path: string; criteria: readonly PlanCriterion[]; protectedGlobs: readonly string[] };
   acChecks: readonly AcCheck[];
   runtime: WorkerRuntime;
   writeScope: WriteScopeOptions;
@@ -91,14 +81,14 @@ function missingLabels(groups: readonly TestGroup[], cwd: string): string[] {
   return labels;
 }
 
-function stopMissing(options: RunFrozenTestsOptions, labels: readonly string[]): never {
-  stop(sessionOf(options).getRun(options.runId), 'needs_human', { next: MISSING_NEXT });
+function stopMissing(run: Run, labels: readonly string[]): never {
+  stop(run, 'needs_human', { next: MISSING_NEXT });
   throw new FactoryError({
     code: 'frozen_test_missing',
-    message: `The write_tests step for ${options.ticket} did not leave a regular file for ${labels.join(', ')}.`,
+    message: `The write_tests step for ${run.ticket} did not leave a regular file for ${labels.join(', ')}.`,
     where: 'write_tests',
     next: MISSING_NEXT,
-    nextCommand: `factory status ${options.ticket}`,
+    nextCommand: `factory status ${run.ticket}`,
     exitCode: EXIT_CODES.needsAttention,
   });
 }
@@ -126,33 +116,30 @@ function readRecord(path: string, ticket: string): readonly string[] {
 }
 
 /** Runs `write_tests` when the plan has a `test` check, then writes `frozen-tests.json` once. */
-export async function runFrozenTests(options: RunFrozenTestsOptions): Promise<FrozenTestsResult> {
-  const groups = groupTests(options.acChecks);
+export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Promise<FrozenTestsResult> {
+  const groups = groupTests(input.acChecks);
   if (groups.length === 0) return { paths: [], skipped: [] };
 
   const config: WriteScopeConfig = {
-    ...options.writeScope.config,
-    role_write_globs: { ...options.writeScope.config.role_write_globs, builder: groups.map((group) => group.path) },
+    ...input.writeScope.config,
+    role_write_globs: { ...input.writeScope.config.role_write_globs, builder: groups.map((group) => group.path) },
   };
   const outcome = await runSteps({
-    env: options.env,
-    deps: options.deps,
-    log: options.log,
-    reader: options.reader,
-    runtime: options.runtime,
-    runId: options.runId,
+    ...run.context,
+    runtime: input.runtime,
+    runId: run.runId,
     phase: 'building',
-    cwd: options.cwd,
-    writeScope: { ...options.writeScope, config },
-    cost: options.cost,
+    cwd: input.cwd,
+    writeScope: { ...input.writeScope, config },
+    cost: input.cost,
     steps: [
       {
         stepId: 'write_tests',
         role: 'builder',
-        model: options.model,
+        model: input.model,
         prompt: testsPrompt({
-          planPath: options.planPath,
-          packPath: options.packPath,
+          planPath: input.planPath,
+          packPath: input.pack.path,
           tests: groups.flatMap((group) => group.criteria),
         }),
         readOnly: false,
@@ -162,27 +149,27 @@ export async function runFrozenTests(options: RunFrozenTestsOptions): Promise<Fr
   if (outcome.status !== 'building') {
     throw new FactoryError({
       code: outcome.status === 'breach' ? 'tests_breach' : 'tests_stopped',
-      message: `The write_tests step for ${options.ticket} stopped as ${outcome.status}.`,
+      message: `The write_tests step for ${run.ticket} stopped as ${outcome.status}.`,
       where: 'write_tests',
-      next: `Check the run with \`factory status ${options.ticket}\`.`,
-      nextCommand: `factory status ${options.ticket}`,
+      next: `Check the run with \`factory status ${run.ticket}\`.`,
+      nextCommand: `factory status ${run.ticket}`,
       exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
     });
   }
 
-  const opened = openRunFolder(options.env, { repo: options.repo, ticket: options.ticket });
+  const opened = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket });
   opened.require();
   const path = opened.frozenTests.path;
-  if (existsSync(path)) return { paths: readRecord(path, options.ticket), skipped: outcome.skipped };
-  const labels = missingLabels(groups, options.cwd);
-  if (labels.length > 0) stopMissing(options, labels);
+  if (existsSync(path)) return { paths: readRecord(path, run.ticket), skipped: outcome.skipped };
+  const labels = missingLabels(groups, input.cwd);
+  if (labels.length > 0) stopMissing(run, labels);
 
   const files: FrozenFile[] = [];
   for (const group of groups) {
-    const bytes = readFileSync(join(options.cwd, group.path));
+    const bytes = readFileSync(join(input.cwd, group.path));
     files.push({ path: group.path, sha256: createHash('sha256').update(bytes).digest('hex') });
   }
   writeSecureFile(path, `${JSON.stringify({ files }, null, 2)}\n`);
-  options.log.appendEvent({ run_id: options.runId, type: 'frozen_tests', status: 'ok', payload: { files } });
+  run.context.log.appendEvent({ run_id: run.runId, type: 'frozen_tests', status: 'ok', payload: { files } });
   return { paths: files.map((file) => file.path), skipped: outcome.skipped };
 }

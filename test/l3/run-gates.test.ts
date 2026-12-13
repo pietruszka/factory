@@ -343,6 +343,19 @@ describe('factory run code gates', () => {
     expect(state.rows("SELECT status FROM events WHERE status IN ('verifying', 'reviewing', 'opening_pr', 'passed')")).toEqual([]);
   });
 
+  test('a gate that fails twice then passes records two fix loops and moves on to verifying', async () => {
+    const state = arrange();
+
+    const { result } = await run(state, CLEAN, new Map([['npm test', [FAIL, FAIL]]]));
+
+    expect(state.rows("SELECT payload_json FROM events WHERE type = 'loop' ORDER BY id").map((row) => row.payload_json)).toEqual([
+      '{"kind":"fix"}',
+      '{"kind":"fix"}',
+    ]);
+    expect(payloads(state, 'run_status')).toContainEqual({ from: 'gating', to: 'verifying' });
+    expectOpened(result);
+  });
+
   test('a fix that passes on the next round keeps both rows and rewrites the diff', async () => {
     const state = arrange();
     const steps: StepMap = { build: 'build-edit', fix1: 'fix-touch', fix2: 'fix-ok' };

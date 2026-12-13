@@ -15,10 +15,8 @@ import { FactoryError, internal, refused } from '../platform/errors.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStateContext } from '../run-state/context.js';
-import { enterLoop } from '../run-state/loops.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
-import { transition } from '../run-state/transition.js';
-import { stop } from '../session/run.js';
+import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { acCheck, latestGatesTestOk, planConformance } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -49,6 +47,17 @@ interface VerifyBase {
 interface RunVerifyingOptions extends VerifyBase {
   model: string;
   runtime: WorkerRuntime;
+}
+
+interface RunVerifyingInput {
+  config: Config;
+  worktree: string;
+  model: string;
+  runtime: WorkerRuntime;
+  writeScope: WriteScopeOptions;
+  cost: CostOptions;
+  gateRun: GateRunner;
+  plan: { allowedPaths: readonly string[]; denyPaths: readonly string[]; checks: readonly AcCheck[] };
 }
 
 interface RecheckOptions extends VerifyBase {
@@ -95,6 +104,7 @@ interface ConfiguredGate {
 
 /** What the round helpers share: the caller's options and what was read once from the run. */
 interface VerifyShared {
+  run: Run;
   options: VerifyBase;
   context: RunStateContext;
   gates: ConfiguredGate[];
@@ -191,16 +201,15 @@ function failureOf(failed: readonly Verified[]): RoundFailure | undefined {
   };
 }
 
-function sharedOf(options: VerifyBase): VerifyShared {
-  const { env, deps, log, reader, runId, worktree } = options;
-  const context = { env, deps, log, reader };
+function sharedOf(run: Run, options: VerifyBase): VerifyShared {
   return {
+    run,
     options,
-    context,
+    context: run.context,
     gates: configuredGates(options.config),
-    cwd: join(worktree, options.config.gates_cwd),
+    cwd: join(options.worktree, options.config.gates_cwd),
     frozenFiles: readFrozenFiles(options),
-    baseCommit: sessionOf(context).getRun(runId).baseCommit(),
+    baseCommit: run.baseCommit(),
   };
 }
 
@@ -265,7 +274,7 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
     return { conformance, criteria };
   });
   if (outcome.breach) {
-    transition(context, runId, 'breach');
+    shared.run.transition('breach');
     throw new FactoryError({
       code: 'verify_breach',
       message: `The verifier step for ${ticket} stopped as breach.`,
@@ -279,21 +288,17 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
 }
 
 /** Every configured gate again, from lint, without moving the phase. The first failure is the round's failure. */
-async function rerunGates({ options, context, gates, cwd }: VerifyShared): Promise<RoundFailure | undefined> {
-  const { env, log, reader, repo, ticket, runId, cost } = options;
+async function rerunGates({ run, options, gates, cwd }: VerifyShared): Promise<RoundFailure | undefined> {
   for (const gate of gates) {
     const result = await runGate({
-      env,
-      deps: options.deps,
-      log,
-      reader,
-      repo,
-      ticket,
-      runId,
+      ...run.context,
+      repo: run.repo,
+      ticket: run.ticket,
+      runId: run.runId,
       gate: gate.name,
       command: gate.command,
       cwd,
-      timeoutMs: Math.min(GATE_TIMEOUT_MS, remainingMs(context, runId, cost)),
+      timeoutMs: Math.min(GATE_TIMEOUT_MS, remainingMs(run.context, run.runId, options.cost)),
       run: options.gateRun,
     });
     if (!result.ok) {
@@ -310,15 +315,30 @@ async function rerunGates({ options, context, gates, cwd }: VerifyShared): Promi
  * The third failure leaves the run `needs_human` and throws `verify_failed`. Returns whether a fix step ran, so
  * the caller can save the diff again. On success the run is still in `verifying`.
  */
-export async function runVerifying(options: RunVerifyingOptions): Promise<VerifyResult> {
-  const { env, deps, log, reader, ticket, runId, worktree, writeScope, cost } = options;
-  const context = { env, deps, log, reader };
-  transition(context, runId, 'verifying');
-  const shared = sharedOf(options);
+export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<VerifyResult> {
+  const options: RunVerifyingOptions = {
+    ...run.context,
+    repo: run.repo,
+    ticket: run.ticket,
+    runId: run.runId,
+    config: input.config,
+    worktree: input.worktree,
+    model: input.model,
+    runtime: input.runtime,
+    writeScope: input.writeScope,
+    cost: input.cost,
+    gateRun: input.gateRun,
+    allowedPaths: input.plan.allowedPaths,
+    denyPaths: input.plan.denyPaths,
+    checks: input.plan.checks,
+  };
+  const { ticket, worktree, writeScope, cost } = options;
+  run.transition('verifying');
+  const shared = sharedOf(run, options);
 
   function stopFailed(failure: RoundFailure): never {
     const next = `Check ${failure.name} failed (${failure.reason}). The run is needs_human. Review and PR are not built yet.`;
-    stop(sessionOf(context).getRun(runId), 'needs_human', { next, worktreePath: worktree });
+    stop(run, 'needs_human', { next, worktreePath: worktree });
     throw new FactoryError({
       code: 'verify_failed',
       message: `Verifiers for ${ticket} failed on ${failure.name}: ${failure.reason}.`,
@@ -330,7 +350,7 @@ export async function runVerifying(options: RunVerifyingOptions): Promise<Verify
   }
 
   async function oneFix(failure: RoundFailure): Promise<void> {
-    const decision = enterLoop(context, runId, 'verify_fail');
+    const decision = run.enterLoop('verify_fail');
     if (!decision.allowed) stopFailed(failure);
     const step: StepSpec = {
       stepId: `verify-fix-${decision.count}`,
@@ -339,12 +359,12 @@ export async function runVerifying(options: RunVerifyingOptions): Promise<Verify
       prompt: failure.prompt,
       readOnly: false,
     };
-    const session = latestBuilderSession(reader, runId);
+    const session = latestBuilderSession(run.context.reader, run.runId);
     if (session !== undefined) step.resumeSessionId = session;
     const outcome = await runSteps({
-      ...context,
+      ...run.context,
       runtime: options.runtime,
-      runId,
+      runId: run.runId,
       phase: 'verifying',
       cwd: worktree,
       writeScope,
@@ -387,6 +407,7 @@ export async function runVerifying(options: RunVerifyingOptions): Promise<Verify
  * the first failure, or undefined when everything passes.
  */
 export async function recheckAfterFix(options: RecheckOptions): Promise<RoundFailure | undefined> {
-  const shared = sharedOf(options);
+  const run = sessionOf(options).getRun(options.runId);
+  const shared = sharedOf(run, options);
   return (await rerunGates(shared)) ?? oneRound(shared, `review-verify-${options.round}`);
 }

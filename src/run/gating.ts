@@ -4,27 +4,15 @@ import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
 import { remainingMs } from '../cost/enforce.js';
 import type { CostOptions } from '../cost/types.js';
-import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import { runGate, type GateName, type GateRunner } from '../gates/gate.js';
-import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal } from '../platform/errors.js';
-import { enterLoop } from '../run-state/loops.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
-import { transition } from '../run-state/transition.js';
-import { stop } from '../session/run.js';
-import { sessionOf } from '../session/session.js';
+import { stop, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
 
-interface RunGatingOptions {
-  env: NodeJS.ProcessEnv;
-  deps: Deps;
-  log: EventLog;
-  reader: EventLogReadOnly;
-  repo: string;
-  ticket: string;
-  runId: string;
+interface RunGatingInput {
   config: Config;
   worktree: string;
   model: string;
@@ -95,28 +83,24 @@ function fixPrompt(input: FixPromptInput): string {
  * `fix-2`, and every gate runs again from lint. The third failure leaves the run `needs_human` and throws
  * `gates_failed`. Returns whether a fix step ran, so the caller can save the diff again.
  */
-export async function runGating(options: RunGatingOptions): Promise<{ fixed: boolean }> {
-  const { env, deps, log, reader, repo, ticket, runId, worktree, cost } = options;
-  const context = { env, deps, log, reader };
-  const gates = configuredGates(options.config);
-  const cwd = join(worktree, options.config.gates_cwd);
-  transition(context, runId, 'gating');
+export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixed: boolean }> {
+  const { worktree, cost } = input;
+  const gates = configuredGates(input.config);
+  const cwd = join(worktree, input.config.gates_cwd);
+  run.transition('gating');
 
   async function oneRound(): Promise<FailedGate | undefined> {
     for (const gate of gates) {
       const result = await runGate({
-        env,
-        deps,
-        log,
-        reader,
-        repo,
-        ticket,
-        runId,
+        ...run.context,
+        repo: run.repo,
+        ticket: run.ticket,
+        runId: run.runId,
         gate: gate.name,
         command: gate.command,
         cwd,
-        timeoutMs: Math.min(GATE_TIMEOUT_MS, remainingMs(context, runId, cost)),
-        run: options.gateRun,
+        timeoutMs: Math.min(GATE_TIMEOUT_MS, remainingMs(run.context, run.runId, cost)),
+        run: input.gateRun,
       });
       if (!result.ok) return { name: gate.name, note: result.note, output: result.output };
     }
@@ -125,46 +109,46 @@ export async function runGating(options: RunGatingOptions): Promise<{ fixed: boo
 
   function stopFailed(failed: FailedGate): never {
     const next = `Gate gates.${failed.name} failed (${failed.note}). The run is needs_human. Verifiers, review and PR are not built yet.`;
-    stop(sessionOf(context).getRun(runId), 'needs_human', { next, worktreePath: worktree });
+    stop(run, 'needs_human', { next, worktreePath: worktree });
     throw new FactoryError({
       code: 'gates_failed',
-      message: `Gates for ${ticket} failed on gates.${failed.name}: ${failed.note}.`,
+      message: `Gates for ${run.ticket} failed on gates.${failed.name}: ${failed.note}.`,
       where: `gates.${failed.name}`,
       next,
-      nextCommand: `factory status ${ticket}`,
+      nextCommand: `factory status ${run.ticket}`,
       exitCode: EXIT_CODES.needsAttention,
     });
   }
 
   async function oneFix(failed: FailedGate): Promise<void> {
-    const decision = enterLoop(context, runId, 'fix');
+    const decision = run.enterLoop('fix');
     if (!decision.allowed) stopFailed(failed);
     const step: StepSpec = {
       stepId: `fix-${decision.count}`,
       role: 'builder',
-      model: options.model,
+      model: input.model,
       prompt: fixPrompt({ item: `gates.${failed.name}`, note: failed.note, output: failed.output }),
       readOnly: false,
     };
-    const session = latestBuilderSession(reader, runId);
+    const session = latestBuilderSession(run.context.reader, run.runId);
     if (session !== undefined) step.resumeSessionId = session;
     const outcome = await runSteps({
-      ...context,
-      runtime: options.runtime,
-      runId,
+      ...run.context,
+      runtime: input.runtime,
+      runId: run.runId,
       phase: 'gating',
       cwd: worktree,
-      writeScope: options.writeScope,
+      writeScope: input.writeScope,
       cost,
       steps: [step],
     });
     if (outcome.status !== 'gating') {
       throw new FactoryError({
         code: outcome.status === 'breach' ? 'fix_breach' : 'fix_stopped',
-        message: `The fix step for ${ticket} stopped as ${outcome.status}.`,
+        message: `The fix step for ${run.ticket} stopped as ${outcome.status}.`,
         where: step.stepId,
-        next: `Check the run with \`factory status ${ticket}\`.`,
-        nextCommand: `factory status ${ticket}`,
+        next: `Check the run with \`factory status ${run.ticket}\`.`,
+        nextCommand: `factory status ${run.ticket}`,
         exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
       });
     }
@@ -183,8 +167,8 @@ export async function runGating(options: RunGatingOptions): Promise<{ fixed: boo
   await oneFix(third);
   throw internal({
     code: 'internal_error',
-    message: `Gates for ${ticket} ran past the third failure.`,
+    message: `Gates for ${run.ticket} ran past the third failure.`,
     where: 'gating',
-    next: `Check the run with \`factory status ${ticket}\`.`,
+    next: `Check the run with \`factory status ${run.ticket}\`.`,
   });
 }
