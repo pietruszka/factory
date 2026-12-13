@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -417,8 +417,21 @@ describe('factory plan at L3', () => {
     expect(calls).toEqual([['acli', AUTH_ARGS]]);
     expect(existsSync(runFolderPath(process.env, 'todo-app', 'FE-123'))).toBe(false);
     expect(existsSync(worktreePath(process.env, 'todo-app', 'FE-123', 'run-1'))).toBe(false);
-    // The ticket is read before the event log opens, so no run row can exist: there is no event log at all.
-    expect(existsSync(join(factoryHome, 'factory.db'))).toBe(false);
+    // The event log is created before the ticket read. A failed read leaves that file and no run row.
+    const db = join(factoryHome, 'factory.db');
+    expect(existsSync(db)).toBe(true);
+    expect(statSync(db).mode & 0o777).toBe(0o600);
+    expect(query(process.env, 'SELECT run_id FROM runs')).toEqual([]);
+  });
+
+  test('factory plan FE-123 creates factory.db mode 0600 and the run is awaiting_approval', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const { planned } = await planFe123(checkout, factoryHome);
+
+    expect(planned.exitCode, planned.stderr).toBe(0);
+    const db = join(factoryHome, 'factory.db');
+    expect(statSync(db).mode & 0o777).toBe(0o600);
+    expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'awaiting_approval' }]);
   });
 });
 

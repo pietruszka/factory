@@ -184,4 +184,25 @@ describe('factory plan starts again in a new worktree folder', () => {
     expect(left.map((row) => row.status)).toEqual(['refused', 'refused']);
     expect(runStatus(String(left[0]?.run_id))).toBe('refused');
   });
+
+  test('factory plan FE-123 again while the run is awaiting_approval is run_already_active', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const deps = createFakeDeps();
+    const plan = () => capture(['plan', 'FE-123', '--json'], { cwd: checkout, commands: { plan: planCommand(deps, factoryHome) } });
+
+    const first = await plan();
+    expect(first.exitCode, first.stderr).toBe(0);
+    const runId = String((parseEnvelope(first).data as { run_id: string }).run_id);
+
+    const second = await plan();
+    expect(second.exitCode, second.stderr).toBe(2);
+    expect(parseEnvelope(second).errors[0]).toEqual({
+      code: 'run_already_active',
+      message: `Ticket FE-123 in todo-app already has an active run: ${runId} (status awaiting_approval).`,
+      where: 'runs (todo-app, FE-123)',
+      next: 'Run `factory status` to see it, or `factory resume FE-123` to continue it.',
+    });
+    expect(parseEnvelope(second).next_command).toBe('factory status');
+    expect(query('SELECT run_id FROM runs')).toEqual([{ run_id: runId }]);
+  });
 });

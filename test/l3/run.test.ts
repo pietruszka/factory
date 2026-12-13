@@ -14,6 +14,7 @@ import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { runFolderPath } from '../../src/run-folder/path.js';
 import type { StepRequest } from '../../src/worker-runtime/types.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
+import { openRaw } from '../support/event-log.js';
 import { createFakeDeps } from '../support/fake-deps.js';
 import { createFakeWorkerRuntime, loadScenario } from '../support/fake-worker.js';
 import { catalogSpy, probe } from '../support/preflight.js';
@@ -490,5 +491,55 @@ describe('factory run', () => {
     expect(runs[0]).toEqual({ run_id: 'run-1', status: 'abandoned' });
     expect(runs[1]).toMatchObject({ status: 'awaiting_approval' });
     expect(runs[1]?.run_id).not.toBe('run-1');
+  });
+
+  test('factory run FE-123 on a version 1 log migrates it and the message starts with the upgrade warning', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const created = openEventLog({ env: process.env, deps: createFakeDeps(), factoryVersion: '0.0.0-test' });
+    created.close();
+    const raw = openRaw(join(factoryHome, 'factory.db'));
+    raw.exec('PRAGMA busy_timeout = 5000');
+    raw.exec('PRAGMA foreign_keys = OFF');
+    raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    raw.prepare("INSERT INTO events (run_id, type, started_at) VALUES ('missing', 'kept', '2026-01-01T00:00:00.000Z')").run();
+    raw.prepare("UPDATE meta SET value = '1' WHERE key = 'schema_version'").run();
+    raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    raw.close();
+
+    const tempDir = join(factoryHome, 'scratch');
+    mkdirSync(tempDir, { recursive: true });
+    const runtime: NonNullable<PlanCommandOptions['runtime']> = ({ deps, log, spawner, processTable }) =>
+      createFakeWorkerRuntime({
+        scenario: loadScenario(join(SCENARIOS, 'plan-only.json')),
+        spawner,
+        processTable,
+        deps,
+        eventLog: log,
+      });
+    const result = await capture(['run', 'FE-123', '--json'], {
+      cwd: checkout,
+      commands: {
+        run: createRunCommand({
+          deps: createFakeDeps(),
+          source: createRecordingTicketSource({ tickets: { 'FE-123': exampleTicket() } }),
+          runtime,
+          model: 'test-model',
+          probe: probe(),
+          loadCatalog: catalogSpy().loadCatalog,
+          writeScope: { config: scopeConfig(), tempDir },
+          codeHost: createRecordingCodeHost({}),
+        }),
+      },
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const envelope = parseEnvelope(result);
+    const runId = String((envelope.data as { run_id: string }).run_id);
+    expect(envelope.message).toBe(
+      `Warning: foreign key violation already present: events rowid 1\nPlanned FE-123 (run ${runId}); it is awaiting_approval.`,
+    );
+    const version = openRaw(join(factoryHome, 'factory.db'), { readOnly: true });
+    expect(String(version.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value)).toBe('2');
+    version.close();
   });
 });
