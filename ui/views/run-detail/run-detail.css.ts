@@ -103,6 +103,7 @@ export const tabs = style({
   display: 'flex',
   alignItems: 'center',
   gap: '22px',
+  position: 'relative',
   borderBottom: `1px solid ${vars.color.border}`,
 });
 
@@ -131,7 +132,20 @@ export const tabOn = style({
   height: '40px',
   color: vars.color.text,
   fontSize: '14px',
-  boxShadow: `inset 0 -2px 0 ${vars.color.accent}`,
+});
+
+export const tabMark = style({
+  position: 'absolute',
+  left: 0,
+  bottom: 0,
+  height: '2px',
+  background: vars.color.accent,
+  pointerEvents: 'none',
+  '@media': {
+    '(prefers-reduced-motion: no-preference)': {
+      transition: 'transform 220ms ease-out, width 220ms ease-out',
+    },
+  },
 });
 
 export const tiles = style({
