@@ -14,10 +14,11 @@ import type { CodeHost } from '../ports/code-host.js';
 import { checkReview, parseReviewVerdict, type ReviewCheck, type ReviewVerdict } from '../review/verdict.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { writeReport } from '../run-folder/report.js';
 import { enterLoop } from '../run-state/loops.js';
 import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
+import { stop } from '../session/run.js';
+import { sessionOf } from '../session/session.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
@@ -250,8 +251,7 @@ export async function runReviewing(options: RunReviewingOptions): Promise<Opened
   }
 
   function stopFailed(round: ReviewRound): never {
-    log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: FAILED_NEXT } });
-    writeReport({ env, log: reader, runId, worktreePath: worktree });
+    stop(sessionOf(context).getRun(runId), 'needs_human', { next: FAILED_NEXT, worktreePath: worktree });
     throw new FactoryError({
       code: 'review_failed',
       message: `Review of ${ticket} needs a human: ${round.detail}.`,

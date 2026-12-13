@@ -13,6 +13,8 @@ import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { writeReport } from '../run-folder/report.js';
 import { transition } from '../run-state/transition.js';
+import { stop as stopRun } from '../session/run.js';
+import { sessionOf } from '../session/session.js';
 import { runGit } from '../worktree/git.js';
 import { openWorktreeAt } from '../worktree/handle.js';
 
@@ -149,9 +151,7 @@ export async function runOpeningPr(options: RunOpeningPrOptions): Promise<Opened
   const branch = draftBranch(ticket, runId);
 
   function stop(code: string, message: string, where: string): never {
-    transition({ env, deps, log, reader }, runId, 'needs_human');
-    log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: message } });
-    writeReport({ env, log: reader, runId, worktreePath: worktree });
+    stopRun(sessionOf({ env, deps, log, reader }).getRun(runId), 'needs_human', { next: message, worktreePath: worktree });
     throw new FactoryError({
       code,
       message,

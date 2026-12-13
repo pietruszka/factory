@@ -13,7 +13,8 @@ import { testFile, type AcCheck } from '../plan/contract.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { runSteps } from '../run-state/step-runner.js';
-import { transition } from '../run-state/transition.js';
+import { stop } from '../session/run.js';
+import { sessionOf } from '../session/session.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeConfig, WriteScopeOptions } from '../write-scope/types.js';
 
@@ -91,8 +92,7 @@ function missingLabels(groups: readonly TestGroup[], cwd: string): string[] {
 }
 
 function stopMissing(options: RunFrozenTestsOptions, labels: readonly string[]): never {
-  transition(options, options.runId, 'needs_human');
-  options.log.appendEvent({ run_id: options.runId, type: 'run_stop', status: 'needs_human', payload: { next: MISSING_NEXT } });
+  stop(sessionOf(options).getRun(options.runId), 'needs_human', { next: MISSING_NEXT });
   throw new FactoryError({
     code: 'frozen_test_missing',
     message: `The write_tests step for ${options.ticket} did not leave a regular file for ${labels.join(', ')}.`,

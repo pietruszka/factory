@@ -8,7 +8,7 @@ import { evaluateShadowVerdict } from '../plan/shadow-verdict.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { approvalHash } from '../run-folder/progress.js';
-import { tierOf } from '../session/run.js';
+import { stop, tierOf } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -124,8 +124,7 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
           type: 'plan_contract',
           payload: { valid: false, approvable: false, error: SYMLINK_ERROR, questions: [] },
         });
-        transition(context, runId, 'needs_human');
-        context.log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: SYMLINK_ERROR } });
+        stop(sessionOf(context).getRun(runId), 'needs_human', { next: SYMLINK_ERROR });
         return { status: 'needs_human', error: SYMLINK_ERROR };
       }
       if (taken.kind === 'absent') {
@@ -153,8 +152,7 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
       outcome = await attempt(plannerRetryPrompt(packPath, verdict.error), steps.map((step) => step.stepId));
     }
     if (!verdict.ok) {
-      transition(context, runId, 'needs_human');
-      context.log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next: verdict.error } });
+      stop(sessionOf(context).getRun(runId), 'needs_human', { next: verdict.error });
       return { status: 'needs_human', error: verdict.error };
     }
     const run = readRun(context, runId);
@@ -176,7 +174,7 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
       rows: shadow.rows,
     });
     if (!verdict.approvable) {
-      context.log.appendEvent({ run_id: runId, type: 'run_stop', status: stopAt, payload: { next: BLOCKING_NEXT } });
+      stop(sessionOf(context).getRun(runId), stopAt, { next: BLOCKING_NEXT });
       return { status: stopAt, next: BLOCKING_NEXT, questions: verdict.questions };
     }
     return {

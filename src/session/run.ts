@@ -1,3 +1,4 @@
+import { writeReport } from '../run-folder/report.js';
 import { readRun, type RunStateContext, type RunStatus } from '../run-state/context.js';
 import { findLatestRun, findOpenRun } from '../run-state/find-run.js';
 import { enterLoop, type LoopDecision, type LoopKind } from '../run-state/loops.js';
@@ -50,6 +51,31 @@ function bindRun(context: RunStateContext, ids: BoundRun): Run {
 export function tierOf(run: Run): string {
   const tier = run.context.reader.query('SELECT tier FROM runs WHERE run_id = ?', run.runId)[0]?.tier;
   return tier === null || tier === undefined ? '' : String(tier);
+}
+
+export interface StopOptions {
+  next: string;
+  /** Passed only by the 4 sites that write report.md. The run folder is not on the Run (FAC-177). */
+  worktreePath?: string;
+}
+
+/** Status, then `run_stop`, then the report when `worktreePath` is set. Not a Run member. */
+export function stop(run: Run, to: RunStatus, options: StopOptions): void {
+  run.transition(to);
+  run.context.log.appendEvent({
+    run_id: run.runId,
+    type: 'run_stop',
+    status: to,
+    payload: { next: options.next },
+  });
+  if (options.worktreePath !== undefined) {
+    writeReport({
+      env: run.context.env,
+      log: run.context.reader,
+      runId: run.runId,
+      worktreePath: options.worktreePath,
+    });
+  }
 }
 
 /** The run with this id. A missing run is `readRun`'s by-id `run_not_found`. */

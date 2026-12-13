@@ -8,10 +8,11 @@ import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import { runGate, type GateName, type GateRunner } from '../gates/gate.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal } from '../platform/errors.js';
-import { writeReport } from '../run-folder/report.js';
 import { enterLoop } from '../run-state/loops.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
+import { stop } from '../session/run.js';
+import { sessionOf } from '../session/session.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
@@ -124,8 +125,7 @@ export async function runGating(options: RunGatingOptions): Promise<{ fixed: boo
 
   function stopFailed(failed: FailedGate): never {
     const next = `Gate gates.${failed.name} failed (${failed.note}). The run is needs_human. Verifiers, review and PR are not built yet.`;
-    log.appendEvent({ run_id: runId, type: 'run_stop', status: 'needs_human', payload: { next } });
-    writeReport({ env, log: reader, runId, worktreePath: worktree });
+    stop(sessionOf(context).getRun(runId), 'needs_human', { next, worktreePath: worktree });
     throw new FactoryError({
       code: 'gates_failed',
       message: `Gates for ${ticket} failed on gates.${failed.name}: ${failed.note}.`,
