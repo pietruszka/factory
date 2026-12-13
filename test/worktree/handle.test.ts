@@ -6,6 +6,7 @@ import { loadConfig } from '../../src/config/load.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { openRunFolder } from '../../src/run-folder/folder.js';
 import { runOpeningPr } from '../../src/run/opening-pr.js';
+import { sessionOf } from '../../src/session/session.js';
 import { openWorktree, type WorktreeCtx } from '../../src/worktree/handle.js';
 import { cleanupEventLogTest, errorFields, thrownBy } from '../support/event-log.js';
 import { git } from '../support/work-repo.js';
@@ -122,20 +123,12 @@ describe('runOpeningPr', () => {
 
     let error: unknown;
     try {
-      await runOpeningPr({
-        env: fx.sb.env,
-        deps: fx.deps,
-        log: fx.log,
-        reader: fx.reader,
-        repo: 'example-frontend',
-        ticket: 'FE-123',
-        runId: 'run-1',
+      const run = sessionOf({ env: fx.sb.env, deps: fx.deps, log: fx.log, reader: fx.reader }).getRun('run-1');
+      await runOpeningPr(run, {
         config: ctxOf(fx).config,
         checkout: fx.repo.path,
-        worktree: created.path,
-        planPath: join(folder.path, 'plan.md'),
-        checks: [],
         codeHost,
+        checks: [],
       });
     } catch (caught) {
       error = caught;

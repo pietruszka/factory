@@ -18,7 +18,6 @@ import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
 import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, transition } from '../run-state/transition.js';
-import type { Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { requireWorktree } from '../worktree/handle.js';
 import { type CommandRunner } from '../worktree/install.js';
@@ -253,53 +252,6 @@ async function rerunWriteTests(options: RunBuildOptions, loaded: LoadedPlan): Pr
   }
 }
 
-function reviewArgs(run: Run, options: RunBuildOptions, loaded: LoadedPlan, scope: WriteScopeOptions) {
-  const saveDiff = (): void => saveEvidence(run, loaded.bindings.writeScope);
-  return {
-    env: options.env,
-    deps: options.deps,
-    log: options.log,
-    reader: options.reader,
-    repo: options.repo,
-    ticket: options.ticket,
-    runId: options.runId,
-    config: options.config,
-    checkout: options.checkout,
-    codeHost: options.codeHost,
-    worktree: loaded.worktree,
-    model: loaded.model,
-    reviewerModel: plannerModel({ config: options.config, role: 'reviewer' }),
-    runtime: loaded.bindings.runtime,
-    writeScope: scope,
-    cost: loaded.bindings.cost,
-    gateRun: options.gateRun,
-    allowedPaths: loaded.allowedPaths,
-    denyPaths: loaded.denyPaths,
-    checks: loaded.checks,
-    criteria: loaded.criteria,
-    planPath: loaded.planPath,
-    saveDiff,
-  };
-}
-
-function openPr(options: RunBuildOptions, loaded: LoadedPlan): Promise<OpenedPullRequest> {
-  return runOpeningPr({
-    env: options.env,
-    deps: options.deps,
-    log: options.log,
-    reader: options.reader,
-    repo: options.repo,
-    ticket: options.ticket,
-    runId: options.runId,
-    config: options.config,
-    checkout: options.checkout,
-    worktree: loaded.worktree,
-    planPath: loaded.planPath,
-    checks: loaded.checks,
-    codeHost: options.codeHost,
-  });
-}
-
 /** Gates, verifiers, review, or the pull request, from the phase the resume enters. */
 async function runTail(
   options: RunBuildOptions,
@@ -307,8 +259,15 @@ async function runTail(
   scope: WriteScopeOptions,
   from: 'gating' | 'verifying' | 'reviewing' | 'opening_pr',
 ): Promise<OpenedPullRequest> {
-  if (from === 'opening_pr') return openPr(options, loaded);
   const run = sessionOf({ env: options.env, deps: options.deps, log: options.log, reader: options.reader }).getRun(options.runId);
+  if (from === 'opening_pr') {
+    return runOpeningPr(run, {
+      config: options.config,
+      checkout: options.checkout,
+      codeHost: options.codeHost,
+      checks: loaded.checks,
+    });
+  }
   const stage = {
     config: options.config,
     worktree: loaded.worktree,
@@ -329,7 +288,24 @@ async function runTail(
     });
     if (verified.fixed) saveEvidence(run, loaded.bindings.writeScope);
   }
-  return runReviewing(reviewArgs(run, options, loaded, scope));
+  return runReviewing(run, {
+    config: options.config,
+    checkout: options.checkout,
+    codeHost: options.codeHost,
+    model: loaded.model,
+    reviewerModel: plannerModel({ config: options.config, role: 'reviewer' }),
+    runtime: loaded.bindings.runtime,
+    writeScope: scope,
+    cost: loaded.bindings.cost,
+    gateRun: options.gateRun,
+    plan: {
+      path: loaded.planPath,
+      allowedPaths: loaded.allowedPaths,
+      denyPaths: loaded.denyPaths,
+      checks: loaded.checks,
+    },
+    criteria: loaded.criteria,
+  });
 }
 
 /**
