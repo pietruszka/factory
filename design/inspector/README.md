@@ -12,7 +12,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 | File | What it shows |
 | --- | --- |
-| `inspector.figcraft` | FigCraft source, 8 frames on one page. Open it in FigCraft. |
+| `inspector.figcraft` | FigCraft source, 9 frames on one page. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
@@ -23,6 +23,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `06-broken-events-gaps.png` | A run with gaps (FE-131): `steps.build.ended_at`, `events.4131.payload`, `events.4127.step`, a DB-vs-files mismatch and an expired prompt. The page stays up and names every gap. Not built yet (INS-11). |
 | `07-run-list-light.png` | The run list in the light theme. |
 | `08-status-tokens.png` | The approved status, check-state, lane, tier, cost-label and link tokens. |
+| `09-run-detail-event-log.png` | Event log tab (FAC-182), `/runs/<run_id>/events`, on the BL-1 run with its 36 real events: role chips, step and type filters, follow newest, newest first. **Proposed:** a row opens inline to its payload JSON (`run_stop` 274, `write_scope` 258, `plan_contract` 251, `route` 244), a malformed-payload sample that opens the frame 06 raw panel, a `review · changes_requested` sample, and an empty state for filters that match nothing. Build target is FAC-183. |
 
 All frame PNGs are 1440 px wide at 1x. `00-overview.png` is 2760 × 1612.
 
@@ -121,7 +122,7 @@ Type, sizes and radii:
 
 The event log is the `/runs/<run_id>/events` tab: role chips, step and type filters, follow newest, and a one-line detail from the payload. It is not under the steps table. The process strip stays on the timeline. The live chip, the cap lines, and the `now` line stay later.
 
-**Not built yet** (the frames are the target for these stories): 06 gaps (INS-11). The 03 deep link is FAC-113. The rest of frame 03 has no filed AC.
+**Not built yet** (the frames are the target for these stories): 06 gaps (INS-11). The Proposed parts of 09, row payloads, the raw panel and the empty filter state, are FAC-183. The 03 deep link is FAC-113. The rest of frame 03 has no filed AC.
 
 **Later** (tagged in the frames, no filed AC): on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the round chips, the duration column, and the mockup-vs-UI panel (FR-25, M4).
 
