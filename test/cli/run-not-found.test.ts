@@ -7,6 +7,7 @@ import { cleanupTempHomes, makeTempHome } from '../support/temp-home.js';
 import { git } from '../support/work-repo.js';
 
 const CHECKOUT = 'Check the ticket and run the command from the checkout of the repo the run belongs to.';
+const CHECKOUT_SHORT = 'Check the ticket and run the command from the checkout the run belongs to.';
 
 let previous: { HOME?: string; FACTORY_HOME?: string } = {};
 
@@ -65,6 +66,40 @@ test('factory resume FE-123 with no event log exits 2 and nothing was started', 
       message: 'There is no running or stopped run for FE-123 in example-frontend. Nothing was started.',
       where: 'FE-123',
       next: CHECKOUT,
+    },
+  ]);
+  expect(existsSync(box.dbPath)).toBe(false);
+});
+
+test('factory approve FE-123 with no event log exits 2 and nothing was approved', async () => {
+  const box = arrange();
+
+  const run = await runCapture(['approve', 'FE-123', '--json'], { cwd: box.checkout });
+
+  expect(run.exitCode).toBe(2);
+  expect(parseEnvelope(run).errors).toEqual([
+    {
+      code: 'run_not_found',
+      message: 'There is no running or stopped run for FE-123 in example-frontend. Nothing was approved.',
+      where: 'ticket',
+      next: CHECKOUT_SHORT,
+    },
+  ]);
+  expect(existsSync(box.dbPath)).toBe(false);
+});
+
+test('factory revise FE-123 with no event log exits 2 and nothing was revised', async () => {
+  const box = arrange();
+
+  const run = await runCapture(['revise', 'FE-123', '--changes', 'tighten the copy', '--json'], { cwd: box.checkout });
+
+  expect(run.exitCode).toBe(2);
+  expect(parseEnvelope(run).errors).toEqual([
+    {
+      code: 'run_not_found',
+      message: 'There is no running or stopped run for FE-123 in example-frontend. Nothing was revised.',
+      where: 'ticket',
+      next: CHECKOUT_SHORT,
     },
   ]);
   expect(existsSync(box.dbPath)).toBe(false);

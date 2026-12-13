@@ -12,7 +12,7 @@ import { enterLoop } from '../run-state/loops.js';
 import { runPlan } from '../run-state/plan.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
-import { openTicketRun } from './approve.js';
+import { withTicketRun } from './approve.js';
 import { EXIT_CODES } from './exit-codes.js';
 import type { PlanCommandOptions } from './plan.js';
 import { plannerBindings, plannerModel } from './planner-setup.js';
@@ -79,8 +79,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
       next: 'Pass the change text, for example `factory revise FE-123 --changes "..."`.',
     });
   }
-  const opened = openTicketRun({ command: 'revise', ticket, cwd, packageVersion, deps });
-  try {
+  return withTicketRun({ command: 'revise', ticket, cwd, packageVersion, deps }, async (opened) => {
     const { env, repo, runId, flow, log, reader, markdown, pack } = opened;
     const context = { env, deps: opened.deps, log, reader };
     const config = loadConfig({ env, repoPath: opened.checkout }).config;
@@ -142,9 +141,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
       data: { run_id: runId, ticket, repo, status: outcome.status, open_questions: questions },
     };
     return questions.length === 0 ? { ...commandResult, nextCommand: `factory approve ${ticket}` } : commandResult;
-  } finally {
-    opened.close();
-  }
+  });
 }
 
 /** `factory revise <ticket> --changes "<text>"`: reruns the planner on the current plan and voids its approval. */
