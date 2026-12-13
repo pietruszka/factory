@@ -4,7 +4,7 @@ import type { CostOptions } from '../cost/types.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
 import { stopRunProcesses } from '../kill/kill-run.js';
 import { refused, type FactoryError } from '../platform/errors.js';
-import { notFound } from '../session/session.js';
+import { notFound, sessionOf } from '../session/session.js';
 import { jsonNumber, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
@@ -206,8 +206,7 @@ function checkMinutes(options: ResumeRunBase, runId: string): void {
 
 /** Moves the run forward through the phases without work, up to and including `target`. */
 function advanceTo(context: RunStateContext, runId: string, target: RunStatus): void {
-  // SAFETY: the runs row for runId was written by transition with a RunStatus, so its status column is one of that union.
-  const current = String(context.reader.query('SELECT status FROM runs WHERE run_id = ?', runId)[0]?.status) as RunStatus;
+  const current = sessionOf(context).getRun(runId).status();
   for (const phase of PHASES.slice(phaseIndex(current) + 1, phaseIndex(target) + 1)) {
     transition(context, runId, phase);
   }

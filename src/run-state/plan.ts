@@ -3,12 +3,13 @@ import { join } from 'node:path';
 
 import type { Config } from '../config/schema.js';
 import type { CostOptions } from '../cost/types.js';
-import type { EventLogReadOnly } from '../event-log/open.js';
 import { plannerPrompt, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
 import { evaluateShadowVerdict } from '../plan/shadow-verdict.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { approvalHash } from '../run-folder/progress.js';
+import { tierOf } from '../session/run.js';
+import { sessionOf } from '../session/session.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { readRun, type RunStateContext, type RunStatus } from './context.js';
@@ -72,11 +73,6 @@ export interface PlanResult {
   error?: string;
   /** The blocking questions of a valid plan that cannot be approved yet. */
   questions?: readonly string[];
-}
-
-function readTier(reader: EventLogReadOnly, runId: string): string {
-  const tier = reader.query('SELECT tier FROM runs WHERE run_id = ?', runId)[0]?.tier;
-  return tier === null || tier === undefined ? '' : String(tier);
 }
 
 /**
@@ -170,7 +166,7 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
       criteriaCovered: true,
       allowedPaths: verdict.plan.allowed_paths,
       blockingQuestions: verdict.questions,
-      runTier: readTier(context.reader, runId),
+      runTier: tierOf(sessionOf(context).getRun(runId)),
       riskTiers,
     });
     context.log.appendShadowVerdict({

@@ -9,6 +9,8 @@ import { writeSecureFile } from '../../src/run-folder/files.js';
 import { approvalHash } from '../../src/run-folder/progress.js';
 import { writeReport } from '../../src/run-folder/report.js';
 import { runStubBuild, runStubPlan } from '../../src/run-state/stub-pipeline.js';
+import { sessionOf, type Session } from '../../src/session/session.js';
+import type { Run } from '../../src/session/run.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import type { RunStateContext, RunStatus } from '../../src/run-state/context.js';
 import type { StepSpec } from '../../src/run-state/step-runner.js';
@@ -102,6 +104,10 @@ export interface RunStateFixture {
   /** Arranges a status directly in storage. Only for setting up a test; the code under test uses `transition`. */
   arrange: (status: string) => void;
   status: () => string;
+  /** The session wrapped around `context`. `close()` does not close the log or the reader. */
+  session: Session;
+  /** Run `run-1`. */
+  run: Run;
 }
 
 /** Run `run-1` for `example-frontend` / `FE-123` in `preflight`, with a fake clock and a temp factory home. */
@@ -110,12 +116,15 @@ export function runStateFixture(opts: { run?: Partial<RunInput> } = {}): RunStat
   const runFolder = createRunFolder({ env: fx.sb.env, repo: 'example-frontend', ticket: 'FE-123' });
   const worktree = fx.expectedPath();
   const context: RunStateContext = { env: fx.sb.env, deps: fx.deps, log: fx.log, reader: fx.reader };
+  const session = sessionOf(context);
   const processTable = createPosixProcessTable();
   const spawner = createPosixSpawner({ processTable, deps: fx.deps });
 
   return {
     fx,
     context,
+    session,
+    run: session.getRun('run-1'),
     runFolder,
     worktree,
     scenarioRuntime: (name, onStart) =>

@@ -19,6 +19,7 @@ import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
 import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, transition } from '../run-state/transition.js';
+import { sessionOf } from '../session/session.js';
 import { openWorktreeAt, requireWorktree } from '../worktree/handle.js';
 import { type CommandRunner } from '../worktree/install.js';
 import { assertCanStart } from '../worktree/start.js';
@@ -81,7 +82,7 @@ function evidenceNext(ticket: string): string {
 function saveEvidence(options: RunBuildOptions, worktree: string, writeScope: WriteScopeOptions): void {
   const { env, deps, log, reader, repo, ticket, runId } = options;
   const next = evidenceNext(ticket);
-  const baseCommit = String(reader.query('SELECT base_commit FROM runs WHERE run_id = ?', runId)[0]?.base_commit);
+  const baseCommit = sessionOf({ env, deps, log, reader }).getRun(runId).baseCommit();
   const indexPath = openWriteScope({ context: { env, deps, log, reader }, runId }, writeScope).tempFile('evidence.index');
   try {
     writeEvidenceDiff({
@@ -170,8 +171,7 @@ function phaseIndex(phase: RunStatus): number {
 /** Moves the run forward through the phases up to and including `target`. */
 function advanceTo(options: RunBuildOptions, target: RunStatus): void {
   const context = { env: options.env, deps: options.deps, log: options.log, reader: options.reader };
-  // SAFETY: the runs row for runId was written by transition with a RunStatus, so its status column is one of that union.
-  const current = String(options.reader.query('SELECT status FROM runs WHERE run_id = ?', options.runId)[0]?.status) as RunStatus;
+  const current = sessionOf(context).getRun(options.runId).status();
   const from = phaseIndex(current);
   const to = phaseIndex(target);
   if (from < 0 || to < from) return;

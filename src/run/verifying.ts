@@ -19,6 +19,7 @@ import type { RunStateContext } from '../run-state/context.js';
 import { enterLoop } from '../run-state/loops.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
+import { sessionOf } from '../session/session.js';
 import { acCheck, latestGatesTestOk, planConformance } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import { openWorktreeAt } from '../worktree/handle.js';
@@ -192,13 +193,14 @@ function failureOf(failed: readonly Verified[]): RoundFailure | undefined {
 
 function sharedOf(options: VerifyBase): VerifyShared {
   const { env, deps, log, reader, runId, worktree } = options;
+  const context = { env, deps, log, reader };
   return {
     options,
-    context: { env, deps, log, reader },
+    context,
     gates: configuredGates(options.config),
     cwd: join(worktree, options.config.gates_cwd),
     frozenFiles: readFrozenFiles(options),
-    baseCommit: String(reader.query('SELECT base_commit FROM runs WHERE run_id = ?', runId)[0]?.base_commit),
+    baseCommit: sessionOf(context).getRun(runId).baseCommit(),
   };
 }
 
