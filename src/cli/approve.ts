@@ -10,7 +10,7 @@ import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { approvalIsCurrent, recordApproval } from '../run-state/approval.js';
-import { withRun } from '../session/session.js';
+import { withRun, type Run } from '../session/session.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
 
@@ -49,6 +49,7 @@ interface TicketRun {
   reader: EventLogReadOnly;
   markdown: string;
   pack: NonNullable<ReturnType<typeof readContextPack>>;
+  run: Run;
 }
 
 /**
@@ -122,6 +123,7 @@ export function withTicketRun<T>(
         reader: session.reader,
         markdown: readFileSync(planPath, 'utf8'),
         pack,
+        run,
       });
     },
   );

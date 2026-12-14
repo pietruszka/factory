@@ -8,14 +8,12 @@ import { evaluateShadowVerdict } from '../plan/shadow-verdict.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { approvalHash } from '../run-folder/progress.js';
-import { stop, tierOf } from '../session/run.js';
-import { sessionOf } from '../session/session.js';
+import { stop, tierOf, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
-import { readRun, type RunStateContext, type RunStatus } from './context.js';
+import { type RunStatus } from './context.js';
 import { readPlanFile, restorePlanFile, snapshotPlanFile } from './plan-handoff.js';
 import { runSteps, type RunStepsOptions } from './step-runner.js';
-import { transition } from './transition.js';
 
 interface FlowStep {
   stepId: string;
@@ -47,12 +45,12 @@ interface PlanRevise {
   markdown: string;
 }
 
-export interface PlanOptions extends RunStateContext {
+interface PlanInput {
   runtime: WorkerRuntime;
-  runId: string;
-  /** The run's worktree under the cache root. */
+  /** Worktree path. runSteps takes cwd. Not a Run member. */
   worktree: string;
   model: string;
+  /** WriteScopeOptions until a caller can pass the FAC-171 handle. runSteps still opens it. */
   writeScope: WriteScopeOptions;
   /** The context pack the prompt names. */
   packPath: string;
@@ -60,6 +58,7 @@ export interface PlanOptions extends RunStateContext {
   protectedGlobs: readonly string[];
   /** The config's tier globs, for the shadow verdict. */
   riskTiers: Config['risk_tiers'];
+  /** CostOptions until FAC-180. There is no cost handle. */
   cost: CostOptions;
   /** Revise this plan instead of writing a first one. */
   revise?: PlanRevise;
@@ -84,8 +83,10 @@ export interface PlanResult {
  * the current plan is written after the snapshot, the first prompt is `plannerRevisePrompt`, and the first
  * attempt passes `rerun: ['plan']` because the plan step is already done.
  */
-export async function runPlan(options: PlanOptions): Promise<PlanResult> {
-  const { runId, worktree, runtime, model, writeScope, packPath, criteria, protectedGlobs, riskTiers, revise, ...context } = options;
+export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
+  const { worktree, runtime, model, writeScope, packPath, criteria, protectedGlobs, riskTiers, revise, cost } = input;
+  const context = run.context;
+  const runId = run.runId;
   const { phase, steps, output, stopAt } = FLOW_A_PLANNING;
   const attempt = (prompt: string, rerun?: readonly string[]) => {
     const stepOptions: RunStepsOptions = {
@@ -95,6 +96,7 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
       phase,
       cwd: worktree,
       writeScope,
+      cost,
       steps: steps.map((step) => ({ ...step, prompt, model, readOnly: false })),
     };
     if (rerun !== undefined) stepOptions.rerun = rerun;
@@ -124,11 +126,11 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
           type: 'plan_contract',
           payload: { valid: false, approvable: false, error: SYMLINK_ERROR, questions: [] },
         });
-        stop(sessionOf(context).getRun(runId), 'needs_human', { next: SYMLINK_ERROR });
+        stop(run, 'needs_human', { next: SYMLINK_ERROR });
         return { status: 'needs_human', error: SYMLINK_ERROR };
       }
       if (taken.kind === 'absent') {
-        transition(context, runId, 'needs_human');
+        run.transition('needs_human');
         return { status: 'needs_human' };
       }
       markdown = taken.bytes.toString('utf8');
@@ -152,19 +154,18 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
       outcome = await attempt(plannerRetryPrompt(packPath, verdict.error), steps.map((step) => step.stepId));
     }
     if (!verdict.ok) {
-      stop(sessionOf(context).getRun(runId), 'needs_human', { next: verdict.error });
+      stop(run, 'needs_human', { next: verdict.error });
       return { status: 'needs_human', error: verdict.error };
     }
-    const run = readRun(context, runId);
     writeSecureFile(openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).plan.path, markdown);
-    transition(context, runId, stopAt);
+    run.transition(stopAt);
     // The shadow verdict only records what a person would be told; it never blocks and never approves.
     const shadow = evaluateShadowVerdict({
       valid: true,
       criteriaCovered: true,
       allowedPaths: verdict.plan.allowed_paths,
       blockingQuestions: verdict.questions,
-      runTier: tierOf(sessionOf(context).getRun(runId)),
+      runTier: tierOf(run),
       riskTiers,
     });
     context.log.appendShadowVerdict({
@@ -174,7 +175,7 @@ export async function runPlan(options: PlanOptions): Promise<PlanResult> {
       rows: shadow.rows,
     });
     if (!verdict.approvable) {
-      stop(sessionOf(context).getRun(runId), stopAt, { next: BLOCKING_NEXT });
+      stop(run, stopAt, { next: BLOCKING_NEXT });
       return { status: stopAt, next: BLOCKING_NEXT, questions: verdict.questions };
     }
     return {

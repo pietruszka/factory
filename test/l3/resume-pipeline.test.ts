@@ -408,4 +408,45 @@ describe('factory resume after a budget stop', () => {
     expect(state.status()).toBe('passed');
     expect(state.rows("SELECT id FROM events WHERE type = 'draft_pr'")).toHaveLength(1);
   });
+
+  test('a budget stop in review resumed with --cap +$2 records one resumed event', async () => {
+    const state = budgetStop('reviewing');
+    touchApp(state);
+    const { runtime, requests } = routingRuntime(state, 'build-edit');
+    const codeHost = createRecordingCodeHost({});
+    codeHost.allow('push');
+    codeHost.allow('openDraftPr');
+    writeFileSync(join(state.fx.sb.tmp, '.gitconfig'), '[user]\n\tname = example-dev\n\temail = dev@example.test\n');
+    if (!gitSucceeds(state.fx.repo.path, 'remote', 'get-url', 'origin')) {
+      git(state.fx.repo.path, 'remote', 'add', 'origin', 'https://example.invalid/example-org/example-frontend.git');
+    }
+    const command = createResumeCommand({
+      deps: state.fx.deps,
+      runtime,
+      cost: COST,
+      codeHost,
+      installRun: () => Promise.resolve({ exitCode: 0 }),
+      gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
+    });
+    pointEnvAt(state);
+
+    const result = await runCapture(['resume', 'FE-123', '--cap', '+$2', '--json'], {
+      cwd: state.fx.repo.path,
+      commands: { resume: command },
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const resumed = state
+      .rows("SELECT payload_json FROM events WHERE type = 'resumed'")
+      .map((row) => JSON.parse(String(row.payload_json)) as { from: string; step: string | null; cap_usd_effective: number; minutes_added: number | null });
+    expect(resumed).toEqual([
+      expect.objectContaining({
+        from: 'budget',
+        step: null,
+        cap_usd_effective: 7,
+        minutes_added: null,
+      }),
+    ]);
+    expect(requests[0]?.stepId).toBe('review-1');
+  });
 });

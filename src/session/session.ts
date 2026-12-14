@@ -46,8 +46,8 @@ export interface WithRunOptions {
   next: string;
 }
 
-/** Builds the one run_not_found. resumeRun calls this on its own lookup. */
-export function notFound(options: Pick<WithRunOptions, 'lead' | 'repo' | 'ticket' | 'did' | 'where' | 'next'>): FactoryError {
+/** Builds the one run_not_found that withRun throws. */
+function notFound(options: Pick<WithRunOptions, 'lead' | 'repo' | 'ticket' | 'did' | 'where' | 'next'>): FactoryError {
   const head =
     options.lead === 'any'
       ? `There is no run for ${options.ticket} in ${options.repo}.`

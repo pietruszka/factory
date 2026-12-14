@@ -8,7 +8,6 @@ import { FactoryError, refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { voidApproval } from '../run-state/approval.js';
-import { enterLoop } from '../run-state/loops.js';
 import { runPlan } from '../run-state/plan.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -80,12 +79,20 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
     });
   }
   return withTicketRun({ command: 'revise', ticket, cwd, packageVersion, deps }, async (opened) => {
-    const { env, repo, runId, flow, log, reader, markdown, pack } = opened;
-    const context = { env, deps: opened.deps, log, reader };
+    const { env, repo, runId, markdown, pack, run } = opened;
     const config = loadConfig({ env, repoPath: opened.checkout }).config;
     const planner = plannerModel({ config, model });
-    const bindings = plannerBindings({ env, deps: opened.deps, config, flow, log, runtime, writeScope, cost });
-    if (!enterLoop(context, runId, 'revision').allowed) {
+    const bindings = plannerBindings({
+      env: run.context.env,
+      deps: run.context.deps,
+      config,
+      flow: run.flow,
+      log: run.context.log,
+      runtime,
+      writeScope,
+      cost,
+    });
+    if (!run.enterLoop('revision').allowed) {
       throw new FactoryError({
         code: 'revision_limit',
         message: `Run ${runId} of ${ticket} has used its 2 revisions, so it is needs_human. Nothing was revised.`,
@@ -95,11 +102,9 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
         exitCode: EXIT_CODES.needsAttention,
       });
     }
-    const outcome = await runPlan({
-      ...context,
+    const outcome = await runPlan(run, {
       runtime: bindings.runtime,
-      runId,
-      worktree: requireWorktree(context, runId, ticket).path,
+      worktree: requireWorktree(run.context, run.runId, run.ticket).path,
       model: planner,
       writeScope: bindings.writeScope,
       packPath: pack.path,

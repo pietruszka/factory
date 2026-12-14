@@ -176,10 +176,8 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     runtime: options.runtime,
     writeScope: options.writeScope,
   });
-  const outcome = await runPlan({
-    ...context,
+  const outcome = await runPlan(run, {
     runtime: bindings.runtime,
-    runId,
     worktree,
     model,
     writeScope: bindings.writeScope,
@@ -273,7 +271,7 @@ async function assertTicketCurrent(options: EnterTicketOptions, log: EventLog, r
 /** The approval, ticket and preflight gates of an `awaiting_approval` run, then one builder step. */
 async function buildApproved(options: EnterTicketOptions, run: Run) {
   const { env, deps, checkout, repo, ticket } = options;
-  const { runId, flow, context } = run;
+  const { runId, context } = run;
   const { log, reader } = context;
   assertApprovalCurrent({ env, reader, repo, ticket, runId });
   await assertTicketCurrent(options, log, runId);
@@ -286,15 +284,7 @@ async function buildApproved(options: EnterTicketOptions, run: Run) {
     loadCatalog: options.loadCatalog,
     run: { context, runId },
   });
-  return await runBuild({
-    env,
-    deps,
-    log,
-    reader,
-    repo,
-    ticket,
-    runId,
-    flow,
+  return await runBuild(run, {
     checkout,
     codeHost: options.codeHost,
     config: options.config,

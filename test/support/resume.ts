@@ -100,12 +100,9 @@ export function resumeOptions(
 ): ResumeRunOptions {
   const processTable = createPosixProcessTable();
   return {
-    ...state.context,
     runtime: worker.runtime,
     spawner: createPosixSpawner({ processTable, deps: state.fx.deps }),
     processTable,
-    repo: 'example-frontend',
-    ticket: 'FE-123',
     stages: RESUME_STAGES,
     cost: RESUME_COST,
     ...overrides,
