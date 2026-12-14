@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { parseCursorAgentStepResult } from '../../src/adapters/cursor-agent.js';
 import { parseOpenCodeStepResult } from '../../src/adapters/opencode.js';
-import { recordUsage } from '../../src/cost/enforce.js';
+import { openBudget } from '../../src/cost/budget.js';
 import { readListView } from '../../src/inspect/list-view.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
 import { runSteps } from '../../src/run-state/step-runner.js';
@@ -40,9 +40,7 @@ function stored(
   expectedUsage: ReadonlyArray<'tokens' | 'cost'> = ['tokens'],
 ): RunStateFixture {
   const state = runStateFixture();
-  recordUsage(
-    state.context,
-    costOptions({ rateTable: EXAMPLE_RATES, expectedUsage }),
+  openBudget(state.run, costOptions({ rateTable: EXAMPLE_RATES, expectedUsage })).record(
     { runId: 'run-1', stepId: 'implement', attempt: 1, role: 'implementer', model: 'example-model' },
     { ...result, exitReason: 'ok' },
   );
@@ -225,9 +223,7 @@ describe('reported token components on a priced usage event', () => {
     expect(Number(unpriced.state.rows("SELECT COUNT(*) AS n FROM events WHERE run_id = 'run-1' AND type = 'usage'")[0]?.n)).toBe(0);
 
     const state = runStateFixture();
-    const wrote = recordUsage(
-      state.context,
-      costOptions({ expectedUsage: [] }),
+    const wrote = openBudget(state.run, costOptions({ expectedUsage: [] })).record(
       { runId: 'run-1', stepId: 'implement', attempt: 1, role: 'implementer', model: 'example-model' },
       { exitReason: 'ok' },
     );

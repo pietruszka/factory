@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
-import type { CostOptions } from '../cost/types.js';
+import type { Budget } from '../cost/budget.js';
 import type { CheckRowInput } from '../event-log/schema.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, internal } from '../platform/errors.js';
@@ -34,8 +34,7 @@ interface RunReviewingInput {
   criteria: readonly PlanCriterion[];
   /** WriteScopeOptions until a later ticket can pass the FAC-171 handle. runSteps still opens it. */
   writeScope: WriteScopeOptions;
-  /** CostOptions until FAC-180. There is no cost handle. */
-  cost: CostOptions;
+  budget: Budget;
 }
 
 /** One acceptance criterion as the reviewer is shown it. */
@@ -195,7 +194,7 @@ function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]): Worker
  * returns it with the run `passed`.
  */
 export async function runReviewing(run: Run, input: RunReviewingInput): Promise<OpenedPullRequest> {
-  const { writeScope, cost } = input;
+  const { writeScope, budget } = input;
   const folder = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket });
   folder.require();
   const diffPath = folder.diff.path;
@@ -295,7 +294,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       phase: 'reviewing',
       cwd: tree.path,
       writeScope,
-      cost,
+      budget,
       steps: [step],
       rerun,
     });
@@ -337,7 +336,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       phase: 'reviewing',
       cwd: tree.path,
       writeScope,
-      cost,
+      budget,
       steps: [step],
     });
     if (outcome.status !== 'reviewing') {
@@ -362,7 +361,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       config: input.config,
       worktree: tree.path,
       writeScope: input.writeScope,
-      cost: input.cost,
+      budget: input.budget,
       gateRun: input.gateRun,
       allowedPaths: input.plan.allowedPaths,
       denyPaths: input.plan.denyPaths,

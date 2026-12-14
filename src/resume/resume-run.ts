@@ -1,10 +1,8 @@
-import { MINUTE_MS, spentUsdOf, wallClock, type WallClock } from '../cost/caps.js';
-import { formatUsd } from '../cost/format.js';
-import type { CostOptions } from '../cost/types.js';
+import type { Budget } from '../cost/budget.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
 import { stopRunProcesses } from '../kill/kill-run.js';
 import { refused, type FactoryError } from '../platform/errors.js';
-import { jsonNumber, jsonText } from '../platform/json.js';
+import { jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
 import { writeProgress } from '../run-folder/progress.js';
@@ -27,13 +25,12 @@ interface ResumeRunBase {
   runtime: WorkerRuntime;
   spawner: Spawner;
   processTable: ProcessTable;
-  /** CostOptions until FAC-180. */
-  cost: CostOptions;
+  budget: Budget;
   /** `--from <step>`: re-run this step and the later ones. */
   from?: string;
-  /** `--cap +$N`: dollars added to `runs.cap_usd_effective`. Absent means the cap is not raised. Until FAC-180. capAfter stays in this file. */
+  /** `--cap +$N`: dollars added to `runs.cap_usd_effective`. Absent means the cap is not raised. */
   capIncrementUsd?: number;
-  /** `--minutes +N`: whole minutes added to the wall-clock allowance. Absent means it is not raised. Until FAC-180. checkMinutes stays in this file. */
+  /** `--minutes +N`: whole minutes added to the wall-clock allowance. Absent means it is not raised. */
   minutesIncrement?: number;
 }
 
@@ -165,46 +162,6 @@ function unknownReal(from: string): FactoryError {
   });
 }
 
-/** The cap after `--cap`, refusing a run whose spend already reaches it. Nothing is written here. */
-function capAfter(run: Run, input: ResumeRunBase): number | undefined {
-  const { reader } = run.context;
-  const { capIncrementUsd } = input;
-  const { ticket, runId } = run;
-  const stored = reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', runId)[0]?.cap;
-  const parsedCap = jsonNumber.safeParse(stored);
-  const current = parsedCap.success ? parsedCap.data : undefined;
-  const raised = capIncrementUsd === undefined ? current : Math.round(((current ?? 0) + capIncrementUsd) * 1e6) / 1e6;
-  const spent = spentUsdOf(reader, runId);
-  if (raised !== undefined && spent >= raised) {
-    throw refused({
-      code: 'cap_reached',
-      message: `Run ${runId} has spent ${formatUsd(spent)} and its dollar cap is ${formatUsd(raised)}${capIncrementUsd === undefined ? '' : ` after adding ${formatUsd(capIncrementUsd)}`}, so it would stop at once. Nothing was started.`,
-      where: 'cap_usd_effective',
-      next: `Raise the cap explicitly, for example: factory resume ${ticket} --cap '+$${Math.ceil(spent - raised) + 1}'.`,
-    });
-  }
-  return capIncrementUsd === undefined ? undefined : raised;
-}
-
-/** Refuses a `--minutes` raise that would still leave the active time at or over the wall-clock cap. Nothing is written here. */
-function checkMinutes(run: Run, input: ResumeRunBase): void {
-  const { minutesIncrement, cost } = input;
-  const { ticket, runId } = run;
-  if (minutesIncrement === undefined) return;
-  const clock: WallClock = wallClock({ deps: run.context.deps, reader: run.context.reader, runId });
-  const granted = cost.minutes + clock.addedMinutes;
-  const proposed = granted + minutesIncrement;
-  if (clock.elapsedMs >= proposed * MINUTE_MS) {
-    const used = Math.floor(clock.elapsedMs / MINUTE_MS);
-    throw refused({
-      code: 'minutes_reached',
-      message: `Run ${runId} has used ${used} min of active time and its wall-clock cap would be ${proposed} min after adding ${minutesIncrement} min, so it would stop at once. Nothing was started.`,
-      where: '--minutes',
-      next: `Raise the wall-clock cap explicitly, for example: factory resume ${ticket} --minutes +${used + 1 - granted}.`,
-    });
-  }
-}
-
 /** Moves the run forward through the phases without work, up to and including `target`. */
 function advanceTo(run: Run, target: RunStatus): void {
   const current = run.status();
@@ -250,7 +207,7 @@ const latestSessionId = ({ reader }: RunStateContext, runId: string, spec: StepS
 export async function resumeRun(run: Run, input: ResumeContinueOptions): Promise<OpenedPullRequest>;
 export async function resumeRun(run: Run, input: ResumeRunOptions): Promise<ResumeRunOutcome>;
 export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContinueOptions): Promise<ResumeRunOutcome | OpenedPullRequest> {
-  const { runtime, spawner, processTable, cost, from } = input;
+  const { runtime, spawner, processTable, budget, from } = input;
   const real = !('stages' in input);
   const stages = 'stages' in input ? input.stages : [];
   const next = 'continue' in input ? input.continue : undefined;
@@ -311,8 +268,7 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
       next: `Raise the wall-clock cap explicitly, for example: factory resume ${ticket} --minutes +15.`,
     });
   }
-  const newCap = capAfter(run, input);
-  checkMinutes(run, input);
+  const newCap = budget.raise({ usd: input.capIncrementUsd, minutes: input.minutesIncrement });
   const tree = requireWorktree(context, runId, ticket);
   const head = tree.head(ticket);
 
@@ -370,7 +326,7 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
         phase: stage.phase,
         cwd: tree.path,
         steps: [resumeSessionId === undefined || !runtime.capabilities().resume ? spec : { ...spec, resumeSessionId }],
-        cost,
+        budget,
         rerun,
       });
       ran.push(...stepOutcome.ran);

@@ -3,6 +3,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { createResumeCommand } from '../../src/cli/resume.js';
+import { openBudget } from '../../src/cost/budget.js';
+import type { CostOptions } from '../../src/cost/types.js';
 import { createPosixProcessTable } from '../../src/ports/process-table.js';
 import { createPosixSpawner } from '../../src/ports/spawner.js';
 import type { ResumeRunOptions } from '../../src/resume/resume-run.js';
@@ -96,16 +98,17 @@ export function seedCost(state: RunStateFixture, step: string, attempt: number, 
 export function resumeOptions(
   state: RunStateFixture,
   worker: InstrumentedRuntime,
-  overrides: Partial<ResumeRunOptions> = {},
+  overrides: Partial<Omit<ResumeRunOptions, 'budget'>> & { cost?: CostOptions } = {},
 ): ResumeRunOptions {
+  const { cost = RESUME_COST, ...rest } = overrides;
   const processTable = createPosixProcessTable();
   return {
     runtime: worker.runtime,
     spawner: createPosixSpawner({ processTable, deps: state.fx.deps }),
     processTable,
     stages: RESUME_STAGES,
-    cost: RESUME_COST,
-    ...overrides,
+    ...rest,
+    budget: openBudget(state.run, cost),
   };
 }
 

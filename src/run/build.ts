@@ -4,6 +4,7 @@ import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import type { Config } from '../config/schema.js';
+import { openBudget, type Budget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
 import { EVENT_PAYLOAD_SCHEMAS } from '../event-log/payloads.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
@@ -41,7 +42,7 @@ interface RunBuildInput {
   model?: string;
   /** WriteScopeOptions until a caller can pass the FAC-171 handle. runSteps still opens it. */
   writeScope?: WriteScopeOptions;
-  /** CostOptions until FAC-180. There is no cost handle. */
+  /** Injected override plannerBindings already takes; openBudget runs inside loadApproved / planTicket. */
   cost?: CostOptions;
   installRun: CommandRunner;
   gateRun: GateRunner;
@@ -64,6 +65,7 @@ interface LoadedPlan {
   checks: readonly AcCheck[];
   model: string;
   bindings: ReturnType<typeof plannerBindings>;
+  budget: Budget;
   worktree: string;
 }
 
@@ -166,6 +168,16 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
       nextCommand: `factory approve ${ticket}`,
     });
   }
+  const bindings = plannerBindings({
+    env,
+    deps,
+    config,
+    flow,
+    log,
+    runtime: input.runtime,
+    writeScope: input.writeScope,
+    cost: input.cost,
+  });
   return {
     planPath,
     packPath: pack.path,
@@ -175,16 +187,8 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
     denyPaths: verdict.plan.deny_paths,
     checks: verdict.plan.ac_checks,
     model: plannerModel({ config, model: input.model, role: 'builder' }),
-    bindings: plannerBindings({
-      env,
-      deps,
-      config,
-      flow,
-      log,
-      runtime: input.runtime,
-      writeScope: input.writeScope,
-      cost: input.cost,
-    }),
+    bindings,
+    budget: openBudget(run, bindings.cost),
     worktree: requireWorktree({ env, deps, log, reader, config }, runId, ticket).path,
   };
 }
@@ -220,7 +224,7 @@ async function rerunWriteTests(run: Run, input: RunBuildInput, loaded: LoadedPla
       ...writeScope,
       config: { ...writeScope.config, role_write_globs: { ...writeScope.config.role_write_globs, builder: paths } },
     },
-    cost: loaded.bindings.cost,
+    budget: loaded.budget,
     rerun: input.rerun,
     steps: [
       {
@@ -266,7 +270,7 @@ async function runTail(
     model: loaded.model,
     runtime: loaded.bindings.runtime,
     writeScope: scope,
-    cost: loaded.bindings.cost,
+    budget: loaded.budget,
     gateRun: input.gateRun,
   };
   if (from === 'gating') {
@@ -288,7 +292,7 @@ async function runTail(
     reviewerModel: plannerModel({ config: input.config, role: 'reviewer' }),
     runtime: loaded.bindings.runtime,
     writeScope: scope,
-    cost: loaded.bindings.cost,
+    budget: loaded.budget,
     gateRun: input.gateRun,
     plan: {
       path: loaded.planPath,
@@ -331,7 +335,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     acChecks: loaded.checks,
     runtime: loaded.bindings.runtime,
     writeScope: loaded.bindings.writeScope,
-    cost: loaded.bindings.cost,
+    budget: loaded.budget,
   });
   const scope = scopeWith(loaded, frozen.paths);
   const session = loaded.bindings.runtime.capabilities().resume ? latestBuilderSession(reader, run.runId) : undefined;
@@ -356,7 +360,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     phase: 'building',
     cwd: loaded.worktree,
     writeScope: scope,
-    cost: loaded.bindings.cost,
+    budget: loaded.budget,
     rerun: input.rerun,
     steps: [step],
   });

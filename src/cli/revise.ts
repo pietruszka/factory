@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { loadConfig } from '../config/load.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
+import { openBudget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
@@ -111,7 +112,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
       criteria: pack.criteria,
       protectedGlobs: pack.protectedGlobs,
       riskTiers: config.risk_tiers,
-      cost: bindings.cost,
+      budget: openBudget(run, bindings.cost),
       revise: { changes, markdown },
     });
     if (outcome.error !== undefined) {

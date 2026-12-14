@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 
+import { openBudget } from '../../src/cost/budget.js';
 import type { CostOptions } from '../../src/cost/types.js';
 import type { StepRequest } from '../../src/worker-runtime/types.js';
 import type { RunStepsOptions } from '../../src/run-state/step-runner.js';
@@ -37,7 +38,7 @@ export function cappedBuilding(
     phase: 'building',
     cwd: state.worktree,
     steps,
-    cost: opts.cost ?? costOptions(),
+    budget: openBudget(state.run, opts.cost ?? costOptions()),
   });
   return { state, worker, options };
 }

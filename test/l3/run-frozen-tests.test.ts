@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { createRunCommand } from '../../src/cli/run.js';
+import { openBudget } from '../../src/cost/budget.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import type { RunInput } from '../../src/event-log/open.js';
 import { createRecordingCodeHost, type RecordingCodeHost } from '../../src/ports/code-host.js';
@@ -231,7 +232,7 @@ function frozenOptions(state: RunStateFixture, runtime: WorkerRuntime, acChecks:
     acChecks,
     runtime,
     writeScope: { config: scopeConfig(), tempDir },
-    cost: COST,
+    budget: openBudget(state.run, COST),
   };
 }
 

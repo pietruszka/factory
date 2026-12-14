@@ -1,6 +1,8 @@
 import { loadConfig } from '../config/load.js';
 import { createCursorAgentRuntime } from '../adapters/cursor-agent.js';
+import { openBudget } from '../cost/budget.js';
 import { flowCaps } from '../cost/caps.js';
+import type { CostOptions } from '../cost/types.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
 import type { GateRunner } from '../gates/gate.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
@@ -26,9 +28,10 @@ import type { CommandDef } from './router.js';
 
 /** What a test (or a later caller) can inject into the command; the rest comes from the real system. */
 export type ResumeCommandOptions = Partial<
-  Pick<ResumeRunOptions, 'runtime' | 'spawner' | 'processTable' | 'stages' | 'cost'>
+  Pick<ResumeRunOptions, 'runtime' | 'spawner' | 'processTable' | 'stages'>
 > & {
   deps?: Deps;
+  cost?: CostOptions;
   codeHost?: CodeHost;
   installRun?: CommandRunner;
   gateRun?: GateRunner;
@@ -136,12 +139,13 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
             minutes: flowCaps(config.caps, run.flow).minutes,
             expectedUsage: [],
           };
+          const budget = openBudget(run, cost);
           const runtime = options.runtime ?? createCursorAgentRuntime({ spawner, processTable, deps, eventLog: log });
           const shared = {
             runtime,
             spawner,
             processTable,
-            cost,
+            budget,
             from,
             capIncrementUsd,
             minutesIncrement,
