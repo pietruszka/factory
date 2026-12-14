@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSy
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { openBudget } from '../../src/cost/budget.js';
 import { runPlan } from '../../src/run-state/plan.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { cleanupRunStateTest, runStateFixture } from '../support/run-state.js';
@@ -37,7 +38,7 @@ async function runArranged(arranged: ReturnType<typeof arrangePlan>) {
     criteria: [{ ac: 1, text: 'Example criteria' }],
     protectedGlobs: [],
     riskTiers: {},
-    cost: { rateTable: {}, minutes: 30, expectedUsage: [] },
+    budget: openBudget(arranged.state.run, { rateTable: {}, minutes: 30, expectedUsage: [] }),
   });
   return { ...arranged, result };
 }

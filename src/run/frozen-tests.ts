@@ -3,7 +3,7 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
-import type { CostOptions } from '../cost/types.js';
+import type { Budget } from '../cost/budget.js';
 import { EVENT_PAYLOAD_SCHEMAS } from '../event-log/payloads.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { testsPrompt } from '../plan/builder-prompt.js';
@@ -44,7 +44,7 @@ interface RunFrozenTestsInput {
   acChecks: readonly AcCheck[];
   runtime: WorkerRuntime;
   writeScope: WriteScopeOptions;
-  cost: CostOptions;
+  budget: Budget;
 }
 
 const MISSING_NEXT =
@@ -131,7 +131,7 @@ export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Prom
     phase: 'building',
     cwd: input.cwd,
     writeScope: { ...input.writeScope, config },
-    cost: input.cost,
+    budget: input.budget,
     steps: [
       {
         stepId: 'write_tests',

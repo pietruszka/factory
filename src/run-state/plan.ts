@@ -2,7 +2,7 @@ import { unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Config } from '../config/schema.js';
-import type { CostOptions } from '../cost/types.js';
+import type { Budget } from '../cost/budget.js';
 import { plannerPrompt, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
 import { evaluateShadowVerdict } from '../plan/shadow-verdict.js';
 import { openRunFolder } from '../run-folder/folder.js';
@@ -58,8 +58,7 @@ interface PlanInput {
   protectedGlobs: readonly string[];
   /** The config's tier globs, for the shadow verdict. */
   riskTiers: Config['risk_tiers'];
-  /** CostOptions until FAC-180. There is no cost handle. */
-  cost: CostOptions;
+  budget: Budget;
   /** Revise this plan instead of writing a first one. */
   revise?: PlanRevise;
 }
@@ -84,7 +83,7 @@ export interface PlanResult {
  * attempt passes `rerun: ['plan']` because the plan step is already done.
  */
 export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
-  const { worktree, runtime, model, writeScope, packPath, criteria, protectedGlobs, riskTiers, revise, cost } = input;
+  const { worktree, runtime, model, writeScope, packPath, criteria, protectedGlobs, riskTiers, revise, budget } = input;
   const context = run.context;
   const runId = run.runId;
   const { phase, steps, output, stopAt } = FLOW_A_PLANNING;
@@ -96,7 +95,7 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
       phase,
       cwd: worktree,
       writeScope,
-      cost,
+      budget,
       steps: steps.map((step) => ({ ...step, prompt, model, readOnly: false })),
     };
     if (rerun !== undefined) stepOptions.rerun = rerun;

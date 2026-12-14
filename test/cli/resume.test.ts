@@ -265,6 +265,29 @@ describe('factory resume --cap', () => {
     },
   );
 
+  test('factory resume FE-123 --cap +$0.10 refuses cap_reached when $5.45 was spent against a $5.00 cap and starts nothing', async () => {
+    const state = setup({ run: { cap_usd_effective: 5 } });
+    stoppedRun(state, { left: 'building', stop: 'budget', steps: [{ step: 'implement', status: 'failed' }] });
+    seedCost(state, 'implement', 1, 5.45);
+    const worker = state.scenarioRuntime('session-id');
+
+    const run = await resumeCli(state, ['FE-123', '--cap', '+$0.10', '--json'], worker);
+
+    const envelope = parseEnvelope(run);
+    expect(run.exitCode, run.stderr).toBe(2);
+    expect(envelope.errors[0]).toMatchObject({
+      code: 'cap_reached',
+      where: 'cap_usd_effective',
+      message:
+        'Run run-1 has spent $5.45 and its dollar cap is $5.10 after adding $0.10, so it would stop at once. Nothing was started.',
+      next: "Raise the cap explicitly, for example: factory resume FE-123 --cap '+$2'.",
+    });
+    expect(eventsOf(state.fx.reader, 'run-1', 'resumed')).toEqual([]);
+    expect(worker.requests).toEqual([]);
+    expect(capOf(state)).toBe(5);
+    expect(state.status()).toBe('budget');
+  });
+
   test('when the dollar cap is already reached and --cap is omitted, resume refuses and names the amount spent', async () => {
     const state = setup({ run: { cap_usd_effective: 2.5 } });
     stoppedRun(state, { left: 'building', stop: 'budget', steps: [{ step: 'implement', status: 'failed' }] });

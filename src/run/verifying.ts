@@ -4,8 +4,7 @@ import { join } from 'node:path';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
-import { remainingMs } from '../cost/enforce.js';
-import type { CostOptions } from '../cost/types.js';
+import type { Budget } from '../cost/budget.js';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import { EVENT_PAYLOAD_SCHEMAS } from '../event-log/payloads.js';
 import type { CheckRowInput } from '../event-log/schema.js';
@@ -37,7 +36,7 @@ interface VerifyBase {
   config: Config;
   worktree: string;
   writeScope: WriteScopeOptions;
-  cost: CostOptions;
+  budget: Budget;
   gateRun: GateRunner;
   allowedPaths: readonly string[];
   denyPaths: readonly string[];
@@ -55,7 +54,7 @@ interface RunVerifyingInput {
   model: string;
   runtime: WorkerRuntime;
   writeScope: WriteScopeOptions;
-  cost: CostOptions;
+  budget: Budget;
   gateRun: GateRunner;
   plan: { allowedPaths: readonly string[]; denyPaths: readonly string[]; checks: readonly AcCheck[] };
 }
@@ -298,7 +297,7 @@ async function rerunGates({ run, options, gates, cwd }: VerifyShared): Promise<R
       gate: gate.name,
       command: gate.command,
       cwd,
-      timeoutMs: Math.min(GATE_TIMEOUT_MS, remainingMs(run.context, run.runId, options.cost)),
+      timeoutMs: Math.min(GATE_TIMEOUT_MS, options.budget.remainingMs()),
       run: options.gateRun,
     });
     if (!result.ok) {
@@ -326,13 +325,13 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     model: input.model,
     runtime: input.runtime,
     writeScope: input.writeScope,
-    cost: input.cost,
+    budget: input.budget,
     gateRun: input.gateRun,
     allowedPaths: input.plan.allowedPaths,
     denyPaths: input.plan.denyPaths,
     checks: input.plan.checks,
   };
-  const { ticket, worktree, writeScope, cost } = options;
+  const { ticket, worktree, writeScope, budget } = options;
   run.transition('verifying');
   const shared = sharedOf(run, options);
 
@@ -368,7 +367,7 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
       phase: 'verifying',
       cwd: worktree,
       writeScope,
-      cost,
+      budget,
       steps: [step],
     });
     if (outcome.status !== 'verifying') {

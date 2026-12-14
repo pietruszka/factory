@@ -10,6 +10,7 @@ import { runGate } from '../../src/gates/gate.js';
 import { preflight } from '../../src/preflight/preflight.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import { openBudget } from '../../src/cost/budget.js';
 import { enterTicket } from '../../src/run/enter.js';
 import { runVerifying } from '../../src/run/verifying.js';
 import { sessionOf } from '../../src/session/session.js';
@@ -144,7 +145,7 @@ test('a verifier event records the clock before its checks and the clock after t
     model: 'test-model',
     runtime,
     writeScope: { config: scopeConfig(), tempDir: scratch },
-    cost: { rateTable: {}, minutes: 30, expectedUsage: [] },
+    budget: openBudget(run, { rateTable: {}, minutes: 30, expectedUsage: [] }),
     gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
     plan: {
       allowedPaths: ['src/app.ts'],

@@ -2,8 +2,7 @@ import { join } from 'node:path';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
-import { remainingMs } from '../cost/enforce.js';
-import type { CostOptions } from '../cost/types.js';
+import type { Budget } from '../cost/budget.js';
 import { runGate, type GateName, type GateRunner } from '../gates/gate.js';
 import { FactoryError, internal } from '../platform/errors.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
@@ -18,7 +17,7 @@ interface RunGatingInput {
   model: string;
   runtime: WorkerRuntime;
   writeScope: WriteScopeOptions;
-  cost: CostOptions;
+  budget: Budget;
   gateRun: GateRunner;
 }
 
@@ -84,7 +83,7 @@ function fixPrompt(input: FixPromptInput): string {
  * `gates_failed`. Returns whether a fix step ran, so the caller can save the diff again.
  */
 export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixed: boolean }> {
-  const { worktree, cost } = input;
+  const { worktree, budget } = input;
   const gates = configuredGates(input.config);
   const cwd = join(worktree, input.config.gates_cwd);
   run.transition('gating');
@@ -99,7 +98,7 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixe
         gate: gate.name,
         command: gate.command,
         cwd,
-        timeoutMs: Math.min(GATE_TIMEOUT_MS, remainingMs(run.context, run.runId, cost)),
+        timeoutMs: Math.min(GATE_TIMEOUT_MS, budget.remainingMs()),
         run: input.gateRun,
       });
       if (!result.ok) return { name: gate.name, note: result.note, output: result.output };
@@ -139,7 +138,7 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixe
       phase: 'gating',
       cwd: worktree,
       writeScope: input.writeScope,
-      cost,
+      budget,
       steps: [step],
     });
     if (outcome.status !== 'gating') {

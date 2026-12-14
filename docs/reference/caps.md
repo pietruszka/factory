@@ -5,7 +5,7 @@ description: Per-run dollar and wall-clock caps, cap_usd_effective, summing acro
 
 # Caps and cost (FAC-22)
 
-A run has a dollar cap and a wall-clock cap. The factory sums what a run has spent across all attempts and stops the run when a cap is reached. The code is `src/cost/`, with a hook in `src/run-state/`. It is a library: there is no new `factory` command. `runSteps` (see [Run state](/reference/run-state)) takes an optional `cost` argument; without it, steps run as before.
+A run has a dollar cap and a wall-clock cap. The factory sums what a run has spent across all attempts and stops the run when a cap is reached. The code is `src/cost/`, with a hook in `src/run-state/`. It is a library: there is no new `factory` command. `runSteps` (see [Run state](/reference/run-state)) takes an optional `budget` from `openBudget(run, cost)`; without it, steps run as before.
 
 ## Defaults and override
 
@@ -25,7 +25,7 @@ A per-repo file replaces a flow's values for that repo only; other repos keep th
 
 ## Summing
 
-`checkCaps({ ...context, runId, minutes })` compares the run with its caps and returns `within`, `budget` or `timeout`.
+A Budget's `enforce()` compares the run with its caps. `checkCaps` in `src/cost/budget.ts`, re-exported from `caps.ts`, returns `within`, `budget` or `timeout`.
 
 - **Cost** is the sum of `events.cost_usd` for the run, over every attempt. An event with no `cost_usd` adds nothing; an absent field is never counted as zero.
 - **Wall-clock** is active time: `Deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase. The cap is the flow's minutes plus the sum of `minutes_added` over the run's `resumed` events. A run with no stop interval and no `resumed` event is still `Deps.now()` minus `runs.started_at`, and a recorded `worktree_install` interval counts. Install time counts toward the time cap, not toward model cost. Time the machine is asleep counts, because the cap uses wall time minus stopped intervals only.

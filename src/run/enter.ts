@@ -5,6 +5,7 @@ import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import { FACTORY_INIT_COMMAND } from '../config/init-next.js';
 import type { GateRunner } from '../gates/gate.js';
 import type { Config } from '../config/schema.js';
+import { openBudget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
 import { prependUpgradeWarnings, type EventLog, type EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
@@ -52,6 +53,7 @@ interface EnterTicketOptions {
   writeScope?: WriteScopeOptions;
   installRun?: CommandRunner;
   gateRun?: GateRunner;
+  /** Injected override plannerBindings already takes; openBudget runs inside loadApproved / planTicket. */
   cost?: CostOptions;
   codeHost: CodeHost;
 }
@@ -185,7 +187,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     criteria: pack.criteria,
     protectedGlobs: config.protected_globs,
     riskTiers: config.risk_tiers,
-    cost: bindings.cost,
+    budget: openBudget(run, bindings.cost),
   });
 
   if (outcome.error !== undefined) {
