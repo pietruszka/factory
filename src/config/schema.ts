@@ -83,6 +83,7 @@ const CONFIG_SHAPE = {
     test: nonEmpty,
     build: nonEmpty.optional(),
     e2e: nonEmpty.nullable().optional(),
+    test_report: relativeInsideRepo.nullable().optional(),
   }),
   protected_globs: repoGlobs,
   forbidden_globs: globs,

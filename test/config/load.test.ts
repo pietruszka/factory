@@ -260,6 +260,47 @@ describe('loadConfig required fields', () => {
     expect(load(box).config.gates.e2e).toBeNull();
   });
 
+  test('gates.test_report may be omitted or null', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+
+    box.writeRepo(repoText());
+    expect(load(box).config.gates.test_report).toBeUndefined();
+    expect(Object.keys(load(box).config.gates)).not.toContain('test_report');
+
+    box.writeRepo(repoText().replace('  test: npm test', '  test: npm test\n  test_report: null'));
+    expect(load(box).config.gates.test_report).toBeNull();
+  });
+
+  test('a relative gates.test_report is kept', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+    box.writeRepo(repoText().replace('  test: npm test', '  test: npm test\n  test_report: reports/junit.xml'));
+
+    expect(load(box).config.gates.test_report).toBe('reports/junit.xml');
+  });
+
+  test.each(['""', '/tmp/junit.xml', '../junit.xml', 'reports/../junit.xml'])('gates.test_report %s is refused', (value) => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+    box.writeRepo(repoText().replace('  test: npm test', `  test: npm test\n  test_report: ${value}`));
+
+    const error = refusal(() => load(box));
+
+    expect(error.code).toBe('config_invalid');
+    expect(error.message).toContain('gates.test_report');
+  });
+
+  test('a repo null clears a global gates.test_report', () => {
+    const box = sandbox();
+    box.writeGlobal(['version: 1', 'gates:', '  test_report: reports/junit.xml', ''].join('\n'));
+    box.writeRepo(repoText());
+    expect(load(box).config.gates.test_report).toBe('reports/junit.xml');
+
+    box.writeRepo(repoText().replace('  test: npm test', '  test: npm test\n  test_report: null'));
+    expect(load(box).config.gates.test_report).toBeNull();
+  });
+
   test('a missing required gate command is refused', () => {
     const box = sandbox();
     box.writeGlobal('version: 1\n');
