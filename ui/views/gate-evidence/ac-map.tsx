@@ -18,7 +18,7 @@ function toneOf(result: GateResponse['ac_map'][number]['result']): 'ok' | 'err' 
 }
 
 function checkText(row: GateResponse['ac_map'][number]): string {
-  if (row.path !== null) return row.path;
+  if (row.path !== null) return row.check ?? DASH;
   if (row.manual) return 'manual';
   return DASH;
 }

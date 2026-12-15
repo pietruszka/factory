@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -14,6 +14,7 @@ import type { RunInput } from '../../src/event-log/schema';
 import { createFakeProcessTable, type FakeProcessTable } from '../../src/ports/process-table';
 import { createRunFolder } from '../../src/run-folder/create';
 import { runFolderPath } from '../../src/run-folder/path';
+import { approvalHash } from '../../src/run-folder/progress';
 import { runCapture } from '../support/cli-harness';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps';
@@ -274,6 +275,161 @@ test('the step shows the plan slice', async () => {
 test('the step shows the latest review problem', async () => {
   await openBuild({ review: 'The list ignores the query.' });
   expect(await see('step-detail.review.body')).toBe('The list ignores the query.');
+});
+
+const PLAN = [
+  '---',
+  'allowed_paths:',
+  '  - src/app.ts',
+  'deny_paths: []',
+  'ac_checks:',
+  '  - ac: 1',
+  '    test: "test/a.test.ts::first criterion"',
+  '  - ac: 2',
+  '    test: "test/b.test.ts::second criterion"',
+  'open_questions: []',
+  '---',
+  '',
+  '# Plan',
+  '',
+  'Two criteria.',
+  '',
+].join('\n');
+
+const APPROVED_AT = '2026-12-01T11:04:02.000Z';
+
+function packBody(report: boolean): string {
+  const pack: {
+    criteria: Array<{ ac: number; text: string }>;
+    protected_globs: string[];
+    gates?: { test_report: string };
+  } = {
+    criteria: [
+      { ac: 1, text: 'First criterion' },
+      { ac: 2, text: 'Second criterion' },
+    ],
+    protected_globs: [],
+  };
+  if (report) pack.gates = { test_report: 'reports/junit.xml' };
+  return `${JSON.stringify(pack)}\n`;
+}
+
+async function openPlan(options: {
+  report?: boolean;
+  approval?: 'current' | 'none' | 'changed';
+  status?: 'passed' | 'awaiting_approval';
+  plan?: boolean;
+} = {}): Promise<{ port: number; hash: string }> {
+  const report = options.report ?? true;
+  const approval = options.approval ?? 'current';
+  const sb = home();
+  createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
+  if (options.plan !== false) writeRunFile(sb, 'plan.md', PLAN);
+  writeRunFile(sb, 'context/pack.json', packBody(report));
+  writeRunFile(sb, 'prompts/plan.md', 'Write the plan.');
+  writeRunFile(sb, 'evidence/diff.patch', 'diff --git a/src/app.ts b/src/app.ts\n');
+  const hash = approvalHash(PLAN);
+  const log = openLog(sb);
+  insertRun(log, { status: options.status ?? 'passed' });
+  log.upsertStep({
+    run_id: RUN,
+    step: 'plan',
+    attempt: 1,
+    role: 'planner',
+    status: 'done',
+    started_at: '2026-12-01T00:01:00.000Z',
+    ended_at: '2026-12-01T00:02:00.000Z',
+  });
+  log.upsertStep({
+    run_id: RUN,
+    step: 'build',
+    attempt: 1,
+    role: 'builder',
+    status: 'done',
+    started_at: '2026-12-01T00:03:00.000Z',
+    ended_at: '2026-12-01T00:04:00.000Z',
+  });
+  log.appendEvent({
+    run_id: RUN,
+    type: 'review',
+    started_at: '2026-12-01T00:05:00.000Z',
+    status: 'failed',
+    payload: { verdict: 'changes_requested', outcome: 'changes_requested', problems: ['The list ignores the query.'] },
+  });
+  if (approval === 'current') {
+    log.appendApproval({ run_id: RUN, plan_hash: hash, approver: 'operator', client: 'cli', approved_at: APPROVED_AT });
+    writeRunFile(sb, 'plan.approved', `hash: ${hash}\napprover: operator\nclient: cli\napproved_at: ${APPROVED_AT}\n`);
+  }
+  if (approval === 'changed') {
+    const old = 'a'.repeat(64);
+    log.appendApproval({ run_id: RUN, plan_hash: old, approver: 'operator', client: 'cli', approved_at: APPROVED_AT });
+    writeRunFile(sb, 'plan.approved', `hash: ${old}\napprover: operator\nclient: cli\napproved_at: ${APPROVED_AT}\n`);
+  }
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show(`/runs/${RUN}/steps/plan/1`, port);
+  return { port, hash };
+}
+
+test('a plan step shows the ac counts, the note and the plan slice link', async () => {
+  await openPlan();
+  expect(await see('step-detail.outputs.count')).toBe('2 ACs');
+  expect(text('step-detail.outputs.split')).toBe('2 tests · 0 manual checks');
+  expect(text('step-detail.outputs.note')).toBe('plan.md · approvals');
+  expect(text('step-detail.outputs.link')).toBe('Plan slice ↓');
+});
+
+test('a plan step shows the first 8 characters of the plan hash', async () => {
+  const { port, hash } = await openPlan();
+  expect(await see('step-detail.outputs.hash')).toBe(`sha256 ${hash.slice(0, 8)}..`);
+  const body = await httpGet(port, `/api/runs/${RUN}/steps/plan/1`) as {
+    step: { plan_outputs: { plan_hash: string } };
+  };
+  expect(body.step.plan_outputs.plan_hash).toBe(hash);
+  expect(hash).toHaveLength(64);
+});
+
+test('a current approval shows approved, the approver, the client and the time', async () => {
+  await openPlan();
+  expect(await see('step-detail.outputs.approval')).toBe('approved · next: factory run FE-123');
+  expect(text('step-detail.outputs.approval.meta')).toBe('operator · cli · 11:04:02');
+});
+
+test('a plan with no approval row shows awaiting approval', async () => {
+  await openPlan({ approval: 'none', status: 'awaiting_approval' });
+  expect(await see('step-detail.outputs.approval')).toBe('awaiting approval');
+});
+
+test('an approval hash that differs shows plan changed and both hashes', async () => {
+  const { hash } = await openPlan({ approval: 'changed' });
+  expect(await see('step-detail.outputs.approval')).toBe('plan changed since approval');
+  expect(text('step-detail.outputs.approval.meta')).toBe(
+    `approved sha256 aaaaaaaa.. · plan.md now sha256 ${hash.slice(0, 8)}..`,
+  );
+});
+
+test('a plan step does not show the diff line or the review problems', async () => {
+  await openPlan();
+  expect(await see('step-detail.outputs.none')).toBe('none for a plan step');
+  expect(screen.queryByTestId('step-detail.diff')).toBeNull();
+  expect(screen.queryByTestId('step-detail.review.body')).toBeNull();
+});
+
+test('the plan card says per-test verification is on', async () => {
+  await openPlan();
+  expect(await see('step-detail.outputs.per-test')).toBe('per-test verification: on');
+});
+
+test('the plan card says per-test verification is off', async () => {
+  await openPlan({ report: false });
+  expect(await see('step-detail.outputs.per-test')).toBe('per-test verification: off (no test report configured)');
+});
+
+test('a plan step with no plan.md shows plan.md in place of the counts', async () => {
+  await openPlan({ plan: false, approval: 'none' });
+  expect(await see('step-detail.outputs.gap')).toBe('plan.md');
+  expect(screen.queryByTestId('step-detail.outputs.count')).toBeNull();
+  expect(screen.queryByTestId('step-detail.outputs.hash')).toBeNull();
 });
 
 async function showBuildAt(path: string, attempts: readonly number[]): Promise<void> {

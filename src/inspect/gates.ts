@@ -33,7 +33,7 @@ interface VerifierJson {
   checks: CheckJson[];
 }
 
-type AcResult = 'pass' | 'fail' | 'manual' | 'no row' | 'not run yet';
+type AcResult = 'pass' | 'fail' | 'manual' | 'no row' | 'not run yet' | 'not verified per test';
 
 interface AcMapItem {
   ac: number;
@@ -144,6 +144,7 @@ function judge(ac: number, manual: boolean, reached: boolean, checks: readonly C
   const check = checks.find((row) => row.item === `ac-${ac}`);
   if (check === undefined) return { result: 'no row', note: null };
   if (check.ok) return { result: 'pass', note: null };
+  if (check.note === 'not verified per test: no test report') return { result: 'not verified per test', note: check.note };
   return { result: 'fail', note: check.note };
 }
 

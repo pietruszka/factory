@@ -161,6 +161,33 @@ export const kickerInline = style({
   textTransform: 'uppercase',
 });
 
+export const outputsBody = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px',
+  padding: '14px 16px',
+});
+
+export const outputsCount = style({
+  margin: 0,
+  color: vars.color.text,
+  fontSize: '20px',
+  fontWeight: 600,
+});
+
+export const outputsMeta = style({
+  margin: 0,
+  color: vars.color.text2,
+  fontSize: '14px',
+  lineHeight: '22px',
+});
+
+export const outputsLink = style({
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
 export const diffLine = style({
   margin: 0,
   padding: '14px 16px 0',
