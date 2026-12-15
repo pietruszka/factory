@@ -299,6 +299,7 @@ async function rerunGates({ run, options, gates, cwd }: VerifyShared): Promise<R
       cwd,
       timeoutMs: Math.min(GATE_TIMEOUT_MS, options.budget.remainingMs()),
       run: options.gateRun,
+      reportPath: gate.name === 'test' ? (options.config.gates.test_report ?? undefined) : undefined,
     });
     if (!result.ok) {
       const name = `gates.${gate.name}`;

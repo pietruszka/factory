@@ -101,7 +101,7 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
     (check) => `| ${check.ac} | ${acCheckText(check)} | ${cellOf(latest('ac_check', `ac-${check.ac}`))} | ${cellOf(latest('review', `ac-${check.ac}`))} |`,
   );
   const gates = GATE_NAMES.flatMap((name) => {
-    const row = rows.filter((candidate) => candidate.gate === name).at(-1);
+    const row = rows.filter((candidate) => candidate.gate === name && candidate.item === `gates.${name}`).at(-1);
     return row === undefined ? [] : [`| ${row.gate} | ${row.item} | ${row.ok} | ${row.note ?? ''} |`];
   });
   return [
