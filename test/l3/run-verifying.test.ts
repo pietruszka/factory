@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { createRunCommand } from '../../src/cli/run.js';
@@ -101,6 +101,8 @@ interface VerifierRow {
 }
 
 const PASS: ScriptedRun = { exitCode: 0, output: '', timedOut: false };
+const NAMED_REPORT = '<testsuites><testcase name="first criterion" file="test/a.test.ts"/><testcase name="second criterion" file="test/b.test.ts"/></testsuites>';
+const UNRELATED_REPORT = `${NAMED_REPORT.slice(0, -'</testsuites>'.length)}<testcase name="unrelated" file="test/other.test.ts"><failure message="no"/></testcase></testsuites>`;
 
 let previousFactoryHome: string | undefined;
 let previousHome: string | undefined;
@@ -123,6 +125,19 @@ afterEach(async () => {
 });
 
 const repoYaml = (state: RunStateFixture): string => join(state.fx.sb.home, 'repos', 'example-frontend.yaml');
+
+/** Points this run's test gate at a JUnit file in the worktree, so a test AC can be checked by name. */
+function enableReport(state: RunStateFixture, xml: string): void {
+  const path = repoYaml(state);
+  writeFileSync(path, readFileSync(path, 'utf8').replace('  test: npm test\n', '  test: npm test\n  test_report: reports/junit.xml\n'));
+  // The report is evidence for the gate, not a plan change. Git exclude keeps it out of plan conformance.
+  const exclude = git(state.worktree, 'rev-parse', '--git-path', 'info/exclude');
+  const excludePath = exclude.startsWith('/') ? exclude : join(state.worktree, exclude);
+  mkdirSync(dirname(excludePath), { recursive: true });
+  appendFileSync(excludePath, 'reports/\n');
+  mkdirSync(join(state.worktree, 'reports'), { recursive: true });
+  writeFileSync(join(state.worktree, 'reports', 'junit.xml'), xml);
+}
 
 /** A plan with one manual check for criterion 1 and the given path lists. */
 function manualPlan(allowed: readonly string[], deny: readonly string[] = []): string {
@@ -322,6 +337,7 @@ describe('factory run verifiers', () => {
 
   test('a frozen test edited after freezing fails and names the test', async () => {
     const state = arrange({ plan: FROZEN_PLAN, pack: FROZEN_PACK });
+    enableReport(state, NAMED_REPORT);
 
     const { requests } = await run(
       state,
@@ -336,6 +352,35 @@ describe('factory run verifiers', () => {
     const checked = verifierRows(state).filter((entry) => entry.gate === 'ac_check');
     expect(checked.slice(0, 2)).toEqual([checkRow('ac_check', 'ac-1', false, FROZEN_CHANGED), checkRow('ac_check', 'ac-2', true)]);
     expect(promptOf(requests, 'verify-fix-1')).toBe(`Verifier ac_check failed.\nac-1: ${FROZEN_CHANGED}\n${FIX_LINE}`);
+  });
+
+  test('a passing command with an unrelated failed testcase leaves that ac ok', async () => {
+    const state = arrange({ plan: FROZEN_PLAN, pack: FROZEN_PACK });
+    enableReport(state, UNRELATED_REPORT);
+
+    const { result } = await run(state, { writeTests: 'tests-both', build: 'build-edit' });
+
+    expectOpened(result);
+    expect(verifierRows(state).filter((entry) => entry.gate === 'ac_check')).toEqual([
+      checkRow('ac_check', 'ac-1', true),
+      checkRow('ac_check', 'ac-2', true),
+    ]);
+  });
+
+  test('a test ac with no report fails verification', async () => {
+    const state = arrange({ plan: FROZEN_PLAN, pack: FROZEN_PACK });
+    const next = 'Check ac_check failed (ac-1: not verified per test: no test report). The run is needs_human. Review and PR are not built yet.';
+
+    const { result } = await run(state, { writeTests: 'tests-both', build: 'build-edit' });
+
+    expectStop(result, {
+      exit: 1,
+      code: 'verify_failed',
+      message: 'Verifiers for FE-123 failed on ac_check: ac-1: not verified per test: no test report.',
+      nextCommand: STATUS,
+    });
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'ac_check', next });
+    expect(state.status()).toBe('needs_human');
   });
 
   test('all ok rows move the run to reviewing and then to passed', async () => {

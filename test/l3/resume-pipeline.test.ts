@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { createResumeCommand } from '../../src/cli/resume.js';
@@ -280,6 +280,14 @@ describe('factory resume continues the real pipeline', () => {
       join(state.runFolder, 'frozen-tests.json'),
       `${JSON.stringify({ files: [{ path: 'test/todos.test.ts', sha256: FROZEN_HASH }] }, null, 2)}\n`,
     );
+    const yaml = join(state.fx.sb.home, 'repos', 'example-frontend.yaml');
+    writeFileSync(yaml, readFileSync(yaml, 'utf8').replace('  test: npm test\n', '  test: npm test\n  test_report: reports/junit.xml\n'));
+    const exclude = git(state.worktree, 'rev-parse', '--git-path', 'info/exclude');
+    const excludePath = exclude.startsWith('/') ? exclude : join(state.worktree, exclude);
+    mkdirSync(dirname(excludePath), { recursive: true });
+    appendFileSync(excludePath, 'reports/\n');
+    mkdirSync(join(state.worktree, 'reports'), { recursive: true });
+    writeFileSync(join(state.worktree, 'reports', 'junit.xml'), '<testcase name="adds a todo" file="test/todos.test.ts"/>');
 
     const { result, requests } = await resume(state, 'build-edit');
 

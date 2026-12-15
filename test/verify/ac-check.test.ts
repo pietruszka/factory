@@ -1,49 +1,101 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 
-import { acCheck, latestGatesTestOk } from '../../src/verify/verifier.js';
-import { cleanupRunStateTest, runStateFixture } from '../support/run-state.js';
+import { acCheck, type StoredTest } from '../../src/verify/verifier.js';
 
-afterEach(async () => {
-  await cleanupRunStateTest();
+const FILE = { path: 'test/a.test.ts', sha256: 'abc' };
+const CHANGED = { path: 'test/a.test.ts', sha256: 'def' };
+const REF = 'test/a.test.ts::first criterion';
+const CHECK = { ac: 1, test: REF };
+const REPORT: StoredTest = { item: 'gates.test_report', ok: true, note: 'parsed' };
+
+function named(note: string, item = REF, ok = note === 'passed'): StoredTest {
+  return { item, ok, note };
+}
+
+test('a criterion whose latest gates.test row failed is named', () => {
+  expect(acCheck({
+    checks: [CHECK],
+    frozenFiles: [FILE],
+    presentFiles: [FILE],
+    testRows: [{ item: 'gates.test', ok: false, note: 'exit 1' }],
+  })).toEqual([{ item: 'ac-1', ok: false, note: 'not verified per test: no test report' }]);
 });
 
-const GATE_PAYLOAD = { command: 'npm test', exit_code: 0, timed_out: false, log_path: 'evidence/gates/test-1.log' };
-const TEST_CHECK = { ac: 1, test: 'test/a.test.ts::first criterion' };
+test('an ac check names the first failing reason', () => {
+  const check = { ac: 1, test: 'test/a.test.ts::adds one' };
 
-describe('ac check', () => {
-  test('a criterion whose latest gates.test row failed is named', () => {
-    const state = runStateFixture();
-    const first = state.fx.log.appendEvent({ run_id: 'run-1', type: 'gate', status: 'ok', payload: GATE_PAYLOAD });
-    state.fx.log.appendCheckRows(first.id, [{ gate: 'test', item: 'gates.test', ok: true, note: 'exit 0' }]);
-    expect(latestGatesTestOk(state.fx.reader, 'run-1')).toBe(true);
-    const second = state.fx.log.appendEvent({ run_id: 'run-1', type: 'gate', status: 'failed', payload: GATE_PAYLOAD });
-    state.fx.log.appendCheckRows(second.id, [{ gate: 'test', item: 'gates.test', ok: false, note: 'exit 1' }]);
+  expect(acCheck({ checks: [CHECK], frozenFiles: [], presentFiles: [], testRows: undefined })).toEqual([
+    { item: 'ac-1', ok: false, note: 'test/a.test.ts is missing' },
+  ]);
+  expect(acCheck({ checks: [check], frozenFiles: [], presentFiles: [FILE], testRows: undefined })).toEqual([
+    { item: 'ac-1', ok: false, note: 'test/a.test.ts was not frozen' },
+  ]);
+  expect(acCheck({ checks: [check], frozenFiles: [FILE], presentFiles: [CHANGED], testRows: undefined })).toEqual([
+    { item: 'ac-1', ok: false, note: 'test/a.test.ts changed since it was frozen' },
+  ]);
+  expect(acCheck({
+    checks: [{ ac: 1, manual: 'checked by hand' }],
+    frozenFiles: [],
+    presentFiles: [],
+    testRows: undefined,
+  })).toEqual([{ item: 'ac-1', ok: true, note: 'manual check' }]);
+});
 
-    const gatesTestPassed = latestGatesTestOk(state.fx.reader, 'run-1');
+test('a named test that is not in the report is not ok', () => {
+  expect(acCheck({
+    checks: [CHECK],
+    frozenFiles: [FILE],
+    presentFiles: [FILE],
+    testRows: [REPORT, named('passed', 'test/a.test.ts::other')],
+  })).toEqual([{ item: 'ac-1', ok: false, note: `${REF} is not in the test report` }]);
+});
 
-    expect(gatesTestPassed).toBe(false);
-    const file = { path: 'test/a.test.ts', sha256: 'abc' };
-    expect(acCheck({ checks: [TEST_CHECK], frozenFiles: [file], presentFiles: [file], gatesTestPassed })).toEqual([
-      { item: 'ac-1', ok: false, note: 'gates.test did not pass' },
-    ]);
-  });
+test('a skipped named test is not ok', () => {
+  expect(acCheck({
+    checks: [CHECK],
+    frozenFiles: [FILE],
+    presentFiles: [FILE],
+    testRows: [REPORT, named('skipped')],
+  })).toEqual([{ item: 'ac-1', ok: false, note: `${REF} was skipped` }]);
+});
 
-  test('an ac check names the first failing reason', () => {
-    const check = { ac: 1, test: 'test/a.test.ts::adds one' };
-    const frozen = { path: 'test/a.test.ts', sha256: 'abc' };
-    const changed = { path: 'test/a.test.ts', sha256: 'def' };
+test('an errored named test is not ok', () => {
+  expect(acCheck({
+    checks: [CHECK],
+    frozenFiles: [FILE],
+    presentFiles: [FILE],
+    testRows: [REPORT, named('error')],
+  })).toEqual([{ item: 'ac-1', ok: false, note: `${REF} errored` }]);
+});
 
-    expect(acCheck({ checks: [TEST_CHECK], frozenFiles: [], presentFiles: [], gatesTestPassed: false })).toEqual([
-      { item: 'ac-1', ok: false, note: 'test/a.test.ts is missing' },
-    ]);
-    expect(acCheck({ checks: [check], frozenFiles: [], presentFiles: [frozen], gatesTestPassed: false })).toEqual([
-      { item: 'ac-1', ok: false, note: 'test/a.test.ts was not frozen' },
-    ]);
-    expect(acCheck({ checks: [check], frozenFiles: [frozen], presentFiles: [changed], gatesTestPassed: false })).toEqual([
-      { item: 'ac-1', ok: false, note: 'test/a.test.ts changed since it was frozen' },
-    ]);
-    expect(
-      acCheck({ checks: [{ ac: 1, manual: 'checked by hand' }], frozenFiles: [], presentFiles: [], gatesTestPassed: false }),
-    ).toEqual([{ item: 'ac-1', ok: true, note: 'manual check' }]);
-  });
+test('a named test that passed is ok when another stored test failed', () => {
+  expect(acCheck({
+    checks: [CHECK],
+    frozenFiles: [FILE],
+    presentFiles: [FILE],
+    testRows: [
+      { item: 'gates.test', ok: false, note: 'exit 1' },
+      REPORT,
+      named('passed'),
+      named('failed', 'test/other.test.ts::unrelated', false),
+    ],
+  })).toEqual([{ item: 'ac-1', ok: true }]);
+});
+
+test('a named test that passed is ok', () => {
+  expect(acCheck({
+    checks: [CHECK],
+    frozenFiles: [FILE],
+    presentFiles: [FILE],
+    testRows: [REPORT, named('passed')],
+  })).toEqual([{ item: 'ac-1', ok: true }]);
+});
+
+test('a test ac with no stored report is not verified per test', () => {
+  expect(acCheck({
+    checks: [CHECK],
+    frozenFiles: [FILE],
+    presentFiles: [FILE],
+    testRows: undefined,
+  })).toEqual([{ item: 'ac-1', ok: false, note: 'not verified per test: no test report' }]);
 });

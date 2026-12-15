@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { junitRows, readJunitReport } from '../../src/gates/junit.js';
+import { acCheck, matchNamedTest, type StoredTest } from '../../src/verify/verifier.js';
 
 test('a passed testcase is passed', () => {
   const report = readJunitReport(
@@ -65,4 +66,46 @@ test('text that is not junit xml does not parse', () => {
 test('an empty testsuites document parses as no cases', () => {
   expect(readJunitReport('<testsuites></testsuites>')).toEqual({ parsed: true, cases: [] });
   expect(readJunitReport('<testsuites/>')).toEqual({ parsed: true, cases: [] });
+});
+
+function stored(report: ReturnType<typeof readJunitReport>): StoredTest[] {
+  if (!report.parsed) throw new Error('parsed');
+  return junitRows(report.cases).map((row) => ({ item: row.item, ok: row.ok, note: row.note }));
+}
+
+test('a bare name and a suite title both match', () => {
+  const rows = stored(readJunitReport('<testsuite name="cart"><testcase name="adds an item" file="test/cart.test.ts"/></testsuite>'));
+
+  expect(matchNamedTest('test/cart.test.ts::adds an item', rows)).toEqual({ kind: 'passed' });
+  expect(matchNamedTest('test/cart.test.ts::cart > adds an item', rows)).toEqual({ kind: 'passed' });
+});
+
+test('two report tests that match one name are ambiguous', () => {
+  const rows: StoredTest[] = [
+    { item: 'test/cart.test.ts::adds an item', ok: true, note: 'passed' },
+    { item: 'test/cart.test.ts::adds an item', ok: false, note: 'failed' },
+  ];
+
+  expect(matchNamedTest('test/cart.test.ts::adds an item', rows)).toEqual({ kind: 'ambiguous' });
+  const file = { path: 'test/cart.test.ts', sha256: 'abc' };
+  expect(acCheck({
+    checks: [{ ac: 1, test: 'test/cart.test.ts::adds an item' }],
+    frozenFiles: [file],
+    presentFiles: [file],
+    testRows: [{ item: 'gates.test_report', ok: true, note: 'parsed' }, ...rows],
+  })).toEqual([{ item: 'ac-1', ok: false, note: 'test/cart.test.ts::adds an item is ambiguous' }]);
+});
+
+test('the file matches on equality or a slash boundary', () => {
+  const rows: StoredTest[] = [
+    { item: 'src/test/cart.test.ts::adds an item', ok: true, note: 'passed' },
+    { item: 'not-test/cart.test.ts::adds an item', ok: false, note: 'failed' },
+  ];
+
+  expect(matchNamedTest('test/cart.test.ts::adds an item', rows)).toEqual({ kind: 'passed' });
+  expect(matchNamedTest('test/cart.test.ts::adds an item', [
+    { item: 'test/cart.test.ts::adds an item', ok: true, note: 'passed' },
+  ])).toEqual({ kind: 'passed' });
+  expect(matchNamedTest('not-test/cart.test.ts::adds an item', rows)).toEqual({ kind: 'failed' });
+  expect(matchNamedTest('cart.test.ts::missing', rows)).toEqual({ kind: 'missing' });
 });
