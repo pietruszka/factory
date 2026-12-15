@@ -12,7 +12,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 | File | What it shows |
 | --- | --- |
-| `inspector.figcraft` | FigCraft source, 9 frames on one page. Open it in FigCraft. |
+| `inspector.figcraft` | FigCraft source, 14 frames on one page. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
@@ -23,9 +23,14 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `06-broken-events-gaps.png` | A run with gaps (FE-131): `steps.build.ended_at`, `events.4131.payload`, `events.4127.step`, a DB-vs-files mismatch and an expired prompt. The page stays up and names every gap. Not built yet (INS-11). |
 | `07-run-list-light.png` | The run list in the light theme. |
 | `08-status-tokens.png` | The approved status, check-state, lane, tier, cost-label and link tokens. |
-| `09-run-detail-event-log.png` | Event log tab (FAC-182), `/runs/<run_id>/events`, on the BL-1 run with its 36 real events: role chips, step and type filters, follow newest, newest first. **Proposed:** a row opens inline to its payload JSON (`run_stop` 274, `write_scope` 258, `plan_contract` 251, `route` 244), a malformed-payload sample that opens the frame 06 raw panel, a `review · changes_requested` sample, and an empty state for filters that match nothing. Build target is FAC-183. |
+| `09-run-detail-event-log.png` | Event log tab (FAC-182), `/runs/<run_id>/events`, on a sample run (FE-123, `run_0001`) with its 36 events: role chips, step and type filters, follow newest, newest first. **Proposed:** a row opens inline to its payload JSON (`run_stop` 274, `write_scope` 258, `plan_contract` 251, `route` 244), a malformed-payload sample that opens the frame 06 raw panel, a `review · changes_requested` sample, and an empty state for filters that match nothing. Build target is FAC-183. |
+| `10-step-detail-plan.png` | Step detail for the `plan` step (FE-123, `plan`), FAC-184. **Proposed:** the Outputs card reads `plan.md · approvals`: the plan check (`2 ACs`, `2 tests · 0 manual checks`, a link to the Plan slice), the short `plan_hash`, and the approval line `approved · next: factory run FE-123` with the approver and `approved_at`. Two small states sit under it: `awaiting approval` and `plan changed since approval`. No diff and no review findings. The sample has 2 ACs, the owner's decision. |
+| `11-step-detail-review.png` | Step detail for the `review-1` step (FE-123), FAC-184. **Proposed:** the Outputs card reads `review event · review.md` and shows the verdict (`changes_requested`), the findings of this review step only (count, severity `blocking` or `minor`, finding, file:line), the link `→ review-fix-1`, and no diff. A small `approved` state shows findings `none` and fix step `none`. The Plan slice shows the same 2 ACs as frame 10. |
+| `03a-outputs-no-changes.png` | **Proposed:** Outputs block of a builder step that changed nothing: `no changes in this step`. The note reads `evidence/diff.patch`. Natural width 904 px. |
+| `03b-outputs-running.png` | **Proposed:** Outputs block of a running step: `outputs pending`. The note reads `evidence/diff.patch`. Natural width 904 px. |
+| `03c-outputs-stopped.png` | **Proposed:** Outputs block of a stopped build step, instead of outputs: `needs_human` with the stored `exit_reason` `exit_nonzero`, `NEXT` as `–`, and `NEXT COMMAND`. The owner's decision: `exit_nonzero`, and `–` for `NEXT`. Natural width 904 px. |
 
-All frame PNGs are 1440 px wide at 1x. `00-overview.png` is 2760 × 1612.
+All frame PNGs are 1440 px wide at 1x, except the three Outputs state variants (03a, 03b, 03c), which are 904 px wide. `00-overview.png` is 2760 × 1612.
 
 ## Edge cases (FAC-139)
 
@@ -123,6 +128,13 @@ Type, sizes and radii:
 The event log is the `/runs/<run_id>/events` tab: role chips, step and type filters, follow newest, and a one-line detail from the payload. It is not under the steps table. The process strip stays on the timeline. The live chip, the cap lines, and the `now` line stay later.
 
 **Not built yet** (the frames are the target for these stories): 06 gaps (INS-11). The Proposed parts of 09, row payloads, the raw panel and the empty filter state, are FAC-183. The 03 deep link is FAC-113. The rest of frame 03 has no filed AC.
+
+- **10 plan step Outputs** (**Proposed**, FAC-184): the design target for FAC-185. Fields come from `plan.md`, `approvals` (`plan_hash`, `approver`, `approved_at`) and the run state (`awaiting_approval`). The "plan changed since approval" state compares the `approvals.plan_hash` with the current hash of `plan.md`.
+- **11 review step Outputs** (**Proposed**, FAC-184): the design target for FAC-187. Verdict and findings of one review step, with severity `blocking` or `minor`, and the `review-fix-<n>` step it caused. Severity and file:line per finding are drawn but not in the stored review payload today (it has `verdict`, `outcome` and `problems`).
+- **03a / 03b / 03c** (**Proposed**, FAC-184): the design target for FAC-186. Empty and in-between states of the Outputs block: no changes, pending (running), and stopped with the stored `exit_reason`.
+- The builder and fix layout of frame 03 stays as it is. It is the reference for FAC-188. `write_tests` (FAC-189) has no frame yet.
+
+The stories FAC-185 to FAC-189 build on these frames.
 
 **Later** (tagged in the frames, no filed AC): on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the round chips, the duration column, and the mockup-vs-UI panel (FR-25, M4).
 
