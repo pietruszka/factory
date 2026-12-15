@@ -1,4 +1,3 @@
-import type { EventLogReadOnly } from '../event-log/open.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
 import { matchesAnyGlob } from '../write-scope/glob.js';
 
@@ -20,11 +19,22 @@ interface HashedFile {
   sha256: string;
 }
 
+export interface StoredTest {
+  item: string;
+  ok: boolean;
+  note: string | null;
+}
+
+export type NamedTest =
+  | { kind: 'passed' }
+  | { kind: 'missing' | 'skipped' | 'failed' | 'error' | 'ambiguous' };
+
 interface AcCheckInput {
   checks: readonly AcCheck[];
   frozenFiles: readonly HashedFile[];
   presentFiles: readonly HashedFile[];
-  gatesTestPassed: boolean;
+  /** Rows on the latest test-gate event, including `gates.test` and `gates.test_report`. No event: `undefined`. */
+  testRows: readonly StoredTest[] | undefined;
 }
 
 /** One row per changed path: deny wins, then allowed paths and frozen test paths pass. No changed path is no rows. */
@@ -36,8 +46,40 @@ export function planConformance(input: PlanConformanceInput): VerifierRow[] {
   });
 }
 
+/** `ref` is the plan's `test` string, `<file>::<name>`. */
+export function matchNamedTest(ref: string, rows: readonly StoredTest[]): NamedTest {
+  const split = ref.indexOf('::');
+  const planFile = split < 0 ? ref : ref.slice(0, split);
+  const planName = split < 0 ? '' : ref.slice(split + 2);
+  const hits = rows.filter((row) => {
+    if (row.item === 'gates.test' || row.item === 'gates.test_report') return false;
+    const at = row.item.indexOf('::');
+    if (at < 0) return false;
+    const reportFile = row.item.slice(0, at);
+    const reportName = row.item.slice(at + 2);
+    const fileOk = reportFile === planFile || reportFile.endsWith(`/${planFile}`);
+    return fileOk && reportName === planName;
+  });
+  if (hits.length === 0) return { kind: 'missing' };
+  if (hits.length > 1) return { kind: 'ambiguous' };
+  const note = hits[0]?.note;
+  if (note === 'passed' || note === 'failed' || note === 'skipped' || note === 'error') {
+    return { kind: note === 'error' ? 'error' : note };
+  }
+  return { kind: 'missing' };
+}
+
+function namedNote(ref: string, kind: Exclude<NamedTest['kind'], 'passed'>): string {
+  if (kind === 'skipped') return `${ref} was skipped`;
+  if (kind === 'failed') return `${ref} failed`;
+  if (kind === 'error') return `${ref} errored`;
+  if (kind === 'ambiguous') return `${ref} is ambiguous`;
+  return `${ref} is not in the test report`;
+}
+
 function acRow(check: AcCheck, input: AcCheckInput): VerifierRow {
   const item = `ac-${check.ac}`;
+  if (check.test === undefined) return { item, ok: true, note: 'manual check' };
   const path = testFile(check);
   if (path === undefined) return { item, ok: true, note: 'manual check' };
   const present = input.presentFiles.find((file) => file.path === path);
@@ -45,21 +87,16 @@ function acRow(check: AcCheck, input: AcCheckInput): VerifierRow {
   const frozen = input.frozenFiles.find((file) => file.path === path);
   if (frozen === undefined) return { item, ok: false, note: `${path} was not frozen` };
   if (frozen.sha256 !== present.sha256) return { item, ok: false, note: `${path} changed since it was frozen` };
-  // shortcut: the stored evidence is one row for the whole test command, not one per test; use a per-test reporter when one exists.
-  if (!input.gatesTestPassed) return { item, ok: false, note: 'gates.test did not pass' };
-  return { item, ok: true };
+  const testRows = input.testRows;
+  if (testRows === undefined || !testRows.some((row) => row.item === 'gates.test_report')) {
+    return { item, ok: false, note: 'not verified per test: no test report' };
+  }
+  const named = matchNamedTest(check.test, testRows);
+  if (named.kind === 'passed') return { item, ok: true };
+  return { item, ok: false, note: namedNote(check.test, named.kind) };
 }
 
-/** One row per criterion. A test row needs its file, the frozen hash, and a passing test gate; a manual row cannot be checked by code. */
+/** One row per criterion. A test row needs its file, the frozen hash, and its named test in the latest report. */
 export function acCheck(input: AcCheckInput): VerifierRow[] {
   return input.checks.map((check) => acRow(check, input));
-}
-
-/** Whether the latest stored `gates.test` row of the run is ok. No row is false. */
-export function latestGatesTestOk(reader: EventLogReadOnly, runId: string): boolean {
-  const row = reader.query(
-    "SELECT c.ok AS ok FROM check_rows c JOIN events e ON e.id = c.event_id WHERE e.run_id = ? AND e.type = 'gate' AND c.gate = 'test' AND c.item = 'gates.test' ORDER BY c.id DESC LIMIT 1",
-    runId,
-  )[0];
-  return row !== undefined && Number(row.ok) === 1;
 }

@@ -100,6 +100,7 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixe
         cwd,
         timeoutMs: Math.min(GATE_TIMEOUT_MS, budget.remainingMs()),
         run: input.gateRun,
+        reportPath: gate.name === 'test' ? (input.config.gates.test_report ?? undefined) : undefined,
       });
       if (!result.ok) return { name: gate.name, note: result.note, output: result.output };
     }

@@ -373,7 +373,54 @@ test('GET /api/runs/run-1/gates returns the paired ac_map item', async () => {
   expect(body.gaps).toEqual([]);
   expect(await see('gate-evidence.map.ac-1')).toBe('AC-1');
   expect(text('gate-evidence.map.ac-1.text')).toBe('Message when a filter is empty');
-  expect(text('gate-evidence.map.ac-1.check')).toBe('src/list.test.ts');
+  expect(text('gate-evidence.map.ac-1.check')).toBe('src/list.test.ts::shows empty message');
+});
+
+test('the ac map shows the full test name and pass', async () => {
+  await fetchMap({ status: 'verifying' }, (log, sb) => {
+    writeRunFiles(sb, { plan: PLAN_ONE, pack: packJson([{ ac: 1, text: 'Message when a filter is empty' }]) });
+    approvePlan(log, PLAN_ONE);
+    acCheck(log, [{ item: 'ac-1', ok: true }]);
+  }, { show: true });
+  expect(await see('gate-evidence.map.ac-1.check')).toBe('src/list.test.ts::shows empty message');
+  expect(text('gate-evidence.map.ac-1.result')).toBe('pass');
+});
+
+test('a missing named test is fail with the note', async () => {
+  await fetchMap({ status: 'verifying' }, (log, sb) => {
+    writeRunFiles(sb, { plan: PLAN_ONE, pack: packJson([{ ac: 1, text: 'Message when a filter is empty' }]) });
+    approvePlan(log, PLAN_ONE);
+    acCheck(log, [{ item: 'ac-1', ok: false, note: 'src/list.test.ts::shows empty message is not in the test report' }]);
+  }, { show: true });
+  expect(await see('gate-evidence.map.ac-1.result')).toBe('fail');
+  expect(text('gate-evidence.map.ac-1.note')).toBe('src/list.test.ts::shows empty message is not in the test report');
+});
+
+test('the ac map shows not verified per test', async () => {
+  await fetchMap({ status: 'verifying' }, (log, sb) => {
+    writeRunFiles(sb, { plan: PLAN_ONE, pack: packJson([{ ac: 1, text: 'Message when a filter is empty' }]) });
+    approvePlan(log, PLAN_ONE);
+    acCheck(log, [{ item: 'ac-1', ok: false, note: 'not verified per test: no test report' }]);
+  }, { show: true });
+  expect(await see('gate-evidence.map.ac-1.result')).toBe('not verified per test');
+  expect(text('gate-evidence.map.ac-1.note')).toBe('not verified per test: no test report');
+});
+
+test('a skipped per-test row leaves the gate word pass', async () => {
+  const body = await openGates((log) => {
+    const event = log.appendEvent({
+      run_id: RUN,
+      type: 'gate',
+      started_at: AT,
+      status: 'ok',
+      payload: { command: 'npm test', exit_code: 0, timed_out: false, log_path: GATE_LOG },
+    });
+    log.appendCheckRows(event.id, [
+      { gate: 'test', item: 'gates.test', ok: true, note: 'exit 0' },
+      { gate: 'test', item: 'test/a.test.ts::adds an item', ok: false, note: 'skipped' },
+    ]);
+  });
+  expect(await see(`gate-evidence.gate.${gateId(body)}.state`)).toBe('pass');
 });
 
 test('an ac_check row for AC-1 and none for AC-2 shows pass and no row', async () => {

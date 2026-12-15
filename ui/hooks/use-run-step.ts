@@ -16,6 +16,20 @@ const stepSchema = z.object({
     })),
     review: z.array(z.string()),
     gaps: z.array(z.string()),
+    plan_outputs: z.object({
+      gap: z.boolean(),
+      ac_count: z.number(),
+      test_count: z.number(),
+      manual_count: z.number(),
+      plan_hash: z.string().nullable(),
+      per_test: z.enum(['on', 'off']),
+      approval: z.enum(['approved', 'awaiting', 'changed']),
+      approved_hash: z.string().nullable(),
+      approver: z.string().nullable(),
+      client: z.string().nullable(),
+      approved_at: z.string().nullable(),
+      ticket: z.string().nullable(),
+    }).nullable().default(null),
   }).nullable(),
 });
 

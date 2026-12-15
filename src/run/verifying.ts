@@ -17,7 +17,7 @@ import type { RunStateContext } from '../run-state/context.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
-import { acCheck, latestGatesTestOk, planConformance } from '../verify/verifier.js';
+import { acCheck, planConformance, type StoredTest } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import { openWorktreeAt } from '../worktree/handle.js';
 import { openWriteScope } from '../write-scope/guard.js';
@@ -241,6 +241,34 @@ function store(
   return { verifier, rows, ok: judgement.ok };
 }
 
+/** Rows on the latest test-gate event, or undefined when that gate has not run. */
+function latestTestRows(reader: EventLogReadOnly, runId: string): StoredTest[] | undefined {
+  const rows = reader.query(
+    `SELECT c.item AS item, c.ok AS ok, c.note AS note
+       FROM check_rows c
+       JOIN events e ON e.id = c.event_id
+      WHERE e.run_id = ?
+        AND e.type = 'gate'
+        AND c.event_id = (
+          SELECT c2.event_id
+            FROM check_rows c2
+            JOIN events e2 ON e2.id = c2.event_id
+           WHERE e2.run_id = ? AND e2.type = 'gate' AND c2.item = 'gates.test'
+           ORDER BY c2.id DESC
+           LIMIT 1
+        )
+      ORDER BY c.id`,
+    runId,
+    runId,
+  );
+  if (rows.length === 0) return undefined;
+  return rows.map((row) => ({
+    item: String(row.item),
+    ok: Number(row.ok) === 1,
+    note: row.note === null || row.note === undefined ? null : String(row.note),
+  }));
+}
+
 /** One pass of both verifiers under role `verifier`, which may change nothing. */
 function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefined {
   const { options, context, frozenFiles, baseCommit } = shared;
@@ -266,7 +294,7 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
         checks: options.checks,
         frozenFiles,
         presentFiles: presentFiles(worktree, options.checks),
-        gatesTestPassed: latestGatesTestOk(reader, runId),
+        testRows: latestTestRows(reader, runId),
       }),
       acStarted,
     );
@@ -299,6 +327,7 @@ async function rerunGates({ run, options, gates, cwd }: VerifyShared): Promise<R
       cwd,
       timeoutMs: Math.min(GATE_TIMEOUT_MS, options.budget.remainingMs()),
       run: options.gateRun,
+      reportPath: gate.name === 'test' ? (options.config.gates.test_report ?? undefined) : undefined,
     });
     if (!result.ok) {
       const name = `gates.${gate.name}`;

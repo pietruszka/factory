@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { createRunCommand } from '../../src/cli/run.js';
@@ -213,6 +213,21 @@ function stopPayloads(state: RunStateFixture): unknown[] {
 
 const recordPath = (state: RunStateFixture): string => join(state.runFolder, 'frozen-tests.json');
 
+/** A parsed report for the two named tests, ignored by git so it is not a plan change. */
+function enableReport(state: RunStateFixture): void {
+  const yaml = repoYaml(state);
+  writeFileSync(yaml, readFileSync(yaml, 'utf8').replace('  test: npm test\n', '  test: npm test\n  test_report: reports/junit.xml\n'));
+  const exclude = git(state.worktree, 'rev-parse', '--git-path', 'info/exclude');
+  const excludePath = exclude.startsWith('/') ? exclude : join(state.worktree, exclude);
+  mkdirSync(dirname(excludePath), { recursive: true });
+  appendFileSync(excludePath, 'reports/\n');
+  mkdirSync(join(state.worktree, 'reports'), { recursive: true });
+  writeFileSync(
+    join(state.worktree, 'reports', 'junit.xml'),
+    '<testsuites><testcase name="first criterion" file="test/a.test.ts"/><testcase name="second criterion" file="test/b.test.ts"/></testsuites>',
+  );
+}
+
 /** The options of a direct `runFrozenTests` call on `state`, with nothing protected and nothing overridden. */
 function frozenOptions(state: RunStateFixture, runtime: WorkerRuntime, acChecks: readonly PlanCheckInput[] = AC_CHECKS) {
   const tempDir = join(state.fx.sb.tmp, 'scratch');
@@ -239,6 +254,7 @@ function frozenOptions(state: RunStateFixture, runtime: WorkerRuntime, acChecks:
 describe('frozen acceptance tests', () => {
   test('a tests step records both sha256 literals', async () => {
     const state = arrange();
+    enableReport(state);
 
     const { result, codeHost } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
 
@@ -299,6 +315,7 @@ describe('frozen acceptance tests', () => {
 
   test('a build step that edits only source continues', async () => {
     const state = arrange();
+    enableReport(state);
 
     const { result, requests } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
 

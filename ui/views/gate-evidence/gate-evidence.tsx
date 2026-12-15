@@ -23,7 +23,10 @@ export function GateEvidence({ runId, status }: { runId: string; status: string 
   const page = gateEvidence.data;
   return (
     <div className={stack}>
-      <CodeGates gates={page.gates.map((gate) => ({ ...gate, shown: stateOf(gate.checks, null) }))} />
+      <CodeGates gates={page.gates.map((gate) => ({
+        ...gate,
+        shown: stateOf(gate.checks.filter((check) => check.item.startsWith('gates.')), null),
+      }))} />
       <div className={pair}>
         <Verifiers verifiers={page.verifiers.map((verifier) => ({ ...verifier, shown: stateOf(verifier.checks, verifier.status) }))} />
         <AcMap acMap={page.ac_map} gaps={page.gaps} verifiers={page.verifiers} frozen={page.frozen_paths} />

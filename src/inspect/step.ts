@@ -12,6 +12,8 @@ import { FactoryError } from '../platform/errors.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { isSlug } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
+import { approvalHash } from '../run-folder/progress.js';
+import { approvalCurrencyOf, readApprovalFacts, type ApprovalFacts } from '../run-state/approval.js';
 
 const ATTEMPT = /^[1-9]\d*$/;
 const slugText = z.string().min(1);
@@ -32,12 +34,37 @@ interface PlanSlice {
   entries: AcCheck[];
 }
 
+interface PlanOutputs {
+  gap: boolean;
+  ac_count: number;
+  test_count: number;
+  manual_count: number;
+  /** Full `approvalHash`, or null when `gap`. */
+  plan_hash: string | null;
+  per_test: 'on' | 'off';
+  approval: 'approved' | 'awaiting' | 'changed';
+  approved_hash: string | null;
+  approver: string | null;
+  client: string | null;
+  approved_at: string | null;
+  /** The run ticket, so the card can name `factory run <ticket>` without a second request. */
+  ticket: string | null;
+}
+
+interface ApprovalRow {
+  hash: string;
+  approver: string | null;
+  client: string | null;
+  approved_at: string | null;
+}
+
 interface StepFiles {
   prompt: string | null;
   diff: string | null;
   plan: PlanRow[];
   review: string[];
   gaps: string[];
+  plan_outputs: PlanOutputs | null;
 }
 
 interface StepPage {
@@ -118,6 +145,87 @@ export function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string): Pl
   };
 }
 
+const packReport = z.object({
+  gates: z.object({
+    test_report: z.string().nullable().optional(),
+  }).optional(),
+});
+
+function perTestOf(folder: string | undefined): 'on' | 'off' {
+  if (folder === undefined) return 'off';
+  const text = readText(join(folder, 'context', 'pack.json'));
+  if (text === undefined) return 'off';
+  try {
+    const parsed = packReport.safeParse(JSON.parse(text));
+    if (!parsed.success) return 'off';
+    const report = parsed.data.gates?.test_report;
+    return report !== undefined && report !== null && report !== '' ? 'on' : 'off';
+  } catch {
+    return 'off';
+  }
+}
+
+function approvalRows(reader: EventLogReadOnly, runId: string): ApprovalRow[] {
+  return reader.query(
+    `SELECT plan_hash, approver, client, approved_at FROM approvals WHERE run_id = ? ORDER BY id`,
+    runId,
+  ).map((row) => ({
+    hash: textCell(row.plan_hash) ?? '',
+    approver: textCell(row.approver),
+    client: textCell(row.client),
+    approved_at: textCell(row.approved_at),
+  }));
+}
+
+function rowMatching(rows: readonly ApprovalRow[], hash: string | null): ApprovalRow | null {
+  if (hash === null) return null;
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const row = rows[index];
+    if (row !== undefined && row.hash === hash) return row;
+  }
+  return null;
+}
+
+const CARD_APPROVAL = {
+  current: 'approved',
+  missing: 'awaiting',
+  stale: 'changed',
+} as const;
+
+function planOutputs(input: {
+  reader: EventLogReadOnly;
+  runId: string;
+  folder: string | undefined;
+  ticket: string | null;
+  slice: PlanSlice | undefined;
+}): PlanOutputs {
+  const gap = input.slice === undefined || input.slice.gap;
+  const entries = gap ? [] : input.slice?.entries ?? [];
+  const markdown = gap || input.folder === undefined ? undefined : readText(join(input.folder, 'plan.md'));
+  const planHash = markdown === undefined ? null : approvalHash(markdown);
+  const file: ApprovalFacts | null = input.folder === undefined
+    ? null
+    : readApprovalFacts(join(input.folder, 'plan.approved'));
+  const rows = approvalRows(input.reader, input.runId);
+  const currency = approvalCurrencyOf({ planHash: gap ? null : planHash, file, rows });
+  const latest = rows.length === 0 ? null : rows[rows.length - 1] ?? null;
+  const identity = currency === 'current' ? rowMatching(rows, planHash) : null;
+  return {
+    gap,
+    ac_count: entries.length,
+    test_count: entries.filter((entry) => entry.test !== undefined).length,
+    manual_count: entries.filter((entry) => entry.manual !== undefined).length,
+    plan_hash: gap ? null : planHash,
+    per_test: perTestOf(input.folder),
+    approval: CARD_APPROVAL[currency],
+    approved_hash: file?.hash ?? (latest === null || latest.hash === '' ? null : latest.hash),
+    approver: identity?.approver ?? null,
+    client: identity?.client ?? null,
+    approved_at: identity?.approved_at ?? null,
+    ticket: input.ticket,
+  };
+}
+
 function reviewOf(reader: EventLogReadOnly, runId: string): string[] {
   const rows = reader.query(
     `SELECT payload_json FROM events WHERE run_id = ? AND type = 'review' ORDER BY id`,
@@ -156,6 +264,7 @@ export function readStep(options: {
   let prompt: string | null = null;
   let diff: string | null = null;
   let plan: PlanRow[] = [];
+  let slice: PlanSlice | undefined;
   if (folder !== undefined && repo !== null && ticket !== null) {
     const stem = promptStem(step, attemptNumber);
     const saved = readText(join(folder, 'prompts', `${stem}.md`));
@@ -163,11 +272,21 @@ export function readStep(options: {
     else prompt = saved;
     const line = readText(openRunFolder(env, { repo, ticket }).diff.path)?.split('\n')[0];
     diff = line === undefined || line === '' ? null : line;
-    const slice = planOf(env, repo, ticket);
+    slice = planOf(env, repo, ticket);
     plan = slice.rows;
     if (slice.gap) gaps.push('plan.md');
   } else {
     gaps.push('missing', 'plan.md');
   }
-  return { schema_version: 1, step: { prompt, diff, plan, review: reviewOf(reader, runId), gaps } };
+  return {
+    schema_version: 1,
+    step: {
+      prompt,
+      diff,
+      plan,
+      review: reviewOf(reader, runId),
+      gaps,
+      plan_outputs: step === 'plan' ? planOutputs({ reader, runId, folder, ticket, slice }) : null,
+    },
+  };
 }

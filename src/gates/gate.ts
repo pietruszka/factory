@@ -1,3 +1,4 @@
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
@@ -5,6 +6,7 @@ import type { Deps } from '../platform/deps.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import { junitRows, readJunitReport } from './junit.js';
 
 export type GateName = 'lint' | 'typecheck' | 'test' | 'build' | 'e2e';
 
@@ -54,6 +56,8 @@ interface RunGateOptions {
   cwd: string;
   timeoutMs: number;
   run: GateRunner;
+  /** JUnit file relative to `cwd`. Only the test gate reads it. */
+  reportPath?: string | null;
 }
 
 /** No rows is `inspected_nothing` and not ok; otherwise the gate passes only when every row is ok. */
@@ -63,7 +67,23 @@ export function judgeGate(rows: readonly CheckRow[]): GateJudgement {
   return ok ? { status: 'pass', ok: true } : { status: 'fail', ok: false };
 }
 
-/** Runs one gate command, writes its redacted log, then stores one `gate` event and one check row. */
+/** Readable report: copy the xml, then the sentinel and one row per stored name. Anything else: no extra rows. */
+function reportRows(cwd: string, reportPath: string, xmlPath: string): CheckRow[] {
+  const full = join(cwd, reportPath);
+  let text: string;
+  try {
+    if (!statSync(full).isFile()) return [];
+    text = readFileSync(full, 'utf8');
+  } catch {
+    return [];
+  }
+  writeSecureFile(xmlPath, text);
+  const report = readJunitReport(text);
+  if (!report.parsed) return [];
+  return [{ item: 'gates.test_report', ok: true, note: 'parsed' }, ...junitRows(report.cases)];
+}
+
+/** Runs one gate command, writes its redacted log, then stores one `gate` event and its check rows. */
 export async function runGate(options: RunGateOptions): Promise<GateResult> {
   const { env, deps, log, reader, repo, ticket, runId, gate, command } = options;
   const startedAt = deps.now();
@@ -73,15 +93,22 @@ export async function runGate(options: RunGateOptions): Promise<GateResult> {
   const row: CheckRow = { item: `gates.${gate}`, ok: !ran.timedOut && ran.exitCode === 0, note };
   const judgement = judgeGate([row]);
 
+  // n counts gates.<name> rows only, so per-test rows do not rename the next log.
   const prior = Number(
     reader.query(
-      "SELECT COUNT(*) AS n FROM check_rows c JOIN events e ON e.id = c.event_id WHERE e.run_id = ? AND e.type = 'gate' AND c.gate = ?",
+      "SELECT COUNT(*) AS n FROM check_rows c JOIN events e ON e.id = c.event_id WHERE e.run_id = ? AND e.type = 'gate' AND c.gate = ? AND c.item = ?",
       runId,
       gate,
+      `gates.${gate}`,
     )[0]?.n ?? 0,
   );
   const logPath = `evidence/gates/${gate}-${prior + 1}.log`;
-  writeSecureFile(join(openRunFolder(env, { repo, ticket }).require(), logPath), output);
+  const folder = openRunFolder(env, { repo, ticket }).require();
+  writeSecureFile(join(folder, logPath), output);
+  const reportPath = options.reportPath ?? '';
+  const extra = gate === 'test' && reportPath !== ''
+    ? reportRows(options.cwd, reportPath, join(folder, `evidence/gates/${gate}-${prior + 1}.xml`))
+    : [];
   const { id } = log.appendEvent({
     run_id: runId,
     type: 'gate',
@@ -90,6 +117,6 @@ export async function runGate(options: RunGateOptions): Promise<GateResult> {
     status: judgement.ok ? 'ok' : 'failed',
     payload: { command, exit_code: ran.exitCode, timed_out: ran.timedOut, log_path: logPath },
   });
-  log.appendCheckRows(id, [{ gate, item: row.item, ok: row.ok, note }]);
-  return { gate, status: judgement.status, ok: judgement.ok, rows: [row], note, output };
+  log.appendCheckRows(id, [row, ...extra].map((entry) => ({ gate, item: entry.item, ok: entry.ok, note: entry.note })));
+  return { gate, status: judgement.status, ok: judgement.ok, rows: [row, ...extra], note, output };
 }

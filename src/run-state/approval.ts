@@ -37,6 +37,13 @@ interface VoidApprovalOptions {
 
 const APPROVED_FILE = 'plan.approved';
 
+export interface ApprovalFacts {
+  hash: string;
+  approver: string;
+  client: string;
+  approved_at: string;
+}
+
 const approvedFileSchema = z.strictObject({
   hash: z.string().regex(/^[0-9a-f]{64}$/),
   approver: z.string(),
@@ -57,7 +64,7 @@ const readText = (path: string): string | undefined => {
 };
 
 /** The fields of `plan.approved`, or undefined when the file is absent or is not the four-line record. */
-function parseApprovedFile(path: string): z.infer<typeof approvedFileSchema> | undefined {
+function parseApprovedFile(path: string): ApprovalFacts | undefined {
   const text = readText(path);
   if (text === undefined) return undefined;
   const fields: Record<string, string> = {};
@@ -70,16 +77,35 @@ function parseApprovedFile(path: string): z.infer<typeof approvedFileSchema> | u
   return approvedFileSchema.safeParse(fields).data;
 }
 
+/** The four fields of `plan.approved`, or null when the file is absent or is not that record. */
+export function readApprovalFacts(path: string): ApprovalFacts | null {
+  return parseApprovedFile(path) ?? null;
+}
+
+/** Same rule as the run's approval check, with the file and the rows already read. */
+export function approvalCurrencyOf(input: {
+  planHash: string | null;
+  file: ApprovalFacts | null;
+  rows: readonly { hash: string }[];
+}): 'current' | 'missing' | 'stale' {
+  const { planHash, file, rows } = input;
+  if (file === null && rows.length === 0) return 'missing';
+  if (file === null || planHash === null || file.hash !== planHash) return 'stale';
+  return rows.some((row) => row.hash === file.hash) ? 'current' : 'stale';
+}
+
 function approvalCurrency({ env, reader, repo, ticket, runId }: ApprovalCurrentOptions): 'current' | 'missing' | 'stale' {
   const folder = openRunFolder(env, { repo, ticket });
-  const file = parseApprovedFile(join(folder.path, APPROVED_FILE));
-  if (file === undefined && reader.query('SELECT id FROM approvals WHERE run_id = ? LIMIT 1', runId).length === 0) {
-    return 'missing';
-  }
+  const file = readApprovalFacts(join(folder.path, APPROVED_FILE));
+  const rows = reader.query('SELECT plan_hash FROM approvals WHERE run_id = ?', runId).map((row) => ({
+    hash: z.string().safeParse(row.plan_hash).data ?? '',
+  }));
   const markdown = folder.plan.read();
-  if (file === undefined || markdown === undefined || file.hash !== approvalHash(markdown)) return 'stale';
-  const row = reader.query('SELECT id FROM approvals WHERE run_id = ? AND plan_hash = ? LIMIT 1', runId, file.hash);
-  return row.length > 0 ? 'current' : 'stale';
+  return approvalCurrencyOf({
+    planHash: markdown === undefined ? null : approvalHash(markdown),
+    file,
+    rows,
+  });
 }
 
 /**

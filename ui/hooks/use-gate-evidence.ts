@@ -16,7 +16,7 @@ const acMapSchema = z.object({
   check: z.string().nullable(),
   path: z.string().nullable(),
   manual: z.boolean(),
-  result: z.enum(['pass', 'fail', 'manual', 'no row', 'not run yet']),
+  result: z.enum(['pass', 'fail', 'manual', 'no row', 'not run yet', 'not verified per test']),
   note: z.string().nullable(),
 });
 
