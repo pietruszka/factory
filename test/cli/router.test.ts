@@ -93,6 +93,6 @@ describe('router: unknown command or flag', () => {
     expect(source).toMatch(/parseArgs/);
     expect(source).toMatch(/from 'node:util'/);
     expect(source).toMatch(/strict:\s*true/);
-    expect(Object.keys(pkg.dependencies)).toEqual(['express', 'yaml', 'zod']);
+    expect(Object.keys(pkg.dependencies)).toEqual(['express', 'fast-xml-parser', 'yaml', 'zod']);
   });
 });

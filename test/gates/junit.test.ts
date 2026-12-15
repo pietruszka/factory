@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from 'vitest';
 
 import { junitRows, readJunitReport } from '../../src/gates/junit.js';
@@ -108,4 +110,25 @@ test('the file matches on equality or a slash boundary', () => {
   ])).toEqual({ kind: 'passed' });
   expect(matchNamedTest('not-test/cart.test.ts::adds an item', rows)).toEqual({ kind: 'failed' });
   expect(matchNamedTest('cart.test.ts::missing', rows)).toEqual({ kind: 'missing' });
+});
+
+test('a vitest junit report uses the classname when file is absent', () => {
+  const xml = readFileSync(new URL('./fixtures/vitest-junit.xml', import.meta.url), 'utf8');
+  const report = readJunitReport(xml);
+
+  expect(report).toEqual({
+    parsed: true,
+    cases: [{
+      file: null,
+      classname: 'test/cart.test.ts',
+      name: 'adds an item & checks out',
+      suites: ['test/cart.test.ts'],
+      status: 'passed',
+    }],
+  });
+  if (!report.parsed) return;
+  expect(junitRows(report.cases)).toEqual([
+    { item: 'test/cart.test.ts::adds an item & checks out', ok: true, note: 'passed' },
+    { item: 'test/cart.test.ts::test/cart.test.ts > adds an item & checks out', ok: true, note: 'passed' },
+  ]);
 });
