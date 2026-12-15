@@ -15,13 +15,14 @@ The commands come from `gates` in the repo config and run in the worktree at `ga
 
 The exit code decides. Exit 0 passes. Any other exit fails. A command still running after its timeout is killed and fails the check; its note is `timeout after <ms> ms`. Each command gets at most 600000 ms, and never more than the wall-clock left in the run.
 
-`judgeGate` takes the check rows of a gate. No rows is `inspected_nothing` and not ok; otherwise the gate passes only when every row is ok. The runner always stores one row per command, so a command cannot produce zero rows.
+`judgeGate` takes the check rows of a gate. No rows is `inspected_nothing` and not ok; otherwise the gate passes only when every row is ok. The runner judges the command row only (`gates.<name>`), so a command cannot produce zero rows and a report row cannot change the exit.
 
 ## Evidence
 
-- The output (stdout and stderr in arrival order) is redacted and written to `evidence/gates/<gate>-<n>.log`, mode 0600. `n` counts the runs of that gate in this run, from 1.
-- One `gate` event per command (see [Event log](/reference/event-log)).
+- The output (stdout and stderr in arrival order) is redacted and written to `evidence/gates/<gate>-<n>.log`, mode 0600. `n` counts check rows whose item is `gates.<name>`, from 1. Extra report rows do not change `n`.
+- One `gate` event per command (see [Event log](/reference/event-log)). The payload stays `{ command, exit_code, timed_out, log_path }`.
 - One check row per command, item `gates.<name>`, note `exit <code>` or `timeout after <ms> ms`.
+- When `gates.test_report` is set, the test gate reads that path (relative to `gates_cwd`) after the command. A readable file is copied to `evidence/gates/test-<n>.xml`, mode 0600, with the same `n` as the log. A parsed report also stores a `gates.test_report` row (note `parsed`) and one `<file>::<name>` row per test. A missing or unreadable file stores no extra rows and no xml. An unparsed file keeps the copy and stores no extra rows.
 
 ## Fix loop
 

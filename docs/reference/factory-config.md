@@ -114,6 +114,7 @@ A file that holds only a `models:` section, as `factory dev-init` writes it, is 
 | `gates.lint`, `gates.typecheck`, `gates.test` | string | none | Required in the merged result. |
 | `gates.build` | string | none | Optional. |
 | `gates.e2e` | string or `null` | none | Optional. |
+| `gates.test_report` | relative path or `null` | none | Optional. Relative to `gates_cwd`. Empty, absolute, or a `..` segment is `config_invalid`. `factory init` does not write it. It is not a drift check. A repo that omits it fails every test acceptance criterion at verifying. |
 | `protected_globs`, `forbidden_globs`, `pr_labels` | list of strings | `[]` | `protected_globs` entries are worktree-relative globs. `forbidden_globs` and `pr_labels` are plain non-empty strings. |
 | `snapshot_ignore` | list of strings | `node_modules/**`, then any repo entries that are not already that glob | |
 | `role_write_globs.<role>` | list of strings | `{}` | Roles are `planner`, `builder`, `reviewer`, `visionJudge`. Entries are worktree-relative globs. |
@@ -159,7 +160,7 @@ Order: defaults, then the global file, then the repo file, then validation, then
 - Lists (`protected_globs`, `forbidden_globs`, `timing_sensitive_globs`, `pr_labels`, `ui.viewports`) are replaced as a whole when the repo file sets them. They are never appended.
 - `protected_globs`, `role_write_globs` and `risk_tiers` entries are worktree-relative globs. A glob that starts with `/`, contains a backslash, has an empty segment, or has a `.` or `..` segment is `config_invalid`, and the message names the key and the entry. `forbidden_globs`, `snapshot_ignore`, `timing_sensitive_globs` and `pr_labels` are not checked that way. `snapshot_ignore` is a git pathspec, and `node_modules/**` stays first.
 - `snapshot_ignore` is replaced the same way, and then `node_modules/**` is put first. Entries already equal to that glob are not repeated. A repo list cannot turn it off. An omitted key is `["node_modules/**"]`. A repo list `["dist/**"]` becomes `["node_modules/**", "dist/**"]`.
-- `null` in the repo file replaces a global value (for example `gates.e2e: null`).
+- `null` in the repo file replaces a global value (for example `gates.e2e: null`). `gates.test_report` merges the same way, and a repo `null` clears a global path. A file that omits the key leaves the config hash unchanged.
 
 Each file is also validated on its own, so a bad value in the global file is refused even when the repo file overrides it.
 

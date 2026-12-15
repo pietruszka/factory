@@ -12,7 +12,7 @@ After the gates pass, `factory run` checks the worktree with code, not with a mo
 Both run in phase `verifying`, after the gates. Each stores one `verifier` event ([Event log](/reference/event-log)) and one check row per item; the gate column is the verifier name.
 
 - **Plan conformance.** One row per file that differs from the run's base commit, in sorted path order. A path passes when it matches `allowed_paths` or is a frozen test path, and does not match `deny_paths`; deny wins. A build that changed nothing has no rows and fails as `inspected_nothing`.
-- **Acceptance-criterion check.** One row per criterion, item `ac-<n>`. A manual row is ok with the note `manual check`: code cannot verify it. A test row needs the file in the worktree, the frozen sha256 from `frozen-tests.json`, and a passing `gates.test` row. That last part is the whole test command, not one test by name.
+- **Acceptance-criterion check.** One row per criterion, item `ac-<n>`. A manual row is ok with the note `manual check`: code cannot verify it. A test row needs the file in the worktree, the frozen sha256 from `frozen-tests.json`, and that named test in the latest test gate's report (`gates.test_report` on the repo, read by `src/gates/junit.ts`). The name matches the bare test or the suite title joined with ` > `. A missing name, a skip, a failure, an error, or more than one match is not ok. The notes are `<file>::<name> is not in the test report`, `was skipped`, `failed`, `errored` and `is ambiguous`. No `gates.test_report` row is not ok, with the note `not verified per test: no test report`, and that failure spends the two verify-fix loops, then stops `needs_human`. A named test that passed stays ok when another stored test failed.
 
 ## Failure and fix
 
