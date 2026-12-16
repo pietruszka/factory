@@ -593,6 +593,7 @@ async function openCase(options: {
   corruptScope?: boolean;
   extraSteps?: ExtraStep[];
   events?: CaseEvent[];
+  frozen?: Array<Array<{ path: string; sha256: string }>>;
 } = {}): Promise<number> {
   const step = options.step ?? 'build';
   const attempt = options.attempt ?? 1;
@@ -690,6 +691,15 @@ async function openCase(options: {
         payload: event.payload,
       });
     }
+  }
+  for (const files of options.frozen ?? []) {
+    log.appendEvent({
+      run_id: RUN,
+      type: 'frozen_tests',
+      started_at: '2026-12-01T11:19:30.000Z',
+      status: 'ok',
+      payload: { files },
+    });
   }
   log.close();
   if (options.corruptStart === true || options.corruptScope === true) {
@@ -1636,7 +1646,7 @@ test('a verify-fix and a review-fix list only that attempt\'s files', async () =
   expect(screen.queryByTestId('step-detail.outputs.file.src/a.ts')).toBeNull();
 });
 
-test('a done write_tests step still shows the diff line', async () => {
+test('a done write_tests step does not use the builder card', async () => {
   const port = await openCase({
     step: 'write_tests',
     stepStatus: 'done',
@@ -1644,11 +1654,15 @@ test('a done write_tests step still shows the diff line', async () => {
     files: DIFF_FILE,
     events: [scopeEvent('write_tests', '2026-12-01T11:19:00.000Z', [{ path: 'src/a.ts', kind: 'added' }])],
   });
-  const built = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/write_tests/1`));
-  expect(built.builder_outputs).toBeNull();
+  const body = await httpGet(port, `/api/runs/${RUN}/steps/write_tests/1`) as {
+    step: { builder_outputs: unknown; test_outputs: { frozen: unknown; files: Array<{ path: string; kind: string }> | null } };
+  };
+  expect(body.step.builder_outputs).toBeNull();
+  expect(body.step.test_outputs).toEqual({ frozen: null, files: [{ path: 'src/a.ts', kind: 'added' }] });
   await show(`/runs/${RUN}/steps/write_tests/1`, port);
-  expect(await see('step-detail.diff')).toBe(GIT);
-  expect(screen.queryByTestId('step-detail.outputs.run-total')).toBeNull();
+  expect(await see('step-detail.outputs.frozen.missing')).toBe('frozen list is missing');
+  expect(text('step-detail.outputs.file.src/a.ts.kind')).toBe('added');
+  absent('step-detail.diff', 'step-detail.outputs.run-total');
 });
 
 test('an empty diff.patch counts zero files and zero lines', async () => {
@@ -1692,4 +1706,103 @@ test('a write_scope payload that does not parse leaves the file list empty', asy
   await show(`/runs/${RUN}/steps/build/1`, port);
   expect(await see('step-detail.outputs.run-total')).toBe('run total +0 \u22120 in 1 file');
   expect(screen.queryByText('could not load step')).toBeNull();
+});
+
+const SHA_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const SHA_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+test('a done write_tests step lists the current frozen files and the files it changed', async () => {
+  const port = await openCase({
+    step: 'write_tests',
+    role: 'builder',
+    runStatus: 'passed',
+    stepStatus: 'done',
+    startedAt: START,
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    review: 'The list ignores the query.',
+    frozen: [
+      [{ path: 'test/old.test.ts', sha256: SHA_A }],
+      [
+        { path: 'test/a.test.ts', sha256: SHA_A },
+        { path: 'test/b.test.ts', sha256: SHA_B },
+      ],
+    ],
+    events: [{
+      type: 'write_scope',
+      started_at: START,
+      step: 'write_tests',
+      attempt: 1,
+      payload: { changes: [{ path: 'test/a.test.ts', kind: 'added' }], restored: [] },
+    }],
+  });
+  const body = await httpGet(port, `/api/runs/${RUN}/steps/write_tests/1`) as {
+    step: { test_outputs: { frozen: Array<{ path: string; sha256: string }> | null; files: Array<{ path: string; kind: string }> | null } };
+  };
+  expect(body.step.test_outputs.frozen).toEqual([
+    { path: 'test/a.test.ts', sha256: SHA_A },
+    { path: 'test/b.test.ts', sha256: SHA_B },
+  ]);
+  expect(body.step.test_outputs.files).toEqual([{ path: 'test/a.test.ts', kind: 'added' }]);
+  await show(`/runs/${RUN}/steps/write_tests/1`, port);
+  expect(await see('step-detail.outputs.frozen.label')).toBe('current frozen list');
+  expect(text('step-detail.outputs.frozen.test/a.test.ts')).toBe('test/a.test.ts');
+  expect(text('step-detail.outputs.frozen.test/a.test.ts.sha')).toBe('sha256 aaaaaaaa..');
+  expect(text('step-detail.outputs.frozen.test/b.test.ts.sha')).toBe('sha256 bbbbbbbb..');
+  expect(text('step-detail.outputs.changed')).toBe('this attempt');
+  expect(text('step-detail.outputs.file.test/a.test.ts.kind')).toBe('added');
+  expect(text('step-detail.outputs.note')).toBe('frozen-tests.json');
+  absent(
+    'step-detail.outputs.frozen.test/old.test.ts',
+    'step-detail.diff',
+    'step-detail.review.body',
+    'step-detail.review.gap',
+    'step-detail.outputs.total',
+  );
+});
+
+test('a write_tests step with no frozen list stays up', async () => {
+  const port = await openCase({
+    step: 'write_tests',
+    role: 'builder',
+    runStatus: 'passed',
+    stepStatus: 'done',
+    startedAt: START,
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    review: 'The list ignores the query.',
+    events: [{
+      type: 'write_scope',
+      started_at: START,
+      step: 'write_tests',
+      attempt: 1,
+      payload: { changes: [{ path: 'test/a.test.ts', kind: 'added' }], restored: [] },
+    }],
+  });
+  await show(`/runs/${RUN}/steps/write_tests/1`, port);
+  expect(await see('step-detail.outputs.frozen.missing')).toBe('frozen list is missing');
+  expect(text('step-detail.outputs.note')).toBe('frozen-tests.json');
+  expect(text('step-detail.outputs.file.test/a.test.ts.kind')).toBe('added');
+  absent('step-detail.diff', 'step-detail.review.body');
+});
+
+test('a build step does not show the frozen list', async () => {
+  const port = await openCase({
+    runStatus: 'passed',
+    stepStatus: 'done',
+    startedAt: START,
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    frozen: [[{ path: 'test/a.test.ts', sha256: SHA_A }]],
+    events: [{
+      type: 'write_scope',
+      started_at: START,
+      step: 'build',
+      attempt: 1,
+      payload: { changes: [{ path: 'src/a.ts', kind: 'modified' }], restored: [] },
+    }],
+  });
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.kind.src/a.ts')).toBe('modified');
+  absent('step-detail.outputs.frozen.label', 'step-detail.outputs.frozen.test/a.test.ts');
 });
