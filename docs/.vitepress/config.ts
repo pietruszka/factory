@@ -19,6 +19,7 @@ export default withMermaid(defineConfig({
   },
   themeConfig: {
     nav: [
+      { text: 'Handbook', link: '/handbook/', activeMatch: '^/handbook/' },
       { text: 'Getting started', link: '/getting-started' },
       { text: 'Flow', link: '/flow' },
       { text: 'Architecture', link: '/architecture' },
@@ -55,7 +56,20 @@ export default withMermaid(defineConfig({
         ],
       },
     ],
-    sidebar: [
+    sidebar: {
+      '/handbook/': [
+        {
+          text: 'Handbook',
+          items: [
+            { text: 'What factory is', link: '/handbook/' },
+            { text: 'Install and first run', link: '/handbook/install' },
+            { text: 'Core concepts', link: '/handbook/concepts' },
+            { text: 'Run lifecycle', link: '/handbook/run-lifecycle' },
+            { text: 'Daily workflow', link: '/handbook/workflow' },
+          ],
+        },
+      ],
+      '/': [
       {
         text: 'Guide',
         items: [
@@ -104,6 +118,7 @@ export default withMermaid(defineConfig({
         ],
       },
     ],
+    },
     search: {
       provider: 'local',
     },

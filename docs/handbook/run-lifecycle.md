@@ -1,0 +1,63 @@
+---
+title: Run lifecycle
+description: The statuses a factory run moves through, what each one means for you, and which command comes next.
+---
+
+# Run lifecycle
+
+A run is one pass over one ticket. At any moment it has exactly one status: a phase while it works or waits for you, `passed` when it ends with a draft pull request, or a stop status when something needs you.
+
+```mermaid
+stateDiagram-v2
+  [*] --> preflight
+  preflight --> routing
+  routing --> planning
+  planning --> awaiting_approval
+  awaiting_approval --> planning: factory revise
+  awaiting_approval --> building: factory run, after factory approve
+  building --> gating
+  gating --> verifying
+  verifying --> reviewing
+  reviewing --> opening_pr
+  opening_pr --> passed
+  passed --> [*]
+```
+
+The diagram shows the happy path. Any phase can also end in a stop status. `factory run` on a ticket with no run follows `factory plan` and stops at `awaiting_approval`.
+
+## Phases
+
+| Status | What is happening | What you do |
+| --- | --- | --- |
+| `preflight`, `routing`, `planning` | Factory checks the tools, picks the flow and writes `plan.md`. | Wait. |
+| `awaiting_approval` | The plan is ready. | Read `plan.md`, then `factory approve <ticket>` or `factory revise <ticket> --changes "..."`. |
+| `building` | The builder writes the acceptance tests when the plan names tests, then the code. | Nothing. Watch it in the inspector. |
+| `gating` | Your lint, typecheck, test and, when set, build and e2e commands run. A failure goes back to the builder, at most twice. | Nothing. |
+| `verifying` | Code checks that the change stays inside the plan and covers every acceptance criterion. | Nothing. |
+| `reviewing` | A read-only reviewer reads the plan and the diff. | Nothing. |
+| `opening_pr` | Factory commits, pushes `factory/<ticket>-<run-id>` and opens one draft pull request. | Nothing. |
+
+## Done
+
+`passed` means the draft pull request is open. You review and merge it yourself. Factory never merges. `passed` is final: a later `factory run <ticket>` refuses and names the pull request. Flow A reaches `passed` only when an approving review and a draft pull request are both recorded.
+
+## Stop statuses
+
+| Status | Meaning | Next command |
+| --- | --- | --- |
+| `needs_human` | A step failed, a check failed three times, or the plan has a blocking question or a second invalid plan. | Read `factory status <ticket>` and `report.md`. Then `factory resume <ticket>`, or `factory revise` when the plan is what must change. |
+| `budget` | The dollar cap was reached. | `factory resume <ticket> --cap '+$2'` |
+| `timeout` | The time cap was reached. Resume without `--minutes` is refused. | `factory resume <ticket> --minutes +15` |
+| `cost_missing` | A step did not report usage factory could price. | Fix what the model CLI reports, or the `rate_table` entry, then `factory resume <ticket>`. |
+| `config_drift` | The repo config no longer matches the lockfile, `install`, or a gate. The error names the key. There is no `factory preflight` command, and `next_command` is null. | Fix that key, or restore the file it points at. If the run is still `awaiting_approval`, run `factory run <ticket>` again. If the status is `config_drift`, run `factory abandon <ticket>`, then `factory plan <ticket>`. |
+| `killed` | You ran `factory kill <ticket>` while the run was in a phase. | `factory resume <ticket>` |
+| `interrupted` | The process died, for example after a crash. This stop does not write its own next line, so `factory status` can still show the route's next line. | `factory resume <ticket>` |
+| `refused` | The ticket or the tools were refused before work started. Final. | Fix the cause, then `factory run <ticket>`. |
+| `breach` | A step wrote outside its write scope. Final. The process exits 3. | `factory run <ticket>` for a new run. |
+| `abandoned` | You ended the run with `factory abandon <ticket>`. Final. | `factory run <ticket>` for a new run. |
+
+The state machine also names `cannot_reproduce`. Flow A never moves a run there. That status is reserved for a bug flow that is not built, so it has no next command.
+
+Every stop keeps the worktree. A ticket has at most one run that is not `passed`, `refused`, `breach` or `abandoned`. Resume or abandon a stopped run before a new one can start.
+
+Details: [Run state](/reference/run-state), [factory resume](/reference/resume), [Caps and cost](/reference/caps).

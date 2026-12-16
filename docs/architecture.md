@@ -54,6 +54,7 @@ The repository holds the TypeScript `factory` CLI (M1 foundation), its tests, ag
 ├── scripts/                      # L3 runner, sample gates, sandbox pack
 ├── skills/                       # front-door SKILL.md for agent clients (installed, not loaded here)
 └── docs/                         # this site (VitePress, base /factory/)
+    ├── handbook/                 # end-user Handbook
     ├── public/                   # PWA manifest, sw.js, favicon, icons
     ├── offline/index.md          # offline page, not in the nav
     ├── agent-runbook.md          # sandbox-only agent debug loop (M1)

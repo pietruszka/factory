@@ -1,0 +1,41 @@
+---
+title: Core concepts
+description: The words factory uses for a run, a plan, a worktree, a stop, and the checks around a change.
+---
+
+# Core concepts
+
+A run is one pass over one ticket, from the first check until `passed` or a stop. A step is one worker call inside that run. A finished step is not started again when you resume. A phase is where the run sits while it is still going: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. A stop status means it is waiting for you, or that it cannot continue.
+
+```mermaid
+flowchart TD
+  home["~/.factory"] --> config["config.yaml and repos/name.yaml"]
+  home --> folder["runs/repo/ticket"]
+  folder --> files["plan.md, ticket.json, prompts, evidence, report.md"]
+  cache["~/.cache/factory/worktrees"] --> tree["repo/ticket/run-id"]
+  checkout["Your checkout"] --> same["working tree left as it was"]
+```
+
+The diagram is where the files live. Set `FACTORY_HOME` and the same folders sit under that home, with the worktrees under its `cache` directory. The run folder is never inside your checkout.
+
+Before any model call, preflight checks Node and git, loads the config, and checks that the lockfile and the gate commands still match the repo. A mismatch is `config_drift`. A model id the CLI does not list, or a protected folder when a role uses OpenCode, refuses the run. Planning does not install dependencies. The install command runs once, in the worktree, after you approve and `factory run` starts building.
+
+A flow is the kind of work. A is a small story, and it is the only one that runs. E would be a bug, F a read-only review, H a small chore. Those three are refused as not available yet. A tier is how risky the paths in the ticket look. T0 and T1 may proceed. T2 is refused. The lists are `risk_tiers` in the repo config. A path that matches no list is treated as T2, and so is a ticket that names no path.
+
+One ticket has at most one run that is still open. `passed`, `refused`, `breach` and `abandoned` are the ones that free that slot. Two runs of different tickets can be active together when the paths they may touch do not overlap. A third active run is refused as `worktree_busy`. There is no queue.
+
+`plan.md` is the contract you approve. Its front matter names the paths the change may touch, the paths it must not, and one check for every acceptance criterion: a test named `file::name`, or a manual check. A blocking question means the plan is not approvable. `factory approve` stores a hash of that file. If the file changes later, the approval no longer counts and you approve again. `factory revise` sends the plan back to the planner. Two revisions are allowed. The approval is voided, and the third revise stops as `needs_human`.
+
+The worktree is the checkout the run edits. It is created from a pinned commit, under the cache, with a detached HEAD. Your own branches and working tree stay as they were. A linked worktree does leave git's bookkeeping under your repo's `.git/worktrees` until the worktree is removed. Factory writes no file into your working tree. The branch you will see on the pull request is `factory/<ticket>-<run-id>`, pushed only when the draft opens.
+
+Write scope is the set of worktree paths a role may change. The planner may change `plan.md` and nothing else. The builder may change the worktree except protected paths, and the tests it wrote are then frozen. The reviewer may change nothing. A write outside that scope is a breach: the stray edit is put back, the run stops, and it cannot be resumed. The process exits 3.
+
+After the build, your own gate commands run: lint, typecheck, test, and build or e2e when you set them. Then two code checks run, with no model: the diff must stay inside the plan, and every acceptance criterion must be covered. Then a read-only reviewer reads the plan and the diff. A failed gate, verifier or review goes back to the builder at most twice. The third failure stops as `needs_human`.
+
+A cap is the dollar limit and the time limit on one run. Hitting either stops the run and keeps the worktree. Flow A starts at $5 and 30 minutes. Cost is `reported` when the model CLI sent a dollar figure, and `estimated` when factory priced reported tokens from `rate_table`. A step that reports neither stops as `cost_missing`. Nothing is stored as a silent zero.
+
+`report.md` in the run folder is the note you read after a stop. It names the artifacts the flow required and, when the stop wrote one, the next action. Factory saves each prompt under `prompts/`. It does not save the model's raw reply, so the inspector can show the prompt, the diff and the review, and not the full answer the model gave.
+
+A test acceptance criterion is checked against `gates.test_report` in the repo config, a path to a test report relative to `gates_cwd`. If you leave that key unset, those criteria fail verification after the two fix attempts, and the run stops as `needs_human`. A manual criterion does not need the report.
+
+Details: [Run folder](/reference/run-folder), [Worktrees](/reference/worktrees), [Write scope](/reference/write-scope), [Plan contract](/reference/plan-contract).

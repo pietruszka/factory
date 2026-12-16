@@ -34,8 +34,8 @@ The default VitePress theme is the UI. `docs/.vitepress/theme/index.ts` extends 
 
 | Option | Behavior |
 | --- | --- |
-| `nav` | Top links: Getting started, Flow, Architecture, and a Reference menu. |
-| `sidebar` | Same pages, grouped into Guide and Reference, on every content page. |
+| `nav` | Top links: Handbook, Getting started, Flow, Architecture, and a Reference menu. Handbook sets `activeMatch` to `^/handbook/`. |
+| `sidebar` | An object keyed by path. `/handbook/` lists the Handbook. `/` keeps Guide and Reference on every other page. |
 | `search.provider` | `local`. The index is built into the static site. No Algolia key and no external search service. |
 | `editLink.pattern` | `https://github.com/pietruszka/factory/edit/main/docs/:path` |
 | `editLink.text` | `Edit this page on GitHub` |
@@ -43,13 +43,13 @@ The default VitePress theme is the UI. `docs/.vitepress/theme/index.ts` extends 
 | `footer.message` | `No license file is present in this repository.` |
 | `outline.level` | Headings from `h2` through `h3` in the right-hand outline. |
 
-The default theme shows the footer on pages without a sidebar. The home page shows it. Guide and reference pages show the sidebar instead.
+The default theme shows the footer on pages without a sidebar. The home page shows it. Handbook, guide and reference pages show the sidebar instead.
 
 `editLink` opens GitHub's editor for people who can push to the repository. `:path` is relative to `docs/`.
 
 ## Navigation and new pages
 
-Adding a Markdown file under `docs/` creates a route. Local search indexes that page from its headings and text, with or without a menu entry, unless the page sets `search: false`. Update the `nav` and `sidebar` arrays in `docs/.vitepress/config.ts` when the page should appear in those menus.
+Adding a Markdown file under `docs/` creates a route. Local search indexes that page from its headings and text, with or without a menu entry, unless the page sets `search: false`. Update `nav` and the matching `sidebar` key in `docs/.vitepress/config.ts` when the page should appear in those menus.
 
 Use root-relative links such as `/getting-started` in config and in Markdown. Do not prefix them with `/factory/`; VitePress adds `base` during the build.
 
