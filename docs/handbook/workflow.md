@@ -11,21 +11,14 @@ Run these commands from the checkout of the repository the ticket belongs to. Ea
 sequenceDiagram
   participant You
   participant factory
-  participant Model as model CLI
-  participant GitHub
-  You->>factory: factory plan FE-123
-  factory->>Model: planner writes plan.md
+  You->>factory: plan
   factory-->>You: awaiting_approval
-  You->>factory: factory approve FE-123
-  You->>factory: factory run FE-123
-  factory->>Model: write_tests, build, review
-  factory->>GitHub: push branch, open draft PR
+  You->>factory: approve and run
   factory-->>You: passed
-  You->>GitHub: review and merge
-  You->>factory: factory outcome FE-123 accepted
+  You->>factory: outcome
 ```
 
-The diagram is one ticket that you approve and then merge yourself. `FE-123` stands in for your ticket key.
+The diagram is one ticket that you approve, run, and then record. `FE-123` in the steps below stands in for your ticket key.
 
 `factory plan FE-123` reads the ticket, chooses the flow, and for flow A writes `plan.md`. When the plan has no blocking question the command exits 0 and the next command is `factory approve FE-123`. When a question is blocking, it still exits 0, prints the questions, and sets no next command. Do not approve that plan. Answer with `factory revise FE-123 --changes "..."`.
 

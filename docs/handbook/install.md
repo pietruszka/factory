@@ -10,9 +10,8 @@ Factory is a private package in this repository. It is not published to npm. You
 ```mermaid
 flowchart TD
   tools["Node, git, acli, gh, model CLI"] --> build["npm ci, npm run build, npm link"]
-  build --> sample["factory dev-init --sample todo-v0"]
-  build --> init["factory init in your repo"]
-  init --> plan["factory plan, approve, run"]
+  build --> next["dev-init --sample todo-v0, or factory init"]
+  next --> plan["factory plan, approve, run"]
 ```
 
 The diagram is the setup order. The to-do sample is a local look at the files. A draft pull request comes from a repo of yours that has a GitHub origin.
