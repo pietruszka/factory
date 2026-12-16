@@ -1,0 +1,49 @@
+---
+title: When things go wrong
+description: How to read a stop, choose resume or a new run, and answer the refusals you will actually see.
+---
+
+# When things go wrong
+
+Start with `factory status <ticket>`. It only reads. Under the table, a run that has a route prints a `Next:` line. Follow that line, with two exceptions on the lifecycle page: `interrupted` does not store its own next line, and `config_drift` tells you to run preflight again even though there is no `factory preflight` command.
+
+```mermaid
+flowchart TD
+  stop["A run that stopped"] --> status["factory status ticket"]
+  status --> final{"passed, refused, breach, or abandoned?"}
+  final -->|refused, breach, abandoned| fresh["factory run ticket"]
+  final -->|passed| merge["Review the draft pull request"]
+  final -->|no| resume["factory resume ticket"]
+  resume --> abandon["or factory abandon, then factory run"]
+```
+
+The diagram is the choice after a stop. `passed` is not a new run. The other three final statuses free the slot, so `factory run` plans again. Every other stop still holds the slot. Resume continues it. Abandon frees the slot and keeps the worktree.
+
+`factory kill <ticket>` is for a run that is still in a phase. It stops the recorded processes, moves the run to `killed`, and leaves the worktree. The next command is `factory resume <ticket>`. A run that has already stopped is not killed again. `factory abandon <ticket>` ends the open run as `abandoned`, keeps the worktree, and frees the slot. The next command is `factory run <ticket>`. `--reason` is `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. The default is `superseded`.
+
+| Status | What you do |
+| --- | --- |
+| `needs_human` | Read `report.md`. Resume when a check failed and you want the same run to continue. Revise when the plan is what must change. |
+| `budget` | `factory resume <ticket> --cap '+$2'` |
+| `timeout` | `factory resume <ticket> --minutes +15`. Without `--minutes` the command is refused. |
+| `cost_missing` | Fix the model CLI's usage report or the `rate_table` entry, then resume. |
+| `config_drift` | Fix the named key, or restore the lockfile or script. If the run is still `awaiting_approval`, run `factory run <ticket>` again. If the status is `config_drift`, abandon it, then `factory plan <ticket>`. |
+| `killed`, `interrupted` | `factory resume <ticket>` |
+| `refused`, `breach`, `abandoned` | Fix the cause, then `factory run <ticket>`. `breach` exits 3 and cannot be resumed. |
+| `cannot_reproduce` | Not set by flow A. There is no command for it today. |
+
+A refusal is exit 2 and the run often stays where it was.
+
+`approval_missing` means you have not approved this plan. The next step is `factory approve <ticket>`. `plan_changed_since_approval` means `plan.md` no longer matches the approval. Approve the current file. `run_active` means this ticket already has an open run that is not waiting for approval. The next command is `factory resume <ticket>`. `run_passed` means the draft pull request is already recorded. The message names the number. Do not start another run for that result.
+
+`ticket_changed` means the summary, description, acceptance criteria or status no longer match `ticket.json`. The message names the fields and says to re-plan. The run is still `awaiting_approval`, so it still holds the slot and `factory plan` is refused as `run_already_active`. Abandon first, then plan. Resume would build the old snapshot. It does not re-read the ticket.
+
+`revision_limit` means the two revises are used. The run is `needs_human` and nothing was revised. Read the plan you have, or abandon and start again. `inspect_port_busy` means the inspector port is taken. Nothing was written. Set `inspector.port` to `0`, or stop the other process. `plan_not_started` means resume was asked of a run still in `preflight`, `routing` or `planning`. Abandon it, then plan again.
+
+A ticket is refused, before any worktree, when the acceptance criteria are missing (that one is `needs_human`, not `refused`), when `risk_tiers` is empty, when the tier is T2, or when the flow is not A. E, F and H are recognised and refused as not available yet. B, C, D and G are refused as well. Node older than 22.13, or git older than 2.40, is refused before the command runs. `npm ci` asks for Node.js 22.18 because that is what `package.json` says.
+
+`factory clean` is not how you repair a live run. It deletes old worktrees and old prompts on a clock: a worktree more than seven days after the pull request merged, after an abandon, or after a breach or a refused run ended. A run that is still in a phase is left alone.
+
+Two limits are current, and they are not bugs to work around. Only flow A at T0 or T1 runs. Factory saves the prompt it sent and does not save the model's raw reply. `factory review`, `factory baseline` and `factory compare` are not commands.
+
+Details: [The factory command](/reference/cli), [factory resume](/reference/resume), [factory kill](/reference/kill), [factory clean](/reference/clean).

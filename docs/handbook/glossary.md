@@ -1,0 +1,38 @@
+---
+title: Glossary and FAQ
+description: The words an end user needs, and the short answers to the questions that come up on a first run.
+---
+
+# Glossary and FAQ
+
+These are the words the command uses. The same words appear in the requirements page, which also describes flows that are not built. The definitions here are the ones that match the command today.
+
+A **run** is one pass over a ticket, from the first check until `passed` or a stop. A **step** is one worker call inside that run. A finished step is not started again when the run continues. A **phase** is where a run sits while it is still going: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. A stop is a status that is not a phase and is not `passed`. `passed` means the draft pull request is open.
+
+A **flow** is the kind of work. A is a small story and the only flow that runs. E would be a bug, F a read-only review, H a small chore. A **tier** is how risky the paths look. T0 and T1 may proceed. T2 is refused. The lists are `risk_tiers` in the repo config.
+
+A **cap** is the dollar limit and the time limit on one run. Hitting either stops the run. A **worktree** is the git checkout the run edits, under the cache, from a pinned commit. Your own checkout stays as it was. A **run folder** is the folder under the factory home that holds the plan, the ticket snapshot, the prompts, the evidence and the report for one repo and ticket.
+
+**Write scope** is the set of worktree paths a role may change. A **breach** is a step that wrote outside that set. The stray edit is put back, the run stops, it cannot be resumed, and the process exits 3.
+
+A **gate** is one of your own commands: lint, typecheck, test, and build or e2e when you set them. A **verifier** is a code check after the gates, with no model: the diff stays inside the plan, and every acceptance criterion is covered. The **reviewer** is a read-only model that reads the plan and the diff after the verifiers. It may change nothing.
+
+The **sandbox** is the to-do sample that `factory dev-init --sample` unpacks under a throwaway home. It is not a work repo. It has no GitHub remote and no Jira project.
+
+## Can I run two tickets at once?
+
+One ticket has one open run. `passed`, `refused`, `breach` and `abandoned` are what free that slot. Two runs of different tickets can be active together when the paths they may touch do not overlap. A third active run is refused as `worktree_busy`. There is no queue. The same ticket in two different repos is allowed, because the slot is per repo and ticket.
+
+## Does factory touch my checkout?
+
+The edit happens in the worktree, which is a detached checkout under `~/.cache/factory/worktrees/<repo>/<ticket>/<run-id>/`. Your branches and working tree are left as they were. A linked worktree does leave git's bookkeeping under `.git/worktrees` until that worktree is removed. Factory writes no file into your working tree. The branch on the pull request, `factory/<ticket>-<run-id>`, is pushed when the draft opens. It is not created as a branch in your checkout.
+
+## Where is the plan?
+
+After a valid plan, `plan.md` is in the run folder: `~/.factory/runs/<repo>/<ticket>/plan.md`. The copy the planner wrote in the worktree is removed. The approval is a hash of the run-folder file, recorded in `plan.approved` and in the event log. `factory status <ticket>` names the run. `factory inspect` opens the same run and, on a plan step, shows the checks and whether the approval still matches.
+
+## Why was my ticket refused?
+
+A flow other than A is refused. E, F and H are recognised and refused as not available yet. B, C, D and G are refused as well. Tier T2 is refused, and so is a ticket that names no path, because an unmatched path is T2. Empty `risk_tiers` is refused and the next line tells you to run `factory init` from the checkout. Empty acceptance criteria are not a refusal: the run stops as `needs_human` and prints the questions to answer. A model id the CLI does not list, or Node or git that is too old, is refused before planning gets that far.
+
+Details: [End-to-end flow](/flow#glossary), [Run state](/reference/run-state).

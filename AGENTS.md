@@ -76,7 +76,7 @@ Match the diagram type to the concept: `flowchart` for data or control flow, `se
 ## Definition of done
 
 1. `npm run check`
-2. If CLI surface or behaviour changed, update the matching page under `docs/reference/` and keep overview “current state” honest ([docs/index.md](docs/index.md), [docs/architecture.md](docs/architecture.md)).
+2. If CLI surface or behaviour changed, update the matching page under `docs/reference/` and keep overview “current state” honest ([docs/index.md](docs/index.md), [docs/architecture.md](docs/architecture.md)). When that change is something an end user sees (a command, a status, a stop, a cap default or an inspector screen), update the Handbook page that describes it.
 
 ## Skills
 
