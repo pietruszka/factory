@@ -94,6 +94,7 @@ function cursorAgentArgs(request: StepRequest): string[] {
   return [
     '-p',
     '--trust',
+    ...(request.readOnly ? [] : ['--always-approve']),
     '--output-format',
     'json',
     ...(request.readOnly ? ['--mode', 'ask'] : []),

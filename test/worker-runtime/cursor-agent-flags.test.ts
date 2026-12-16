@@ -10,7 +10,8 @@ import { runtimeSandbox, stepRequest } from '../support/worker-runtime.js';
 
 afterEach(cleanupTempHomes);
 
-const AUTO_APPROVE_FLAGS = ['--always-approve', '--force', '--yolo'] as const;
+const WRITE_PROMPT = 'Do the step.';
+const WRITE_MODEL = 'model-a';
 
 /** Starts one Cursor agent step with a fake Spawner and returns the program arguments it was given. */
 async function argsOf(overrides: Partial<StepRequest>): Promise<readonly string[]> {
@@ -29,31 +30,47 @@ async function argsOf(overrides: Partial<StepRequest>): Promise<readonly string[
   return spawner.requests[0]?.args ?? [];
 }
 
-function expectNoAutoApprove(args: readonly string[]): void {
-  expect(args.length).toBeGreaterThan(0);
-  for (const flag of AUTO_APPROVE_FLAGS) {
-    expect(args).not.toContain(flag);
-  }
-}
+describe('Cursor agent auto-approves write roles only', () => {
+  test('a write role starts agent with --always-approve right after --trust', async () => {
+    const withoutResume = await argsOf({ readOnly: false, model: WRITE_MODEL, prompt: WRITE_PROMPT });
+    const withResume = await argsOf({
+      readOnly: false,
+      model: WRITE_MODEL,
+      prompt: WRITE_PROMPT,
+      resumeSessionId: 'ses_example_1',
+    });
 
-describe('Cursor agent does not auto-approve tool calls', () => {
-  test('a write role does not pass an auto-approve flag', async () => {
-    const withoutResume = await argsOf({ readOnly: false });
-    const withResume = await argsOf({ readOnly: false, resumeSessionId: 'ses_example_1' });
-
-    expectNoAutoApprove(withoutResume);
-    expectNoAutoApprove(withResume);
-    expect(withResume).toContain('ses_example_1');
+    expect(withoutResume).toEqual(['-p', '--trust', '--always-approve', '--output-format', 'json', '--model', 'model-a', 'Do the step.']);
+    expect(withResume).toEqual([
+      '-p',
+      '--trust',
+      '--always-approve',
+      '--output-format',
+      'json',
+      '--model',
+      'model-a',
+      '--resume',
+      'ses_example_1',
+      'Do the step.',
+    ]);
   });
 
-  test('a read-only role, including with a resume session id, does not pass an auto-approve flag', async () => {
-    const withoutResume = await argsOf({ readOnly: true, role: 'reviewer' });
-    const withResume = await argsOf({ readOnly: true, role: 'reviewer', resumeSessionId: 'ses_example_2' });
+  test('a read-only reviewer start does not contain --always-approve', async () => {
+    const withoutResume = await argsOf({ readOnly: true, role: 'reviewer', model: WRITE_MODEL, prompt: WRITE_PROMPT });
+    const withResume = await argsOf({
+      readOnly: true,
+      role: 'reviewer',
+      model: WRITE_MODEL,
+      prompt: WRITE_PROMPT,
+      resumeSessionId: 'ses_example_1',
+    });
 
-    expectNoAutoApprove(withoutResume);
-    expectNoAutoApprove(withResume);
-    expect(withoutResume).toContain('--mode');
-    expect(withoutResume).toContain('ask');
-    expect(withResume).toContain('ses_example_2');
+    for (const args of [withoutResume, withResume]) {
+      expect(args).not.toContain('--always-approve');
+      expect(args).not.toContain('--force');
+      expect(args).not.toContain('--yolo');
+      expect(args).toContain('--mode');
+      expect(args).toContain('ask');
+    }
   });
 });
