@@ -175,6 +175,13 @@ export const outputsCount = style({
   fontWeight: 600,
 });
 
+export const outputsFile = style({
+  minWidth: 0,
+  overflowWrap: 'anywhere',
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
 export const outputsMeta = style({
   margin: 0,
   color: vars.color.text2,

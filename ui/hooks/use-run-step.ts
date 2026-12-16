@@ -45,6 +45,17 @@ const stepSchema = z.object({
       fix_step: z.string().nullable(),
       fix_attempt: z.number().nullable(),
     }).nullable().default(null),
+    builder_outputs: z.object({
+      changes: z.array(z.object({
+        path: z.string().min(1),
+        kind: z.enum(['added', 'modified', 'deleted']),
+      })),
+      run_total: z.object({
+        files: z.number().int().nonnegative(),
+        added: z.number().int().nonnegative(),
+        removed: z.number().int().nonnegative(),
+      }).nullable(),
+    }).nullable().default(null),
     outputs: z.object({
       state: z.enum(['running', 'stopped', 'no_changes']).nullable(),
       run_status: z.string().nullable(),
