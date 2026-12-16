@@ -319,6 +319,11 @@ describe('factory run review', () => {
     expect(payloads(state, 'run_stop')).toEqual([]);
     expect(stepIds(requests)).toEqual(['build', 'review-1']);
     expect(existsSync(join(state.runFolder, 'report.md'))).toBe(true);
+    expect(state.rows("SELECT step, attempt, payload_json FROM events WHERE type = 'review'")).toEqual([{
+      step: 'review-1',
+      attempt: 1,
+      payload_json: '{"verdict":"approve","outcome":"approve","problems":[],"findings":[]}',
+    }]);
   });
 
   test('an approve with a blocking finding is overridden and the report names it', async () => {
@@ -336,6 +341,7 @@ describe('factory run review', () => {
     expect(payloadStrings(state, 'review')).toEqual([
       '{"verdict":"approve","outcome":"changes_requested","problems":["approve with a blocking finding","approve with ac-2 unmet"],"findings":[{"severity":"blocking","file":"src/app.ts","line":1,"text":"The heading is wrong"}]}',
     ]);
+    expect(state.rows("SELECT step, attempt FROM events WHERE type = 'review'")).toEqual([{ step: 'review-1', attempt: 1 }]);
     expect(reviewMd(state)).toBe(
       '# Review\n\nVerdict: approve\nOutcome: changes_requested\n\n## Overridden\n\nOverridden: approve with a blocking finding\nOverridden: approve with ac-2 unmet\n\n## Criteria\n\n- ac-1: met\n- ac-2: unmet\n\n## Findings\n\n- [blocking] src/app.ts:1 The heading is wrong\n',
     );
