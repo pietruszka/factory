@@ -1,5 +1,7 @@
 import { join } from 'node:path';
 
+import { z } from 'zod';
+
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
@@ -239,13 +241,47 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     });
   }
 
+  function attemptOf(stepId: string): number {
+    const raw = run.context.reader.query(
+      'SELECT MAX(attempt) AS n FROM steps WHERE run_id = ? AND step = ?',
+      run.runId,
+      stepId,
+    )[0]?.n;
+    const asNumber = z.number().safeParse(raw);
+    const asBig = z.bigint().safeParse(raw);
+    const n = asNumber.success ? asNumber.data : asBig.success ? Number(asBig.data) : Number.NaN;
+    if (!Number.isInteger(n) || n < 1) {
+      throw internal({
+        code: 'internal_error',
+        message: `The review step ${stepId} for ${run.ticket} has no attempt.`,
+        where: stepId,
+        next,
+      });
+    }
+    return n;
+  }
+
   /** The verdict is stored as an event, a row per plan criterion, and `review.md`. */
-  function record(verdict: ReviewVerdict, check: ReviewCheck): void {
+  function record(stepId: string, verdict: ReviewVerdict, check: ReviewCheck): void {
     const { id } = run.context.log.appendEvent({
       run_id: run.runId,
       type: 'review',
+      step: stepId,
+      attempt: attemptOf(stepId),
       status: check.outcome === 'approve' ? 'ok' : 'failed',
-      payload: { verdict: verdict.verdict, outcome: check.outcome, problems: [...check.problems] },
+      payload: {
+        verdict: verdict.verdict,
+        outcome: check.outcome,
+        problems: [...check.problems],
+        findings: verdict.findings.map((finding) => {
+          if (finding.file !== undefined && finding.line !== undefined) {
+            return { severity: finding.severity, file: finding.file, line: finding.line, text: finding.text };
+          }
+          if (finding.file !== undefined) return { severity: finding.severity, file: finding.file, text: finding.text };
+          if (finding.line !== undefined) return { severity: finding.severity, line: finding.line, text: finding.text };
+          return { severity: finding.severity, text: finding.text };
+        }),
+      },
     });
     if (input.plan.checks.length > 0) {
       run.context.log.appendCheckRows(
@@ -312,7 +348,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       });
     }
     const check = checkReview(verdict, input.plan.checks);
-    record(verdict, check);
+    record(stepId, verdict, check);
     if (check.outcome === 'approve') return undefined;
     return { prompt: fixPrompt(verdict, check), detail: detailOf(verdict, check), where: stepId };
   }

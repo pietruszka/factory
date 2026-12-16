@@ -235,6 +235,18 @@ export const costFigure = style({
   lineHeight: 1.1,
 });
 
+export const severity = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '22px',
+  padding: '0 8px',
+  borderRadius: vars.radius.badge,
+  selectors: {
+    '&[data-severity="blocking"]': { color: vars.color.err, background: vars.color.errSoft },
+    '&[data-severity="minor"]': { color: vars.color.muted, background: vars.color.panel2 },
+  },
+});
+
 export const pill = style({
   display: 'inline-flex',
   alignItems: 'center',

@@ -37,7 +37,7 @@ const OPENED =
   'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123-run-1: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
 const REVIEW_STEPS = ['review-1', 'review-2', 'review-3'];
 const FIX_PROMPT = 'src/app.ts:1 [blocking] The heading is wrong\nFix the review findings. Change only allowed paths. Do not edit a frozen test.';
-const APPROVE_REVIEW = '{"verdict":"approve","outcome":"approve","problems":[]}';
+const APPROVE_REVIEW = '{"verdict":"approve","outcome":"approve","problems":[],"findings":[]}';
 const PROMPT_LINES = [
   'Allowed paths: src/todos.ts, src/app.ts, src/new-file.ts, src/wide.txt.',
   'Denied paths: none.',

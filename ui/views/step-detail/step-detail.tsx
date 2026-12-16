@@ -40,7 +40,7 @@ export function StepDetail() {
       <div className={layout}>
         <div className={main}>
           <StepHeader run={run} row={row} step={named} attempt={resolved} />
-          <StepMain files={files} step={named} attempt={resolved} startedAt={row.started_at} />
+          <StepMain files={files} step={named} attempt={resolved} startedAt={row.started_at} runId={runId} />
         </div>
         <StepRail run={run} row={row} step={named} />
       </div>

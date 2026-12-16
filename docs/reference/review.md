@@ -29,7 +29,7 @@ A criterion in the reply that the plan does not have is ignored.
 
 `review.md` in the run folder is rewritten each round (mode 0600). It holds the verdict the model returned, the outcome after the check, each overridden problem, a status per criterion, and the findings.
 
-One `review` event per round stores `verdict`, `outcome` and `problems`, in that order. One check row per plan criterion has gate `review` and item `ac-<n>`. See [Event log](/reference/event-log).
+One `review` event per round stores `verdict`, `outcome`, `problems` and `findings`, in that order, and also stores `step` (`review-<n>`) and `attempt`. An older row omits `findings` and leaves both columns null. `review.md` is still overwritten each round. The inspector does not read `review.md`. Findings on the Outputs card come from the event. A review event with no `findings` key shows `findings not recorded`. One check row per plan criterion has gate `review` and item `ac-<n>`. See [Event log](/reference/event-log).
 
 ## Changes requested
 
