@@ -5,7 +5,7 @@ import type { SQLOutputValue } from 'node:sqlite';
 import { z } from 'zod';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload } from '../event-log/payloads.js';
+import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import { isPhase } from '../event-log/schema.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { acCheckText, validatePlan, type AcCheck } from '../plan/contract.js';
@@ -67,6 +67,26 @@ interface StepOutputs {
   pending: string[];
 }
 
+interface ReviewFindingJson {
+  severity: 'blocking' | 'minor';
+  text: string;
+  file: string | null;
+  line: number | null;
+}
+
+interface ReviewCriterionJson {
+  ac: number;
+  status: 'met' | 'unmet' | 'missing';
+}
+
+interface ReviewOutputs {
+  outcome: 'approve' | 'changes_requested' | null;
+  findings: ReviewFindingJson[] | null;
+  criteria: ReviewCriterionJson[];
+  fix_step: string | null;
+  fix_attempt: number | null;
+}
+
 interface StepFiles {
   prompt: string | null;
   diff: string | null;
@@ -74,6 +94,7 @@ interface StepFiles {
   review: string[];
   gaps: string[];
   plan_outputs: PlanOutputs | null;
+  review_outputs: ReviewOutputs | null;
   outputs: StepOutputs;
 }
 
@@ -421,6 +442,149 @@ function outputsOf(reader: EventLogReadOnly, runId: string, step: string, attemp
   return EMPTY_OUTPUTS;
 }
 
+interface ParsedReview {
+  id: number;
+  step: string | null;
+  attempt: number | null;
+  payload: EventPayload<'review'>;
+}
+
+interface ReviewEventScan {
+  parsed: ParsedReview[];
+  highestId: number | null;
+}
+
+interface FixStep {
+  fix_step: string | null;
+  fix_attempt: number | null;
+}
+
+function rowOk(value: SQLOutputValue | undefined): boolean {
+  const parsed = z.number().safeParse(value);
+  if (parsed.success) return parsed.data === 1;
+  const big = z.bigint().safeParse(value);
+  return big.success && big.data === 1n;
+}
+
+function findingsFromReviewMd(text: string): ReviewFindingJson[] | undefined {
+  const lines = text.split('\n');
+  const start = lines.indexOf('## Findings');
+  if (start === -1) return undefined;
+  const findings: ReviewFindingJson[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.startsWith('## ')) break;
+    const match = /^- \[(blocking|minor)\] (.+)$/.exec(line);
+    if (match === null || (match[1] !== 'blocking' && match[1] !== 'minor') || match[2] === undefined) continue;
+    const located = /^(.+):(\d+) (.+)$/.exec(match[2]);
+    const lineNo = located === null ? Number.NaN : Number(located[2]);
+    if (located !== null && located[1] !== undefined && located[3] !== undefined && Number.isInteger(lineNo) && lineNo >= 1) {
+      findings.push({ severity: match[1], text: located[3], file: located[1], line: lineNo });
+    } else {
+      findings.push({ severity: match[1], text: match[2], file: null, line: null });
+    }
+  }
+  return findings;
+}
+
+function reviewEvents(reader: EventLogReadOnly, runId: string): ReviewEventScan {
+  const parsed: ParsedReview[] = [];
+  let highestId: number | null = null;
+  for (const row of reader.query(
+    `SELECT id, step, attempt, payload_json FROM events WHERE run_id = ? AND type = 'review' ORDER BY id`,
+    runId,
+  )) {
+    const id = numberCell(row.id);
+    if (id === null) continue;
+    highestId = id;
+    try {
+      parsed.push({
+        id,
+        step: textCell(row.step),
+        attempt: numberCell(row.attempt),
+        payload: readPayload(row, 'review'),
+      });
+    } catch {
+      // A review row that does not parse is skipped. It still counts as the latest id.
+    }
+  }
+  return { parsed, highestId };
+}
+
+function matchReview(parsed: readonly ParsedReview[], step: string, attempt: number): ParsedReview | undefined {
+  const exact = parsed.filter((row) => row.step === step && row.attempt === attempt).at(-1);
+  if (exact !== undefined) return exact;
+  const loose = parsed.filter((row) => row.step === step && row.attempt === null).at(-1);
+  if (loose !== undefined) return loose;
+  if (parsed.some((row) => row.step === step)) return undefined;
+  const slots = ['review-1', 'review-2', 'review-3'].filter((slot) => !parsed.some((row) => row.step === slot));
+  const index = slots.indexOf(step);
+  if (index < 0) return undefined;
+  return parsed.filter((row) => row.step === null)[index];
+}
+
+function findingsOf(matched: ParsedReview, highestId: number | null, folder: string | undefined): ReviewFindingJson[] | null {
+  const stored = matched.payload.findings;
+  if (stored !== undefined) {
+    return stored.map((finding) => ({
+      severity: finding.severity,
+      text: finding.text,
+      file: finding.file ?? null,
+      line: finding.line ?? null,
+    }));
+  }
+  if (matched.id !== highestId || folder === undefined) return null;
+  const text = readText(join(folder, 'review.md'));
+  if (text === undefined) return null;
+  return findingsFromReviewMd(text) ?? null;
+}
+
+function criteriaOf(reader: EventLogReadOnly, eventId: number): ReviewCriterionJson[] {
+  return reader.query(
+    `SELECT item, ok, note FROM check_rows WHERE event_id = ? AND gate = 'review' ORDER BY id`,
+    eventId,
+  ).flatMap((row) => {
+    const item = z.string().safeParse(row.item);
+    const ac = item.success ? /^ac-(\d+)$/.exec(item.data) : null;
+    const number = ac === null || ac[1] === undefined ? Number.NaN : Number(ac[1]);
+    if (!Number.isInteger(number)) return [];
+    const note = z.string().safeParse(row.note);
+    const status = rowOk(row.ok) ? 'met' : note.success && note.data === 'missing' ? 'missing' : 'unmet';
+    return [{ ac: number, status }];
+  });
+}
+
+function fixOf(reader: EventLogReadOnly, runId: string, step: string): FixStep {
+  const round = /^review-([1-9]\d*)$/.exec(step);
+  if (round === null || round[1] === undefined) return { fix_step: null, fix_attempt: null };
+  const fixStep = `review-fix-${round[1]}`;
+  const attempt = numberCell(reader.query(
+    'SELECT MAX(attempt) AS n FROM steps WHERE run_id = ? AND step = ?',
+    runId,
+    fixStep,
+  )[0]?.n);
+  if (attempt === null || !Number.isInteger(attempt) || attempt < 1) return { fix_step: null, fix_attempt: null };
+  return { fix_step: fixStep, fix_attempt: attempt };
+}
+
+function reviewOutputs(input: {
+  reader: EventLogReadOnly;
+  runId: string;
+  step: string;
+  attempt: number;
+  folder: string | undefined;
+}): ReviewOutputs {
+  const fix = fixOf(input.reader, input.runId, input.step);
+  const { parsed, highestId } = reviewEvents(input.reader, input.runId);
+  const matched = matchReview(parsed, input.step, input.attempt);
+  if (matched === undefined) return { outcome: null, findings: null, criteria: [], ...fix };
+  return {
+    outcome: matched.payload.outcome,
+    findings: findingsOf(matched, highestId, input.folder),
+    criteria: criteriaOf(input.reader, matched.id),
+    ...fix,
+  };
+}
+
 /** The prompt, diff line, plan slice and review problems for one step attempt. Reads only. */
 export function readStep(options: {
   reader: EventLogReadOnly;
@@ -468,6 +632,7 @@ export function readStep(options: {
       review: reviewOf(reader, runId),
       gaps,
       plan_outputs: step === 'plan' ? planOutputs({ reader, runId, folder, ticket, slice }) : null,
+      review_outputs: REVIEW.test(step) ? reviewOutputs({ reader, runId, step, attempt: attemptNumber, folder }) : null,
       outputs: outputsOf(reader, runId, step, attemptNumber, textCell(row.status)),
     },
   };

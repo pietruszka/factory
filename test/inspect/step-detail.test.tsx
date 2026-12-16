@@ -1109,3 +1109,235 @@ test('a done build with changes still shows the diff when the run stopped as bud
   expect(await see('step-detail.diff')).toBe(GIT);
   absent('step-detail.outputs.stopped', 'step-detail.outputs.no-changes');
 });
+
+const FRAME = [
+  { severity: 'blocking' as const, file: 'src/list.ts', line: 42, text: 'The confirmation dialog does not close when Escape is pressed.' },
+  { severity: 'blocking' as const, file: 'src/routes/todos.tsx', line: 118, text: 'Deleting an item leaves its row in the list until reload.' },
+  { severity: 'minor' as const, file: 'src/hooks/useFilter.ts', line: 18, text: 'The filter param is read twice per render.' },
+];
+
+interface FindingSeed {
+  severity: 'blocking' | 'minor';
+  text: string;
+  file?: string;
+  line?: number;
+}
+
+interface ReviewEventSeed {
+  outcome: 'approve' | 'changes_requested';
+  verdict?: 'approve' | 'changes_requested';
+  problems?: string[];
+  findings?: FindingSeed[];
+  step: string | null;
+  attempt: number | null;
+  checks?: Array<{ item: string; ok: boolean; note?: string }>;
+}
+
+function reviewPayload(event: ReviewEventSeed): string {
+  const body: {
+    verdict: 'approve' | 'changes_requested';
+    outcome: 'approve' | 'changes_requested';
+    problems: string[];
+    findings?: FindingSeed[];
+  } = {
+    verdict: event.verdict ?? event.outcome,
+    outcome: event.outcome,
+    problems: event.problems ?? [],
+  };
+  if (event.findings !== undefined) body.findings = event.findings;
+  return JSON.stringify(body);
+}
+
+interface ReviewOutputsBody {
+  outcome: string | null;
+  findings: Array<{ severity: string; text: string; file: string | null; line: number | null }> | null;
+  criteria: Array<{ ac: number; status: string }>;
+  fix_step: string | null;
+  fix_attempt: number | null;
+}
+
+function reviewOutputsOf(body: unknown): ReviewOutputsBody | null {
+  return (body as { step: { review_outputs: ReviewOutputsBody | null } }).step.review_outputs;
+}
+
+async function openReview(options: {
+  events: ReviewEventSeed[];
+  steps?: Array<{ step: string; attempt: number }>;
+  files?: Readonly<Record<string, string>>;
+  plan?: boolean;
+}): Promise<number> {
+  const sb = home();
+  createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
+  for (const [name, body] of Object.entries(options.files ?? {})) writeRunFile(sb, name, body);
+  if (options.plan === true) {
+    writeRunFile(sb, 'plan.md', PLAN);
+    writeRunFile(sb, 'context/pack.json', packBody(true));
+  }
+  const log = openLog(sb);
+  insertRun(log);
+  const named = new Map<string, number>();
+  named.set('build', 1);
+  for (const event of options.events) {
+    if (event.step !== null) named.set(event.step, event.attempt ?? 1);
+  }
+  for (const extra of options.steps ?? []) named.set(extra.step, extra.attempt);
+  if (options.plan === true) named.set('plan', 1);
+  for (const [step, attempt] of named) {
+    const role = step === 'plan' ? 'planner' : step.startsWith('review-') && !step.startsWith('review-fix-') ? 'reviewer' : 'builder';
+    log.upsertStep({
+      run_id: RUN,
+      step,
+      attempt,
+      role,
+      status: 'done',
+      started_at: START,
+      ended_at: '2026-12-01T11:19:00.000Z',
+    });
+  }
+  log.close();
+  // The events table refuses UPDATE, so the fixture inserts the stored review row.
+  const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+  const db = new DatabaseSync(sb.dbPath);
+  const insertEvent = db.prepare(
+    'INSERT INTO events (run_id, step, attempt, type, started_at, status, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  );
+  const insertCheck = db.prepare(
+    'INSERT INTO check_rows (event_id, gate, item, ok, note) VALUES (?, ?, ?, ?, ?)',
+  );
+  options.events.forEach((event, index) => {
+    const inserted = insertEvent.run(
+      RUN,
+      event.step,
+      event.attempt,
+      'review',
+      `2026-12-01T11:2${index}:00.000Z`,
+      event.outcome === 'approve' ? 'ok' : 'failed',
+      reviewPayload(event),
+    );
+    for (const check of event.checks ?? []) {
+      insertCheck.run(Number(inserted.lastInsertRowid), 'review', check.item, check.ok ? 1 : 0, check.note ?? null);
+    }
+  });
+  db.close();
+  return start(createFakeProcessTable());
+}
+
+const CHANGES: ReviewEventSeed = {
+  outcome: 'changes_requested',
+  step: 'review-1',
+  attempt: 1,
+  findings: FRAME,
+};
+
+test('a changes_requested review shows the outcome, the count and three severities', async () => {
+  const port = await openReview({ events: [CHANGES] });
+  const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
+  expect(outputs?.outcome).toBe('changes_requested');
+  expect(outputs?.findings).toHaveLength(3);
+  expect(outputs?.findings?.[0]).toEqual({
+    severity: 'blocking',
+    text: 'The confirmation dialog does not close when Escape is pressed.',
+    file: 'src/list.ts',
+    line: 42,
+  });
+});
+
+test('review-1 shows only its own findings when review-2 differs', async () => {
+  const port = await openReview({
+    events: [
+      CHANGES,
+      {
+        outcome: 'changes_requested',
+        step: 'review-2',
+        attempt: 1,
+        findings: [{ severity: 'minor', file: 'src/app.ts', line: 4, text: 'The second review found something else.' }],
+      },
+    ],
+  });
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`))?.findings).toHaveLength(3);
+  const second = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-2/1`));
+  expect(second?.findings).toHaveLength(1);
+  expect(second?.findings?.[0]?.text).toBe('The second review found something else.');
+});
+
+test('review-1 links FIX STEP to review-fix-1', async () => {
+  const port = await openReview({ events: [CHANGES], steps: [{ step: 'review-fix-1', attempt: 1 }] });
+  const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
+  expect(outputs?.fix_step).toBe('review-fix-1');
+  expect(outputs?.fix_attempt).toBe(1);
+});
+
+test('an approve review shows approved, findings none and fix step none', async () => {
+  const port = await openReview({
+    events: [{ outcome: 'approve', step: 'review-1', attempt: 1, findings: [] }],
+  });
+  const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
+  expect(outputs?.outcome).toBe('approve');
+  expect(outputs?.findings).toEqual([]);
+  expect(outputs?.fix_step).toBeNull();
+  expect(outputs?.fix_attempt).toBeNull();
+});
+
+test('a legacy review event with no step matches review-1 and says findings not recorded', async () => {
+  const port = await openReview({
+    events: [{ outcome: 'changes_requested', step: null, attempt: null }],
+    steps: [{ step: 'review-1', attempt: 1 }, { step: 'review-2', attempt: 1 }],
+  });
+  const first = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
+  expect(first?.outcome).toBe('changes_requested');
+  expect(first?.findings).toBeNull();
+  const second = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-2/1`));
+  expect(second?.outcome).toBeNull();
+  expect(second?.findings).toBeNull();
+});
+
+test('the latest round falls back to review.md when the event has no findings', async () => {
+  const port = await openReview({
+    events: [{ outcome: 'changes_requested', step: 'review-1', attempt: 1 }],
+    files: { 'review.md': '# Review\n\n## Findings\n\n- [blocking] src/list.ts:42 Dialog stays open\n' },
+  });
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`))?.findings).toEqual([
+    { severity: 'blocking', text: 'Dialog stays open', file: 'src/list.ts', line: 42 },
+  ]);
+});
+
+test('an earlier review does not use review.md from a later round', async () => {
+  const port = await openReview({
+    events: [
+      { outcome: 'changes_requested', step: 'review-1', attempt: 1 },
+      { outcome: 'changes_requested', step: 'review-2', attempt: 1 },
+    ],
+    files: { 'review.md': '# Review\n\n## Findings\n\n- [blocking] src/list.ts:42 Dialog stays open\n' },
+  });
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`))?.findings).toBeNull();
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-2/1`))?.findings).toEqual([
+    { severity: 'blocking', text: 'Dialog stays open', file: 'src/list.ts', line: 42 },
+  ]);
+});
+
+test('a review page shows the met and unmet criterion rows', async () => {
+  const port = await openReview({
+    events: [{
+      outcome: 'changes_requested',
+      step: 'review-1',
+      attempt: 1,
+      findings: FRAME,
+      checks: [
+        { item: 'ac-1', ok: true },
+        { item: 'ac-2', ok: false, note: 'unmet' },
+      ],
+    }],
+  });
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`))?.criteria).toEqual([
+    { ac: 1, status: 'met' },
+    { ac: 2, status: 'unmet' },
+  ]);
+});
+
+test('a plan step and a build step do not show the review outcome', async () => {
+  const port = await openReview({ events: [CHANGES], plan: true, files: DIFF_FILE });
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/plan/1`))).toBeNull();
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`))).toBeNull();
+  const review = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
+  expect(review?.outcome).toBe('changes_requested');
+});
