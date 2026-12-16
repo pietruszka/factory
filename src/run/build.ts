@@ -16,7 +16,7 @@ import { testFile, validatePlan, type AcCheck, type PlanCriterion } from '../pla
 import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
-import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
+import { isStepDone, refusalSuffix, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES } from '../run-state/transition.js';
 import { stop, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
@@ -85,7 +85,7 @@ function buildStopped(run: Run, outcome: RunStepsOutcome): never {
       : '';
   throw new FactoryError({
     code: outcome.status === 'breach' ? 'build_breach' : 'build_stopped',
-    message: `The build step for ${ticket} stopped as ${outcome.status}.${detail}`,
+    message: `The build step for ${ticket} stopped as ${outcome.status}.${detail}${refusalSuffix(run.context.reader, run.runId)}`,
     where: 'build',
     next: `Check the run with \`factory status ${ticket}\`.`,
     nextCommand: `factory status ${ticket}`,
@@ -246,7 +246,7 @@ async function rerunWriteTests(run: Run, input: RunBuildInput, loaded: LoadedPla
   if (outcome.status !== 'building') {
     throw new FactoryError({
       code: outcome.status === 'breach' ? 'tests_breach' : 'tests_stopped',
-      message: `The write_tests step for ${run.ticket} stopped as ${outcome.status}.`,
+      message: `The write_tests step for ${run.ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
       where: 'write_tests',
       next: `Check the run with \`factory status ${run.ticket}\`.`,
       nextCommand: `factory status ${run.ticket}`,

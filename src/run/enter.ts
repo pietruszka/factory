@@ -25,6 +25,7 @@ import { assertTicketUnchanged, changedTicketFields, intakeTicket, readTicketSna
 import { openRunFolder } from '../run-folder/folder.js';
 import { assertApprovalCurrent } from '../run-state/approval.js';
 import { runPlan } from '../run-state/plan.js';
+import { refusalSuffix } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
 import { stop, type Run } from '../session/run.js';
 import { openSession, type Session } from '../session/session.js';
@@ -202,7 +203,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
   if (outcome.status !== 'awaiting_approval') {
     throw new FactoryError({
       code: outcome.status === 'breach' ? 'plan_breach' : 'plan_stopped',
-      message: `The plan step for ${ticket} stopped as ${outcome.status}.`,
+      message: `The plan step for ${ticket} stopped as ${outcome.status}.${refusalSuffix(reader, runId)}`,
       where: 'plan',
       next: `Check the run with \`factory status ${ticket}\`.`,
       nextCommand: `factory status ${ticket}`,

@@ -14,7 +14,7 @@ import type { CodeHost } from '../ports/code-host.js';
 import { checkReview, parseReviewVerdict, type ReviewCheck, type ReviewVerdict } from '../review/verdict.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { isStepDone, refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { requireWorktree } from '../worktree/handle.js';
@@ -336,7 +336,12 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     });
     if (outcome.status !== 'reviewing') {
       const breach = outcome.status === 'breach';
-      stopped(breach ? 'review_breach' : 'review_stopped', `The review step for ${run.ticket} stopped as ${outcome.status}.`, stepId, breach);
+      stopped(
+        breach ? 'review_breach' : 'review_stopped',
+        `The review step for ${run.ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
+        stepId,
+        breach,
+      );
     }
     const verdict = stored[0];
     if (verdict === undefined) {
@@ -379,7 +384,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       const breach = outcome.status === 'breach';
       stopped(
         breach ? 'review_fix_breach' : 'review_fix_stopped',
-        `The review fix step for ${run.ticket} stopped as ${outcome.status}.`,
+        `The review fix step for ${run.ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
         step.stepId,
         breach,
       );

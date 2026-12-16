@@ -1,4 +1,5 @@
 import { isJsonRecord, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
+import { permissionRefusal } from './permission-refusal.js';
 import { createCliRuntime } from '../worker-runtime/cli-runtime.js';
 import type { AdapterRuntimeOptions, StepRequest, WorkerRuntime } from '../worker-runtime/types.js';
 import {
@@ -71,6 +72,11 @@ export function parseCursorAgentStepResult(input: JsonValue, modelId?: string): 
     if (status === 'ok') {
       status = 'malformed';
     }
+  }
+
+  const refusal = permissionRefusal(raw.stdout, raw.stderr);
+  if (refusal !== undefined && !text.includes(refusal)) {
+    text = `${text}\n${refusal}`.trim();
   }
 
   return finalizeStepResult(

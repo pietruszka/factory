@@ -10,6 +10,7 @@ import { jsonText } from '../platform/json.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { voidApproval } from '../run-state/approval.js';
 import { runPlan } from '../run-state/plan.js';
+import { refusalSuffix } from '../run-state/step-runner.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { withTicketRun } from './approve.js';
@@ -128,7 +129,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
     if (outcome.status !== 'awaiting_approval') {
       throw new FactoryError({
         code: outcome.status === 'breach' ? 'plan_breach' : 'plan_stopped',
-        message: `The plan step for ${ticket} stopped as ${outcome.status}.`,
+        message: `The plan step for ${ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, runId)}`,
         where: 'plan',
         next: `Check the run with \`factory status ${ticket}\`.`,
         nextCommand: `factory status ${ticket}`,
