@@ -38,7 +38,7 @@ Now-versus-suggested sketches for runs that make the timeline unreadable. They a
 
 | File | What it shows |
 | --- | --- |
-| `edge-cases/sketch-BL-1.png` | A 1m 48s timeout. The start label should match the end, and the end of the axis can say `timeout`. |
+| `edge-cases/sketch-FE-123.png` | A 1m 48s timeout. The start label should match the end, and the end of the axis can say `timeout`. |
 | `edge-cases/sketch-FAC-45.png` | A 16ms routing refusal. The route marker belongs on the left of a 0–1s axis, and the label says `· refused`. |
 | `edge-cases/sketch-FAC-66.png` | A 24s plan whose `ended_at` is days later. The axis stops at the last event and the tail is a hatched strip. |
 
