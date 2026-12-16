@@ -39,7 +39,7 @@ interface RunningStep {
 | `durationMs` | `Deps.now()` at exit minus `Deps.now()` at start |
 | `processes` | `{ pid, command }` of each child the step started |
 
-This is not the L2 parser type in `src/adapters/step-result.ts`. `toRuntimeStepResult(parsed, { durationMs, processes })` maps the parser result into it: its `status` becomes `exitReason`, its `text` becomes `rawText`. The parsers `parseCursorAgentStepResult` and `parseOpenCodeStepResult` are unchanged.
+This is not the L2 parser type in `src/adapters/step-result.ts`. `toRuntimeStepResult(parsed, { durationMs, processes })` maps the parser result into it: its `status` becomes `exitReason`, its `text` becomes `rawText`. `parseOpenCodeStepResult` is unchanged. `parseCursorAgentStepResult` appends a permission-refusal line from stdout or stderr onto that text when the line is not already in it.
 
 ## Adapters start the CLI through Spawner
 
@@ -47,10 +47,10 @@ This is not the L2 parser type in `src/adapters/step-result.ts`. `toRuntimeStepR
 
 | | Cursor agent | OpenCode |
 | --- | --- | --- |
-| Command | `agent -p --trust --output-format json [--mode ask] --model <model> [--resume <id>] <prompt>` | `opencode run --format json [--agent plan] --model <model> [--session <id>] <prompt>` |
+| Command | `agent -p --trust [--always-approve] --output-format json [--mode ask] --model <model> [--resume <id>] <prompt>` | `opencode run --format json [--agent plan] --model <model> [--session <id>] <prompt>` |
 | `readOnly` | `--mode ask` | `--agent plan` |
 
-The bracketed parts appear only for a read-only role or a resume session id.
+`--always-approve` is only for a write role, and it sits immediately after `--trust`. `--mode ask` is only for a read-only role. `--resume` is only when there is a session id. The OpenCode brackets are the read-only agent and a resume session id.
 
 ### cwd and PWD
 
@@ -62,9 +62,33 @@ Adapters get the worktree path. They do not create worktrees or choose between `
 
 OpenCode 2.x `--auto` auto-approves permissions. No OpenCode start passes it, for a write or a read-only role, with or without a resume session id. Tests check the program arguments.
 
-### Cursor agent does not auto-approve
+### Cursor agent auto-approves write roles
 
-No Cursor agent start passes `--always-approve`, `--force`, or `--yolo`, for a write or a read-only role, with or without a resume session id. `--mode ask` is the read-only switch. Tests check the program arguments.
+A write role passes `--always-approve` immediately after `--trust`. A read-only role (reviewer, verifiers) keeps `--mode ask` and never passes `--always-approve`, `--force`, or `--yolo`. Write scope still snapshots the worktree and restores every path outside the step's scope. `--always-approve` also approves shell commands. Write scope does not undo a shell command's effects outside the worktree.
+
+### Refused tool calls
+
+`permissionRefusal` reads the stdout and stderr factory already captured. The first line containing `permission required:` or `No one can approve this action in a non-interactive session` is a refusal. The step runner writes one `step_refusal` event for that step and attempt, with `tool`, `path`, and `reason`. A tool or path that is not in the line is null. When the step stops, the command message gains `The agent refused`. If neither stream has the line, nothing is recorded. The agent CLI's session store is not read.
+
+```mermaid
+flowchart TB
+  S["step-runner startAttempt"] --> G["write-scope guard: snapshot worktree"]
+  G --> A["cursor-agent.ts cursorAgentArgs"]
+  A -->|"write role"| W["agent -p --trust --always-approve --output-format json --model M prompt"]
+  A -->|"readOnly"| R["agent -p --trust --output-format json --mode ask --model M prompt"]
+  W --> P["parseCursorAgentStepResult: stdout + stderr"]
+  R --> P
+  P --> D{"stderr or result has a permission refusal?"}
+  D -->|"yes"| E["step_refusal event: step, attempt, tool, reason"]
+  D -->|"no"| C["checkpoint step as today"]
+  E --> C
+  C --> K["write-scope guard: restore out-of-scope paths, log write_scope"]
+  K --> N{"step stopped?"}
+  N -->|"yes, refusal found"| M["message adds: agent refused Write plan.md: reason"]
+  N -->|"no"| OK["continue pipeline"]
+```
+
+The diagram shows where `--always-approve` is added, only for a write role, and where a refusal is taken from the output factory already captured.
 
 ### Timeout and kill
 

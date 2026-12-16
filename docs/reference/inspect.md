@@ -15,7 +15,7 @@ The server is [Express](https://expressjs.com/) `^5.3.0`, locked at 5.3.0. There
 
 The config schema still accepts any non-empty host. At startup any host other than the string `127.0.0.1` is refused as `inspect_host_refused` (exit 2) before the socket is created. The message names that host. The process never binds another interface (ADR-010).
 
-Port `0` asks the operating system for a free port. The printed URL is `http://127.0.0.1:<port>` with that port. A port that is already taken is `inspect_port_busy` (exit 2) and nothing is written. `--json` is the usual envelope; `data` is `{ "host": "127.0.0.1", "port": <bound> }`. The process still serves.
+Port `0` asks the operating system for a free port. The printed URL is `http://127.0.0.1:<port>` with that port. A port that is already taken is `inspect_port_busy` (exit 2) and nothing is written. The message is `127.0.0.1:<port> is already in use by pid <pid> (<command>).` when `lsof` and `ps` name the listener, and `127.0.0.1:<port> is already in use.` when they do not. The other process is not stopped. There is no `--port` flag. `--json` is the usual envelope; `data` is `{ "host": "127.0.0.1", "port": <bound> }`. The process still serves.
 
 ## Requests
 

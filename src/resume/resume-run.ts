@@ -9,7 +9,7 @@ import { writeProgress } from '../run-folder/progress.js';
 import type { OpenedPullRequest } from '../run/opening-pr.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import { assertApprovalCurrent } from '../run-state/approval.js';
-import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { isStepDone, refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, phaseToResume } from '../run-state/transition.js';
 import type { Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
@@ -263,7 +263,7 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
   if (previousStatus === 'timeout' && input.minutesIncrement === undefined) {
     throw refused({
       code: 'minutes_required',
-      message: `Run ${runId} stopped as timeout. Resuming it needs an explicit wall-clock raise. Nothing was started.`,
+      message: `Run ${runId} stopped as timeout.${refusalSuffix(context.reader, runId)} Resuming it needs an explicit wall-clock raise. Nothing was started.`,
       where: '--minutes',
       next: `Raise the wall-clock cap explicitly, for example: factory resume ${ticket} --minutes +15.`,
     });

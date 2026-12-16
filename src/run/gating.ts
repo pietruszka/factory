@@ -5,7 +5,7 @@ import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import { runGate, type GateName, type GateRunner } from '../gates/gate.js';
 import { FactoryError, internal } from '../platform/errors.js';
-import { runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -145,7 +145,7 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixe
     if (outcome.status !== 'gating') {
       throw new FactoryError({
         code: outcome.status === 'breach' ? 'fix_breach' : 'fix_stopped',
-        message: `The fix step for ${run.ticket} stopped as ${outcome.status}.`,
+        message: `The fix step for ${run.ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
         where: step.stepId,
         next: `Check the run with \`factory status ${run.ticket}\`.`,
         nextCommand: `factory status ${run.ticket}`,

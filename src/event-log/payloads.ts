@@ -132,6 +132,11 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     })).optional(),
   }),
   usage: z.undefined(),
+  step_refusal: z.strictObject({
+    tool: z.string().min(1).nullable(),
+    path: z.string().min(1).nullable(),
+    reason: text,
+  }),
 } as const;
 
 export type KnownEventType = keyof typeof EVENT_PAYLOAD_SCHEMAS;

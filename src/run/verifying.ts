@@ -14,7 +14,7 @@ import { FactoryError, internal, refused } from '../platform/errors.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStateContext } from '../run-state/context.js';
-import { runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { acCheck, planConformance, type StoredTest } from '../verify/verifier.js';
@@ -304,7 +304,7 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
     shared.run.transition('breach');
     throw new FactoryError({
       code: 'verify_breach',
-      message: `The verifier step for ${ticket} stopped as breach.`,
+      message: `The verifier step for ${ticket} stopped as breach.${refusalSuffix(reader, runId)}`,
       where: stepId,
       next: `Check the run with \`factory status ${ticket}\`.`,
       nextCommand: `factory status ${ticket}`,
@@ -402,7 +402,7 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     if (outcome.status !== 'verifying') {
       throw new FactoryError({
         code: outcome.status === 'breach' ? 'verify_fix_breach' : 'verify_fix_stopped',
-        message: `The verify fix step for ${ticket} stopped as ${outcome.status}.`,
+        message: `The verify fix step for ${ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
         where: step.stepId,
         next: `Check the run with \`factory status ${ticket}\`.`,
         nextCommand: `factory status ${ticket}`,

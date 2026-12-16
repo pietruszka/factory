@@ -15,6 +15,7 @@ import { readStep } from '../inspect/step.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { createPosixListenerLookup, type ListenerLookup } from '../ports/listener.js';
 import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
 import type { CommandDef } from './router.js';
 
@@ -33,6 +34,8 @@ export interface InspectCommandOptions {
   deps?: Deps;
   /** `server.factory_version`. Tests pass this so they do not read `package.json`. */
   factoryVersion?: string;
+  /** Who holds a busy port. Tests pass a scripted lookup. The default asks `lsof` and does not stop anything. */
+  listeners?: ListenerLookup;
 }
 
 const LOOPBACK = '127.0.0.1';
@@ -81,20 +84,29 @@ const BoundAddress = z.object({
   port: z.int().min(0).max(65535),
 });
 
-function listen(server: Server, port: number): Promise<number> {
+function listen(server: Server, port: number, listeners: ListenerLookup): Promise<number> {
   return new Promise((resolveListen, reject) => {
     const onError = (error: NodeJS.ErrnoException): void => {
       server.close(() => {
-        if (error.code === 'EADDRINUSE') {
+        void (async () => {
+          if (error.code !== 'EADDRINUSE') {
+            reject(error);
+            return;
+          }
+          let holder: { pid: number; command: string } | undefined;
+          try {
+            holder = await listeners.holder(port);
+          } catch {
+            holder = undefined;
+          }
+          const who = holder === undefined ? '' : ` by pid ${holder.pid} (${holder.command})`;
           reject(refused({
             code: 'inspect_port_busy',
-            message: `${LOOPBACK}:${port} is already in use.`,
+            message: `${LOOPBACK}:${port} is already in use${who}.`,
             where: 'inspector.port',
             next: 'Stop the other process using that port, or set inspector.port to 0.',
           }));
-          return;
-        }
-        reject(error);
+        })().catch(reject);
       });
     };
     server.once('error', onError);
@@ -160,6 +172,7 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         });
       }
       const processTable = options.processTable ?? createPosixProcessTable();
+      const listeners = options.listeners ?? createPosixListenerLookup();
       const factoryVersion = options.factoryVersion ?? packageVersion();
       const { dbPath } = resolveFactoryPaths(process.env);
       let reader: EventLogReadOnly | undefined;
@@ -293,7 +306,7 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
       });
 
       server.on('close', () => reader?.close());
-      const boundPort = await listen(server, port);
+      const boundPort = await listen(server, port, listeners);
       openInspectServers.push(server);
       return { message: `http://${LOOPBACK}:${boundPort}`, data: { host: LOOPBACK, port: boundPort } };
     },

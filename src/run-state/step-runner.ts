@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 
+import { permissionRefusal, refusalParts } from '../adapters/permission-refusal.js';
 import type { Budget } from '../cost/budget.js';
+import { readPayload } from '../event-log/payloads.js';
+import { jsonText } from '../platform/json.js';
 import { promptStem, savePrompt } from '../run-folder/prompts.js';
 import type { StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { openWriteScope } from '../write-scope/guard.js';
@@ -182,6 +185,32 @@ function checkpoint(options: RunStepsOptions, stepId: string, attempt: number, r
   });
 }
 
+/** One `step_refusal` when the captured output names a refused tool call. Nothing is written when it does not. */
+function recordRefusal(options: RunStepsOptions, spec: StepSpec, attempt: number, result: AttemptResult): void {
+  const line = permissionRefusal(result.rawText, '');
+  if (line === undefined) return;
+  const { tool, path, reason } = refusalParts(line);
+  options.log.appendEvent({
+    run_id: options.runId,
+    step: spec.stepId,
+    attempt,
+    type: 'step_refusal',
+    payload: { tool, path, reason },
+  });
+}
+
+/** Text to append to a stop message when this run has a `step_refusal`. Empty when it does not. */
+export function refusalSuffix(reader: RunStateContext['reader'], runId: string): string {
+  const row = reader.query(
+    "SELECT payload_json FROM events WHERE run_id = ? AND type = 'step_refusal' ORDER BY id DESC LIMIT 1",
+    runId,
+  )[0];
+  if (row === undefined || !jsonText.safeParse(row.payload_json).success) return '';
+  const { tool, path, reason } = readPayload(row, 'step_refusal');
+  const named = tool !== null && path !== null ? ` ${tool} ${path}` : '';
+  return ` The agent refused${named}: ${reason}`;
+}
+
 /** Writes the checkpoint of a finished attempt. Returns the stop status, or undefined when the step is done. */
 function conclude(options: RunStepsOptions, stepId: string, attempt: number, result: AttemptResult): RunStatus | undefined {
   checkpoint(options, stepId, attempt, result, result.exitReason);
@@ -197,6 +226,7 @@ interface StepEnd {
 async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<StepEnd | undefined> {
   const first = lastAttempt(options, options.runId, spec.stepId) + 1;
   const firstResult = await startAttempt(options, spec, first, spec.prompt, spec.resumeSessionId);
+  recordRefusal(options, spec, first, firstResult);
   if (firstResult.exitReason !== 'malformed') {
     const status = conclude(options, spec.stepId, first, firstResult);
     return status === undefined ? undefined : { status, rawText: firstResult.rawText };
@@ -205,6 +235,7 @@ async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<StepEn
 
   const second = first + 1;
   const retry = await startAttempt(options, spec, second, retryPrompt(spec, firstResult.parseError), firstResult.sessionId);
+  recordRefusal(options, spec, second, retry);
   if (retry.exitReason === 'malformed') {
     checkpoint(options, spec.stepId, second, retry, 'schema_invalid');
     return { status: 'needs_human', rawText: retry.rawText };
