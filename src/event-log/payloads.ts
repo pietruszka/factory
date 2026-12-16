@@ -124,6 +124,12 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     verdict: z.enum(['approve', 'changes_requested']),
     outcome: z.enum(['approve', 'changes_requested']),
     problems: z.array(z.string().min(1)),
+    findings: z.array(z.strictObject({
+      severity: z.enum(['blocking', 'minor']),
+      file: z.string().min(1).optional(),
+      line: z.number().int().min(1).optional(),
+      text: z.string().min(1),
+    })).optional(),
   }),
   usage: z.undefined(),
 } as const;

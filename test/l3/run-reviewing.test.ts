@@ -334,7 +334,7 @@ describe('factory run review', () => {
     });
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'review-fix-1', next: CHECK_NEXT });
     expect(payloadStrings(state, 'review')).toEqual([
-      '{"verdict":"approve","outcome":"changes_requested","problems":["approve with a blocking finding","approve with ac-2 unmet"]}',
+      '{"verdict":"approve","outcome":"changes_requested","problems":["approve with a blocking finding","approve with ac-2 unmet"],"findings":[{"severity":"blocking","file":"src/app.ts","line":1,"text":"The heading is wrong"}]}',
     ]);
     expect(reviewMd(state)).toBe(
       '# Review\n\nVerdict: approve\nOutcome: changes_requested\n\n## Overridden\n\nOverridden: approve with a blocking finding\nOverridden: approve with ac-2 unmet\n\n## Criteria\n\n- ac-1: met\n- ac-2: unmet\n\n## Findings\n\n- [blocking] src/app.ts:1 The heading is wrong\n',
@@ -351,7 +351,7 @@ describe('factory run review', () => {
     await run(state, { build: 'build-edit', review1: 'review-no-line', fix1: 'scope-builder' });
 
     expect(payloadStrings(state, 'review')).toEqual([
-      '{"verdict":"changes_requested","outcome":"changes_requested","problems":["finding 1 has no file and line"]}',
+      '{"verdict":"changes_requested","outcome":"changes_requested","problems":["finding 1 has no file and line"],"findings":[{"severity":"minor","text":"No line"}]}',
     ]);
     const lines = reviewMd(state).split('\n');
     expect(lines).toContain('Overridden: finding 1 has no file and line');
@@ -520,5 +520,30 @@ describe('factory run review', () => {
     expect(second?.prompt).toContain(
       'Your previous reply could not be parsed: the review reply does not match the verdict schema\nReply again with valid JSON only.',
     );
+  });
+
+  test('a finished review stores the step, the attempt and the findings', async () => {
+    const state = arrange({ plan: manualPlan(['src/app.ts']) });
+
+    const { result } = await run(state, {
+      build: 'session-edit',
+      review1: 'review-changes',
+      fix1: 'fix-touch',
+      review2: 'review-approve',
+    });
+
+    expectOpened(result);
+    expect(state.rows("SELECT step, attempt, payload_json FROM events WHERE type = 'review' ORDER BY id")).toEqual([
+      {
+        step: 'review-1',
+        attempt: 1,
+        payload_json: '{"verdict":"changes_requested","outcome":"changes_requested","problems":[],"findings":[{"severity":"blocking","file":"src/app.ts","line":1,"text":"The heading is wrong"}]}',
+      },
+      {
+        step: 'review-2',
+        attempt: 1,
+        payload_json: '{"verdict":"approve","outcome":"approve","problems":[],"findings":[]}',
+      },
+    ]);
   });
 });
