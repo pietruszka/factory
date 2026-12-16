@@ -239,7 +239,7 @@ factory inspect
 factory inspect --json
 ```
 
-`inspect` serves a read-only page on `127.0.0.1` and prints `http://127.0.0.1:<port>`. Port `0` (the default) picks a free port. The process keeps serving. It does not check git and it does not write the event log. With `--json`, `data` is `{ "host": "127.0.0.1", "port": <bound> }`. A host other than `127.0.0.1` is `inspect_host_refused` (exit 2). A port already in use is `inspect_port_busy` (exit 2). Details: [factory inspect](/reference/inspect).
+`inspect` serves a read-only page on `127.0.0.1` and prints `http://127.0.0.1:<port>`. Port `0` (the default) picks a free port. The process keeps serving. It does not check git and it does not write the event log. With `--json`, `data` is `{ "host": "127.0.0.1", "port": <bound> }`. A host other than `127.0.0.1` is `inspect_host_refused` (exit 2). A port already in use is `inspect_port_busy` (exit 2). When the listener can be named, the message includes `is already in use by pid`. The other process is not stopped. Details: [factory inspect](/reference/inspect).
 
 ### `factory outcome`
 
@@ -321,7 +321,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `route_refused` | 2 | `plan` refused the route: `risk_tiers` is empty or missing, tier T2, or a flow M2 does not run; no worktree was made | the line in `next`; for `risk_tiers`, run `factory init` |
 | `route_questions` | 1 | `plan` found empty acceptance criteria; the message holds three questions | answer them on the ticket, then plan again |
 | `plan_invalid` | 1 | `plan.md` failed the plan contract twice; the message names the key, path or criterion. `factory approve` and the build of `factory run` refuse an invalid plan with the same code and exit 2 | read the error, then run `factory plan <ticket>` (or `factory revise <ticket>`) again |
-| `plan_stopped` | 1 | The plan step stopped before approval | `factory status <ticket>` |
+| `plan_stopped` | 1 | The plan step stopped before approval. A tool refusal on the captured output adds `The agent refused` to the message | `factory status <ticket>` |
 | `plan_breach` | 3 | The plan step stopped as `breach` | `factory status <ticket>` |
 | `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | run `factory init` |
 | `repo_name_invalid` | 2 | `plan`, `run`, `kill`, `abandon`, `resume`, `approve`, `outcome` or `dev-approve` matched a repo config whose name is not a slug, or `init` ran in a checkout folder that is not a slug. Nothing is written | rename the file to a slug, for example `my-app.yaml` |
@@ -381,7 +381,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `git_missing` | 2 | `git --version` could not be run | install git 2.40 or newer |
 | `git_too_old` | 2 | git older than 2.40, or its version could not be read | update git to 2.40 or newer |
 | `inspect_host_refused` | 2 | `inspect` was given an `inspector.host` other than `127.0.0.1`; nothing was bound | set `inspector.host` to `127.0.0.1` |
-| `inspect_port_busy` | 2 | `inspect` found `inspector.port` already in use; nothing was written | set `inspector.port` to `0`, or stop the other process |
+| `inspect_port_busy` | 2 | `inspect` found `inspector.port` already in use and names the holding pid when `lsof` can see it; nothing was written and the other process is not stopped | set `inspector.port` to `0`, or stop the other process |
 | `db_schema_older` / `db_schema_newer` | 4 | `status` or `inspect` found an event log with another schema version; nothing was written | see [Event log](/reference/event-log) |
 | `internal_error` | 4 | An uncaught error, or output that failed its schema | none; report it as a bug |
 
