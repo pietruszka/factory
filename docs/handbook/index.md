@@ -11,10 +11,8 @@ Factory takes one Jira ticket and works toward one draft pull request. You read 
 flowchart TD
   ticket["Jira ticket, read with acli"] --> plan["factory plan"]
   plan --> wait["awaiting_approval"]
-  wait --> approve["factory approve"]
-  wait --> revise["factory revise"]
-  revise --> wait
-  approve --> run["factory run"]
+  wait --> next["factory approve, or factory revise"]
+  next --> run["factory run"]
   run --> pr["Draft pull request"]
   pr --> you["You merge"]
 ```

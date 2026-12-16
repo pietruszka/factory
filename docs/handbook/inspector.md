@@ -10,10 +10,10 @@ description: How to open the local read-only page and read a run, its checks, an
 ```mermaid
 flowchart TD
   cmd["factory inspect"] --> list["/runs"]
-  list --> timeline["Timeline /runs/id"]
-  list --> gates["Gates and verifiers"]
-  list --> events["Event log"]
-  timeline --> step["Step /runs/id/steps/step/attempt"]
+  list --> timeline["Timeline"]
+  timeline --> step["Step detail"]
+  step --> gates["Gates and verifiers"]
+  gates --> events["Event log"]
 ```
 
 The diagram is the pages you move through. The bar says the page is read-only and, after it has asked once, names the host and port. Nothing on the page kills a run, approves a plan, or writes a file.

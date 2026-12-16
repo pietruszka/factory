@@ -9,12 +9,10 @@ Start with `factory status <ticket>`. It only reads. Under the table, a run that
 
 ```mermaid
 flowchart TD
-  stop["A run that stopped"] --> status["factory status ticket"]
-  status --> final{"passed, refused, breach, or abandoned?"}
-  final -->|refused, breach, abandoned| fresh["factory run ticket"]
-  final -->|passed| merge["Review the draft pull request"]
-  final -->|no| resume["factory resume ticket"]
-  resume --> abandon["or factory abandon, then factory run"]
+  stop["A run that stopped"] --> status["factory status"]
+  status --> open["still open: resume, or abandon then run"]
+  open --> passed["passed: review the draft"]
+  passed --> done["refused, breach, or abandoned: factory run"]
 ```
 
 The diagram is the choice after a stop. `passed` is not a new run. The other three final statuses free the slot, so `factory run` plans again. Every other stop still holds the slot. Resume continues it. Abandon frees the slot and keeps the worktree.

@@ -9,11 +9,18 @@ A run is one pass over one ticket, from the first check until `passed` or a stop
 
 ```mermaid
 flowchart TD
-  home["~/.factory"] --> config["config.yaml and repos/name.yaml"]
-  home --> folder["runs/repo/ticket"]
-  folder --> files["plan.md, ticket.json, prompts, evidence, report.md"]
-  cache["~/.cache/factory/worktrees"] --> tree["repo/ticket/run-id"]
-  checkout["Your checkout"] --> same["working tree left as it was"]
+  subgraph home["~/.factory"]
+    direction TB
+    config["config.yaml and repos/name.yaml"]
+    runs["runs/repo/ticket"]
+    files["plan.md, ticket.json, prompts, evidence, report.md"]
+    config --> runs --> files
+  end
+  subgraph cache["~/.cache/factory/worktrees"]
+    tree["repo/ticket/run-id"]
+  end
+  checkout["Your checkout stays as it was"]
+  home --> cache --> checkout
 ```
 
 The diagram is where the files live. Set `FACTORY_HOME` and the same folders sit under that home, with the worktrees under its `cache` directory. The run folder is never inside your checkout.
