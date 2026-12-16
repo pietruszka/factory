@@ -152,6 +152,7 @@ function renderOutputs(files: StepFiles, step: string, startedAt: string | null,
   const layout = outputLayout(step);
   if (layout === 'plan' && files.plan_outputs !== null) return <PlanCard outputs={files.plan_outputs} />;
   if (layout === 'review' && files.review_outputs !== null) return <ReviewOutputs outputs={files.review_outputs} runId={runId} />;
+  if (layout === 'tests' && files.test_outputs !== null) return <TestsCard files={files} />;
   if (layout === 'build' && files.builder_outputs !== null) return <BuilderOutputs files={files} />;
   return <BuildOutputs files={files} />;
 }
@@ -163,6 +164,7 @@ function headerNote(step: string, files: StepFiles): { text: string; marked: boo
   const layout = outputLayout(step);
   if (layout === 'plan' && files.plan_outputs !== null) return { text: 'plan.md \u00b7 approvals', marked: true };
   if (layout === 'review' && files.review_outputs !== null) return { text: 'review event \u00b7 review.md', marked: true };
+  if (layout === 'tests' && files.test_outputs !== null) return { text: 'frozen-tests.json', marked: true };
   if (layout === 'build' && files.builder_outputs !== null) return { text: 'evidence/diff.patch', marked: true };
   if (files.diff !== null) return { text: 'evidence/diff.patch', marked: false };
   return null;
@@ -187,6 +189,35 @@ function ReviewFindings({ review }: { review: readonly string[] }) {
     <>
       <p className={kicker}>Review findings</p>
       <p className={prose} data-testid="step-detail.review.body">{review.join('\n')}</p>
+    </>
+  );
+}
+
+function TestsCard({ files }: { files: StepFiles }) {
+  const tests = files.test_outputs;
+  if (tests === null) return null;
+  return (
+    <>
+      <p className={kicker} data-testid="step-detail.outputs.frozen.label">current frozen list</p>
+      {tests.frozen === null
+        ? <p data-testid="step-detail.outputs.frozen.missing">frozen list is missing</p>
+        : tests.frozen.map((file) => (
+          <div key={file.path} className={reviewRow}>
+            <span data-testid={`step-detail.outputs.frozen.${file.path}`}>{file.path}</span>
+            <span data-testid={`step-detail.outputs.frozen.${file.path}.sha`}>{`sha256 ${shortHash(file.sha256)}`}</span>
+          </div>
+        ))}
+      {tests.files === null ? null : (
+        <>
+          <p className={kicker} data-testid="step-detail.outputs.changed">this attempt</p>
+          {tests.files.map((file) => (
+            <div key={file.path} className={reviewRow}>
+              <span data-testid={`step-detail.outputs.file.${file.path}`}>{file.path}</span>
+              <span data-testid={`step-detail.outputs.file.${file.path}.kind`}>{file.kind}</span>
+            </div>
+          ))}
+        </>
+      )}
     </>
   );
 }
