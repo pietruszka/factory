@@ -1127,6 +1127,7 @@ interface ReviewEventSeed {
   outcome: 'approve' | 'changes_requested';
   verdict?: 'approve' | 'changes_requested';
   problems?: string[];
+  /** Omitted key when absent. An empty array is stored. */
   findings?: FindingSeed[];
   step: string | null;
   attempt: number | null;
@@ -1138,13 +1139,23 @@ function reviewPayload(event: ReviewEventSeed): string {
     verdict: 'approve' | 'changes_requested';
     outcome: 'approve' | 'changes_requested';
     problems: string[];
-    findings?: FindingSeed[];
+    findings?: Array<{ severity: 'blocking' | 'minor'; text: string; file?: string; line?: number }>;
   } = {
     verdict: event.verdict ?? event.outcome,
     outcome: event.outcome,
     problems: event.problems ?? [],
   };
-  if (event.findings !== undefined) body.findings = event.findings;
+  if (event.findings !== undefined) {
+    body.findings = event.findings.map((finding) => {
+      const stored: { severity: 'blocking' | 'minor'; text: string; file?: string; line?: number } = {
+        severity: finding.severity,
+        text: finding.text,
+      };
+      if (finding.file !== undefined) stored.file = finding.file;
+      if (finding.line !== undefined) stored.line = finding.line;
+      return stored;
+    });
+  }
   return JSON.stringify(body);
 }
 
@@ -1156,8 +1167,8 @@ interface ReviewOutputsBody {
   fix_attempt: number | null;
 }
 
-function reviewOutputsOf(body: unknown): ReviewOutputsBody | null {
-  return (body as { step: { review_outputs: ReviewOutputsBody | null } }).step.review_outputs;
+function reviewOutputsOf(body: unknown): ReviewOutputsBody {
+  return (body as { step: { review_outputs: ReviewOutputsBody } }).step.review_outputs;
 }
 
 async function openReview(options: {
@@ -1214,8 +1225,9 @@ async function openReview(options: {
       event.outcome === 'approve' ? 'ok' : 'failed',
       reviewPayload(event),
     );
+    const eventId = Number(inserted.lastInsertRowid);
     for (const check of event.checks ?? []) {
-      insertCheck.run(Number(inserted.lastInsertRowid), 'review', check.item, check.ok ? 1 : 0, check.note ?? null);
+      insertCheck.run(eventId, 'review', check.item, check.ok ? 1 : 0, check.note ?? null);
     }
   });
   db.close();
@@ -1231,15 +1243,28 @@ const CHANGES: ReviewEventSeed = {
 
 test('a changes_requested review shows the outcome, the count and three severities', async () => {
   const port = await openReview({ events: [CHANGES] });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.outcome')).toBe('changes_requested');
+  expect(text('step-detail.outputs.count')).toBe('3 findings in this review step · no diff');
+  expect(text('step-detail.outputs.note')).toBe('review event · review.md');
+  expect(text('step-detail.outputs.scope')).toBe('findings of this review step only · nothing carried over from other steps');
+  expect(text('step-detail.outputs.finding.1.severity')).toBe('blocking');
+  expect(text('step-detail.outputs.finding.2.severity')).toBe('blocking');
+  expect(text('step-detail.outputs.finding.3.severity')).toBe('minor');
   const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
-  expect(outputs?.outcome).toBe('changes_requested');
-  expect(outputs?.findings).toHaveLength(3);
-  expect(outputs?.findings?.[0]).toEqual({
-    severity: 'blocking',
-    text: 'The confirmation dialog does not close when Escape is pressed.',
-    file: 'src/list.ts',
-    line: 42,
-  });
+  expect(outputs.outcome).toBe('changes_requested');
+  expect(outputs.findings).toHaveLength(3);
+});
+
+test('a review row shows the finding text and the file and line', async () => {
+  const port = await openReview({ events: [CHANGES] });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.finding.1.text')).toBe('The confirmation dialog does not close when Escape is pressed.');
+  expect(text('step-detail.outputs.finding.1.place')).toBe('src/list.ts:42');
+  expect(text('step-detail.outputs.finding.2.text')).toBe('Deleting an item leaves its row in the list until reload.');
+  expect(text('step-detail.outputs.finding.2.place')).toBe('src/routes/todos.tsx:118');
+  expect(text('step-detail.outputs.finding.3.text')).toBe('The filter param is read twice per render.');
+  expect(text('step-detail.outputs.finding.3.place')).toBe('src/hooks/useFilter.ts:18');
 });
 
 test('review-1 shows only its own findings when review-2 differs', async () => {
@@ -1254,28 +1279,71 @@ test('review-1 shows only its own findings when review-2 differs', async () => {
       },
     ],
   });
-  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`))?.findings).toHaveLength(3);
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.finding.1.text')).toBe('The confirmation dialog does not close when Escape is pressed.');
+  expect(text('step-detail.outputs.finding.2.text')).toBe('Deleting an item leaves its row in the list until reload.');
+  expect(text('step-detail.outputs.finding.3.text')).toBe('The filter param is read twice per render.');
+  expect(screen.queryByTestId('step-detail.outputs.finding.4.severity')).toBeNull();
+  expect(screen.queryByText('The second review found something else.')).toBeNull();
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`)).findings).toHaveLength(3);
   const second = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-2/1`));
-  expect(second?.findings).toHaveLength(1);
-  expect(second?.findings?.[0]?.text).toBe('The second review found something else.');
+  expect(second.findings).toHaveLength(1);
+  expect(second.findings?.[0]?.text).toBe('The second review found something else.');
 });
 
 test('review-1 links FIX STEP to review-fix-1', async () => {
-  const port = await openReview({ events: [CHANGES], steps: [{ step: 'review-fix-1', attempt: 1 }] });
+  const port = await openReview({
+    events: [CHANGES],
+    steps: [{ step: 'review-fix-1', attempt: 1 }],
+  });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.fix')).toBe('→ review-fix-1');
+  expect(screen.getByTestId('step-detail.outputs.fix').getAttribute('href')).toBe('/runs/run-1/steps/review-fix-1/1');
   const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
-  expect(outputs?.fix_step).toBe('review-fix-1');
-  expect(outputs?.fix_attempt).toBe(1);
+  expect(outputs.fix_step).toBe('review-fix-1');
+  expect(outputs.fix_attempt).toBe(1);
 });
 
 test('an approve review shows approved, findings none and fix step none', async () => {
   const port = await openReview({
     events: [{ outcome: 'approve', step: 'review-1', attempt: 1, findings: [] }],
   });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.outcome')).toBe('approved');
+  expect(text('step-detail.outputs.findings-none')).toBe('findings: none');
+  expect(text('step-detail.outputs.fix')).toBe('none');
+  expect(screen.queryByTestId('step-detail.outputs.count')).toBeNull();
+  expect(screen.queryByTestId('step-detail.outputs.finding.1.severity')).toBeNull();
   const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
-  expect(outputs?.outcome).toBe('approve');
-  expect(outputs?.findings).toEqual([]);
-  expect(outputs?.fix_step).toBeNull();
-  expect(outputs?.fix_attempt).toBeNull();
+  expect(outputs.outcome).toBe('approve');
+  expect(outputs.findings).toEqual([]);
+  expect(outputs.fix_step).toBeNull();
+  expect(outputs.fix_attempt).toBeNull();
+});
+
+test('a review step hides the run diff and says none for a review step', async () => {
+  const port = await openReview({ events: [CHANGES], files: DIFF_FILE });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.diff')).toBe('none for a review step');
+  expect(screen.queryByTestId('step-detail.diff')).toBeNull();
+  expect(screen.queryByTestId('step-detail.review.body')).toBeNull();
+  expect(screen.queryByTestId('step-detail.review.gap')).toBeNull();
+  cleanup();
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.diff')).toBe(GIT);
+});
+
+test('a finding with no file or line shows a dash', async () => {
+  const port = await openReview({
+    events: [{
+      outcome: 'changes_requested',
+      step: 'review-1',
+      attempt: 1,
+      findings: [{ severity: 'minor', text: 'No line' }],
+    }],
+  });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.finding.1.place')).toBe(DASH);
 });
 
 test('a legacy review event with no step matches review-1 and says findings not recorded', async () => {
@@ -1283,12 +1351,13 @@ test('a legacy review event with no step matches review-1 and says findings not 
     events: [{ outcome: 'changes_requested', step: null, attempt: null }],
     steps: [{ step: 'review-1', attempt: 1 }, { step: 'review-2', attempt: 1 }],
   });
-  const first = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
-  expect(first?.outcome).toBe('changes_requested');
-  expect(first?.findings).toBeNull();
-  const second = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-2/1`));
-  expect(second?.outcome).toBeNull();
-  expect(second?.findings).toBeNull();
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.outcome')).toBe('changes_requested');
+  expect(text('step-detail.outputs.findings-missing')).toBe('findings not recorded');
+  cleanup();
+  await show(`/runs/${RUN}/steps/review-2/1`, port);
+  expect(await see('step-detail.outputs.findings-missing')).toBe('findings not recorded');
+  expect(screen.queryByTestId('step-detail.outputs.outcome')).toBeNull();
 });
 
 test('the latest round falls back to review.md when the event has no findings', async () => {
@@ -1296,9 +1365,10 @@ test('the latest round falls back to review.md when the event has no findings', 
     events: [{ outcome: 'changes_requested', step: 'review-1', attempt: 1 }],
     files: { 'review.md': '# Review\n\n## Findings\n\n- [blocking] src/list.ts:42 Dialog stays open\n' },
   });
-  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`))?.findings).toEqual([
-    { severity: 'blocking', text: 'Dialog stays open', file: 'src/list.ts', line: 42 },
-  ]);
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.finding.1.text')).toBe('Dialog stays open');
+  expect(text('step-detail.outputs.finding.1.place')).toBe('src/list.ts:42');
+  expect(text('step-detail.outputs.finding.1.severity')).toBe('blocking');
 });
 
 test('an earlier review does not use review.md from a later round', async () => {
@@ -1309,10 +1379,12 @@ test('an earlier review does not use review.md from a later round', async () => 
     ],
     files: { 'review.md': '# Review\n\n## Findings\n\n- [blocking] src/list.ts:42 Dialog stays open\n' },
   });
-  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`))?.findings).toBeNull();
-  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-2/1`))?.findings).toEqual([
-    { severity: 'blocking', text: 'Dialog stays open', file: 'src/list.ts', line: 42 },
-  ]);
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.findings-missing')).toBe('findings not recorded');
+  cleanup();
+  await show(`/runs/${RUN}/steps/review-2/1`, port);
+  expect(await see('step-detail.outputs.finding.1.text')).toBe('Dialog stays open');
+  expect(text('step-detail.outputs.finding.1.place')).toBe('src/list.ts:42');
 });
 
 test('a review page shows the met and unmet criterion rows', async () => {
@@ -1328,16 +1400,21 @@ test('a review page shows the met and unmet criterion rows', async () => {
       ],
     }],
   });
-  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`))?.criteria).toEqual([
-    { ac: 1, status: 'met' },
-    { ac: 2, status: 'unmet' },
-  ]);
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.criterion.1.ac')).toBe('AC-1');
+  expect(text('step-detail.outputs.criterion.1.status')).toBe('met');
+  expect(text('step-detail.outputs.criterion.2.ac')).toBe('AC-2');
+  expect(text('step-detail.outputs.criterion.2.status')).toBe('unmet');
 });
 
 test('a plan step and a build step do not show the review outcome', async () => {
-  const port = await openReview({ events: [CHANGES], plan: true, files: DIFF_FILE });
-  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/plan/1`))).toBeNull();
-  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`))).toBeNull();
-  const review = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
-  expect(review?.outcome).toBe('changes_requested');
+  const port = await openReview({ events: [CHANGES], plan: true });
+  await show(`/runs/${RUN}/steps/plan/1`, port);
+  expect(await see('step-detail.outputs.count')).toBe('2 ACs');
+  expect(screen.queryByTestId('step-detail.outputs.outcome')).toBeNull();
+  cleanup();
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.request.role')).toBe('builder');
+  expect(screen.queryByTestId('step-detail.outputs.outcome')).toBeNull();
+  expect(screen.queryByTestId('step-detail.outputs.count')).toBeNull();
 });

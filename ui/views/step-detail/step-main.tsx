@@ -4,6 +4,8 @@ import type { StepResponse } from '../../hooks/use-run-step';
 import { variant } from '../run-list/display';
 import { badge, head, heading, table, tableWrap } from '../run-detail/run-detail.css';
 import { localClock, viewerZone } from './clock';
+import { outputLayout } from './output-layout';
+import { ReviewOutputs } from './review-outputs';
 import { acCell, card, code, criterion, diffLine, kicker, kickerInline, liveDot, note, outputsBody, outputsCount, outputsLink, outputsMeta, pendingBar, planCell, planTable, prose, reviewRow, sectionHead, stack, stoppedCard } from './step-detail.css';
 
 type StepFiles = NonNullable<StepResponse['step']>;
@@ -142,12 +144,14 @@ function NoChanges() {
   );
 }
 
-function renderOutputs(files: StepFiles, step: string, startedAt: string | null) {
+function renderOutputs(files: StepFiles, step: string, startedAt: string | null, runId: string) {
   const state = files.outputs.state;
   if (state === 'running') return <RunningOutputs startedAt={startedAt} pending={files.outputs.pending} />;
   if (state === 'stopped') return <StoppedOutputs outputs={files.outputs} />;
   if (state === 'no_changes') return <NoChanges />;
-  if (files.plan_outputs !== null && step === 'plan') return <PlanCard outputs={files.plan_outputs} />;
+  const layout = outputLayout(step);
+  if (layout === 'plan' && files.plan_outputs !== null) return <PlanCard outputs={files.plan_outputs} />;
+  if (layout === 'review' && files.review_outputs !== null) return <ReviewOutputs outputs={files.review_outputs} runId={runId} />;
   return <BuildOutputs files={files} />;
 }
 
@@ -155,7 +159,9 @@ function headerNote(step: string, files: StepFiles): { text: string; marked: boo
   const state = files.outputs.state;
   if (state === 'stopped') return { text: 'no outputs', marked: true };
   if (state === 'running' || state === 'no_changes') return { text: 'evidence/diff.patch', marked: true };
-  if (files.plan_outputs !== null && step === 'plan') return { text: 'plan.md \u00b7 approvals', marked: true };
+  const layout = outputLayout(step);
+  if (layout === 'plan' && files.plan_outputs !== null) return { text: 'plan.md \u00b7 approvals', marked: true };
+  if (layout === 'review' && files.review_outputs !== null) return { text: 'review event \u00b7 review.md', marked: true };
   if (files.diff !== null) return { text: 'evidence/diff.patch', marked: false };
   return null;
 }
@@ -181,7 +187,7 @@ function BuildOutputs({ files }: { files: StepFiles }) {
   );
 }
 
-export function StepMain({ files, step, attempt, startedAt }: { files: StepFiles; step: string; attempt: string; startedAt: string | null }) {
+export function StepMain({ files, step, attempt, startedAt, runId }: { files: StepFiles; step: string; attempt: string; startedAt: string | null; runId: string }) {
   const promptGap = files.gaps.find((gap) => gap === 'expired' || gap === 'missing');
   const noteLine = headerNote(step, files);
   return (
@@ -205,7 +211,7 @@ export function StepMain({ files, step, attempt, startedAt }: { files: StepFiles
           )}
         </div>
         <div className={files.outputs.state === 'stopped' ? stoppedCard : card}>
-          {renderOutputs(files, step, startedAt)}
+          {renderOutputs(files, step, startedAt, runId)}
         </div>
       </section>
       <section className={stack} id="plan-slice">
