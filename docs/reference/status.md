@@ -44,7 +44,7 @@ When there is nothing to list, the text is `No runs recorded.` (or `No runs of F
 
 ### Next action
 
-With a ticket, a run that has a route shows a note after the table: the ticket, the status, the rule, and a `Next:` line. `refused`, `breach` and `abandoned` say `Next: factory run <ticket>`. `passed` keeps the rule line and has no `Next:` line. Any other status keeps the next step from its route, or from the latest `run_stop` whose status is still the run's status. A listing with no ticket shows neither the rule nor the next step.
+With a ticket, a run that has a route shows a note after the table: the ticket, the status, the rule, and a `Next:` line. `refused`, `breach` and `abandoned` say `Next: factory run <ticket>`. `passed` keeps the rule line and has no `Next:` line. Any other status keeps the next step from its route, or from the latest `run_stop` whose status is still the run's status. A build step that stops `needs_human` writes `run_stop` with next `factory resume <ticket>`, and that becomes the Next line. `breach` still says `factory run <ticket>`. A `budget`, `timeout`, or `cost_missing` stop already has its `run_stop`, and a later build throw does not add another. A listing with no ticket shows neither the rule nor the next step.
 
 ### Current step
 
