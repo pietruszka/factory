@@ -18,7 +18,7 @@ import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
 import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES } from '../run-state/transition.js';
-import type { Run } from '../session/run.js';
+import { stop, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
 import { type CommandRunner } from '../worktree/install.js';
 import { assertCanStart } from '../worktree/start.js';
@@ -71,7 +71,14 @@ interface LoadedPlan {
 
 const EARLY_PHASES: readonly RunStatus[] = ['preflight', 'routing', 'planning'];
 
-function buildStopped(ticket: string, outcome: RunStepsOutcome): never {
+function buildStopped(run: Run, outcome: RunStepsOutcome): never {
+  const ticket = run.ticket;
+  const already = run.context.reader.query(
+    `SELECT 1 AS ok FROM events WHERE run_id = ? AND type = 'run_stop' AND status = ? LIMIT 1`,
+    run.runId,
+    outcome.status,
+  );
+  if (already.length === 0) stop(run, outcome.status, { next: `factory resume ${ticket}` });
   const detail =
     outcome.status === 'needs_human' && outcome.stop !== undefined && outcome.stop.rawText !== ''
       ? ` ${outcome.stop.stepId} (${outcome.stop.model}): ${outcome.stop.rawText}`
@@ -364,7 +371,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     rerun: input.rerun,
     steps: [step],
   });
-  if (outcome.status !== 'building') buildStopped(run.ticket, outcome);
+  if (outcome.status !== 'building') buildStopped(run, outcome);
   saveEvidence(run, loaded.bindings.writeScope);
   return runTail(run, input, loaded, scope, 'gating');
 }
