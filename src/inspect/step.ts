@@ -449,11 +449,6 @@ interface ParsedReview {
   payload: EventPayload<'review'>;
 }
 
-interface ReviewEventScan {
-  parsed: ParsedReview[];
-  highestId: number | null;
-}
-
 interface FixStep {
   fix_step: string | null;
   fix_attempt: number | null;
@@ -466,36 +461,14 @@ function rowOk(value: SQLOutputValue | undefined): boolean {
   return big.success && big.data === 1n;
 }
 
-function findingsFromReviewMd(text: string): ReviewFindingJson[] | undefined {
-  const lines = text.split('\n');
-  const start = lines.indexOf('## Findings');
-  if (start === -1) return undefined;
-  const findings: ReviewFindingJson[] = [];
-  for (const line of lines.slice(start + 1)) {
-    if (line.startsWith('## ')) break;
-    const match = /^- \[(blocking|minor)\] (.+)$/.exec(line);
-    if (match === null || (match[1] !== 'blocking' && match[1] !== 'minor') || match[2] === undefined) continue;
-    const located = /^(.+):(\d+) (.+)$/.exec(match[2]);
-    const lineNo = located === null ? Number.NaN : Number(located[2]);
-    if (located !== null && located[1] !== undefined && located[3] !== undefined && Number.isInteger(lineNo) && lineNo >= 1) {
-      findings.push({ severity: match[1], text: located[3], file: located[1], line: lineNo });
-    } else {
-      findings.push({ severity: match[1], text: match[2], file: null, line: null });
-    }
-  }
-  return findings;
-}
-
-function reviewEvents(reader: EventLogReadOnly, runId: string): ReviewEventScan {
+function reviewEvents(reader: EventLogReadOnly, runId: string): ParsedReview[] {
   const parsed: ParsedReview[] = [];
-  let highestId: number | null = null;
   for (const row of reader.query(
     `SELECT id, step, attempt, payload_json FROM events WHERE run_id = ? AND type = 'review' ORDER BY id`,
     runId,
   )) {
     const id = numberCell(row.id);
     if (id === null) continue;
-    highestId = id;
     try {
       parsed.push({
         id,
@@ -504,10 +477,10 @@ function reviewEvents(reader: EventLogReadOnly, runId: string): ReviewEventScan 
         payload: readPayload(row, 'review'),
       });
     } catch {
-      // A review row that does not parse is skipped. It still counts as the latest id.
+      // A review row that does not parse is skipped.
     }
   }
-  return { parsed, highestId };
+  return parsed;
 }
 
 function matchReview(parsed: readonly ParsedReview[], step: string, attempt: number): ParsedReview | undefined {
@@ -522,20 +495,15 @@ function matchReview(parsed: readonly ParsedReview[], step: string, attempt: num
   return parsed.filter((row) => row.step === null)[index];
 }
 
-function findingsOf(matched: ParsedReview, highestId: number | null, folder: string | undefined): ReviewFindingJson[] | null {
+function findingsOf(matched: ParsedReview): ReviewFindingJson[] | null {
   const stored = matched.payload.findings;
-  if (stored !== undefined) {
-    return stored.map((finding) => ({
-      severity: finding.severity,
-      text: finding.text,
-      file: finding.file ?? null,
-      line: finding.line ?? null,
-    }));
-  }
-  if (matched.id !== highestId || folder === undefined) return null;
-  const text = readText(join(folder, 'review.md'));
-  if (text === undefined) return null;
-  return findingsFromReviewMd(text) ?? null;
+  if (stored === undefined) return null;
+  return stored.map((finding) => ({
+    severity: finding.severity,
+    text: finding.text,
+    file: finding.file ?? null,
+    line: finding.line ?? null,
+  }));
 }
 
 function criteriaOf(reader: EventLogReadOnly, eventId: number): ReviewCriterionJson[] {
@@ -571,15 +539,13 @@ function reviewOutputs(input: {
   runId: string;
   step: string;
   attempt: number;
-  folder: string | undefined;
 }): ReviewOutputs {
   const fix = fixOf(input.reader, input.runId, input.step);
-  const { parsed, highestId } = reviewEvents(input.reader, input.runId);
-  const matched = matchReview(parsed, input.step, input.attempt);
+  const matched = matchReview(reviewEvents(input.reader, input.runId), input.step, input.attempt);
   if (matched === undefined) return { outcome: null, findings: null, criteria: [], ...fix };
   return {
     outcome: matched.payload.outcome,
-    findings: findingsOf(matched, highestId, input.folder),
+    findings: findingsOf(matched),
     criteria: criteriaOf(input.reader, matched.id),
     ...fix,
   };
@@ -632,7 +598,7 @@ export function readStep(options: {
       review: reviewOf(reader, runId),
       gaps,
       plan_outputs: step === 'plan' ? planOutputs({ reader, runId, folder, ticket, slice }) : null,
-      review_outputs: REVIEW.test(step) ? reviewOutputs({ reader, runId, step, attempt: attemptNumber, folder }) : null,
+      review_outputs: REVIEW.test(step) ? reviewOutputs({ reader, runId, step, attempt: attemptNumber }) : null,
       outputs: outputsOf(reader, runId, step, attemptNumber, textCell(row.status)),
     },
   };

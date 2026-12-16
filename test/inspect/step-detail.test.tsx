@@ -1360,18 +1360,7 @@ test('a legacy review event with no step matches review-1 and says findings not 
   expect(screen.queryByTestId('step-detail.outputs.outcome')).toBeNull();
 });
 
-test('the latest round falls back to review.md when the event has no findings', async () => {
-  const port = await openReview({
-    events: [{ outcome: 'changes_requested', step: 'review-1', attempt: 1 }],
-    files: { 'review.md': '# Review\n\n## Findings\n\n- [blocking] src/list.ts:42 Dialog stays open\n' },
-  });
-  await show(`/runs/${RUN}/steps/review-1/1`, port);
-  expect(await see('step-detail.outputs.finding.1.text')).toBe('Dialog stays open');
-  expect(text('step-detail.outputs.finding.1.place')).toBe('src/list.ts:42');
-  expect(text('step-detail.outputs.finding.1.severity')).toBe('blocking');
-});
-
-test('an earlier review does not use review.md from a later round', async () => {
+test('an old review event with review.md present still shows findings not recorded', async () => {
   const port = await openReview({
     events: [
       { outcome: 'changes_requested', step: 'review-1', attempt: 1 },
@@ -1380,11 +1369,20 @@ test('an earlier review does not use review.md from a later round', async () => 
     files: { 'review.md': '# Review\n\n## Findings\n\n- [blocking] src/list.ts:42 Dialog stays open\n' },
   });
   await show(`/runs/${RUN}/steps/review-1/1`, port);
-  expect(await see('step-detail.outputs.findings-missing')).toBe('findings not recorded');
+  expect(await see('step-detail.outputs.outcome')).toBe('changes_requested');
+  expect(text('step-detail.outputs.findings-missing')).toBe('findings not recorded');
+  expect(screen.queryByTestId('step-detail.outputs.finding.1.text')).toBeNull();
+  expect(screen.queryByText('Dialog stays open')).toBeNull();
+  const first = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
+  expect(first?.findings).toBeNull();
   cleanup();
   await show(`/runs/${RUN}/steps/review-2/1`, port);
-  expect(await see('step-detail.outputs.finding.1.text')).toBe('Dialog stays open');
-  expect(text('step-detail.outputs.finding.1.place')).toBe('src/list.ts:42');
+  expect(await see('step-detail.outputs.outcome')).toBe('changes_requested');
+  expect(text('step-detail.outputs.findings-missing')).toBe('findings not recorded');
+  expect(screen.queryByTestId('step-detail.outputs.finding.1.text')).toBeNull();
+  expect(screen.queryByText('Dialog stays open')).toBeNull();
+  const second = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-2/1`));
+  expect(second?.findings).toBeNull();
 });
 
 test('a review page shows the met and unmet criterion rows', async () => {
