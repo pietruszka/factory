@@ -145,3 +145,44 @@ describe('killRun goes through ProcessTable and Spawner', () => {
     }
   });
 });
+
+test('killRun marks the open running step failed with exit_reason killed and leaves a done step alone', async () => {
+  const state = runStateFixture();
+  state.arrange('building');
+  state.fx.log.upsertStep({
+    run_id: 'run-1',
+    step: 'plan',
+    attempt: 1,
+    status: 'done',
+    started_at: '2026-12-01T00:01:00.000Z',
+    ended_at: '2026-12-01T00:02:00.000Z',
+  });
+  state.fx.log.upsertStep({
+    run_id: 'run-1',
+    step: 'build',
+    attempt: 1,
+    status: 'running',
+    started_at: '2026-12-01T00:03:00.000Z',
+  });
+
+  await withClock(
+    killRun({
+      ...state.context,
+      runId: 'run-1',
+      spawner: goneSpawner,
+      processTable: createFakeProcessTable(),
+      graceMs: GRACE_MS,
+    }),
+    state.fx.deps,
+  );
+
+  const rows = state.rows('SELECT step, status, exit_reason, ended_at FROM steps');
+  const build = rows.find((row) => row.step === 'build');
+  const plan = rows.find((row) => row.step === 'plan');
+  expect(build?.status).toBe('failed');
+  expect(build?.exit_reason).toBe('killed');
+  expect(typeof build?.ended_at).toBe('string');
+  expect(plan).toEqual({ step: 'plan', status: 'done', exit_reason: null, ended_at: '2026-12-01T00:02:00.000Z' });
+  expect(killedEvents(state)).toHaveLength(1);
+  expect(state.status()).toBe('killed');
+});

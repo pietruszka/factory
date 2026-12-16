@@ -3,10 +3,16 @@ import { writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { cleanup, render, screen } from '@testing-library/react';
+import { notifyManager } from '@tanstack/react-query';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { http as mockHttp, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
 import { createBrowserRouter, RouterProvider } from 'react-router';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+import * as stepClock from '../../ui/views/step-detail/clock';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect';
 import { openEventLog, type EventLog } from '../../src/event-log/open';
@@ -19,6 +25,7 @@ import { runCapture } from '../support/cli-harness';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
+import { openAt } from '../support/render-routes';
 import { see, text } from '../support/text';
 import { routes } from '../../ui/routes';
 
@@ -27,9 +34,22 @@ const TICKET = 'FE-123';
 const RUN = 'run-1';
 const DAY = '2026-12-02T00:00:00.000Z';
 const DAY_BEFORE = '2026-12-01T00:00:00.000Z';
+const require = createRequire(import.meta.url);
+const START = '2026-12-01T11:18:43.000Z';
+const GIT = 'diff --git a/src/list.ts b/src/list.ts';
+const DASH = '\u2013';
+
+beforeEach(() => {
+  vi.spyOn(stepClock, 'viewerZone').mockReturnValue('UTC');
+});
 
 afterEach(async () => {
   cleanup();
+  vi.useRealTimers();
+  notifyManager.setScheduler((callback) => {
+    setTimeout(callback, 0);
+  });
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.history.pushState({}, '', '/');
   await Promise.all(openInspectServers.splice(0).map((server) => new Promise<void>((done) => server.close(() => done()))));
@@ -486,4 +506,606 @@ test('an omitted attempt of an unknown run is run not found', async () => {
   await show('/runs/missing/steps/build', port);
   expect(window.location.pathname).toBe('/runs/missing/steps/build');
   expect(await see('step-detail.empty')).toBe('run not found');
+});
+
+type StepStatus = 'pending' | 'running' | 'done' | 'failed';
+
+interface ExtraStep {
+  step: string;
+  attempt: number;
+  status: StepStatus;
+  started_at: string;
+  ended_at?: string;
+  exit_reason?: string;
+}
+
+type CaseEvent =
+  | {
+    type: 'write_scope';
+    started_at: string;
+    step: string;
+    attempt: number;
+    payload: { changes: Array<{ path: string; kind: 'modified' }>; restored: string[] };
+  }
+  | { type: 'run_stop'; started_at: string; status: NonNullable<RunInput['status']>; payload: { next: string; spentUsd?: number } }
+  | { type: 'killed'; started_at: string; payload: { processes: [] } };
+
+async function openCase(options: {
+  step?: string;
+  attempt?: number;
+  runStatus?: NonNullable<RunInput['status']>;
+  stepStatus?: StepStatus;
+  exitReason?: string;
+  startedAt?: string;
+  endedAt?: string;
+  role?: string;
+  files?: Readonly<Record<string, string>>;
+  plan?: boolean;
+  review?: string;
+  corruptStart?: boolean;
+  extraSteps?: ExtraStep[];
+  events?: CaseEvent[];
+} = {}): Promise<number> {
+  const step = options.step ?? 'build';
+  const attempt = options.attempt ?? 1;
+  const sb = home();
+  createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
+  for (const [name, body] of Object.entries(options.files ?? {})) writeRunFile(sb, name, body);
+  if (options.plan === true) {
+    writeRunFile(sb, 'context/pack.json', `${JSON.stringify({
+      criteria: [{ ac: 1, text: 'Show the list' }],
+      protected_globs: [],
+    })}\n`);
+    writeRunFile(sb, 'plan.md', [
+      '---',
+      'allowed_paths:',
+      '  - src/list.ts',
+      'deny_paths: []',
+      'ac_checks:',
+      '  - ac: 1',
+      '    test: test/list.test.ts::shows the list',
+      'open_questions: []',
+      '---',
+      '',
+      'Build the list.',
+      '',
+    ].join('\n'));
+  }
+  const log = openLog(sb);
+  insertRun(log, { status: options.runStatus ?? 'passed' });
+  const mainStep: {
+    run_id: string;
+    step: string;
+    attempt: number;
+    role: string;
+    status: StepStatus;
+    started_at: string;
+    exit_reason?: string;
+    ended_at?: string;
+  } = {
+    run_id: RUN,
+    step,
+    attempt,
+    role: options.role ?? 'builder',
+    status: options.stepStatus ?? 'done',
+    started_at: options.startedAt ?? START,
+  };
+  if (options.exitReason !== undefined) mainStep.exit_reason = options.exitReason;
+  if (options.endedAt !== undefined) mainStep.ended_at = options.endedAt;
+  log.upsertStep(mainStep);
+  for (const extra of options.extraSteps ?? []) {
+    const extraStep: typeof mainStep = {
+      run_id: RUN,
+      step: extra.step,
+      attempt: extra.attempt,
+      role: 'builder',
+      status: extra.status,
+      started_at: extra.started_at,
+    };
+    if (extra.ended_at !== undefined) extraStep.ended_at = extra.ended_at;
+    if (extra.exit_reason !== undefined) extraStep.exit_reason = extra.exit_reason;
+    log.upsertStep(extraStep);
+  }
+  if (options.review !== undefined) {
+    log.appendEvent({
+      run_id: RUN,
+      type: 'review',
+      started_at: '2026-12-01T11:19:00.000Z',
+      status: 'failed',
+      payload: { verdict: 'changes_requested', outcome: 'changes_requested', problems: [options.review] },
+    });
+  }
+  for (const event of options.events ?? []) {
+    if (event.type === 'write_scope') {
+      log.appendEvent({
+        run_id: RUN,
+        type: 'write_scope',
+        step: event.step,
+        attempt: event.attempt,
+        started_at: event.started_at,
+        payload: event.payload,
+      });
+    } else if (event.type === 'run_stop') {
+      log.appendEvent({
+        run_id: RUN,
+        type: 'run_stop',
+        status: event.status,
+        started_at: event.started_at,
+        payload: event.payload,
+      });
+    } else {
+      log.appendEvent({
+        run_id: RUN,
+        type: 'killed',
+        status: 'killed',
+        started_at: event.started_at,
+        payload: event.payload,
+      });
+    }
+  }
+  log.close();
+  if (options.corruptStart === true) {
+    const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+    const db = new DatabaseSync(sb.dbPath);
+    db.prepare('UPDATE steps SET started_at = ? WHERE run_id = ? AND step = ? AND attempt = ?').run('not-a-time', RUN, step, attempt);
+    db.close();
+  }
+  return start(createFakeProcessTable());
+}
+
+function outputsOf(body: unknown): { state: string | null; pending: string[]; next_command: string | null; run_status: string | null; exit_reason: string | null; diff: string | null } {
+  const step = (body as { step: { diff: string | null; outputs?: { state: string | null; pending: string[]; next_command: string | null; run_status: string | null; exit_reason: string | null } } }).step;
+  return {
+    state: step.outputs?.state ?? null,
+    pending: step.outputs?.pending ?? [],
+    next_command: step.outputs?.next_command ?? null,
+    run_status: step.outputs?.run_status ?? null,
+    exit_reason: step.outputs?.exit_reason ?? null,
+    diff: step.diff,
+  };
+}
+
+function runRow(body: unknown, step: string, attempt: number): { status: string | null; stepStatus: string | null; startedAt: string | null; exitReason: string | null } {
+  const run = (body as { run: { status: string | null; steps: Array<{ step: string | null; attempt: number | null; status: string | null; started_at: string | null; exit_reason: string | null }> } }).run;
+  const row = run.steps.find((item) => item.step === step && item.attempt === attempt);
+  return { status: run.status, stepStatus: row?.status ?? null, startedAt: row?.started_at ?? null, exitReason: row?.exit_reason ?? null };
+}
+
+function absent(...ids: string[]): void {
+  for (const id of ids) expect(screen.queryByTestId(id)).toBeNull();
+}
+
+const DIFF_FILE = { 'evidence/diff.patch': `${GIT}\n` };
+
+test('a running build shows outputs pending and hides the diff', async () => {
+  const port = await openCase({
+    runStatus: 'building',
+    stepStatus: 'running',
+    startedAt: START,
+    files: { 'prompts/build.md': 'Write the list view.', ...DIFF_FILE },
+    review: 'The list is empty.',
+  });
+  const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  const runBody = runRow(await httpGet(port, `/api/runs/${RUN}`), 'build', 1);
+  expect(stepBody.state).toBe('running');
+  expect(stepBody.pending).toEqual(['DIFF', 'SUMMARY']);
+  expect(stepBody.next_command).toBeNull();
+  expect(stepBody.diff).toBe(GIT);
+  expect(runBody).toEqual({ status: 'building', stepStatus: 'running', startedAt: START, exitReason: null });
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.pending')).toBe('outputs pending');
+  expect(text('step-detail.outputs.since')).toBe('running since 11:18:43');
+  expect(text('step-detail.rail.started')).toBe('11:18:43');
+  expect(text('step-detail.rail.ended')).toBe(DASH);
+  expect(text('step-detail.outputs.note')).toBe('evidence/diff.patch');
+  expect(text('step-detail.outputs.pending.diff')).toBe('pending');
+  expect(text('step-detail.outputs.pending.summary')).toBe('pending');
+  absent('step-detail.diff', 'step-detail.review.gap', 'step-detail.review.body', 'step-detail.outputs.count');
+});
+
+const USAGE = {
+  cost: DASH,
+  detail: null,
+  reported_usd: 0,
+  estimated_usd: 0,
+  input_tokens: null,
+  output_tokens: null,
+  cache_read_tokens: null,
+  cache_write_tokens: null,
+  reasoning_tokens: null,
+  context_used: null,
+  context_window: null,
+};
+
+function pollRun(stepStatus: 'running' | 'done') {
+  return {
+    schema_version: 1,
+    run: {
+      run_id: RUN,
+      ticket: TICKET,
+      repo: REPO,
+      flow: 'A',
+      status: 'building',
+      tier: null,
+      base_commit: null,
+      config_hash: null,
+      summary: null,
+      started_at: DAY_BEFORE,
+      ended_at: null,
+      duration: '0s',
+      approval_wait: null,
+      approval_from: null,
+      approved_line: null,
+      approval_ended_at: null,
+      pr: null,
+      fix_loops: { count: 0, cap: null },
+      totals: USAGE,
+      steps: [{
+        step: 'build',
+        attempt: 1,
+        role: 'builder',
+        model: null,
+        purpose: null,
+        exit_reason: null,
+        status: stepStatus,
+        started_at: START,
+        ended_at: null,
+        usage: USAGE,
+      }],
+      marks: [],
+      approvals: [],
+      gaps: [],
+      processes: [],
+    },
+  };
+}
+
+function pollStep(running: boolean) {
+  return {
+    schema_version: 1,
+    step: {
+      prompt: null,
+      diff: GIT,
+      plan: [],
+      review: [],
+      gaps: [],
+      plan_outputs: null,
+      outputs: running
+        ? { state: 'running', run_status: null, exit_reason: null, next_command: null, pending: ['DIFF', 'SUMMARY'] }
+        : { state: null, run_status: null, exit_reason: null, next_command: null, pending: [] },
+    },
+  };
+}
+
+function usePollClock(): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  notifyManager.setScheduler((callback) => {
+    act(() => {
+      callback();
+    });
+  });
+}
+
+async function advance(ms: number): Promise<void> {
+  await act(async () => {
+    if (ms > 0) vi.advanceTimersByTime(ms);
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
+test('a running build that finishes replaces the pending card with the diff', async () => {
+  usePollClock();
+  let phase: 'running' | 'done' = 'running';
+  const msw = setupServer(
+    mockHttp.get('/api/server', () => HttpResponse.json({
+      schema_version: 1,
+      server: { host: '127.0.0.1', port: 4317, factory_version: '0.1.0', db_schema_version: 1, poll_interval_ms: 1000 },
+    })),
+    mockHttp.get('/api/runs/:runId/steps/:step/:attempt', () => HttpResponse.json(pollStep(phase === 'running'))),
+    mockHttp.get('/api/runs/:runId', () => HttpResponse.json(pollRun(phase))),
+  );
+  msw.listen({ onUnhandledFrame: 'error' });
+  try {
+    openAt(`/runs/${RUN}/steps/build/1`);
+    await advance(0);
+    expect(text('step-detail.outputs.pending')).toBe('outputs pending');
+    phase = 'done';
+    await advance(1000);
+    expect(text('step-detail.diff')).toBe(GIT);
+    expect(screen.queryByTestId('step-detail.outputs.pending')).toBeNull();
+  } finally {
+    msw.close();
+  }
+});
+
+test('a stopped build shows needs_human, exit_nonzero, and a dash for next', async () => {
+  const port = await openCase({
+    runStatus: 'needs_human',
+    stepStatus: 'failed',
+    exitReason: 'exit_nonzero',
+    startedAt: START,
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+  });
+  const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  const runBody = runRow(await httpGet(port, `/api/runs/${RUN}`), 'build', 1);
+  expect(stepBody.state).toBe('stopped');
+  expect(stepBody.run_status).toBe('needs_human');
+  expect(stepBody.exit_reason).toBe('exit_nonzero');
+  expect(stepBody.next_command).toBeNull();
+  expect(stepBody.pending).toEqual([]);
+  expect(runBody.status).toBe('needs_human');
+  expect(runBody.stepStatus).toBe('failed');
+  expect(runBody.exitReason).toBe('exit_nonzero');
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.stopped')).toBe('STOPPED \u00b7 NO OUTPUTS');
+  expect(text('step-detail.outputs.run-status')).toBe('needs_human');
+  expect(text('step-detail.outputs.exit-reason')).toBe('exit_nonzero');
+  expect(text('step-detail.outputs.next')).toBe(DASH);
+  expect(text('step-detail.outputs.next-command')).toBe(DASH);
+  expect(text('step-detail.outputs.note')).toBe('no outputs');
+  absent('step-detail.diff', 'step-detail.outputs.pending');
+});
+
+test('a stopped build shows the stored run_stop sentence', async () => {
+  const port = await openCase({
+    runStatus: 'needs_human',
+    stepStatus: 'failed',
+    exitReason: 'exit_nonzero',
+    startedAt: START,
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    events: [{
+      type: 'run_stop',
+      started_at: '2026-12-01T11:20:01.000Z',
+      status: 'needs_human',
+      payload: { next: 'factory resume FE-123' },
+    }],
+  });
+  const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(stepBody.next_command).toBe('factory resume FE-123');
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.next-command')).toBe('factory resume FE-123');
+  expect(text('step-detail.outputs.next')).toBe(DASH);
+});
+
+test('a done build with an empty write_scope shows no changes', async () => {
+  const port = await openCase({
+    runStatus: 'passed',
+    stepStatus: 'done',
+    startedAt: START,
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    events: [{
+      type: 'write_scope',
+      started_at: '2026-12-01T11:19:00.000Z',
+      step: 'build',
+      attempt: 1,
+      payload: { changes: [], restored: [] },
+    }],
+  });
+  const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(stepBody.state).toBe('no_changes');
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.delta')).toBe('+0\u22120');
+  expect(text('step-detail.outputs.no-changes')).toBe('no changes in this step');
+  expect(text('step-detail.outputs.note')).toBe('evidence/diff.patch');
+  absent('step-detail.diff', 'step-detail.review.gap', 'step-detail.outputs.pending');
+});
+
+test('a done build with two write_scope paths does not say no changes', async () => {
+  const port = await openCase({
+    runStatus: 'passed',
+    stepStatus: 'done',
+    startedAt: START,
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    events: [{
+      type: 'write_scope',
+      started_at: '2026-12-01T11:19:00.000Z',
+      step: 'build',
+      attempt: 1,
+      payload: {
+        changes: [
+          { path: 'src/list.ts', kind: 'modified' },
+          { path: 'src/item.ts', kind: 'modified' },
+        ],
+        restored: [],
+      },
+    }],
+  });
+  const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(stepBody.state).toBeNull();
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.diff')).toBe(GIT);
+  absent('step-detail.outputs.no-changes', 'step-detail.outputs.delta');
+});
+
+test('a running plan step shows outputs pending and not the plan card', async () => {
+  const port = await openCase({
+    step: 'plan',
+    runStatus: 'planning',
+    stepStatus: 'running',
+    startedAt: START,
+    role: 'planner',
+    plan: true,
+  });
+  const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/plan/1`));
+  expect(stepBody.state).toBe('running');
+  expect(stepBody.pending).toEqual(['ACs', 'Plan hash', 'Approval']);
+  await show(`/runs/${RUN}/steps/plan/1`, port);
+  expect(await see('step-detail.outputs.pending')).toBe('outputs pending');
+  expect(text('step-detail.outputs.since')).toBe('running since 11:18:43');
+  expect(text('step-detail.outputs.note')).toBe('evidence/diff.patch');
+  expect(text('step-detail.outputs.pending.acs')).toBe('pending');
+  expect(text('step-detail.outputs.pending.plan-hash')).toBe('pending');
+  expect(text('step-detail.outputs.pending.approval')).toBe('pending');
+  absent(
+    'step-detail.outputs.count',
+    'step-detail.outputs.split',
+    'step-detail.outputs.hash',
+    'step-detail.outputs.approval',
+    'step-detail.outputs.per-test',
+    'step-detail.outputs.none',
+    'step-detail.outputs.gap',
+    'step-detail.diff',
+  );
+});
+
+test('localClock converts the stored UTC instant into the injected zone', () => {
+  expect(stepClock.localClock('2026-12-01T11:18:43.000Z', 'Europe/Warsaw')).toBe('12:18:43');
+  expect(stepClock.localClock('not-a-time', 'UTC')).toBe(DASH);
+  expect(stepClock.localClock(null, 'UTC')).toBe(DASH);
+});
+
+test('a running build with an unparsable start shows a dash', async () => {
+  const port = await openCase({
+    runStatus: 'building',
+    stepStatus: 'running',
+    startedAt: START,
+    files: DIFF_FILE,
+    corruptStart: true,
+  });
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.since')).toBe(`running since ${DASH}`);
+  expect(text('step-detail.rail.started')).toBe(DASH);
+});
+
+test('a running review step shows verdict and findings pending', async () => {
+  const port = await openCase({
+    step: 'review-1',
+    runStatus: 'reviewing',
+    stepStatus: 'running',
+    startedAt: START,
+    role: 'reviewer',
+    files: DIFF_FILE,
+  });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.pending.verdict')).toBe('pending');
+  expect(text('step-detail.outputs.pending.findings')).toBe('pending');
+  absent('step-detail.diff', 'step-detail.outputs.pending.diff');
+});
+
+test('a running write_tests step shows tests pending', async () => {
+  const port = await openCase({
+    step: 'write_tests',
+    runStatus: 'building',
+    stepStatus: 'running',
+    startedAt: START,
+  });
+  await show(`/runs/${RUN}/steps/write_tests/1`, port);
+  expect(await see('step-detail.outputs.pending.tests')).toBe('pending');
+});
+
+test('a running verify-fix step shows diff and summary pending', async () => {
+  const port = await openCase({
+    step: 'verify-fix-1',
+    runStatus: 'verifying',
+    stepStatus: 'running',
+    startedAt: START,
+  });
+  await show(`/runs/${RUN}/steps/verify-fix-1/1`, port);
+  expect(await see('step-detail.outputs.pending.diff')).toBe('pending');
+  expect(text('step-detail.outputs.pending.summary')).toBe('pending');
+});
+
+test('a failed first attempt keeps its own run_stop after a later attempt starts', async () => {
+  const port = await openCase({
+    runStatus: 'building',
+    stepStatus: 'failed',
+    exitReason: 'exit_nonzero',
+    startedAt: '2026-12-01T11:00:00.000Z',
+    endedAt: '2026-12-01T11:05:00.000Z',
+    extraSteps: [{ step: 'build', attempt: 2, status: 'running', started_at: '2026-12-01T11:08:00.000Z' }],
+    events: [
+      {
+        type: 'run_stop',
+        started_at: '2026-12-01T11:06:00.000Z',
+        status: 'needs_human',
+        payload: { next: 'factory resume FE-123' },
+      },
+      {
+        type: 'run_stop',
+        started_at: '2026-12-01T11:07:00.000Z',
+        status: 'needs_human',
+        payload: { next: 'factory status FE-123' },
+      },
+    ],
+  });
+  const first = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  const second = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/2`));
+  expect(first.next_command).toBe('factory resume FE-123');
+  expect(second.state).toBe('running');
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.next-command')).toBe('factory resume FE-123');
+  absent('step-detail.outputs.pending');
+});
+
+test('a killed step shows killed', async () => {
+  const port = await openCase({
+    runStatus: 'killed',
+    stepStatus: 'failed',
+    exitReason: 'killed',
+    startedAt: START,
+    endedAt: '2026-12-01T11:20:00.000Z',
+    events: [{ type: 'killed', started_at: '2026-12-01T11:20:00.000Z', payload: { processes: [] } }],
+  });
+  const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(stepBody.state).toBe('stopped');
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.run-status')).toBe('killed');
+  expect(text('step-detail.outputs.exit-reason')).toBe('killed');
+  expect(text('step-detail.outputs.next-command')).toBe(DASH);
+  absent('step-detail.outputs.pending');
+});
+
+test('a leftover running step on a killed run still shows the stopped card', async () => {
+  const port = await openCase({
+    runStatus: 'killed',
+    stepStatus: 'running',
+    startedAt: START,
+  });
+  const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(stepBody.state).toBe('stopped');
+  expect(stepBody.exit_reason).toBeNull();
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.run-status')).toBe('killed');
+  expect(text('step-detail.outputs.exit-reason')).toBe(DASH);
+  expect(text('step-detail.outputs.next-command')).toBe(DASH);
+});
+
+test('a done build with changes still shows the diff when the run stopped as budget', async () => {
+  const port = await openCase({
+    runStatus: 'budget',
+    stepStatus: 'done',
+    startedAt: START,
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    events: [
+      {
+        type: 'write_scope',
+        started_at: '2026-12-01T11:19:00.000Z',
+        step: 'build',
+        attempt: 1,
+        payload: {
+          changes: [
+            { path: 'src/list.ts', kind: 'modified' },
+            { path: 'src/item.ts', kind: 'modified' },
+          ],
+          restored: [],
+        },
+      },
+      {
+        type: 'run_stop',
+        started_at: '2026-12-01T11:21:00.000Z',
+        status: 'budget',
+        payload: { next: 'The run spent $6.00 of the $5.00 cap.', spentUsd: 6 },
+      },
+    ],
+  });
+  const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(stepBody.state).toBeNull();
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.diff')).toBe(GIT);
+  absent('step-detail.outputs.stopped', 'step-detail.outputs.no-changes');
 });

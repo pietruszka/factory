@@ -1,9 +1,36 @@
+import type { RunStatus } from '../../../src/event-log/schema';
+import { RUN_STATUSES } from '../../../src/event-log/schema';
 import type { StepResponse } from '../../hooks/use-run-step';
-import { head, heading, table, tableWrap } from '../run-detail/run-detail.css';
-import { acCell, card, code, criterion, diffLine, kicker, kickerInline, note, outputsBody, outputsCount, outputsLink, outputsMeta, planCell, planTable, prose, reviewRow, sectionHead, stack } from './step-detail.css';
+import { variant } from '../run-list/display';
+import { badge, head, heading, table, tableWrap } from '../run-detail/run-detail.css';
+import { localClock, viewerZone } from './clock';
+import { acCell, card, code, criterion, diffLine, kicker, kickerInline, liveDot, note, outputsBody, outputsCount, outputsLink, outputsMeta, pendingBar, planCell, planTable, prose, reviewRow, sectionHead, stack, stoppedCard } from './step-detail.css';
 
 type StepFiles = NonNullable<StepResponse['step']>;
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
+type Outputs = StepFiles['outputs'];
+
+const DASH = '\u2013';
+const PENDING_ID: Record<string, string> = {
+  DIFF: 'diff',
+  SUMMARY: 'summary',
+  ACs: 'acs',
+  'Plan hash': 'plan-hash',
+  Approval: 'approval',
+  Verdict: 'verdict',
+  Findings: 'findings',
+  Tests: 'tests',
+  Output: 'output',
+};
+
+function pendingId(label: string): string {
+  return PENDING_ID[label] ?? 'output';
+}
+
+function chipKind(status: string | null) {
+  if (status !== null && (RUN_STATUSES as readonly string[]).includes(status)) return variant(status as RunStatus);
+  return 'neutral' as const;
+}
 
 function promptFile(step: string, attempt: string): string {
   return attempt === '1' ? `prompts/${step}.md` : `prompts/${step}-${attempt}.md`;
@@ -74,6 +101,65 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
   );
 }
 
+function RunningOutputs({ startedAt, pending }: { startedAt: string | null; pending: readonly string[] }) {
+  return (
+    <>
+      <p className={kicker} data-testid="step-detail.outputs.pending"><span className={liveDot} />outputs pending</p>
+      <p className={note} data-testid="step-detail.outputs.since">{`running since ${localClock(startedAt, viewerZone())}`}</p>
+      {pending.map((label) => (
+        <div key={label}>
+          <div className={reviewRow}>
+            <span className={kickerInline}>{label}</span>
+            <span data-testid={`step-detail.outputs.pending.${pendingId(label)}`}>pending</span>
+          </div>
+          <div className={pendingBar} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+function StoppedOutputs({ outputs }: { outputs: Outputs }) {
+  return (
+    <>
+      <p className={kicker} data-testid="step-detail.outputs.stopped">{'STOPPED \u00b7 NO OUTPUTS'}</p>
+      <p className={reviewRow}>
+        <span className={badge} data-variant={chipKind(outputs.run_status)} data-testid="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</span>
+      </p>
+      <p className={note} data-testid="step-detail.outputs.exit-reason">{outputs.exit_reason ?? DASH}</p>
+      <p className={note} data-testid="step-detail.outputs.next">{DASH}</p>
+      <p className={note} data-testid="step-detail.outputs.next-command">{outputs.next_command ?? DASH}</p>
+    </>
+  );
+}
+
+function NoChanges() {
+  return (
+    <>
+      <p className={kicker} data-testid="step-detail.outputs.delta">{'+0\u22120'}</p>
+      <p className={prose} data-testid="step-detail.outputs.no-changes">no changes in this step</p>
+    </>
+  );
+}
+
+function renderOutputs(files: StepFiles, step: string, startedAt: string | null) {
+  const state = files.outputs.state;
+  if (state === 'running') return <RunningOutputs startedAt={startedAt} pending={files.outputs.pending} />;
+  if (state === 'stopped') return <StoppedOutputs outputs={files.outputs} />;
+  if (state === 'no_changes') return <NoChanges />;
+  if (files.plan_outputs !== null && step === 'plan') return <PlanCard outputs={files.plan_outputs} />;
+  return <BuildOutputs files={files} />;
+}
+
+function headerNote(step: string, files: StepFiles): { text: string; marked: boolean } | null {
+  const state = files.outputs.state;
+  if (state === 'stopped') return { text: 'no outputs', marked: true };
+  if (state === 'running' || state === 'no_changes') return { text: 'evidence/diff.patch', marked: true };
+  if (files.plan_outputs !== null && step === 'plan') return { text: 'plan.md \u00b7 approvals', marked: true };
+  if (files.diff !== null) return { text: 'evidence/diff.patch', marked: false };
+  return null;
+}
+
 function BuildOutputs({ files }: { files: StepFiles }) {
   return (
     <>
@@ -95,8 +181,9 @@ function BuildOutputs({ files }: { files: StepFiles }) {
   );
 }
 
-export function StepMain({ files, step, attempt }: { files: StepFiles; step: string; attempt: string }) {
+export function StepMain({ files, step, attempt, startedAt }: { files: StepFiles; step: string; attempt: string; startedAt: string | null }) {
   const promptGap = files.gaps.find((gap) => gap === 'expired' || gap === 'missing');
+  const noteLine = headerNote(step, files);
   return (
     <div className={stack}>
       <section className={stack}>
@@ -113,14 +200,12 @@ export function StepMain({ files, step, attempt }: { files: StepFiles; step: str
       <section className={stack}>
         <div className={sectionHead}>
           <h2 className={heading}>Outputs</h2>
-          {files.plan_outputs !== null && step === 'plan'
-            ? <p className={note} data-testid="step-detail.outputs.note">plan.md · approvals</p>
-            : files.diff === null ? null : <p className={note}>evidence/diff.patch</p>}
+          {noteLine === null ? null : (
+            <p className={note} {...(noteLine.marked ? { 'data-testid': 'step-detail.outputs.note' } : {})}>{noteLine.text}</p>
+          )}
         </div>
-        <div className={card}>
-          {files.plan_outputs !== null && step === 'plan'
-            ? <PlanCard outputs={files.plan_outputs} />
-            : <BuildOutputs files={files} />}
+        <div className={files.outputs.state === 'stopped' ? stoppedCard : card}>
+          {renderOutputs(files, step, startedAt)}
         </div>
       </section>
       <section className={stack} id="plan-slice">

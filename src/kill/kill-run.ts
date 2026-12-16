@@ -1,6 +1,8 @@
+import { z } from 'zod';
+
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
-import { readRun, type RunStateContext, type RunStatus } from '../run-state/context.js';
+import { isoNow, readRun, type RunStateContext, type RunStatus } from '../run-state/context.js';
 import { PHASES, transition } from '../run-state/transition.js';
 
 export interface KillRunOptions extends RunStateContext {
@@ -133,6 +135,27 @@ export async function killRun(options: KillRunOptions): Promise<KillRunResult> {
   const { rows, processes } = await stopRunProcesses({ ...context, runId, spawner, processTable, graceMs });
   transition(context, runId, 'killed');
   if (run.status !== 'killed' || rows.length > 0) {
+    const open = context.reader.query(
+      `SELECT step, attempt FROM steps WHERE run_id = ? AND status = 'running'`,
+      runId,
+    );
+    const runningStep = z.object({
+      step: z.string().min(1),
+      attempt: z.union([z.number().int(), z.bigint()]).transform((value) => Number(value)),
+    });
+    for (const row of open) {
+      const parsed = runningStep.safeParse(row);
+      if (!parsed.success) continue;
+      context.log.upsertStep({
+        run_id: runId,
+        step: parsed.data.step,
+        attempt: parsed.data.attempt,
+        status: 'failed',
+        exit_reason: 'killed',
+        ended_at: isoNow(context),
+      });
+    }
+    // shortcut: the step update and the killed event are two writes; wrap them when the log exposes a transaction.
     context.log.appendEvent({ run_id: runId, type: 'killed', status: 'killed', payload: { processes } });
   }
   for (const row of rows) context.log.endProcess(row.id);

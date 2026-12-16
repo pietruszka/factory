@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
+import { isPhase } from '../event-log/schema.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { acCheckText, validatePlan, type AcCheck } from '../plan/contract.js';
 import { FactoryError } from '../platform/errors.js';
@@ -58,6 +59,14 @@ interface ApprovalRow {
   approved_at: string | null;
 }
 
+interface StepOutputs {
+  state: 'running' | 'stopped' | 'no_changes' | null;
+  run_status: string | null;
+  exit_reason: string | null;
+  next_command: string | null;
+  pending: string[];
+}
+
 interface StepFiles {
   prompt: string | null;
   diff: string | null;
@@ -65,7 +74,12 @@ interface StepFiles {
   review: string[];
   gaps: string[];
   plan_outputs: PlanOutputs | null;
+  outputs: StepOutputs;
 }
+
+const EMPTY_OUTPUTS: StepOutputs = { state: null, run_status: null, exit_reason: null, next_command: null, pending: [] };
+const BUILDER = /^(build|fix-[1-9]\d*|verify-fix-[1-9]\d*|review-fix-[1-9]\d*)$/;
+const REVIEW = /^review-[1-9]\d*$/;
 
 interface StepPage {
   schema_version: 1;
@@ -240,6 +254,173 @@ function reviewOf(reader: EventLogReadOnly, runId: string): string[] {
   }
 }
 
+function numberCell(value: SQLOutputValue | undefined): number | null {
+  const asNumber = z.number().finite().safeParse(value);
+  if (asNumber.success) return asNumber.data;
+  const asBig = z.bigint().safeParse(value);
+  return asBig.success ? Number(asBig.data) : null;
+}
+
+interface AttemptRow {
+  step: string;
+  attempt: number;
+  status: string;
+  exitReason: string | null;
+  startedAt: string | null;
+}
+
+interface LogEvent {
+  type: string;
+  status: string | null;
+  startedAt: string | null;
+  step: string | null;
+  attempt: number | null;
+  payloadJson: string | null;
+}
+
+function pendingOf(step: string): string[] {
+  if (step === 'plan') return ['ACs', 'Plan hash', 'Approval'];
+  if (REVIEW.test(step)) return ['Verdict', 'Findings'];
+  if (step === 'write_tests') return ['Tests'];
+  if (BUILDER.test(step)) return ['DIFF', 'SUMMARY'];
+  return ['Output'];
+}
+
+function attemptsOf(reader: EventLogReadOnly, runId: string): AttemptRow[] {
+  return reader.query(
+    'SELECT step, attempt, status, exit_reason, started_at FROM steps WHERE run_id = ? ORDER BY rowid',
+    runId,
+  ).flatMap((row) => {
+    const step = textCell(row.step);
+    const attempt = numberCell(row.attempt);
+    const status = textCell(row.status);
+    if (step === null || attempt === null || status === null) return [];
+    return [{ step, attempt, status, exitReason: textCell(row.exit_reason), startedAt: textCell(row.started_at) }];
+  });
+}
+
+function eventsOf(reader: EventLogReadOnly, runId: string): LogEvent[] {
+  return reader.query(
+    'SELECT type, status, started_at, step, attempt, payload_json FROM events WHERE run_id = ? ORDER BY id',
+    runId,
+  ).flatMap((row) => {
+    const type = textCell(row.type);
+    if (type === null) return [];
+    const payload = z.string().safeParse(row.payload_json);
+    return [{
+      type,
+      status: textCell(row.status),
+      startedAt: textCell(row.started_at),
+      step: textCell(row.step),
+      attempt: numberCell(row.attempt),
+      payloadJson: payload.success ? payload.data : null,
+    }];
+  });
+}
+
+function explaining(events: LogEvent[], runStatus: string | null): LogEvent | undefined {
+  if (runStatus === null) return undefined;
+  const stops = events.filter((event) => event.type === 'run_stop' && event.status === runStatus);
+  const lastStop = stops[stops.length - 1];
+  if (lastStop !== undefined) return lastStop;
+  if (runStatus === 'killed') return events.filter((event) => event.type === 'killed').at(-1);
+  let found: LogEvent | undefined;
+  for (const event of events) {
+    if (event.type !== 'run_status' || event.payloadJson === null) continue;
+    try {
+      if (readPayload({ payload_json: event.payloadJson }, 'run_status').to === runStatus) found = event;
+    } catch {
+      // A payload that does not parse is skipped, same as reviewOf.
+    }
+  }
+  return found;
+}
+
+function isCurrentStop(rows: AttemptRow[], mine: AttemptRow, event: LogEvent | undefined): boolean {
+  if (event?.startedAt == null || mine.startedAt === null) return false;
+  if (mine.startedAt > event.startedAt) return false;
+  for (const other of rows) {
+    if (other.step === mine.step && other.attempt === mine.attempt) continue;
+    if (other.startedAt === null) continue;
+    const later = other.startedAt > mine.startedAt || (other.startedAt === mine.startedAt && other.attempt > mine.attempt);
+    if (later && other.startedAt <= event.startedAt) return false;
+  }
+  return true;
+}
+
+function nextText(event: LogEvent): string | null {
+  if (event.payloadJson === null) return null;
+  try {
+    return readPayload({ payload_json: event.payloadJson }, 'run_stop').next;
+  } catch {
+    return null;
+  }
+}
+
+function nextCommand(events: LogEvent[], mine: AttemptRow, rows: AttemptRow[], runStatus: string | null, first: boolean): string | null {
+  const start = mine.startedAt;
+  if (start === null) return null;
+  let nextStart: string | null = null;
+  for (const row of rows) {
+    if (row.startedAt === null || row.startedAt <= start) continue;
+    if (nextStart === null || row.startedAt < nextStart) nextStart = row.startedAt;
+  }
+  const window = events.filter((event) => {
+    if (event.type !== 'run_stop' || event.startedAt === null) return false;
+    if (event.startedAt < start) return false;
+    return nextStart === null || event.startedAt < nextStart;
+  });
+  const scan = (list: LogEvent[]): string | null => {
+    for (const event of list) {
+      const next = nextText(event);
+      if (next !== null) return next;
+    }
+    return null;
+  };
+  if (first || runStatus === null) return scan(window);
+  const matching = window.filter((event) => event.status === runStatus);
+  return scan([...matching].reverse()) ?? scan([...window].reverse());
+}
+
+function emptyScope(events: LogEvent[], step: string, attempt: number): boolean {
+  const latest = events.filter((event) => event.type === 'write_scope' && event.step === step && event.attempt === attempt).at(-1);
+  if (latest?.payloadJson == null) return false;
+  try {
+    return readPayload({ payload_json: latest.payloadJson }, 'write_scope').changes.length === 0;
+  } catch {
+    return false;
+  }
+}
+
+function outputsOf(reader: EventLogReadOnly, runId: string, step: string, attempt: number, runStatus: string | null): StepOutputs {
+  const rows = attemptsOf(reader, runId);
+  const mine = rows.find((row) => row.step === step && row.attempt === attempt);
+  if (mine === undefined) return EMPTY_OUTPUTS;
+  const events = eventsOf(reader, runId);
+  const phase = runStatus !== null && isPhase(runStatus);
+  if (mine.status === 'running' && phase) {
+    return { state: 'running', run_status: null, exit_reason: null, next_command: null, pending: pendingOf(step) };
+  }
+  const current = isCurrentStop(rows, mine, explaining(events, runStatus));
+  const stopped = mine.status === 'failed'
+    || (mine.status === 'running' && !phase && runStatus !== 'passed')
+    || (mine.status !== 'done' && mine.status !== 'running' && !phase && runStatus !== 'passed' && current);
+  if (stopped) {
+    const earlier = mine.status === 'failed' && !current;
+    return {
+      state: 'stopped',
+      run_status: runStatus,
+      exit_reason: mine.exitReason,
+      next_command: nextCommand(events, mine, rows, runStatus, earlier),
+      pending: [],
+    };
+  }
+  if (mine.status === 'done' && BUILDER.test(step) && emptyScope(events, step, attempt)) {
+    return { ...EMPTY_OUTPUTS, state: 'no_changes' };
+  }
+  return EMPTY_OUTPUTS;
+}
+
 /** The prompt, diff line, plan slice and review problems for one step attempt. Reads only. */
 export function readStep(options: {
   reader: EventLogReadOnly;
@@ -254,7 +435,7 @@ export function readStep(options: {
   if (!isSlug(step) || !ATTEMPT.test(attempt) || !Number.isSafeInteger(attemptNumber)) {
     return { schema_version: 1, step: null };
   }
-  const row = reader.query('SELECT repo, ticket, ended_at FROM runs WHERE run_id = ?', runId)[0];
+  const row = reader.query('SELECT repo, ticket, ended_at, status FROM runs WHERE run_id = ?', runId)[0];
   if (row === undefined) return { schema_version: 1, step: null };
   const repo = textCell(row.repo);
   const ticket = textCell(row.ticket);
@@ -287,6 +468,7 @@ export function readStep(options: {
       review: reviewOf(reader, runId),
       gaps,
       plan_outputs: step === 'plan' ? planOutputs({ reader, runId, folder, ticket, slice }) : null,
+      outputs: outputsOf(reader, runId, step, attemptNumber, textCell(row.status)),
     },
   };
 }

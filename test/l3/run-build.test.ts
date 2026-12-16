@@ -318,4 +318,38 @@ describe('factory run build stage', () => {
     expect(diff.length).toBeGreaterThan(1572864);
     expect(diff.endsWith('\n')).toBe(true);
   });
+
+  test('a protected build edit records run_stop factory resume FE-123 after run_status and does not write a report', async () => {
+    const state = arrange({ repoAppend: 'protected_globs:\n  - README.md\n' });
+
+    const { result } = await build(state, 'scope-builder');
+
+    expectStop(result, {
+      exit: 3,
+      code: 'build_breach',
+      message: 'The build step for FE-123 stopped as breach.',
+      nextCommand: 'factory status FE-123',
+    });
+    const stops = state.rows("SELECT id, status, payload_json FROM events WHERE type = 'run_stop' ORDER BY id");
+    expect(stops.map((row) => JSON.parse(String(row.payload_json)))).toEqual([{ next: 'factory resume FE-123' }]);
+    expect(String(stops[0]?.status)).toBe('breach');
+    const changes = state.rows("SELECT id, payload_json FROM events WHERE type = 'run_status' ORDER BY id");
+    const last = changes[changes.length - 1];
+    expect(JSON.parse(String(last?.payload_json))).toEqual({ from: 'building', to: 'breach' });
+    expect(Number(last?.id)).toBeLessThan(Number(stops[0]?.id));
+    expect(existsSync(join(state.runFolder, 'report.md'))).toBe(false);
+  });
+
+  test('a builder over the dollar cap keeps the single cap run_stop', async () => {
+    const state = arrange({ run: { cap_usd_effective: 5 } });
+
+    await build(state, 'build-over-cap');
+
+    const stops = state.rows("SELECT payload_json FROM events WHERE type = 'run_stop' ORDER BY id").map((row) => JSON.parse(String(row.payload_json)) as { next: string; spentUsd?: number });
+    expect(stops).toHaveLength(1);
+    expect(stops[0]?.next.startsWith('The run spent ')).toBe(true);
+    expect(stops[0]?.next).not.toBe('factory resume FE-123');
+    expect(typeof stops[0]?.spentUsd).toBe('number');
+    expect(stops[0]?.spentUsd ?? 0).toBeGreaterThanOrEqual(5);
+  });
 });
