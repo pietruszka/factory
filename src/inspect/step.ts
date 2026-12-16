@@ -87,6 +87,22 @@ interface ReviewOutputs {
   fix_attempt: number | null;
 }
 
+interface ScopeChange {
+  path: string;
+  kind: 'added' | 'modified' | 'deleted';
+}
+
+interface RunTotal {
+  files: number;
+  added: number;
+  removed: number;
+}
+
+interface BuilderOutputs {
+  changes: ScopeChange[];
+  run_total: RunTotal | null;
+}
+
 interface StepFiles {
   prompt: string | null;
   diff: string | null;
@@ -95,6 +111,7 @@ interface StepFiles {
   gaps: string[];
   plan_outputs: PlanOutputs | null;
   review_outputs: ReviewOutputs | null;
+  builder_outputs: BuilderOutputs | null;
   outputs: StepOutputs;
 }
 
@@ -403,6 +420,58 @@ function nextCommand(events: LogEvent[], mine: AttemptRow, rows: AttemptRow[], r
   return scan([...matching].reverse()) ?? scan([...window].reverse());
 }
 
+// shortcut: a combined diff (`diff --cc`) is not counted, upgrade if evidence/diff.patch can be a merge diff.
+function runTotalOf(patch: string | undefined): RunTotal | null {
+  if (patch === undefined) return null;
+  let files = 0;
+  let added = 0;
+  let removed = 0;
+  let hunk = false;
+  for (const line of patch.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      files += 1;
+      hunk = false;
+      continue;
+    }
+    if (line.startsWith('@@')) {
+      hunk = true;
+      continue;
+    }
+    if (!hunk) continue;
+    if (line.startsWith('+')) added += 1;
+    else if (line.startsWith('-')) removed += 1;
+  }
+  return { files, added, removed };
+}
+
+function scopeChanges(events: readonly LogEvent[], step: string, attempt: number): ScopeChange[] {
+  const latest = events.filter((event) => event.type === 'write_scope' && event.step === step && event.attempt === attempt).at(-1);
+  if (latest?.payloadJson == null) return [];
+  try {
+    return readPayload({ payload_json: latest.payloadJson }, 'write_scope').changes.map((change) => ({
+      path: change.path,
+      kind: change.kind,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function builderOutputs(input: {
+  reader: EventLogReadOnly;
+  runId: string;
+  step: string;
+  attempt: number;
+  patch: string | undefined;
+}): BuilderOutputs | null {
+  if (!BUILDER.test(input.step)) return null;
+  const mine = attemptsOf(input.reader, input.runId).find((row) => row.step === input.step && row.attempt === input.attempt);
+  if (mine === undefined || mine.status !== 'done') return null;
+  const events = eventsOf(input.reader, input.runId);
+  if (emptyScope(events, input.step, input.attempt)) return null;
+  return { changes: scopeChanges(events, input.step, input.attempt), run_total: runTotalOf(input.patch) };
+}
+
 function emptyScope(events: LogEvent[], step: string, attempt: number): boolean {
   const latest = events.filter((event) => event.type === 'write_scope' && event.step === step && event.attempt === attempt).at(-1);
   if (latest?.payloadJson == null) return false;
@@ -574,6 +643,7 @@ export function readStep(options: {
   const gaps: string[] = [];
   let prompt: string | null = null;
   let diff: string | null = null;
+  let patch: string | undefined;
   let plan: PlanRow[] = [];
   let slice: PlanSlice | undefined;
   if (folder !== undefined && repo !== null && ticket !== null) {
@@ -581,7 +651,8 @@ export function readStep(options: {
     const saved = readText(join(folder, 'prompts', `${stem}.md`));
     if (saved === undefined) gaps.push(promptGap(endedAt, nowMs, cleanedPaths(reader, runId), stem));
     else prompt = saved;
-    const line = readText(openRunFolder(env, { repo, ticket }).diff.path)?.split('\n')[0];
+    patch = readText(openRunFolder(env, { repo, ticket }).diff.path);
+    const line = patch?.split('\n')[0];
     diff = line === undefined || line === '' ? null : line;
     slice = planOf(env, repo, ticket);
     plan = slice.rows;
@@ -599,6 +670,7 @@ export function readStep(options: {
       gaps,
       plan_outputs: step === 'plan' ? planOutputs({ reader, runId, folder, ticket, slice }) : null,
       review_outputs: REVIEW.test(step) ? reviewOutputs({ reader, runId, step, attempt: attemptNumber }) : null,
+      builder_outputs: builderOutputs({ reader, runId, step, attempt: attemptNumber, patch }),
       outputs: outputsOf(reader, runId, step, attemptNumber, textCell(row.status)),
     },
   };

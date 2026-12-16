@@ -265,13 +265,60 @@ test('an estimated total with a null input column names that column', async () =
   expect(text('step-detail.gap.input_tokens')).toBe('input_tokens absent');
 });
 
-test('the step shows the first line of the diff', async () => {
-  await openBuild({
+interface BuilderPayload {
+  changes: Array<{ path: string; kind: string }>;
+  run_total: { files: number; added: number; removed: number } | null;
+}
+
+function builderOf(body: unknown): { diff: string | null; builder_outputs: BuilderPayload | null; plan_outputs: unknown; outputs: { state: string | null } } {
+  return (body as { step: { diff: string | null; builder_outputs: BuilderPayload | null; plan_outputs: unknown; outputs: { state: string | null } } }).step;
+}
+
+function scopeEvent(step: string, startedAt: string, changes: Array<{ path: string; kind: 'added' | 'modified' | 'deleted' }>): CaseEvent {
+  return {
+    type: 'write_scope',
+    started_at: startedAt,
+    step,
+    attempt: 1,
+    payload: { changes, restored: [] },
+  };
+}
+
+function fiveFilePatch(): string {
+  const added = Array.from({ length: 156 }, () => '+added').join('\n');
+  const removed = Array.from({ length: 41 }, () => '-removed').join('\n');
+  const hunk = (path: string, body: string): string => [
+    `diff --git a/${path} b/${path}`,
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    '@@ -1,1 +1,1 @@',
+    body,
+  ].join('\n');
+  return [
+    hunk('src/one.ts', `${added}\n${removed}`),
+    hunk('src/two.ts', ' context'),
+    hunk('src/three.ts', ' context'),
+    hunk('src/four.ts', ' context'),
+    'diff --git a/src/five.bin b/src/five.bin\nGIT binary patch\nliteral 0\n',
+  ].join('\n');
+}
+
+test('a done build with no write_scope shows the run total and no file list', async () => {
+  const port = await openCase({
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
     files: {
       'evidence/diff.patch': 'diff --git a/src/list.ts b/src/list.ts\nindex 0000000..1111111\n',
     },
   });
-  expect(await see('step-detail.diff')).toBe('diff --git a/src/list.ts b/src/list.ts');
+  const built = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(built.builder_outputs?.changes).toEqual([]);
+  expect(built.builder_outputs?.run_total).toEqual({ files: 1, added: 0, removed: 0 });
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.run-total')).toBe(`run total +0 \u22120 in 1 file`);
+  expect(screen.queryByTestId('step-detail.outputs.file.src/list.ts')).toBeNull();
+  expect(screen.queryByTestId('step-detail.diff')).toBeNull();
+  expect(text('step-detail.review.gap')).toBe('none');
 });
 
 test('attempt 2 shows the later prompt file', async () => {
@@ -525,7 +572,7 @@ type CaseEvent =
     started_at: string;
     step: string;
     attempt: number;
-    payload: { changes: Array<{ path: string; kind: 'modified' }>; restored: string[] };
+    payload: { changes: Array<{ path: string; kind: 'added' | 'modified' | 'deleted' }>; restored: string[] };
   }
   | { type: 'run_stop'; started_at: string; status: NonNullable<RunInput['status']>; payload: { next: string; spentUsd?: number } }
   | { type: 'killed'; started_at: string; payload: { processes: [] } };
@@ -543,6 +590,7 @@ async function openCase(options: {
   plan?: boolean;
   review?: string;
   corruptStart?: boolean;
+  corruptScope?: boolean;
   extraSteps?: ExtraStep[];
   events?: CaseEvent[];
 } = {}): Promise<number> {
@@ -644,10 +692,18 @@ async function openCase(options: {
     }
   }
   log.close();
-  if (options.corruptStart === true) {
+  if (options.corruptStart === true || options.corruptScope === true) {
     const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
     const db = new DatabaseSync(sb.dbPath);
-    db.prepare('UPDATE steps SET started_at = ? WHERE run_id = ? AND step = ? AND attempt = ?').run('not-a-time', RUN, step, attempt);
+    if (options.corruptStart === true) {
+      db.prepare('UPDATE steps SET started_at = ? WHERE run_id = ? AND step = ? AND attempt = ?').run('not-a-time', RUN, step, attempt);
+    }
+    if (options.corruptScope === true) {
+      // shortcut: events_no_update refuses UPDATE, so the bad payload is inserted, same as a review row.
+      db.prepare(
+        'INSERT INTO events (run_id, step, attempt, type, started_at, payload_json) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(RUN, step, attempt, 'write_scope', '2026-12-01T11:19:30.000Z', '{');
+    }
     db.close();
   }
   return start(createFakeProcessTable());
@@ -917,7 +973,9 @@ test('a done build with two write_scope paths does not say no changes', async ()
   const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
   expect(stepBody.state).toBeNull();
   await show(`/runs/${RUN}/steps/build/1`, port);
-  expect(await see('step-detail.diff')).toBe(GIT);
+  expect(await see('step-detail.outputs.kind.src/list.ts')).toBe('modified');
+  expect(text('step-detail.outputs.kind.src/item.ts')).toBe('modified');
+  expect(screen.queryByTestId('step-detail.diff')).toBeNull();
   absent('step-detail.outputs.no-changes', 'step-detail.outputs.delta');
 });
 
@@ -1074,7 +1132,7 @@ test('a leftover running step on a killed run still shows the stopped card', asy
   expect(text('step-detail.outputs.next-command')).toBe(DASH);
 });
 
-test('a done build with changes still shows the diff when the run stopped as budget', async () => {
+test('a done build with changes stays off the stopped card when the run stopped as budget', async () => {
   const port = await openCase({
     runStatus: 'budget',
     stepStatus: 'done',
@@ -1106,7 +1164,9 @@ test('a done build with changes still shows the diff when the run stopped as bud
   const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
   expect(stepBody.state).toBeNull();
   await show(`/runs/${RUN}/steps/build/1`, port);
-  expect(await see('step-detail.diff')).toBe(GIT);
+  expect(await see('step-detail.outputs.kind.src/list.ts')).toBe('modified');
+  expect(text('step-detail.outputs.kind.src/item.ts')).toBe('modified');
+  expect(screen.queryByTestId('step-detail.diff')).toBeNull();
   absent('step-detail.outputs.stopped', 'step-detail.outputs.no-changes');
 });
 
@@ -1330,7 +1390,8 @@ test('a review step hides the run diff and says none for a review step', async (
   expect(screen.queryByTestId('step-detail.review.gap')).toBeNull();
   cleanup();
   await show(`/runs/${RUN}/steps/build/1`, port);
-  expect(await see('step-detail.diff')).toBe(GIT);
+  expect(await see('step-detail.outputs.run-total')).toBe('run total +0 \u22120 in 1 file');
+  expect(screen.queryByTestId('step-detail.diff')).toBeNull();
 });
 
 test('a finding with no file or line shows a dash', async () => {
@@ -1415,4 +1476,220 @@ test('a plan step and a build step do not show the review outcome', async () => 
   expect(await see('step-detail.request.role')).toBe('builder');
   expect(screen.queryByTestId('step-detail.outputs.outcome')).toBeNull();
   expect(screen.queryByTestId('step-detail.outputs.count')).toBeNull();
+});
+
+test('a done build lists each write_scope path with its kind', async () => {
+  const port = await openCase({
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: { 'evidence/diff.patch': 'diff --git a/src/a.ts b/src/a.ts\n' },
+    events: [scopeEvent('build', '2026-12-01T11:19:00.000Z', [
+      { path: 'src/a.ts', kind: 'modified' },
+      { path: 'src/b.ts', kind: 'added' },
+    ])],
+  });
+  const built = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(built.builder_outputs).toEqual({
+    changes: [
+      { path: 'src/a.ts', kind: 'modified' },
+      { path: 'src/b.ts', kind: 'added' },
+    ],
+    run_total: { files: 1, added: 0, removed: 0 },
+  });
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.file.src/a.ts')).toBe('src/a.ts');
+  expect(text('step-detail.outputs.kind.src/a.ts')).toBe('modified');
+  expect(text('step-detail.outputs.file.src/b.ts')).toBe('src/b.ts');
+  expect(text('step-detail.outputs.kind.src/b.ts')).toBe('added');
+  expect(text('step-detail.outputs.note')).toBe('evidence/diff.patch');
+});
+
+test('a done build shows the run total from the diff', async () => {
+  const port = await openCase({
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: { 'evidence/diff.patch': fiveFilePatch() },
+    events: [scopeEvent('build', '2026-12-01T11:19:00.000Z', [{ path: 'src/a.ts', kind: 'modified' }])],
+  });
+  const built = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(built.builder_outputs?.run_total).toEqual({ files: 5, added: 156, removed: 41 });
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.run-total')).toBe('run total +156 \u221241 in 5 files');
+});
+
+test('a fix-1 page lists only the file that fix-1 changed', async () => {
+  const port = await openCase({
+    step: 'build',
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    extraSteps: [{
+      step: 'fix-1',
+      attempt: 1,
+      status: 'done',
+      started_at: '2026-12-01T11:21:00.000Z',
+      ended_at: '2026-12-01T11:22:00.000Z',
+    }],
+    events: [
+      scopeEvent('build', '2026-12-01T11:19:00.000Z', [
+        { path: 'src/a.ts', kind: 'modified' },
+        { path: 'src/b.ts', kind: 'added' },
+      ]),
+      scopeEvent('fix-1', '2026-12-01T11:21:10.000Z', [{ path: 'src/old.ts', kind: 'modified' }]),
+      scopeEvent('fix-1', '2026-12-01T11:21:20.000Z', [{ path: 'src/c.ts', kind: 'modified' }]),
+    ],
+  });
+  const fix = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/fix-1/1`));
+  expect(fix.builder_outputs?.changes).toEqual([{ path: 'src/c.ts', kind: 'modified' }]);
+  const build = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(build.builder_outputs?.changes).toEqual([
+    { path: 'src/a.ts', kind: 'modified' },
+    { path: 'src/b.ts', kind: 'added' },
+  ]);
+  await show(`/runs/${RUN}/steps/fix-1/1`, port);
+  expect(await see('step-detail.outputs.file.src/c.ts')).toBe('src/c.ts');
+  expect(screen.queryByTestId('step-detail.outputs.file.src/a.ts')).toBeNull();
+  expect(screen.queryByTestId('step-detail.outputs.file.src/old.ts')).toBeNull();
+});
+
+test('a build page with a review event does not show the diff line', async () => {
+  const port = await openCase({
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    review: 'The list ignores the query.',
+    files: { 'evidence/diff.patch': 'diff --git a/src/list.ts b/src/list.ts\n' },
+    events: [scopeEvent('build', '2026-12-01T11:19:00.000Z', [{ path: 'src/list.ts', kind: 'modified' }])],
+  });
+  const built = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(built.diff).toBe('diff --git a/src/list.ts b/src/list.ts');
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.file.src/list.ts')).toBe('src/list.ts');
+  expect(screen.queryByTestId('step-detail.diff')).toBeNull();
+  expect(text('step-detail.review.body')).toBe('The list ignores the query.');
+});
+
+test('a plan step of the same run does not use the builder layout', async () => {
+  const port = await openCase({
+    step: 'plan',
+    role: 'planner',
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    plan: true,
+    files: DIFF_FILE,
+    extraSteps: [{
+      step: 'build',
+      attempt: 1,
+      status: 'done',
+      started_at: '2026-12-01T11:21:00.000Z',
+      ended_at: '2026-12-01T11:22:00.000Z',
+    }],
+    events: [
+      scopeEvent('plan', '2026-12-01T11:19:00.000Z', [{ path: 'plan.md', kind: 'added' }]),
+      scopeEvent('build', '2026-12-01T11:21:10.000Z', [{ path: 'src/a.ts', kind: 'modified' }]),
+    ],
+  });
+  const plan = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/plan/1`));
+  expect(plan.builder_outputs).toBeNull();
+  expect(plan.plan_outputs).not.toBeNull();
+  await show(`/runs/${RUN}/steps/plan/1`, port);
+  expect(await see('step-detail.outputs.note')).toBe('plan.md · approvals');
+  expect(screen.queryByTestId('step-detail.outputs.run-total')).toBeNull();
+  expect(screen.queryByTestId('step-detail.outputs.file.plan.md')).toBeNull();
+  expect(screen.queryByTestId('step-detail.outputs.file.src/a.ts')).toBeNull();
+});
+
+test('a deleted write_scope path is listed as deleted', async () => {
+  const port = await openCase({
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    events: [scopeEvent('build', '2026-12-01T11:19:00.000Z', [{ path: 'src/c.ts', kind: 'deleted' }])],
+  });
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.kind.src/c.ts')).toBe('deleted');
+});
+
+test('a verify-fix and a review-fix list only that attempt\'s files', async () => {
+  const port = await openCase({
+    step: 'verify-fix-1',
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    extraSteps: [{
+      step: 'review-fix-1',
+      attempt: 1,
+      status: 'done',
+      started_at: '2026-12-01T11:21:00.000Z',
+      ended_at: '2026-12-01T11:22:00.000Z',
+    }],
+    events: [
+      scopeEvent('verify-fix-1', '2026-12-01T11:19:00.000Z', [{ path: 'src/a.ts', kind: 'modified' }]),
+      scopeEvent('review-fix-1', '2026-12-01T11:21:10.000Z', [{ path: 'src/b.ts', kind: 'added' }]),
+    ],
+  });
+  await show(`/runs/${RUN}/steps/verify-fix-1/1`, port);
+  expect(await see('step-detail.outputs.file.src/a.ts')).toBe('src/a.ts');
+  expect(screen.queryByTestId('step-detail.outputs.file.src/b.ts')).toBeNull();
+  cleanup();
+  await show(`/runs/${RUN}/steps/review-fix-1/1`, port);
+  expect(await see('step-detail.outputs.file.src/b.ts')).toBe('src/b.ts');
+  expect(screen.queryByTestId('step-detail.outputs.file.src/a.ts')).toBeNull();
+});
+
+test('a done write_tests step still shows the diff line', async () => {
+  const port = await openCase({
+    step: 'write_tests',
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    events: [scopeEvent('write_tests', '2026-12-01T11:19:00.000Z', [{ path: 'src/a.ts', kind: 'added' }])],
+  });
+  const built = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/write_tests/1`));
+  expect(built.builder_outputs).toBeNull();
+  await show(`/runs/${RUN}/steps/write_tests/1`, port);
+  expect(await see('step-detail.diff')).toBe(GIT);
+  expect(screen.queryByTestId('step-detail.outputs.run-total')).toBeNull();
+});
+
+test('an empty diff.patch counts zero files and zero lines', async () => {
+  const port = await openCase({
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: { 'evidence/diff.patch': '' },
+    events: [scopeEvent('build', '2026-12-01T11:19:00.000Z', [{ path: 'src/a.ts', kind: 'modified' }])],
+  });
+  const built = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(built.builder_outputs?.run_total).toEqual({ files: 0, added: 0, removed: 0 });
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.run-total')).toBe('run total +0 \u22120 in 0 files');
+});
+
+test('a missing diff.patch leaves the run total as a dash', async () => {
+  const port = await openCase({
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    events: [scopeEvent('build', '2026-12-01T11:19:00.000Z', [{ path: 'src/a.ts', kind: 'added' }])],
+  });
+  const built = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(built.builder_outputs?.run_total).toBeNull();
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.run-total')).toBe(`run total ${DASH}`);
+  expect(text('step-detail.outputs.file.src/a.ts')).toBe('src/a.ts');
+  expect(text('step-detail.outputs.note')).toBe('evidence/diff.patch');
+});
+
+test('a write_scope payload that does not parse leaves the file list empty', async () => {
+  const port = await openCase({
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    corruptScope: true,
+  });
+  const built = builderOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));
+  expect(built.outputs.state).toBeNull();
+  expect(built.builder_outputs).not.toBeNull();
+  expect(built.builder_outputs?.changes).toEqual([]);
+  await show(`/runs/${RUN}/steps/build/1`, port);
+  expect(await see('step-detail.outputs.run-total')).toBe('run total +0 \u22120 in 1 file');
+  expect(screen.queryByText('could not load step')).toBeNull();
 });

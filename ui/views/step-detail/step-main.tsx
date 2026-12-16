@@ -6,7 +6,7 @@ import { badge, head, heading, table, tableWrap } from '../run-detail/run-detail
 import { localClock, viewerZone } from './clock';
 import { outputLayout } from './output-layout';
 import { ReviewOutputs } from './review-outputs';
-import { acCell, card, code, criterion, diffLine, kicker, kickerInline, liveDot, note, outputsBody, outputsCount, outputsLink, outputsMeta, pendingBar, planCell, planTable, prose, reviewRow, sectionHead, stack, stoppedCard } from './step-detail.css';
+import { acCell, card, code, criterion, diffLine, kicker, kickerInline, liveDot, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, pendingBar, planCell, planTable, prose, reviewRow, sectionHead, stack, stoppedCard } from './step-detail.css';
 
 type StepFiles = NonNullable<StepResponse['step']>;
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
@@ -152,6 +152,7 @@ function renderOutputs(files: StepFiles, step: string, startedAt: string | null,
   const layout = outputLayout(step);
   if (layout === 'plan' && files.plan_outputs !== null) return <PlanCard outputs={files.plan_outputs} />;
   if (layout === 'review' && files.review_outputs !== null) return <ReviewOutputs outputs={files.review_outputs} runId={runId} />;
+  if (layout === 'build' && files.builder_outputs !== null) return <BuilderOutputs files={files} />;
   return <BuildOutputs files={files} />;
 }
 
@@ -162,27 +163,56 @@ function headerNote(step: string, files: StepFiles): { text: string; marked: boo
   const layout = outputLayout(step);
   if (layout === 'plan' && files.plan_outputs !== null) return { text: 'plan.md \u00b7 approvals', marked: true };
   if (layout === 'review' && files.review_outputs !== null) return { text: 'review event \u00b7 review.md', marked: true };
+  if (layout === 'build' && files.builder_outputs !== null) return { text: 'evidence/diff.patch', marked: true };
   if (files.diff !== null) return { text: 'evidence/diff.patch', marked: false };
   return null;
+}
+
+function runTotalText(total: { files: number; added: number; removed: number } | null): string {
+  if (total === null) return 'run total \u2013';
+  const files = total.files === 1 ? '1 file' : `${total.files} files`;
+  return `run total +${total.added} \u2212${total.removed} in ${files}`;
+}
+
+function ReviewFindings({ review }: { review: readonly string[] }) {
+  if (review.length === 0) {
+    return (
+      <div className={reviewRow}>
+        <span className={kickerInline}>Review findings</span>
+        <span data-testid="step-detail.review.gap">none</span>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p className={kicker}>Review findings</p>
+      <p className={prose} data-testid="step-detail.review.body">{review.join('\n')}</p>
+    </>
+  );
 }
 
 function BuildOutputs({ files }: { files: StepFiles }) {
   return (
     <>
       {files.diff === null ? null : <p className={diffLine} data-testid="step-detail.diff">{files.diff}</p>}
-      {files.review.length === 0
-        ? (
-          <div className={reviewRow}>
-            <span className={kickerInline}>Review findings</span>
-            <span data-testid="step-detail.review.gap">none</span>
-          </div>
-        )
-        : (
-          <>
-            <p className={kicker}>Review findings</p>
-            <p className={prose} data-testid="step-detail.review.body">{files.review.join('\n')}</p>
-          </>
-        )}
+      <ReviewFindings review={files.review} />
+    </>
+  );
+}
+
+function BuilderOutputs({ files }: { files: StepFiles }) {
+  const built = files.builder_outputs;
+  if (built === null) return <BuildOutputs files={files} />;
+  return (
+    <>
+      <p className={outputsMeta} data-testid="step-detail.outputs.run-total">{runTotalText(built.run_total)}</p>
+      {built.changes.map((change) => (
+        <div className={reviewRow} key={change.path}>
+          <span className={outputsFile} data-testid={`step-detail.outputs.file.${change.path}`}>{change.path}</span>
+          <span data-testid={`step-detail.outputs.kind.${change.path}`}>{change.kind}</span>
+        </div>
+      ))}
+      <ReviewFindings review={files.review} />
     </>
   );
 }
