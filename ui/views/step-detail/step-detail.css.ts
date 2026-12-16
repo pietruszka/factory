@@ -397,3 +397,28 @@ export const percentRow = style({
   display: 'flex',
   alignItems: 'baseline',
 });
+
+export const stoppedCard = style({
+  backgroundColor: vars.color.panel,
+  backgroundImage: sheen,
+  border: `1px solid ${vars.color.border}`,
+  borderLeft: `3px solid ${vars.color.err}`,
+  borderRadius: vars.radius.card,
+});
+
+export const liveDot = style({
+  display: 'inline-block',
+  width: '8px',
+  height: '8px',
+  marginRight: '8px',
+  borderRadius: '999px',
+  background: vars.color.accent,
+  verticalAlign: 'middle',
+});
+
+export const pendingBar = style({
+  height: '8px',
+  margin: '8px 16px 12px',
+  borderRadius: '4px',
+  background: vars.color.border,
+});

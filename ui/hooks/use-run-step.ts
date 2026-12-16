@@ -30,6 +30,13 @@ const stepSchema = z.object({
       approved_at: z.string().nullable(),
       ticket: z.string().nullable(),
     }).nullable().default(null),
+    outputs: z.object({
+      state: z.enum(['running', 'stopped', 'no_changes']).nullable(),
+      run_status: z.string().nullable(),
+      exit_reason: z.string().nullable(),
+      next_command: z.string().nullable(),
+      pending: z.array(z.string()),
+    }).default({ state: null, run_status: null, exit_reason: null, next_command: null, pending: [] }),
   }).nullable(),
 });
 
