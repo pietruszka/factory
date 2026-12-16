@@ -1,0 +1,29 @@
+---
+title: The inspector
+description: How to open the local read-only page and read a run, its checks, and a step.
+---
+
+# The inspector
+
+`factory inspect` prints a URL, `http://127.0.0.1:<port>`, and keeps serving until you stop the process. The default port is `0`, so the operating system picks a free one. The command does not check git, does not need a checkout, and does not write the event log. Anything other than host `127.0.0.1` is refused before a socket is opened. A port that is already taken is `inspect_port_busy`: stop the other process, or set `inspector.port` to `0` in `~/.factory/config.yaml`. A missing event log still starts the server and shows an empty list. It does not create the database.
+
+```mermaid
+flowchart TD
+  cmd["factory inspect"] --> list["/runs"]
+  list --> timeline["Timeline /runs/id"]
+  list --> gates["Gates and verifiers"]
+  list --> events["Event log"]
+  timeline --> step["Step /runs/id/steps/step/attempt"]
+```
+
+The diagram is the pages you move through. The bar says the page is read-only and, after it has asked once, names the host and port. Nothing on the page kills a run, approves a plan, or writes a file.
+
+The run list is `/runs`. Tiles count the active runs and the cost of the last seven days. Flow chips are the flows that actually appear. Status chips are active (a phase), waiting for approval, passed, needs human, stopped, or refused. `abandoned` is shown on the card and is not one of those chips. Search matches a ticket or a pull request number and stays out of the address. A card shows the ticket, the flow, the status and the cost. Cost is `reported` when the model CLI sent a dollar figure, `est.` when factory priced tokens, and an en dash when nothing was priced. A run still in a phase whose process is gone is marked stale. The stored status is left as it is.
+
+Open a card and the address is `/runs/<run_id>`. That is the Timeline. The header names the ticket, the status, and the draft pull request when one was recorded. Six lanes show the router, the planner, the builder, the gates, the verifiers and the reviewer. While the stored status is still a phase, the page refreshes. It stops when the run has passed or stopped. There is no Files tab, and there is no control that signals a process. The running processes are only listed.
+
+Gates & verifiers is `/runs/<run_id>/gates`. Each gate command is shown with its result. The two code checks sit beside a row per acceptance criterion: the check, and pass, fail, manual, no row, or not run yet. A run that has not reached verifying shows not run yet. Event log is `/runs/<run_id>/events`. A status row reads as the old status and the new one. A stop row shows the next action that was stored with it.
+
+A step label opens `/runs/<run_id>/steps/<step>/<attempt>`. A shorter address, without the attempt, opens the latest attempt of that step. The page shows the prompt factory sent, the first line of the diff, the plan's checks, and the review findings. The side shows the time and the token counts. Factory does not save the model's raw reply, so that text is not here. A prompt whose run ended 30 days ago, or that clean has already removed, is shown as expired.
+
+Details: [factory inspect](/reference/inspect).

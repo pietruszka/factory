@@ -1,0 +1,36 @@
+---
+title: Costs and configuration
+description: The dollar and time caps, how cost is counted, and the config keys you change.
+---
+
+# Costs and configuration
+
+A run has a dollar cap and a time cap. Flow A starts at $5 and 30 minutes. Those numbers come from `caps.A` in the config. A per-repo file can replace them for that repo only. Nothing raises a cap on its own. When the summed cost reaches the dollar cap the run stops as `budget`. When the active time reaches the minute cap it stops as `timeout`. Time spent stopped is not counted. Install time is. The worktree is kept either way.
+
+Continue a `budget` run with an explicit raise. The shell treats `$` as special, so quote it:
+
+```sh
+factory resume FE-123 --cap '+$2'
+```
+
+`+$2` and `+$0.50` are accepted. `2`, `$2` and `-$2` are refused as `cap_invalid`. `--cap` adds dollars and does not add minutes. A `timeout` run needs minutes, or resume is refused as `minutes_required`:
+
+```sh
+factory resume FE-123 --minutes +15
+```
+
+`+15` is a whole number of minutes above zero. A grant that would still leave the run over the new limit is refused, and the cap is not changed.
+
+Cost on a step is `reported` when the model CLI sent a numeric dollar figure. A reported zero, for a free model, counts as reported. Cost is `estimated` when there is no dollar figure but the CLI reported tokens that `rate_table` can price. A step that was expected to report usage and did not, or whose tokens cannot be priced, stops the run as `cost_missing`. Factory does not invent a price and does not store the gap as zero. The next action names the step and the fields. Fix the model CLI's report, or add a `rate_table` entry for that model, then resume.
+
+The global file is `~/.factory/config.yaml`. It holds `models`, the default `caps`, `rate_table`, `secrets` and `inspector`. The repo file is `~/.factory/repos/<name>.yaml`. It holds how the checkout is matched, `package_manager`, `install`, `gates`, `risk_tiers`, and optionally `gates.test_report`. `factory init` writes both once and never overwrites them. Objects merge key by key, and the repo file wins.
+
+`models` names a CLI and a model id for `planner`, `builder`, `reviewer` and `visionJudge`. The CLIs factory will start are `cursor-agent` and `opencode`. Copilot CLI is not used. `visionJudge` may be `cli: null`. A model id has to appear in that CLI's model list, and a fast variant is refused. The defaults and the price table are on the models page. This page does not repeat the sign-in steps, because the existing docs stop at that list check.
+
+`gates.test_report` is a path, relative to `gates_cwd`, to the test report your test command writes. `factory init` does not write the key. Leave it unset and every test acceptance criterion fails verification after the two fix attempts. A manual criterion does not need it.
+
+`secrets` names where a value lives. An entry is `{ env: VARIABLE_NAME }` or `{ keychain: item-name }`, never the value itself. A string that looks like a token, or a key whose name looks like a password, is refused when the file is loaded. Put the value in the environment or the keychain, and name it here.
+
+The config also has caps for flows E, F and H. Those flows are not accepted today, so those numbers do not apply to a run you can start. Change `caps.A` when you want a different default for the flow that does run.
+
+Details: [Caps and cost](/reference/caps), [Factory config](/reference/factory-config), [Model IDs by role](/reference/models).
