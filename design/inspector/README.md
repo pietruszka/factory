@@ -12,7 +12,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 | File | What it shows |
 | --- | --- |
-| `inspector.figcraft` | FigCraft source, 14 frames on one page. Open it in FigCraft. |
+| `inspector.figcraft` | FigCraft source, 18 frames on one page. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
@@ -26,11 +26,15 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `09-run-detail-event-log.png` | Event log tab (FAC-182), `/runs/<run_id>/events`, on a sample run (FE-123, `run_0001`) with its 36 events: role chips, step and type filters, follow newest, newest first. **Proposed:** a row opens inline to its payload JSON (`run_stop` 274, `write_scope` 258, `plan_contract` 251, `route` 244), a malformed-payload sample that opens the frame 06 raw panel, a `review · changes_requested` sample, and an empty state for filters that match nothing. Build target is FAC-183. |
 | `10-step-detail-plan.png` | Step detail for the `plan` step (FE-123, `plan`), FAC-184. **Proposed:** the Outputs card reads `plan.md · approvals`: the plan check (`2 ACs`, `2 tests · 0 manual checks`, a link to the Plan slice), the short `plan_hash`, and the approval line `approved · next: factory run FE-123` with the approver and `approved_at`. Two small states sit under it: `awaiting approval` and `plan changed since approval`. No diff and no review findings. The sample has 2 ACs, the owner's decision. |
 | `11-step-detail-review.png` | Step detail for the `review-1` step (FE-123), FAC-184. **Proposed:** the Outputs card reads `review event · review.md` and shows the verdict (`changes_requested`), the findings of this review step only (count, severity `blocking` or `minor`, finding, file:line), the link `→ review-fix-1`, and no diff. A small `approved` state shows findings `none` and fix step `none`. The Plan slice shows the same 2 ACs as frame 10. |
+| `12-step-detail-conversation.png` | Step detail for the `build` step (FE-123, a single `attempt 1 · done` attempt chip in the frame 03 style), FAC-206. **Proposed:** an `Overview · Conversation` tab row under the WHY IT RAN callout. Overview is the page as on frames 03/10. Conversation shows the step's redacted `stream-json` log (`conversations/build.ndjson`). It has filter chips (`all 24`, `agent 8`, `tools 13`, `errors 0`), `[REDACTED] secrets: 0` and `Expand all tools ↓`. Below that is a timeline of turns: the prompt (excerpt of `prompts/build.md`, linked to Overview), the `system` init line, agent text, collapsed tool calls (`readToolCall`, `grepToolCall`, `shellToolCall`), one expanded tool call (`editToolCall`, with the DIFF from its completed result and RESULT), a dashed `14 more events` group, and the green `RESULT · DONE` final response. Every event has its own timestamp. The right rail is as on frame 03. 1440 × 1500. |
 | `03a-outputs-no-changes.png` | **Proposed:** Outputs block of a builder step that changed nothing: `no changes in this step`. The note reads `evidence/diff.patch`. Natural width 904 px. |
 | `03b-outputs-running.png` | **Proposed:** Outputs block of a running step: `outputs pending`. The note reads `evidence/diff.patch`. Natural width 904 px. |
 | `03c-outputs-stopped.png` | **Proposed:** Outputs block of a stopped build step, instead of outputs: `needs_human` with the stored `exit_reason` `exit_nonzero`, `NEXT` as `–`, and `NEXT COMMAND`. The owner's decision: `exit_nonzero`, and `–` for `NEXT`. Natural width 904 px. |
+| `12a-conversation-live.png` | **Proposed:** Conversation tab of a running step, scrolled up. It shows `live · streaming` with a green dot, `17 events so far`, the amber `auto-scroll paused` badge, agent text still streaming (cyan caret), and a running `shellToolCall` shown collapsed with a spinner and `running · 4.2s`, and no output lines. Newer events fade under a cyan `↓ Jump to latest · 3 new events` pill. Natural width 904 px (904 × 622). |
+| `12b-conversation-stopped.png` | **Proposed:** Conversation tab of a stopped `build` step. It shows the partial log (`↑ 9 earlier events`), the last tool call marked `killed at cap`, and a closing amber banner `STOPPED · END OF CAPTURED STREAM`: STOP REASON `timeout` (`exit_reason timeout · 30 min cap for flow A`), LOG `kept up to the stop · no result event`, NEXT COMMAND `factory resume FE-123`. A `needs_human` stop uses the same banner in red. Natural width 904 px (904 × 532). |
+| `12c-conversation-empty.png` | **Proposed:** Conversation tab of an older run (`run_0001`) with no log: `No conversation log recorded for this step`, why (the run predates capture, or `factory clean` removed the log), and a pointer `prompts/build.md · 3.4 KB → Overview`. If the prompt has expired too, the line reads `prompt expired 30 days after ended_at`. Natural width 904 px (904 × 384). |
 
-All frame PNGs are 1440 px wide at 1x, except the three Outputs state variants (03a, 03b, 03c), which are 904 px wide. `00-overview.png` is 2760 × 1612.
+All frame PNGs are 1440 px wide at 1x, except the Outputs state variants (03a, 03b, 03c) and the Conversation state variants (12a, 12b, 12c), which are 904 px wide. `00-overview.png` is 2760 × 1612.
 
 ## Edge cases (FAC-139)
 
@@ -132,9 +136,15 @@ The event log is the `/runs/<run_id>/events` tab: role chips, step and type filt
 - **10 plan step Outputs** (**Proposed**, FAC-184): the design target for FAC-185. Fields come from `plan.md`, `approvals` (`plan_hash`, `approver`, `approved_at`) and the run state (`awaiting_approval`). The "plan changed since approval" state compares the `approvals.plan_hash` with the current hash of `plan.md`.
 - **11 review step Outputs** (**Proposed**, FAC-184): the design target for FAC-187. Verdict and findings of one review step, with severity `blocking` or `minor`, and the `review-fix-<n>` step it caused. Severity and file:line per finding are drawn but not in the stored review payload today (it has `verdict`, `outcome` and `problems`).
 - **03a / 03b / 03c** (**Proposed**, FAC-184): the design target for FAC-186. Empty and in-between states of the Outputs block: no changes, pending (running), and stopped with the stored `exit_reason`.
+- **12 step detail · Conversation** (**Proposed**, FAC-206): the design target for FAC-205. A dedicated Conversation tab, so Outputs, PlanCard and Plan slice stay on Overview unchanged. Tool calls are collapsed by default. Long runs of events fold into a dashed `N more events` group. The read-only inspector has no input box or reply control. The attempt chips are the frame 03 attempt chips (`ui/views/step-detail/step-header.tsx`), and choosing an attempt picks `conversations/<step>.ndjson` or `<step>-<n>.ndjson` (`promptStem`). The redaction badge matches the prompt card on frame 03.
+- **12a live** (**Proposed**, FAC-206): the design target for FAC-205. The green `live · streaming` dot is the same green as the read-only chip. When the operator scrolls up, auto-scroll pauses and the `Jump to latest` pill counts new events. At the bottom, new events append and the view follows.
+- **12b stopped** (**Proposed**, FAC-206): the design target for FAC-205. The banner closes the captured stream. Its tone follows the status tokens on 08: `timeout` amber, `needs_human` red.
+- **12c empty** (**Proposed**, FAC-206): the design target for FAC-205. A neutral empty state. It is not an error.
+- **Tool names** on frames 12, 12a and 12b are the raw names Cursor CLI `stream-json` emits (`readToolCall`, `editToolCall`, `grepToolCall`, `shellToolCall`).
+- **Live shell output:** `stream-json` does not stream a shell command's output while it runs. The output arrives only when the call completes, so a running `shellToolCall` shows its spinner, `running · <time>` and the command, with no output lines until it completes.
 - The builder and fix layout of frame 03 stays as it is. It is the reference for FAC-188. `write_tests` (FAC-189) has no frame yet.
 
-The stories FAC-185 to FAC-189 build on these frames.
+The stories FAC-185 to FAC-189 build on these frames. FAC-205 builds on frames 12–12c.
 
 **Later** (tagged in the frames, no filed AC): on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the round chips, the duration column, and the mockup-vs-UI panel (FR-25, M4).
 
@@ -158,6 +168,7 @@ The stories FAC-185 to FAC-189 build on these frames.
 - Ticket keys and titles, run ids, PR numbers, every cost, token count, context number, time, pid and hash.
 - The bound port `52817`, the approver `operator`, the repo `example-frontend`.
 - The gate-round story on 04 and the gap list on 06.
+- The FE-123 conversation text on frames 12–12c, the tool arguments, the event counts (24 / 17 / 11), the timestamps, and the file size `18.4 KB`. `run_0001` on frame 12c is the same sample run id as frame 09.
 
 **Proposed** (drawn, not decided):
 - The `?tab=gates&round=<n>` route and the round chips on 04.
