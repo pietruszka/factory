@@ -56,6 +56,16 @@ const stepSchema = z.object({
         removed: z.number().int().nonnegative(),
       }).nullable(),
     }).nullable().default(null),
+    test_outputs: z.object({
+      frozen: z.array(z.object({
+        path: z.string(),
+        sha256: z.string(),
+      })).nullable(),
+      files: z.array(z.object({
+        path: z.string(),
+        kind: z.enum(['added', 'modified', 'deleted']),
+      })).nullable(),
+    }).nullable().default(null),
     outputs: z.object({
       state: z.enum(['running', 'stopped', 'no_changes']).nullable(),
       run_status: z.string().nullable(),

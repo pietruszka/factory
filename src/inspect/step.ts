@@ -103,6 +103,18 @@ interface BuilderOutputs {
   run_total: RunTotal | null;
 }
 
+interface FrozenFileView {
+  path: string;
+  sha256: string;
+}
+
+interface TestOutputs {
+  /** Null when no `frozen_tests` event parses. The event has no step, so this is the current list. */
+  frozen: FrozenFileView[] | null;
+  /** Null when this attempt has no `write_scope` event, or the payload does not parse. */
+  files: ScopeChange[] | null;
+}
+
 interface StepFiles {
   prompt: string | null;
   diff: string | null;
@@ -112,6 +124,7 @@ interface StepFiles {
   plan_outputs: PlanOutputs | null;
   review_outputs: ReviewOutputs | null;
   builder_outputs: BuilderOutputs | null;
+  test_outputs: TestOutputs | null;
   outputs: StepOutputs;
 }
 
@@ -444,17 +457,40 @@ function runTotalOf(patch: string | undefined): RunTotal | null {
   return { files, added, removed };
 }
 
-function scopeChanges(events: readonly LogEvent[], step: string, attempt: number): ScopeChange[] {
+function attemptFiles(events: readonly LogEvent[], step: string, attempt: number): ScopeChange[] | null {
   const latest = events.filter((event) => event.type === 'write_scope' && event.step === step && event.attempt === attempt).at(-1);
-  if (latest?.payloadJson == null) return [];
+  if (latest?.payloadJson == null) return null;
   try {
     return readPayload({ payload_json: latest.payloadJson }, 'write_scope').changes.map((change) => ({
       path: change.path,
       kind: change.kind,
     }));
   } catch {
-    return [];
+    return null;
   }
+}
+
+function scopeChanges(events: readonly LogEvent[], step: string, attempt: number): ScopeChange[] {
+  return attemptFiles(events, step, attempt) ?? [];
+}
+
+function frozenFiles(events: readonly LogEvent[]): FrozenFileView[] | null {
+  const latest = events.filter((event) => event.type === 'frozen_tests').at(-1);
+  if (latest?.payloadJson == null) return null;
+  try {
+    return readPayload({ payload_json: latest.payloadJson }, 'frozen_tests').files.map((file) => ({
+      path: file.path,
+      sha256: file.sha256,
+    }));
+  } catch {
+    return null;
+  }
+}
+
+function testOutputs(reader: EventLogReadOnly, runId: string, step: string, attempt: number, state: StepOutputs['state']): TestOutputs | null {
+  if (state !== null || step !== 'write_tests') return null;
+  const events = eventsOf(reader, runId);
+  return { frozen: frozenFiles(events), files: attemptFiles(events, step, attempt) };
 }
 
 function builderOutputs(input: {
@@ -660,6 +696,7 @@ export function readStep(options: {
   } else {
     gaps.push('missing', 'plan.md');
   }
+  const outputs = outputsOf(reader, runId, step, attemptNumber, textCell(row.status));
   return {
     schema_version: 1,
     step: {
@@ -671,7 +708,8 @@ export function readStep(options: {
       plan_outputs: step === 'plan' ? planOutputs({ reader, runId, folder, ticket, slice }) : null,
       review_outputs: REVIEW.test(step) ? reviewOutputs({ reader, runId, step, attempt: attemptNumber }) : null,
       builder_outputs: builderOutputs({ reader, runId, step, attempt: attemptNumber, patch }),
-      outputs: outputsOf(reader, runId, step, attemptNumber, textCell(row.status)),
+      test_outputs: testOutputs(reader, runId, step, attemptNumber, outputs.state),
+      outputs,
     },
   };
 }
