@@ -26,6 +26,7 @@ export function createCliRuntime(spec: CliRuntimeSpec, options: AdapterRuntimeOp
       const line = `${stdout}\n${stderr}`.split('\n').find((each) => each.trim() !== '');
       return line?.trim() ?? 'unknown';
     },
+    // request.tap reaches the spawner through startStep. detectVersion spawns with no tap.
     start: (request) =>
       startStep({
         spawner,
