@@ -200,4 +200,17 @@ describe('runPlan puts the worktree plan.md back on every exit', () => {
     expect(existsSync(join(state.runFolder, 'plan.md'))).toBe(false);
     expect(planContracts(state)).toEqual([]);
   });
+
+  test('a planner that exits non-zero records one needs_human run_stop naming exit_nonzero', async () => {
+    const { state, result } = await runArrangedPlan('plan-stopped');
+
+    expect(result).toEqual({ status: 'needs_human' });
+    expect(state.status()).toBe('needs_human');
+    expect(
+      state.rows("SELECT status, payload_json FROM events WHERE type = 'run_stop'").map((row) => ({
+        status: String(row.status),
+        next: JSON.parse(String(row.payload_json)).next as string,
+      })),
+    ).toEqual([{ status: 'needs_human', next: 'The plan step failed (exit_nonzero).' }]);
+  });
 });

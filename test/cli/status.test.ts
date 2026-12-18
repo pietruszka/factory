@@ -325,6 +325,93 @@ describe('factory status is read-only and needs no preflight, CLI or network', (
   });
 });
 
+const APPROVE_ROUTE = {
+  flow: 'A',
+  tier: 'T1',
+  size: 'S',
+  clarity: 'clear',
+  ui_involvement: 'none',
+  contract_need: 'none',
+  rule: 'default:A+tier:T1',
+  decision: 'accept',
+  reason: 'example',
+  next: 'factory approve FE-123',
+  paths: [] as string[],
+};
+
+describe('factory status next action when the plan never finished', () => {
+  test('factory status FE-123 on a needs_human run with no run_stop does not offer factory approve', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-human', ticket: 'FE-123', status: 'needs_human', lastEventAgoMs: HOUR });
+    fx.log.appendEvent({ run_id: 'run-human', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+
+    const text = await statusCli(fx, ['FE-123']);
+    const json = await statusCli(fx, ['FE-123', '--json']);
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(text.stdout).not.toContain('factory approve FE-123');
+    expect(text.stdout).toContain(
+      'FE-123  needs_human  rule: default:A+tier:T1\nNext: Read why the run stopped, then factory abandon FE-123 or factory plan FE-123',
+    );
+    expect(json.exitCode, json.stderr).toBe(0);
+    expect(rowsOf(json).map((row) => row.next)).toEqual([
+      'Read why the run stopped, then factory abandon FE-123 or factory plan FE-123',
+    ]);
+  });
+
+  test('factory status FE-123 while planning does not offer factory approve', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-plan', ticket: 'FE-123', status: 'planning', lastEventAgoMs: MINUTE, process: 'live' });
+    fx.log.appendEvent({ run_id: 'run-plan', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+
+    const text = await statusCli(fx, ['FE-123']);
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(text.stdout).not.toContain('Next: factory approve FE-123');
+    expect(text.stdout).toContain('FE-123  planning  rule: default:A+tier:T1\nNext: Wait for the plan step to finish.');
+  });
+
+  test('factory status FE-123 on an awaiting_approval run with no run_stop still offers factory approve', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-wait', ticket: 'FE-123', status: 'awaiting_approval', lastEventAgoMs: HOUR });
+    fx.log.appendEvent({ run_id: 'run-wait', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+
+    const text = await statusCli(fx, ['FE-123']);
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(text.stdout).toContain('FE-123  awaiting_approval  rule: default:A+tier:T1\nNext: factory approve FE-123');
+  });
+
+  test('a stored needs_human run_stop is the next line, and a killed run with only a route has no approve hint', async () => {
+    const stored = statusFixture();
+    stored.addRun({ runId: 'run-stored', ticket: 'FE-123', status: 'needs_human', lastEventAgoMs: HOUR });
+    stored.log.appendEvent({ run_id: 'run-stored', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+    stored.log.appendEvent({
+      run_id: 'run-stored',
+      type: 'run_stop',
+      status: 'needs_human',
+      started_at: iso(NOW),
+      payload: { next: 'The plan step failed (exit_nonzero).' },
+    });
+
+    const kept = await statusCli(stored, ['FE-123', '--json']);
+
+    expect(kept.exitCode, kept.stderr).toBe(0);
+    expect(rowsOf(kept)[0]?.next).toBe('The plan step failed (exit_nonzero).');
+
+    const killed = statusFixture();
+    killed.addRun({ runId: 'run-killed', ticket: 'FE-123', status: 'killed', lastEventAgoMs: HOUR });
+    killed.log.appendEvent({ run_id: 'run-killed', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+
+    const stopped = await statusCli(killed, ['FE-123']);
+
+    expect(stopped.exitCode, stopped.stderr).toBe(0);
+    expect(stopped.stdout).toContain('FE-123  killed  rule: default:A+tier:T1');
+    expect(stopped.stdout).not.toContain('factory approve');
+    expect(stopped.stdout).not.toContain('Next:');
+  });
+});
+
 describe('factory status usage', () => {
   test('help lists status with an optional ticket', async () => {
     const help = await runCapture(['help']);

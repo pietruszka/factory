@@ -5,7 +5,7 @@ description: How to read a stop, choose resume or a new run, and answer the refu
 
 # When things go wrong
 
-Start with `factory status <ticket>`. It only reads. Under the table, a run that has a route prints a `Next:` line. Follow that line, with two exceptions on the lifecycle page: `interrupted` does not store its own next line, and `config_drift` tells you to run preflight again even though there is no `factory preflight` command.
+Start with `factory status <ticket>`. It only reads. Under the table, a run that has a route prints a `Next:` line when the status has one. Follow that line. `interrupted` and `config_drift` do not store their own next line, and `factory status` does not show the route's approve line for them. There is no `factory preflight` command.
 
 ```mermaid
 flowchart TD
