@@ -656,6 +656,16 @@ function reviewOutputs(input: {
   };
 }
 
+/** True when this run started a plan and never finished one. The shared folder may still hold an older plan.md. */
+function planHidden(reader: EventLogReadOnly, runId: string): boolean {
+  const rows = reader.query("SELECT status FROM steps WHERE run_id = ? AND step = 'plan'", runId);
+  return rows.length > 0 && rows.every((row) => String(row.status) !== 'done');
+}
+
+function builderStarted(reader: EventLogReadOnly, runId: string): boolean {
+  return reader.query("SELECT rowid FROM steps WHERE run_id = ? AND role = 'builder' LIMIT 1", runId).length > 0;
+}
+
 /** The prompt, diff line, plan slice and review problems for one step attempt. Reads only. */
 export function readStep(options: {
   reader: EventLogReadOnly;
@@ -682,17 +692,27 @@ export function readStep(options: {
   let patch: string | undefined;
   let plan: PlanRow[] = [];
   let slice: PlanSlice | undefined;
+  // shortcut: shared run folder; a later successful run overwrites the bytes an earlier successful run still points at.
+  const hidePlan = planHidden(reader, runId);
   if (folder !== undefined && repo !== null && ticket !== null) {
     const stem = promptStem(step, attemptNumber);
     const saved = readText(join(folder, 'prompts', `${stem}.md`));
     if (saved === undefined) gaps.push(promptGap(endedAt, nowMs, cleanedPaths(reader, runId), stem));
     else prompt = saved;
-    patch = readText(openRunFolder(env, { repo, ticket }).diff.path);
-    const line = patch?.split('\n')[0];
-    diff = line === undefined || line === '' ? null : line;
-    slice = planOf(env, repo, ticket);
-    plan = slice.rows;
-    if (slice.gap) gaps.push('plan.md');
+    if (builderStarted(reader, runId)) {
+      patch = readText(openRunFolder(env, { repo, ticket }).diff.path);
+      const line = patch?.split('\n')[0];
+      diff = line === undefined || line === '' ? null : line;
+    }
+    if (hidePlan) {
+      slice = { rows: [], gap: true, gaps: ['plan.md'], entries: [] };
+      plan = [];
+      gaps.push('plan.md');
+    } else {
+      slice = planOf(env, repo, ticket);
+      plan = slice.rows;
+      if (slice.gap) gaps.push('plan.md');
+    }
   } else {
     gaps.push('missing', 'plan.md');
   }
@@ -705,7 +725,9 @@ export function readStep(options: {
       plan,
       review: reviewOf(reader, runId),
       gaps,
-      plan_outputs: step === 'plan' ? planOutputs({ reader, runId, folder, ticket, slice }) : null,
+      plan_outputs: step === 'plan'
+        ? planOutputs({ reader, runId, folder: hidePlan ? undefined : folder, ticket, slice })
+        : null,
       review_outputs: REVIEW.test(step) ? reviewOutputs({ reader, runId, step, attempt: attemptNumber }) : null,
       builder_outputs: builderOutputs({ reader, runId, step, attempt: attemptNumber, patch }),
       test_outputs: testOutputs(reader, runId, step, attemptNumber, outputs.state),
