@@ -342,6 +342,29 @@ test('one fix loop and a revision count as 1 of cap 2', async () => {
   expect(body.runs[0]?.fix_loops).toEqual({ count: 1, cap: 2 });
 });
 
+test('two verify-fail loops count as 2', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run_0001', ticket: 'FE-123', status: 'needs_human', startedAt: CLOCK });
+  log.appendEvent({ run_id: 'run_0001', type: 'loop', started_at: '2026-03-09T00:01:00.000Z', payload: { kind: 'verify_fail' } });
+  log.appendEvent({ run_id: 'run_0001', type: 'loop', started_at: '2026-03-09T00:02:00.000Z', payload: { kind: 'verify_fail' } });
+  log.close();
+
+  const { body } = await view(sb, CLOCK);
+  expect(body.runs[0]?.fix_loops).toEqual({ count: 2, cap: 2 });
+});
+
+test('a review loop is not counted', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run_0001', ticket: 'FE-123', status: 'needs_human', startedAt: CLOCK });
+  log.appendEvent({ run_id: 'run_0001', type: 'loop', started_at: '2026-03-09T00:01:00.000Z', payload: { kind: 'review' } });
+  log.close();
+
+  const { body } = await view(sb, CLOCK);
+  expect(body.runs[0]?.fix_loops).toEqual({ count: 0, cap: 2 });
+});
+
 test('a global caps.A.fix_loops of 4 overrides the default cap', async () => {
   const sb = home();
   const { log } = openLog(sb);

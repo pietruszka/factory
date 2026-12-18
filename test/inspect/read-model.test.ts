@@ -604,6 +604,21 @@ describe('inspect read model', () => {
     });
   });
 
+  test('two verify-fail loops count as 2 on the run detail', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run_0001', ticket: 'FE-123', status: 'needs_human', startedAt: '2026-03-01T10:00:00.000Z' });
+    log.appendEvent({ run_id: 'run_0001', type: 'loop', started_at: '2026-03-01T10:01:00.000Z', payload: { kind: 'verify_fail' } });
+    log.appendEvent({ run_id: 'run_0001', type: 'loop', started_at: '2026-03-01T10:02:00.000Z', payload: { kind: 'verify_fail' } });
+    log.close();
+
+    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs/run_0001')).body as {
+      run: { fix_loops: { count: number; cap: number } };
+    };
+
+    expect(body.run.fix_loops).toEqual({ count: 2, cap: 2 });
+  });
+
   test('an unknown run id is a null run', async () => {
     const sb = home();
     const { log } = openLog(sb);
