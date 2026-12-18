@@ -1,0 +1,186 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { afterEach, expect, test } from 'vitest';
+
+import { ConversationView, type ConversationLine } from '../../ui/views/step-detail/conversation';
+import { nextScroll, runningLabel } from '../../ui/views/step-detail/conversation-scroll';
+import { EMPTY_TOTALS, runDetailBody } from '../support/inspect-fixtures';
+import { server } from '../support/msw';
+import { openAt } from '../support/render-routes';
+import { click } from '../support/click';
+import { see, text } from '../support/text';
+
+afterEach(() => {
+  cleanup();
+});
+
+const PROMPT = { kind: 'prompt', path: 'prompts/build.md', text: 'Fix the list.', at: '2026-12-18T00:00:00.000Z' };
+const SYSTEM = { kind: 'stdout', line: '{"type":"system","subtype":"init","session_id":"ses_1"}', at: '2026-12-18T00:00:00.000Z' };
+const ASSISTANT = { kind: 'stdout', line: '{"type":"assistant","message":{"content":[{"type":"text","text":"hello"}]}}', at: '2026-12-18T00:00:00.000Z' };
+const TOOL = {
+  kind: 'stdout',
+  line: '{"type":"tool_call","subtype":"completed","call_id":"c1","tool_call":{"readToolCall":{"args":{"path":"a.ts"},"result":{"success":{"content":"file"}}}}}',
+  at: '2026-12-18T00:00:00.000Z',
+};
+const RESULT = { kind: 'stdout', line: '{"type":"result","subtype":"success","is_error":false,"result":"PROBE_OK","session_id":"ses_1"}', at: '2026-12-18T00:00:00.000Z' };
+
+function conversationBody(records: readonly ConversationLine[], empty: 'missing' | 'expired' | null = null, promptBytes: number | null = 12) {
+  return {
+    schema_version: 1,
+    conversation: {
+      stem: 'build',
+      live: false,
+      secrets: 0,
+      empty_reason: empty,
+      prompt_path: 'prompts/build.md',
+      prompt_bytes: promptBytes,
+      records,
+    },
+  };
+}
+
+function stub(conversation: ReturnType<typeof conversationBody>, exitReason: string | null = null): void {
+  const run = {
+    ...runDetailBody().run,
+    steps: [{
+      step: 'build',
+      attempt: 1,
+      role: 'builder',
+      model: null,
+      purpose: null,
+      exit_reason: exitReason,
+      status: 'done',
+      started_at: '2026-12-01T00:01:00.000Z',
+      ended_at: '2026-12-01T00:02:00.000Z',
+      usage: EMPTY_TOTALS,
+    }],
+  };
+  server.use(
+    http.get('/api/server', () => HttpResponse.json({
+      schema_version: 1,
+      server: { host: '127.0.0.1', port: 4317, factory_version: '0.1.0', db_schema_version: 1, poll_interval_ms: 1000 },
+    })),
+    http.get('/api/runs/:runId/steps/:step/:attempt/conversation', () => HttpResponse.json(conversation)),
+    http.get('/api/runs/:runId/steps/:step/:attempt', () => HttpResponse.json({
+      schema_version: 1,
+      step: {
+        prompt: 'Write the list view.',
+        diff: null,
+        plan: [],
+        review: [],
+        gaps: [],
+        outputs: {
+          state: 'stopped',
+          run_status: 'passed',
+          exit_reason: exitReason,
+          next_command: 'factory resume FE-123',
+          pending: [],
+        },
+      },
+    })),
+    http.get('/api/runs/:runId', () => HttpResponse.json({ schema_version: 1, run })),
+  );
+}
+
+test('the Conversation tab counts system, assistant, tool and result, and expands a tool', async () => {
+  stub(conversationBody([PROMPT, SYSTEM, ASSISTANT, TOOL, RESULT]));
+  openAt('/runs/run-1/steps/build/1');
+
+  expect(await see('step-detail.prompt.body')).toBe('Write the list view.');
+  expect(screen.queryByTestId('step-detail.conversation.result')).toBeNull();
+
+  click('step-detail.tabs.conversation');
+
+  expect(await see('step-detail.conversation.filters.all')).toBe('all 4');
+  expect(text('step-detail.conversation.filters.agent')).toBe('agent 1');
+  expect(text('step-detail.conversation.filters.tools')).toBe('tools 1');
+  expect(text('step-detail.conversation.filters.errors')).toBe('errors 0');
+  expect(text('step-detail.conversation.secrets')).toBe('[REDACTED] secrets: 0');
+  expect(text('step-detail.conversation.result')).toBe('RESULT · DONE');
+  expect(text('step-detail.conversation.tool.readToolCall')).toBe('readToolCall');
+  expect(screen.queryByTestId('step-detail.conversation.tool.readToolCall.result')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+
+  click('step-detail.conversation.expand');
+
+  expect(text('step-detail.conversation.tool.readToolCall.result')).toBe('file');
+});
+
+test('a missing log points at the prompt and returns to Overview', async () => {
+  stub(conversationBody([], 'missing', 12));
+  openAt('/runs/run-1/steps/build/1');
+  await see('step-detail.prompt.body');
+  click('step-detail.tabs.conversation');
+
+  expect(await see('step-detail.conversation.empty')).toBe('No conversation log recorded for this step');
+  expect(text('step-detail.conversation.empty.prompt')).toBe('prompts/build.md · 12 B → Overview');
+
+  click('step-detail.conversation.empty.prompt');
+
+  expect(text('step-detail.prompt.body')).toBe('Write the list view.');
+});
+
+test('an expired log says the prompt expired 30 days after ended_at', async () => {
+  stub(conversationBody([], 'expired', null));
+  openAt('/runs/run-1/steps/build/1');
+  await see('step-detail.prompt.body');
+  click('step-detail.tabs.conversation');
+
+  expect(await see('step-detail.conversation.empty.expired')).toBe('prompt expired 30 days after ended_at');
+});
+
+test('a timeout with no result event shows the stopped banner', async () => {
+  stub(conversationBody([ASSISTANT]), 'timeout');
+  openAt('/runs/run-1/steps/build/1');
+  await see('step-detail.prompt.body');
+  click('step-detail.tabs.conversation');
+
+  expect(await see('step-detail.conversation.stopped')).toBe('STOPPED · END OF CAPTURED STREAM');
+  expect(screen.getByTestId('step-detail.conversation.stopped').getAttribute('data-variant')).toBe('warn');
+  expect(text('step-detail.conversation.stop-reason')).toBe('timeout');
+  expect(text('step-detail.conversation.stop-log')).toBe('kept up to the stop · no result event');
+});
+
+test('nextScroll pins, unpins and counts appends, and a paused view shows the jump label', () => {
+  expect(nextScroll({ pinned: true, pending: 0 }, 'unpin')).toEqual({ pinned: false, pending: 0 });
+  expect(nextScroll(nextScroll({ pinned: false, pending: 0 }, 'append'), 'append')).toEqual({ pinned: false, pending: 2 });
+  expect(nextScroll({ pinned: false, pending: 2 }, 'pin')).toEqual({ pinned: true, pending: 0 });
+  expect(runningLabel(0, 4000)).toBe('running · 4s');
+
+  render(
+    <ConversationView
+      body={{ secrets: 0, empty_reason: null, prompt_path: 'prompts/build.md', prompt_bytes: 12, records: [PROMPT, SYSTEM, ASSISTANT, TOOL, RESULT] }}
+      loading={false}
+      running={false}
+      exitReason={null}
+      runStatus="passed"
+      nextCommand={null}
+      onOverview={() => undefined}
+      scroll={{ pinned: false, pending: 3 }}
+      onScroll={() => undefined}
+    />,
+  );
+
+  expect(text('step-detail.conversation.jump')).toBe('↓ Jump to latest · 3 new events');
+});
+
+test('thirteen rows offer 5 more events and the click shows the hidden row', async () => {
+  const records = Array.from({ length: 13 }, (_, index) => ({
+    kind: 'stdout',
+    line: `{"type":"assistant","message":{"content":[{"type":"text","text":"row-${index}"}]}}`,
+    at: '2026-12-18T00:00:00.000Z',
+  }));
+  stub(conversationBody(records));
+  openAt('/runs/run-1/steps/build/1');
+  await see('step-detail.prompt.body');
+  click('step-detail.tabs.conversation');
+
+  expect(await see('step-detail.conversation.more')).toBe('5 more events');
+  expect(screen.queryByText('row-6')).toBeNull();
+
+  click('step-detail.conversation.more');
+
+  expect(screen.queryByTestId('step-detail.conversation.more')).toBeNull();
+  expect(screen.getByText('row-6').textContent).toBe('row-6');
+});

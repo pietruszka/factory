@@ -441,3 +441,61 @@ export const pendingBar = style({
   borderRadius: '4px',
   background: vars.color.border,
 });
+
+export const tabs = style({
+  display: 'flex',
+  gap: '8px',
+});
+
+export const tab = style({
+  margin: 0,
+  padding: '6px 10px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: 'transparent',
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const tabOn = style({
+  margin: 0,
+  padding: '6px 10px',
+  border: `1px solid ${vars.color.accentBorder}`,
+  borderRadius: vars.radius.chip,
+  background: vars.color.accentSoft,
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const filterRow = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '8px',
+  alignItems: 'center',
+});
+
+export const convMeta = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '12px',
+  alignItems: 'center',
+});
+
+export const rowBlock = style({
+  margin: '8px 0',
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '13px',
+});
+
+export const convBanner = style({
+  margin: '12px 0 0',
+  padding: '10px 12px',
+  border: `1px solid ${vars.color.warn}`,
+  borderRadius: vars.radius.chip,
+  color: vars.color.warn,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
