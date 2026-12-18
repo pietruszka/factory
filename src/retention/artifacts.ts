@@ -11,8 +11,8 @@ import { isActiveRun, isOlderThan, type RetentionRun } from './worktrees.js';
 /** Large artifacts go more than this long after the run ended (ADR-014). */
 const ARTIFACT_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** What goes from a run folder: the ticket snapshot, the prompts and the evidence (diff, gate logs, ...). */
-const ARTIFACTS = ['ticket.json', 'prompts', 'evidence'] as const;
+/** What goes from a run folder: the ticket snapshot, the prompts, the conversation logs and the evidence. */
+const ARTIFACTS = ['ticket.json', 'prompts', 'conversations', 'evidence'] as const;
 
 /**
  * Removes `path` and everything under it, returning the files, links and empty directories removed (relative to
@@ -46,12 +46,12 @@ function runFolderOf(env: NodeJS.ProcessEnv, run: RetentionRun): string | undefi
   }
 }
 
-/** The run still needs `ticket.json`, `prompts/` and `evidence/`: it is in a phase, or not past 30 days. */
+/** The run still needs `ticket.json`, `prompts/`, `conversations/` and `evidence/`: it is in a phase, or not past 30 days. */
 const folderStillNeeded = (run: RetentionRun, now: number): boolean =>
   isActiveRun(run.status) || run.ended_at === null || !isOlderThan(run.ended_at, now, ARTIFACT_AGE_MS);
 
 /**
- * Deletes `ticket.json`, `prompts/` and `evidence/` of a run that ended more than 30 days ago, and records one
+ * Deletes `ticket.json`, `prompts/`, `conversations/` and `evidence/` of a run that ended more than 30 days ago, and records one
  * `retention_cleaned` event that lists the paths. Everything else in the run folder, and every event row, stays.
  * A run in a phase, or with no `ended_at`, is never cleaned. A newer run of the same repo and ticket that still
  * needs the folder keeps it too. Returns undefined when nothing was removed (no event then).

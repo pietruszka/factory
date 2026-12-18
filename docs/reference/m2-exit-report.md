@@ -25,6 +25,8 @@ Each pass has its own event log, so the generator renders one row per pass. This
 
 Mid-step cap enforcement is deferred. Cursor agent is started with --output-format json and usage is read from the final result object, so a mid-step dollar cap cannot fire.
 
+That sentence is the 2026-12-08 pass. Those runs used `--output-format json`. Current runs use `--output-format stream-json`, and usage is still read from the terminal result event.
+
 | Pass | Cap USD | Spent USD | Overshoot USD |
 | --- | --- | --- | --- |
 | 1 | 5.00 | 2.0717 | 0.00 |

@@ -1,8 +1,12 @@
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 
+import { useConversation } from '../../hooks/use-conversation';
 import { useRunDetail, type DetailRun } from '../../hooks/use-run-detail';
 import { useRunStep } from '../../hooks/use-run-step';
-import { layout, main, page } from './step-detail.css';
+import { ConversationView } from './conversation';
+import { nextScroll, type ScrollState } from './conversation-scroll';
+import { layout, main, page, tab, tabOn, tabs } from './step-detail.css';
 import { StepCrumb, StepHeader } from './step-header';
 import { StepMain } from './step-main';
 import { StepRail } from './step-rail';
@@ -20,11 +24,26 @@ export function StepDetail() {
   const { runId = '', step = '', attempt = '' } = useParams();
   const id = runId === '' ? null : runId;
   const named = step === '' ? null : step;
+  const [tabName, setTab] = useState<'overview' | 'conversation'>('overview');
+  const [scroll, setScroll] = useState<ScrollState>({ pinned: true, pending: 0 });
   const runDetail = useRunDetail(id);
   const run = runDetail.data?.run ?? null;
   const explicit = attempt === '' ? null : attempt;
   const resolved = explicit ?? (run === null || named === null ? null : latestAttempt(run.steps, named));
   const stepDetail = useRunStep(id, named, resolved, run?.status ?? null);
+  const conversation = useConversation(id, named, resolved, tabName === 'conversation');
+  const seenRecords = useRef(0);
+  const recordCount = conversation.records.length;
+  useEffect(() => {
+    const added = recordCount - seenRecords.current;
+    seenRecords.current = recordCount;
+    if (added <= 0) return;
+    setScroll((current) => {
+      let next = current;
+      for (let index = 0; index < added; index += 1) next = nextScroll(next, 'append');
+      return next;
+    });
+  }, [recordCount]);
   if (runDetail.isError && runDetail.data === undefined) return <p data-testid="step-detail.error">could not load run</p>;
   if (runDetail.data === undefined) return <p>Loading</p>;
   if (run == null) return <p data-testid="step-detail.empty">run not found</p>;
@@ -40,7 +59,25 @@ export function StepDetail() {
       <div className={layout}>
         <div className={main}>
           <StepHeader run={run} row={row} step={named} attempt={resolved} />
-          <StepMain files={files} step={named} attempt={resolved} startedAt={row.started_at} runId={runId} />
+          <div className={tabs}>
+            <button type="button" className={tabName === 'overview' ? tabOn : tab} data-testid="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</button>
+            <button type="button" className={tabName === 'conversation' ? tabOn : tab} data-testid="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>Conversation</button>
+          </div>
+          {tabName === 'overview' ? (
+            <StepMain files={files} step={named} attempt={resolved} startedAt={row.started_at} runId={runId} />
+          ) : (
+            <ConversationView
+              body={conversation.query.data?.conversation ?? null}
+              loading={conversation.query.data === undefined}
+              running={row.status === 'running'}
+              exitReason={files.outputs.exit_reason ?? row.exit_reason}
+              runStatus={run.status}
+              nextCommand={files.outputs.next_command}
+              onOverview={() => setTab('overview')}
+              scroll={scroll}
+              onScroll={setScroll}
+            />
+          )}
         </div>
         <StepRail run={run} row={row} step={named} />
       </div>

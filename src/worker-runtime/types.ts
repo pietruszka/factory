@@ -20,6 +20,20 @@ export interface StepRequest {
   outputSchema?: unknown;
   timeoutMs: number;
   env: Readonly<Record<string, string>>;
+  /** Live stdout and stderr, plus one close record. Set for cursor-agent and opencode only. */
+  tap?: StepTap;
+}
+
+interface StepClose {
+  code: number | null;
+  signal: string | null;
+  timedOut: boolean;
+  stopped: 'killed' | 'timeout' | null;
+}
+
+export interface StepTap {
+  onChunk(stream: 'stdout' | 'stderr', text: string): void;
+  onClose(close: StepClose): void;
 }
 
 export type StepExitReason = 'ok' | 'timeout' | 'exit_nonzero' | 'malformed' | 'killed';

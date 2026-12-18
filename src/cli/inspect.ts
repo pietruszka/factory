@@ -11,6 +11,7 @@ import { openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.j
 import { readListView, type ListView } from '../inspect/list-view.js';
 import { readGateEvidence } from '../inspect/gates.js';
 import { readEvents, readRun, readRunList } from '../inspect/read.js';
+import { CONVERSATION_POLL_MS, pollConversation, readConversation } from '../inspect/conversation.js';
 import { readStep } from '../inspect/step.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
@@ -242,6 +243,74 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           attempt: attempt.data,
           nowMs: deps.now(),
         }));
+      });
+      app.get('/api/runs/:id/steps/:step/:attempt/conversation', (req, res) => {
+        if (reader === undefined) {
+          res.json({ schema_version: 1, conversation: null });
+          return;
+        }
+        const id = z.string().min(1).safeParse(req.params.id);
+        const step = z.string().min(1).safeParse(req.params.step);
+        const attempt = z.string().min(1).safeParse(req.params.attempt);
+        if (!id.success || !step.success || !attempt.success) {
+          res.json({ schema_version: 1, conversation: null });
+          return;
+        }
+        res.json(readConversation({
+          reader,
+          env: process.env,
+          runId: id.data,
+          step: step.data,
+          attempt: attempt.data,
+          nowMs: deps.now(),
+        }));
+      });
+      app.get('/api/runs/:id/steps/:step/:attempt/conversation/stream', (req, res) => {
+        if (req.method === 'HEAD') {
+          res.status(200).set('Content-Type', 'text/event-stream').end();
+          return;
+        }
+        res.status(200).set('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.flushHeaders();
+        const id = z.string().min(1).safeParse(req.params.id);
+        const step = z.string().min(1).safeParse(req.params.step);
+        const attempt = z.string().min(1).safeParse(req.params.attempt);
+        const source = reader;
+        if (source === undefined || !id.success || !step.success || !attempt.success) {
+          res.write(`event: done\ndata: ${JSON.stringify({ reason: 'empty' })}\n\n`);
+          res.end();
+          return;
+        }
+        const state = { sent: 0 };
+        let closed = false;
+        let timer: ReturnType<Deps['setTimer']> | undefined;
+        const stop = (): void => {
+          if (closed) return;
+          closed = true;
+          if (timer !== undefined) deps.clearTimer(timer);
+        };
+        req.on('close', stop);
+        const tick = (): void => {
+          if (closed) return;
+          const polled = pollConversation(state, {
+            reader: source,
+            env: process.env,
+            runId: id.data,
+            step: step.data,
+            attempt: attempt.data,
+            nowMs: deps.now(),
+          });
+          for (const frame of polled.frames) res.write(frame);
+          if (polled.done !== null) {
+            res.write(`event: done\ndata: ${JSON.stringify(polled.done)}\n\n`);
+            res.end();
+            stop();
+            return;
+          }
+          timer = deps.setTimer(tick, CONVERSATION_POLL_MS);
+        };
+        tick();
       });
       app.get('/api/server', (_req, res) => {
         res.json({ schema_version: 1, server: serverInfo(server, reader, factoryVersion) });

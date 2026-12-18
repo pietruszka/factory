@@ -77,7 +77,7 @@ Each cap or `cost_missing` stop writes an `events` row of type `run_stop` whose 
 ## Deferred
 
 - **Turn caps.** No Page gives a default turn count, so no turn cap is enforced and there is no `caps.<flow>.turns` key.
-- **Live usage streaming.** Caps are enforced at step end. The CLIs report usage only at step end, so nothing is checked mid-step; the wall-clock check still catches a hang. Cursor agent is started with `--output-format json` and usage is read from the final result object, so a mid-step dollar cap cannot fire (NFR-13). Cursor agent streams usage: no.
+- **Live usage streaming.** Caps are enforced at step end. The CLIs report usage only at step end, so nothing is checked mid-step; the wall-clock check still catches a hang. Cursor agent is started with `--output-format stream-json` and usage is read from the terminal result event, so a mid-step dollar cap cannot fire (NFR-13). Cursor agent streams usage: no.
 
 ## Overhead (NFR-18)
 

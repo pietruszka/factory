@@ -1,6 +1,6 @@
 import type { Deps } from '../platform/deps.js';
 import type { EventLogWriters } from '../event-log/writers.js';
-import type { Spawner } from '../ports/spawner.js';
+import type { SpawnRequest, Spawner } from '../ports/spawner.js';
 import type { RunningStep, StepEvent, StepProcess, StepRequest, StepResult } from './types.js';
 
 /** What a finished child left behind, for an adapter to turn into a StepResult. */
@@ -35,7 +35,10 @@ export function startStep(options: StartStepOptions): RunningStep {
   const startedAt = deps.now();
   let stopped: 'killed' | 'timeout' | undefined;
 
-  const spawned = spawner.spawn({ command, args, cwd: request.cwd, env: { ...request.env, PWD: request.cwd } });
+  const spawnRequest: SpawnRequest = { command, args, cwd: request.cwd, env: { ...request.env, PWD: request.cwd } };
+  const tap = request.tap;
+  if (tap !== undefined) spawnRequest.onChunk = (stream, text) => tap.onChunk(stream, text);
+  const spawned = spawner.spawn(spawnRequest);
 
   let killing: Promise<void> | undefined;
   const kill = (): Promise<void> =>
@@ -62,6 +65,12 @@ export function startStep(options: StartStepOptions): RunningStep {
       const exit = await child.exit;
       const output = (await child.output) ?? { stdout: '', stderr: '' };
       await killing;
+      request.tap?.onClose({
+        code: exit.code,
+        signal: exit.signal,
+        timedOut: stopped === 'timeout',
+        stopped: stopped ?? null,
+      });
       const mapped = toResult({
         ...output,
         code: exit.code,

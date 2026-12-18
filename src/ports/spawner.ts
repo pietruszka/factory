@@ -11,6 +11,8 @@ export interface SpawnRequest {
   cwd?: string;
   /** Added to the parent's environment for the child; a key given here wins. */
   env?: Readonly<Record<string, string>>;
+  /** Called with each stdout or stderr chunk as it arrives. The buffer still joins the same strings. */
+  onChunk?: (stream: 'stdout' | 'stderr', text: string) => void;
 }
 
 interface SpawnedProcess {
@@ -41,32 +43,96 @@ export interface FakeSpawner extends Spawner {
 /** The command text recorded in the process table: the program and its arguments. */
 const commandLine = (request: SpawnRequest): string => [request.command, ...request.args].join(' ');
 
+interface FakeChunk {
+  stream: 'stdout' | 'stderr';
+  text: string;
+}
+
 export interface FakeSpawnReply {
   stdout?: string;
   stderr?: string;
   code?: number;
+  /** Delivered to `onChunk` in order and joined into stdout and stderr. Wins over `stdout` and `stderr`. */
+  chunks?: readonly FakeChunk[];
 }
+
+/** A child left open by `createFakeSpawner({ open: true })`. `exit` stays pending until `finish`. */
+interface OpenChild {
+  push(stream: 'stdout' | 'stderr', text: string): void;
+  finish(result?: { code?: number | null; signal?: string | null }): void;
+}
+
+export interface OpenFakeSpawner extends FakeSpawner {
+  readonly openChildren: OpenChild[];
+}
+
+const joined = (chunks: readonly FakeChunk[], stream: 'stdout' | 'stderr'): string => {
+  let text = '';
+  for (const chunk of chunks) {
+    if (chunk.stream === stream) text += chunk.text;
+  }
+  return text;
+};
 
 /**
  * A Spawner that starts nothing: it records requests and hands out ascending pids.
  * `reply` scripts what each child wrote and its exit code; the default is silent success.
+ * `open: true` pushes a child onto `openChildren` and leaves `exit` pending until `finish`.
  */
-export function createFakeSpawner(options: { reply?: (request: SpawnRequest) => FakeSpawnReply } = {}): FakeSpawner {
+export function createFakeSpawner(options: { reply?: (request: SpawnRequest) => FakeSpawnReply; open?: boolean } = {}): OpenFakeSpawner {
   const requests: SpawnRequest[] = [];
   const kills: Array<{ pid: number; command: string }> = [];
   const terms: Array<{ pid: number; command: string }> = [];
+  const openChildren: OpenChild[] = [];
   let nextPid = 1000;
   return {
     requests,
     kills,
     terms,
+    openChildren,
     spawn: (request) => {
       requests.push(request);
+      const pid = nextPid++;
+      if (options.open === true) {
+        let stdout = '';
+        let stderr = '';
+        let resolveExit: (value: { code: number | null; signal: string | null }) => void = () => undefined;
+        let resolveOutput: (value: { stdout: string; stderr: string }) => void = () => undefined;
+        const exit = new Promise<{ code: number | null; signal: string | null }>((resolve) => {
+          resolveExit = resolve;
+        });
+        const output = new Promise<{ stdout: string; stderr: string }>((resolve) => {
+          resolveOutput = resolve;
+        });
+        const child: OpenChild = {
+          push: (stream, text) => {
+            if (stream === 'stdout') stdout += text;
+            else stderr += text;
+            request.onChunk?.(stream, text);
+          },
+          finish: (result = {}) => {
+            resolveExit({ code: result.code === undefined ? 0 : result.code, signal: result.signal === undefined ? null : result.signal });
+            resolveOutput({ stdout, stderr });
+          },
+        };
+        openChildren.push(child);
+        return Promise.resolve({ pid, exit, output });
+      }
       const reply = options.reply?.(request) ?? {};
+      const stdout = reply.chunks === undefined ? reply.stdout ?? '' : joined(reply.chunks, 'stdout');
+      const stderr = reply.chunks === undefined ? reply.stderr ?? '' : joined(reply.chunks, 'stderr');
+      if (request.onChunk !== undefined) {
+        if (reply.chunks !== undefined) {
+          for (const chunk of reply.chunks) request.onChunk(chunk.stream, chunk.text);
+        } else {
+          if (stdout !== '') request.onChunk('stdout', stdout);
+          if (stderr !== '') request.onChunk('stderr', stderr);
+        }
+      }
       return Promise.resolve({
-        pid: nextPid++,
+        pid,
         exit: Promise.resolve({ code: reply.code ?? 0, signal: null }),
-        output: Promise.resolve({ stdout: reply.stdout ?? '', stderr: reply.stderr ?? '' }),
+        output: Promise.resolve({ stdout, stderr }),
       });
     },
     killTree: (pid, command) => {
@@ -264,8 +330,15 @@ export function createPosixSpawner(options: {
           stdio: ['ignore', 'pipe', 'pipe'],
         });
         const chunks: Chunks = { stdout: [], stderr: [] };
-        child.stdout.setEncoding('utf8').on('data', (text: string) => chunks.stdout.push(text));
-        child.stderr.setEncoding('utf8').on('data', (text: string) => chunks.stderr.push(text));
+        // shortcut: one onChunk callback, wrap it to fan out, upgrade when FAC-207 adds a second consumer.
+        child.stdout.setEncoding('utf8').on('data', (text: string) => {
+          chunks.stdout.push(text);
+          request.onChunk?.('stdout', text);
+        });
+        child.stderr.setEncoding('utf8').on('data', (text: string) => {
+          chunks.stderr.push(text);
+          request.onChunk?.('stderr', text);
+        });
         const output = new Promise<{ stdout: string; stderr: string }>((done) =>
           child.once('close', () => done({ stdout: chunks.stdout.join(''), stderr: chunks.stderr.join('') })),
         );

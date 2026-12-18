@@ -4,6 +4,7 @@ import { permissionRefusal, refusalParts } from '../adapters/permission-refusal.
 import type { Budget } from '../cost/budget.js';
 import { readPayload } from '../event-log/payloads.js';
 import { jsonText } from '../platform/json.js';
+import { openConversation } from '../run-folder/conversation.js';
 import { promptStem, savePrompt } from '../run-folder/prompts.js';
 import type { StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { openWriteScope } from '../write-scope/guard.js';
@@ -147,11 +148,17 @@ async function startAttempt(
     env: {},
   };
   try {
-    if (prompt !== '') {
+    const captures = runtime.id === 'cursor-agent' || runtime.id === 'opencode';
+    if (prompt !== '' || captures) {
       const { repo, ticket } = readRun(options, runId);
       // Attempt 1 is prompts/<step>.md; a later attempt is prompts/<step>-<n>.md so the earlier file stays.
       const step = promptStem(spec.stepId, attempt);
-      savePrompt({ env: options.env, repo, ticket, step, prompt });
+      if (prompt !== '') savePrompt({ env: options.env, repo, ticket, step, prompt });
+      if (captures) {
+        const conversation = openConversation({ env: options.env, repo, ticket, step, deps: options.deps });
+        if (prompt !== '') conversation.appendPrompt(prompt, `prompts/${step}.md`);
+        request.tap = conversation.tap;
+      }
     }
     const started =
       options.writeScope === undefined
