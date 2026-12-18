@@ -7,7 +7,7 @@ import { spentUsdOf } from './caps.js';
 import { overheadSummary } from './overhead.js';
 
 const NFR13 =
-  'Mid-step cap enforcement is deferred. Cursor agent is started with --output-format json and usage is read from the final result object, so a mid-step dollar cap cannot fire.';
+  'Mid-step cap enforcement is deferred. Cursor agent is started with --output-format stream-json and usage is read from the terminal result event, so a mid-step dollar cap cannot fire.';
 const NFR18 =
   'Orchestrator time excludes model steps, gate commands and waiting in awaiting_approval. Startup is preflight plus worktree creation and excludes install. Limits: 30000 ms, 5 percent of duration, startup 20000 ms.';
 

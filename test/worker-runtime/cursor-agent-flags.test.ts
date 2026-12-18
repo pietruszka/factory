@@ -40,13 +40,13 @@ describe('Cursor agent auto-approves write roles only', () => {
       resumeSessionId: 'ses_example_1',
     });
 
-    expect(withoutResume).toEqual(['-p', '--trust', '--always-approve', '--output-format', 'json', '--model', 'model-a', 'Do the step.']);
+    expect(withoutResume).toEqual(['-p', '--trust', '--always-approve', '--output-format', 'stream-json', '--model', 'model-a', 'Do the step.']);
     expect(withResume).toEqual([
       '-p',
       '--trust',
       '--always-approve',
       '--output-format',
-      'json',
+      'stream-json',
       '--model',
       'model-a',
       '--resume',

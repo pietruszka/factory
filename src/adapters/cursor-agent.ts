@@ -12,20 +12,28 @@ import {
   type StepResult,
 } from './step-result.js';
 
+function resultLine(line: string): JsonRecord | undefined {
+  try {
+    const parsed: unknown = JSON.parse(line);
+    if (!isJsonRecord(parsed) || parsed.type !== 'result') return undefined;
+    return parsed;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The last `type: result` line, or one pretty-printed result object. A line that is not JSON is skipped. */
 function parseCursorPayload(stdout: string): JsonRecord | undefined {
   const trimmed = stdout.trim();
-  if (!trimmed) {
-    return undefined;
+  if (!trimmed) return undefined;
+  let found: JsonRecord | undefined;
+  for (const line of trimmed.split('\n')) {
+    if (line.trim() === '') continue;
+    const record = resultLine(line);
+    if (record !== undefined) found = record;
   }
-
-  const parsed: unknown = JSON.parse(trimmed);
-  if (!isJsonRecord(parsed)) {
-    return undefined;
-  }
-  if (parsed.type !== 'result') {
-    return undefined;
-  }
-  return parsed;
+  if (found !== undefined) return found;
+  return resultLine(trimmed);
 }
 
 export function parseCursorAgentStepResult(input: JsonValue, modelId?: string): StepResult {
@@ -102,7 +110,7 @@ function cursorAgentArgs(request: StepRequest): string[] {
     '--trust',
     ...(request.readOnly ? [] : ['--always-approve']),
     '--output-format',
-    'json',
+    'stream-json',
     ...(request.readOnly ? ['--mode', 'ask'] : []),
     '--model',
     request.model,

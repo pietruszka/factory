@@ -51,7 +51,7 @@ const REPORT = `# M2 exit report (FAC-81)
 
 ## NFR-13
 
-Mid-step cap enforcement is deferred. Cursor agent is started with --output-format json and usage is read from the final result object, so a mid-step dollar cap cannot fire.
+Mid-step cap enforcement is deferred. Cursor agent is started with --output-format stream-json and usage is read from the terminal result event, so a mid-step dollar cap cannot fire.
 
 | Run | Cap USD | Spent USD | Overshoot USD |
 | --- | --- | --- | --- |
