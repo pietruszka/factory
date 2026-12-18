@@ -15,6 +15,7 @@ import { approvalHash } from '../run-folder/progress.js';
 import { laneOf, type Lane } from './lanes.js';
 import { countFixLoops } from './fix-loops.js';
 import type { ProcessTable } from '../ports/process-table.js';
+import { stoppedMs } from '../run-state/stopped-ms.js';
 import { PHASES } from '../run-state/transition.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
 
@@ -262,9 +263,9 @@ function clockWords(ms: number): string {
   return hours > 0 ? `${hours}h ${minutes}m ${rest}s` : minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
 }
 
-function formatSpan(startedAt: string | null, endedAt: string | null): string {
+function formatSpan(startedAt: string | null, endedAt: string | null, pausedMs = 0): string {
   if (startedAt === null || endedAt === null) return 'not finished (no end time recorded)';
-  const ms = Date.parse(endedAt) - Date.parse(startedAt);
+  const ms = Date.parse(endedAt) - Date.parse(startedAt) - pausedMs;
   if (!Number.isFinite(ms) || ms < 0) return 'unknown (the start and end times do not form a duration)';
   return clockWords(ms);
 }
@@ -272,10 +273,17 @@ function formatSpan(startedAt: string | null, endedAt: string | null): string {
 /** Inclusive: the ticket says 7 days or more. This is not the worktree age in `factory clean`. */
 const OUTCOME_MISSING_MS = 7 * 24 * 60 * 60 * 1000;
 
-function durationOf(status: string | null, startedAt: string | null, endedAt: string | null, nowIso: string): string {
-  if (endedAt !== null) return formatSpan(startedAt, endedAt);
-  if (status !== null && isPhase(status)) return formatSpan(startedAt, nowIso);
-  return formatSpan(startedAt, null);
+function durationOf(
+  status: string | null,
+  startedAt: string | null,
+  endedAt: string | null,
+  nowIso: string,
+  statusRows: readonly SqlRow[],
+): string {
+  const end = status !== null && isPhase(status) ? nowIso : endedAt;
+  const endMs = end === null ? NaN : Date.parse(end);
+  const paused = Number.isFinite(endMs) ? stoppedMs(statusRows, endMs) : 0;
+  return formatSpan(startedAt, end, paused);
 }
 
 /** The latest approval whose hash is the current plan.md, or none when the file or a match is missing. */
@@ -696,7 +704,13 @@ export async function readRun(options: {
       summary: snapshot?.ticket.summary ?? null,
       pr: prOf(events),
       fix_loops: { count: countFixLoops(loops), cap: fixLoopCap(env, summary.flow) },
-      duration: durationOf(summary.status, startedAt, endedAt, nowIso),
+      duration: durationOf(
+        summary.status,
+        startedAt,
+        endedAt,
+        nowIso,
+        events.filter((event) => nullableCell(event.type) === 'run_status'),
+      ),
       approval_wait: approvalWait(waitFrom, approvedAt),
       approval_from: approvedAt === null ? latestAwaiting : waitFrom,
       approved_line: matched.line,

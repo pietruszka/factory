@@ -184,6 +184,42 @@ describe('run report', () => {
     expect(fieldValue(text, 'Base commit')).toContain('abc1234');
   });
 
+  test('the report duration leaves out time spent stopped', () => {
+    const fx = fixture({
+      run_id: 'run_0001',
+      ticket: 'FE-123',
+      repo: 'example-frontend',
+      status: 'needs_human',
+      started_at: '2026-06-01T10:00:00.000Z',
+      ended_at: '2026-06-01T11:06:52.000Z',
+    });
+    fx.writer.appendEvent({
+      run_id: 'run_0001',
+      type: 'run_status',
+      started_at: '2026-06-01T10:20:00.000Z',
+      payload: { from: 'building', to: 'timeout' },
+    });
+    fx.writer.appendEvent({
+      run_id: 'run_0001',
+      type: 'run_status',
+      started_at: '2026-06-01T10:57:00.000Z',
+      payload: { from: 'timeout', to: 'building' },
+    });
+    fx.writer.appendEvent({
+      run_id: 'run_0001',
+      type: 'run_status',
+      started_at: '2026-06-01T11:06:52.000Z',
+      payload: { from: 'building', to: 'needs_human' },
+    });
+
+    const text = readFileSync(
+      writeReport({ env: fx.sb.env, log: fx.reader, runId: 'run_0001', worktreePath: fx.worktree }),
+      'utf8',
+    );
+
+    expect(fieldValue(text, 'Duration')).toBe('29m 52s');
+  });
+
   test('the report\'s Artifacts section lists each required path and each optional path that is present', () => {
     const fx = fixture({ flow: 'A' });
     put(fx.folder, 'plan.md');

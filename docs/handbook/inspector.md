@@ -26,6 +26,6 @@ Gates & verifiers is `/runs/<run_id>/gates`. Each gate command is shown with its
 
 A step label opens `/runs/<run_id>/steps/<step>/<attempt>`. A shorter address, without the attempt, opens the latest attempt of that step. The page shows the prompt factory sent. A `review-<n>` Outputs card shows that review's outcome and findings, and the fix step link, and does not show the diff line. A finished build, fix, verify-fix or review-fix step lists the files that step changed and the run total from the diff. A done `write_tests` step lists the current frozen test files and the files that attempt changed. It does not show the diff line. Other steps still show the prompt, the first line of the diff, the plan's checks, and the review findings. The side shows the time and the token counts. Factory does not save the model's raw reply, so that text is not here. A prompt whose run ended 30 days ago, or that clean has already removed, is shown as expired.
 
-Fix loops on a card count gate fixes and verify-fix steps. Review fixes are not included.
+Fix loops on a card count gate fixes and verify-fix steps. Review fixes are not included. Duration on a card and in the run header is time the run spent in a phase. Time spent stopped is left out. The approval wait stays inside that duration and still has its own line.
 
 Details: [factory inspect](/reference/inspect).

@@ -604,6 +604,79 @@ describe('inspect read model', () => {
     });
   });
 
+  test('duration leaves out time spent stopped', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    log.insertRun(runInput({
+      run_id: 'run_0001',
+      ticket: 'FE-123',
+      repo: 'example-frontend',
+      flow: 'A',
+      status: 'needs_human',
+      started_at: '2026-06-01T10:00:00.000Z',
+      ended_at: '2026-06-01T11:06:52.000Z',
+    }));
+    log.appendEvent({
+      run_id: 'run_0001',
+      type: 'run_status',
+      started_at: '2026-06-01T10:20:00.000Z',
+      payload: { from: 'building', to: 'timeout' },
+    });
+    log.appendEvent({
+      run_id: 'run_0001',
+      type: 'run_status',
+      started_at: '2026-06-01T10:57:00.000Z',
+      payload: { from: 'timeout', to: 'building' },
+    });
+    log.appendEvent({
+      run_id: 'run_0001',
+      type: 'run_status',
+      started_at: '2026-06-01T11:06:52.000Z',
+      payload: { from: 'building', to: 'needs_human' },
+    });
+    log.close();
+
+    const body = (await httpGet(await start(createFakeProcessTable()), '/api/runs/run_0001')).body as {
+      run: { duration: string };
+    };
+
+    expect(body.run.duration).toBe('29m 52s');
+  });
+
+  test('a resumed run in a phase grows from the server clock', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    log.insertRun(runInput({
+      run_id: 'run_0001',
+      ticket: 'FE-123',
+      repo: 'example-frontend',
+      flow: 'A',
+      status: 'building',
+      started_at: '2026-06-01T10:00:00.000Z',
+      ended_at: '2026-06-01T10:20:00.000Z',
+    }));
+    log.appendEvent({
+      run_id: 'run_0001',
+      type: 'run_status',
+      started_at: '2026-06-01T10:20:00.000Z',
+      payload: { from: 'building', to: 'timeout' },
+    });
+    log.appendEvent({
+      run_id: 'run_0001',
+      type: 'run_status',
+      started_at: '2026-06-01T10:57:00.000Z',
+      payload: { from: 'timeout', to: 'building' },
+    });
+    log.close();
+
+    const body = (await httpGet(
+      await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-06-01T11:00:00.000Z') })),
+      '/api/runs/run_0001',
+    )).body as { run: { duration: string } };
+
+    expect(body.run.duration).toBe('23m 0s');
+  });
+
   test('two verify-fail loops count as 2 on the run detail', async () => {
     const sb = home();
     const { log } = openLog(sb);

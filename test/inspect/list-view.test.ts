@@ -354,6 +354,68 @@ test('two verify-fail loops count as 2', async () => {
   expect(body.runs[0]?.fix_loops).toEqual({ count: 2, cap: 2 });
 });
 
+test('duration leaves out time spent stopped', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, {
+    runId: 'run_0001',
+    ticket: 'FE-123',
+    status: 'needs_human',
+    startedAt: '2026-06-01T10:00:00.000Z',
+    endedAt: '2026-06-01T11:06:52.000Z',
+  });
+  log.appendEvent({
+    run_id: 'run_0001',
+    type: 'run_status',
+    started_at: '2026-06-01T10:20:00.000Z',
+    payload: { from: 'building', to: 'timeout' },
+  });
+  log.appendEvent({
+    run_id: 'run_0001',
+    type: 'run_status',
+    started_at: '2026-06-01T10:57:00.000Z',
+    payload: { from: 'timeout', to: 'building' },
+  });
+  log.appendEvent({
+    run_id: 'run_0001',
+    type: 'run_status',
+    started_at: '2026-06-01T11:06:52.000Z',
+    payload: { from: 'building', to: 'needs_human' },
+  });
+  log.close();
+
+  const { body } = await view(sb, '2026-06-01T12:00:00.000Z');
+  expect(body.runs[0]?.duration).toBe('29m 52s');
+});
+
+test('a resumed run in a phase grows from the server clock', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, {
+    runId: 'run_0001',
+    ticket: 'FE-123',
+    status: 'building',
+    startedAt: '2026-06-01T10:00:00.000Z',
+    endedAt: '2026-06-01T10:20:00.000Z',
+  });
+  log.appendEvent({
+    run_id: 'run_0001',
+    type: 'run_status',
+    started_at: '2026-06-01T10:20:00.000Z',
+    payload: { from: 'building', to: 'timeout' },
+  });
+  log.appendEvent({
+    run_id: 'run_0001',
+    type: 'run_status',
+    started_at: '2026-06-01T10:57:00.000Z',
+    payload: { from: 'timeout', to: 'building' },
+  });
+  log.close();
+
+  const { body } = await view(sb, '2026-06-01T11:00:00.000Z');
+  expect(body.runs[0]?.duration).toBe('23m 0s');
+});
+
 test('a review loop is not counted', async () => {
   const sb = home();
   const { log } = openLog(sb);
