@@ -12,7 +12,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 | File | What it shows |
 | --- | --- |
-| `inspector.figcraft` | FigCraft source, 20 frames on one page. Open it in FigCraft. |
+| `inspector.figcraft` | FigCraft source, 25 frames on one page. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
@@ -35,8 +35,13 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `12a-conversation-live.png` | **Proposed:** Conversation tab of a running step, scrolled up. It shows `live · streaming` with a green dot, `17 events so far`, the amber `auto-scroll paused` badge, agent text still streaming (cyan caret), and a running `shellToolCall` shown collapsed with a spinner and `running · 4.2s`, and no output lines. Newer events fade under a cyan `↓ Jump to latest · 3 new events` pill. Natural width 904 px (904 × 622). |
 | `12b-conversation-stopped.png` | **Proposed:** Conversation tab of a stopped `build` step. It shows the partial log (`↑ 9 earlier events`), the last tool call marked `killed at cap`, and a closing amber banner `STOPPED · END OF CAPTURED STREAM`: STOP REASON `timeout` (`exit_reason timeout · 30 min cap for flow A`), LOG `kept up to the stop · no result event`, NEXT COMMAND `factory resume FE-123`. A `needs_human` stop uses the same banner in red. Natural width 904 px (904 × 532). |
 | `12c-conversation-empty.png` | **Proposed:** Conversation tab of an older run (`run_0001`) with no log: `No conversation log recorded for this step`, why (the run predates capture, or `factory clean` removed the log), and a pointer `prompts/build.md · 3.4 KB → Overview`. If the prompt has expired too, the line reads `prompt expired 30 days after ended_at`. Natural width 904 px (904 × 384). |
+| `13-step-detail-screenshots.png` | Step detail for the `build` step (FE-123, `attempt 1 · done` and `attempt 2 · done` chips, attempt 2 selected), FAC-208. **Proposed:** a third tab `Screenshots 5` beside `Overview · Conversation`, active here. Attempt chips in the frame 03 style switch the attempt (`attempt 1 · 2`, `attempt 2 · 5`), because each attempt keeps its own screenshots (`evidence/screenshots/build/`, `build-2/`). The card shows the 5 screenshots of attempt 2 (`01.png` … `05.png`) as an ordered trail, oldest first, 3 per row, joined by `→` and `↓`. Each tile shows the sequence badge, filename, capture time, `1440×900` and file size. The thumbnails are the full-res PNGs scaled by the browser (CSS); clicking one opens the full-res viewer (13a). The right rail is as on frame 03. 1440 × 1282. |
+| `13a-screenshots-expanded.png` | **Proposed (FAC-208):** full-res viewer over the dimmed Screenshots tab. The toolbar shows `03.png`, `#3 of attempt 2 · build-2`, a `Fit · 1:1` zoom toggle (`Fit` selected), `← Prev`, `3 of 5`, `Next →` and close. `‹` / `›` buttons sit at the sides of the image. Below the image: FILE `evidence/screenshots/build-2/03.png`, CAPTURED, SIZE `1440×900 · 521 KB`, MODE `read-only · PNG as saved`. `←` `→` step through the attempt, `Esc` closes. 1440 × 1000. |
+| `13b-screenshots-running.png` | **Proposed (FAC-208):** Screenshots tab of a running `build` step: `live · capturing`, `3 captured so far`, and a dashed `waiting for 04.png` slot for the next capture. Below, the same tab after a timeout: the partial trail `01.png` … `03.png` stays, `04.png · 05.png not captured`, and an amber banner `STOPPED · PARTIAL SCREENSHOT TRAIL` (STOP REASON `timeout`, `exit_reason timeout · 30 min cap for flow A`; SCREENSHOTS `3 kept up to the stop`). Natural width 904 px (904 × 794). |
+| `13c-screenshots-empty.png` | **Proposed (FAC-208):** neutral empty states in the 12c style. A `build` step that did not use the browser: `No screenshots saved for this step`, with `The conversation is still here: conversations/build.ndjson → Conversation`. An older run (FE-123, `run_0001`): `Screenshots expired`, `factory clean removed evidence/screenshots/ 30 days after ended_at`. Natural width 904 px (904 × 582). |
+| `13d-step-detail-overview-strip.png` | **Proposed (FAC-208):** Overview tab of the same `build` step (attempt 2). Under Request and prompt and Outputs, a `Screenshots` section shows the 3 most recent screenshots (`03.png`, `04.png`, `05.png`) as compact thumbnails with filename and capture time, `3 most recent of 5 · attempt 2`, and `View all 5 →`, which opens the Screenshots tab. The right rail is as on frame 03. 1440 × 1276. |
 
-All frame PNGs are 1440 px wide at 1x, except the Outputs state variants (03a, 03b, 03c, 10a, 10b) and the Conversation state variants (12a, 12b, 12c), which are 904 px wide. `00-overview.png` is 2760 × 1612.
+All frame PNGs are 1440 px wide at 1x, except the Outputs state variants (03a, 03b, 03c, 10a, 10b), the Conversation state variants (12a, 12b, 12c) and the Screenshots state variants (13b, 13c), which are 904 px wide. `00-overview.png` is 2760 × 1612.
 
 ## Edge cases (FAC-139)
 
@@ -149,7 +154,16 @@ The event log is the `/runs/<run_id>/events` tab: role chips, step and type filt
 - **Live shell output:** `stream-json` does not stream a shell command's output while it runs. The output arrives only when the call completes, so a running `shellToolCall` shows its spinner, `running · <time>` and the command, with no output lines until it completes.
 - The builder and fix layout of frame 03 stays as it is. It is the reference for FAC-188. `write_tests` (FAC-189) has no frame yet.
 
-The stories FAC-185 to FAC-189 build on these frames. FAC-205 builds on frames 12–12c.
+The stories FAC-185 to FAC-189 build on these frames. FAC-205 builds on frames 12–12c. Frames 13–13d are the Proposed screenshot viewer beside FAC-207. The inspector does not build them yet.
+
+**Proposed for FAC-208** (drawn, not decided; companion persistence story FAC-207):
+- **Both places:** the Overview tab gets a compact strip of the 3 most recent screenshots with `View all 5 →`; the dedicated `Screenshots` tab shows the full ordered trail of the selected attempt.
+- **No thumbnails on disk:** thumbnails are the full-res PNGs scaled by the browser (CSS), so FAC-207 needs no server-side thumbnail generation for the MVP.
+- **Attempts:** each attempt keeps its own screenshots folder, named by `promptStem` (`build/`, `build-2/`). The attempt chips are the frame 03 attempt chips.
+- **Read-only:** the viewer has only view controls (`Fit · 1:1`, prev/next, close). There is no annotation, editing or approval.
+- **Partial and empty states:** a running step shows the screenshots saved so far plus a pending slot. A stopped step keeps the partial trail and uses the amber `timeout` tone from frame 08. No screenshots and expired screenshots are neutral empty states, not errors, like 12c.
+
+**Sample**, made up for the mockups: the synthetic tasks-page UI shown inside the screenshots (`01.png` unstyled → `05.png` polished), the screenshot count (5; attempt 1 has 2), the capture times, the file sizes (412 KB … 680 KB, 2.6 MB total), and the removal date `2026-12-18` on 13c. `run_0001` on 13c is the same sample run id as frames 09 and 12c.
 
 **Later** (tagged in the frames, no filed AC): on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the round chips, the duration column, and the mockup-vs-UI panel (FR-25, M4).
 
@@ -175,6 +189,7 @@ The stories FAC-185 to FAC-189 build on these frames. FAC-205 builds on frames 1
 - The gate-round story on 04 and the gap list on 06.
 - The FE-123 conversation text on frames 12–12c, the tool arguments, the event counts (24 / 17 / 11), the timestamps, and the file size `18.4 KB`. `run_0001` on frame 12c is the same sample run id as frame 09.
 - The FE-123 `plan.md` text, the line counts (142 / 147), the file sizes (6.8 KB / 7.1 KB) and the hashes `9f2c1a7e…` and `b71d04c3…`.
+- The synthetic tasks-page UI inside frames 13–13d (`01.png` unstyled → `05.png` polished), the screenshot count (5; attempt 1 has 2), the capture times, the file sizes (412 KB … 680 KB, 2.6 MB total), and the removal date `2026-12-18` on 13c. `run_0001` on 13c is the same sample run id as frames 09 and 12c.
 
 **Proposed** (drawn, not decided):
 - The `?tab=gates&round=<n>` route and the round chips on 04.
