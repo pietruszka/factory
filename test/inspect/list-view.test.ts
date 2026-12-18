@@ -615,3 +615,18 @@ test('the existing active, week, cost and next literals stay', async () => {
   expect(byTicket('FE-102')?.cost).toBe('$5.00 reported');
   expect(byTicket('FE-102')?.next).toBeNull();
 });
+
+test('a planning run with a multi-line prompt is not stale while that pid is alive', async () => {
+  const command = 'cursor-agent --print line one\nline two of the prompt';
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run-live', ticket: 'FE-123', status: 'planning', startedAt: CLOCK });
+  log.appendProcess({ run_id: 'run-live', step: 'plan', pid: 4242, command, started_at: CLOCK });
+  log.close();
+  const table = createFakeProcessTable();
+  table.record({ pid: 4242, command, startedAt: 0 });
+
+  const { body } = await view(sb, CLOCK, table);
+
+  expect(body.runs.find((run) => run.run_id === 'run-live')?.stale).toBe(false);
+});

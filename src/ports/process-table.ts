@@ -34,6 +34,16 @@ export function createFakeProcessTable(): FakeProcessTable {
   };
 }
 
+/** `ps` prints a newline inside an argument as a space. The last newline of its stdout is the one `ps` adds. */
+function foldPs(stdout: string): string {
+  const body = stdout.endsWith('\n') ? stdout.slice(0, -1) : stdout;
+  return body.replaceAll('\n', ' ');
+}
+
+function foldRecorded(command: string): string {
+  return command.replaceAll('\n', ' ');
+}
+
 /** Process table that asks `ps` which command a pid runs now. */
 export function createPosixProcessTable(options: { run?: RunCommand } = {}): ProcessTable {
   const run = options.run ?? runCommand;
@@ -45,7 +55,8 @@ export function createPosixProcessTable(options: { run?: RunCommand } = {}): Pro
     list: () => [...records.values()],
     stillMatches: async (pid, command) => {
       const { stdout, exitCode } = await run('ps', ['-o', 'command=', '-p', String(pid)]);
-      return exitCode === 0 && stdout.trim() === command;
+      // shortcut: macOS may truncate a long command; upgrade if a live macOS worker is still marked stale after the newline fold.
+      return exitCode === 0 && foldPs(stdout) === foldRecorded(command);
     },
   };
 }

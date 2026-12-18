@@ -127,7 +127,7 @@ The reason in parentheses is left out when the latest row has none. With `--json
 
 ## Stale rows are display-only
 
-A run whose stored status is a phase is marked stale (`"stale": true`, and ` (stale)` after the status in text) when it has no live process: every process row without an `ended_at` is gone or now runs another command (`ProcessTable.stillMatches` is false for it), or the run has no such row at all. A phase run with at least one still-matching process is not stale. A finished run is never stale.
+A run whose stored status is a phase is marked stale (`"stale": true`, and ` (stale)` after the status in text) when it has no live process: every process row without an `ended_at` is gone or now runs another command (`ProcessTable.stillMatches` is false for it), or the run has no such row at all. A newline in the recorded command still counts as that command: `ps` prints it as a space, and the comparison folds newlines the same way. A phase run with at least one still-matching process is not stale. A finished run is never stale.
 
 Marking is **display only**. `status` does not write `interrupted`, does not end process rows and does not touch the run folder: the stored status stays the phase it was in. `markStaleRuns` is the code that moves such a run to `interrupted`; `status` does not call it.
 

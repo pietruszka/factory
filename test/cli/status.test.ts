@@ -412,6 +412,48 @@ describe('factory status next action when the plan never finished', () => {
   });
 });
 
+describe('factory status treats a live worker with a multi-line prompt as live', () => {
+  const command = 'cursor-agent --print line one\nline two of the prompt';
+
+  test('a planning run whose recorded command holds a multi-line prompt is not stale while that pid is alive', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-live', ticket: 'FE-123', status: 'planning', lastEventAgoMs: MINUTE });
+    fx.log.appendProcess({ run_id: 'run-live', step: 'plan', pid: 4242, command });
+    fx.processTable.record({ pid: 4242, command, startedAt: NOW });
+
+    const text = await statusCli(fx, ['FE-123']);
+    const json = await statusCli(fx, ['FE-123', '--json']);
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(linesWith(text.stdout, 'FE-123')[0]).toContain('planning');
+    expect(linesWith(text.stdout, 'FE-123')[0]).not.toContain('stale');
+    expect(json.exitCode, json.stderr).toBe(0);
+    expect(rowsOf(json).map((row) => [row.status, row.stale])).toEqual([['planning', false]]);
+  });
+
+  test('the same planning run is stale when that pid is gone, and a finished run stays not stale', async () => {
+    const gone = statusFixture();
+    gone.addRun({ runId: 'run-gone', ticket: 'FE-123', status: 'planning', lastEventAgoMs: MINUTE });
+    gone.log.appendProcess({ run_id: 'run-gone', step: 'plan', pid: 4242, command });
+
+    const missing = await statusCli(gone, ['FE-123', '--json']);
+    const missingText = await statusCli(gone, ['FE-123']);
+
+    expect(missing.exitCode, missing.stderr).toBe(0);
+    expect(rowsOf(missing).map((row) => [row.status, row.stale])).toEqual([['planning', true]]);
+    expect(linesWith(missingText.stdout, 'FE-123')[0]).toContain('planning (stale)');
+
+    const done = statusFixture();
+    done.addRun({ runId: 'run-done', ticket: 'FE-123', status: 'passed', lastEventAgoMs: HOUR });
+    done.log.appendProcess({ run_id: 'run-done', step: 'plan', pid: 4242, command });
+
+    const finished = await statusCli(done, ['FE-123', '--json']);
+
+    expect(finished.exitCode, finished.stderr).toBe(0);
+    expect(rowsOf(finished).map((row) => row.stale)).toEqual([false]);
+  });
+});
+
 describe('factory status usage', () => {
   test('help lists status with an optional ticket', async () => {
     const help = await runCapture(['help']);
