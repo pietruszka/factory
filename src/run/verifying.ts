@@ -337,11 +337,17 @@ async function rerunGates({ run, options, gates, cwd }: VerifyShared): Promise<R
   return undefined;
 }
 
+/** A test criterion cannot be checked when the merged config has no report path. */
+function reportMissing(config: Config, checks: readonly AcCheck[]): boolean {
+  return (config.gates.test_report === undefined || config.gates.test_report === null) && checks.some((check) => check.test !== undefined);
+}
+
 /**
- * Runs plan conformance and the acceptance-criterion check on the worktree, in `verifying`. A failed round goes
- * back to the builder as `verify-fix-1`, then `verify-fix-2`; the gates run again after each fix, in this phase.
- * The third failure leaves the run `needs_human` and throws `verify_failed`. Returns whether a fix step ran, so
- * the caller can save the diff again. On success the run is still in `verifying`.
+ * Runs plan conformance and the acceptance-criterion check on the worktree, in `verifying`. A plan with a test
+ * criterion and no `gates.test_report` stops at once. Otherwise a failed round goes back to the builder as
+ * `verify-fix-1`, then `verify-fix-2`; the gates run again after each fix, in this phase. The third failure
+ * leaves the run `needs_human` and throws `verify_failed`. Returns whether a fix step ran, so the caller can
+ * save the diff again. On success the run is still in `verifying`.
  */
 export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<VerifyResult> {
   const options: RunVerifyingOptions = {
@@ -363,6 +369,21 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
   const { ticket, worktree, writeScope, budget } = options;
   run.transition('verifying');
   const shared = sharedOf(run, options);
+
+  function stopUnconfigured(): never {
+    const next = `The repo config has no gates.test_report, so test acceptance criteria cannot be checked. Set gates.test_report to the JUnit report path, then factory resume ${ticket}.`;
+    stop(run, 'needs_human', { next, worktreePath: worktree });
+    throw new FactoryError({
+      code: 'verify_failed',
+      message: `The repo config for ${ticket} has no gates.test_report, so test acceptance criteria cannot be checked.`,
+      where: 'gates.test_report',
+      next,
+      nextCommand: `factory status ${ticket}`,
+      exitCode: EXIT_CODES.needsAttention,
+    });
+  }
+
+  if (reportMissing(options.config, options.checks)) stopUnconfigured();
 
   function stopFailed(failure: RoundFailure): never {
     const next = `Check ${failure.name} failed (${failure.reason}). The run is needs_human. Review and PR are not built yet.`;

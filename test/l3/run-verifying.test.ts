@@ -374,19 +374,20 @@ describe('factory run verifiers', () => {
 
   test('a test ac with no report fails verification', async () => {
     const state = arrange({ plan: FROZEN_PLAN, pack: FROZEN_PACK });
-    const reason = `ac-1: ${NO_REPORT}; ac-2: ${NO_REPORT}`;
-    const next = `Check ac_check failed (${reason}). The run is needs_human. Review and PR are not built yet.`;
+    const next = 'The repo config has no gates.test_report, so test acceptance criteria cannot be checked. Set gates.test_report to the JUnit report path, then factory resume FE-123.';
 
-    const { result } = await run(state, { writeTests: 'tests-both', build: 'build-edit' });
+    const { result, requests } = await run(state, { writeTests: 'tests-both', build: 'build-edit' });
 
     expectStop(result, {
       exit: 1,
       code: 'verify_failed',
-      message: `Verifiers for FE-123 failed on ac_check: ${reason}.`,
+      message: 'The repo config for FE-123 has no gates.test_report, so test acceptance criteria cannot be checked.',
       nextCommand: STATUS,
     });
-    expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'ac_check', next });
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'gates.test_report', next });
     expect(state.status()).toBe('needs_human');
+    expect(stepIds(requests)).toEqual(['write_tests', 'build']);
+    expect(state.rows("SELECT id FROM events WHERE type = 'loop'")).toEqual([]);
   });
 
   test('all ok rows move the run to reviewing and then to passed', async () => {
@@ -511,5 +512,16 @@ describe('factory run verifiers', () => {
     });
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'ac_check', next });
     expect(parseEnvelope(result).errors[0]?.message).not.toContain('ac-3');
+  });
+
+  test('a configured report that is not written still spends the verify-fix loops', async () => {
+    const state = arrange({ plan: FROZEN_PLAN, pack: FROZEN_PACK });
+    enableReport(state, NAMED_REPORT);
+    unlinkSync(join(state.worktree, 'reports', 'junit.xml'));
+
+    const { requests } = await run(state, { writeTests: 'tests-both', build: 'build-edit' });
+
+    expect(stepIds(requests)).toEqual(['write_tests', 'build', 'verify-fix-1', 'verify-fix-2']);
+    expect(state.status()).toBe('needs_human');
   });
 });
