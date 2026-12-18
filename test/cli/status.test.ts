@@ -454,6 +454,42 @@ describe('factory status treats a live worker with a multi-line prompt as live',
   });
 });
 
+describe('factory status --json writes nothing to stderr on success', () => {
+  test('a recorded run of FE-123 prints one JSON document and leaves stderr empty', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-123', ticket: 'FE-123', status: 'passed', lastEventAgoMs: HOUR });
+
+    const run = await statusCli(fx, ['FE-123', '--json']);
+
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).toBe('');
+    expect(run.stdout.trimEnd().split('\n')).toHaveLength(1);
+    expect(parseEnvelope(run).ok).toBe(true);
+    expect(rowsOf(run)[0]?.ticket).toBe('FE-123');
+  });
+
+  test('an invalid ticket key still writes the error message to stderr', async () => {
+    const fx = statusFixture();
+
+    const run = await statusCli(fx, ['bad key', '--json']);
+
+    expect(run.exitCode).toBe(2);
+    expect(run.stderr).toContain('The ticket "bad key" is not a Jira work item key such as FE-123.');
+    expect(parseEnvelope(run).ok).toBe(false);
+    expect(parseEnvelope(run).errors[0]?.message).toBe('The ticket "bad key" is not a Jira work item key such as FE-123.');
+  });
+
+  test('factory status without --json still prints the table header TICKET on stdout', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-123', ticket: 'FE-123', status: 'passed', lastEventAgoMs: HOUR });
+
+    const run = await statusCli(fx, ['FE-123']);
+
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(run.stdout).toContain('TICKET');
+  });
+});
+
 describe('factory status usage', () => {
   test('help lists status with an optional ticket', async () => {
     const help = await runCapture(['help']);

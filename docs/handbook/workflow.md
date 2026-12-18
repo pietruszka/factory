@@ -5,7 +5,7 @@ description: How to plan a ticket, approve or revise, run it, and record what yo
 
 # Daily workflow
 
-Run these commands from the checkout of the repository the ticket belongs to. Each success or refusal prints a `Next:` line. With `--json`, the same step is `next_command`, or null when there is nothing to run next.
+Run these commands from the checkout of the repository the ticket belongs to. Each success or refusal prints a `Next:` line. With `--json`, the same step is `next_command`, or null when there is nothing to run next. A successful `--json` command leaves stderr empty. A failure still prints the message there.
 
 ```mermaid
 sequenceDiagram

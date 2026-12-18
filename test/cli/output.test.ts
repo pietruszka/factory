@@ -23,11 +23,12 @@ describe('--json envelope', () => {
     expect(run.stdout.endsWith('\n')).toBe(true);
   });
 
-  test('stdout holds only the JSON document; human text goes to stderr in --json mode', async () => {
+  test('stdout holds only the JSON document; a successful --json command leaves stderr empty', async () => {
     const run = await runCapture(['version', '--json']);
 
     expect(() => JSON.parse(run.stdout)).not.toThrow();
-    expect(run.stderr).toContain('1.2.3');
+    expect(JSON.parse(run.stdout).message).toContain('1.2.3');
+    expect(run.stderr).toBe('');
   });
 
   test('without --json the message goes to stdout and stderr stays empty', async () => {

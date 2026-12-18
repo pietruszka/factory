@@ -36,7 +36,7 @@ Steps: [Adding a CLI command](../../../docs/reference/recipes.md#adding-a-cli-co
 
 - Register commands through the router; declare positionals/flags in schemas.
 - Map failures to `EXIT_CODES` and the `--json` envelope (`exit_code`, `next_command`).
-- Human text on stderr when `--json` is set; see [The factory command](../../../docs/reference/cli.md).
+- A successful `--json` result leaves stderr empty. A failure still writes the human text to stderr; see [The factory command](../../../docs/reference/cli.md).
 
 ## After coding
 

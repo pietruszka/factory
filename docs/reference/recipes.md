@@ -14,7 +14,7 @@ Do this only when the ticket asks for a command. Do not add `plan`, `run`, `appr
 1. Add a `CommandDef`: `description`, flags in `options`, required names in `positionals`, optional names in `optionalPositionals`, and `run`. Copy the shape of `createStatusCommand` in `src/cli/status.ts`. Return `{ message, data?, nextCommand? }`.
 2. Register it on `defaultCommands` in `src/cli/router.ts`. Set `skipGitCheck` only when the command must answer without a checkout.
 3. Refuse with `refused` or `internal` from `src/platform/errors.ts`, or a `FactoryError` whose `exitCode` is one of `EXIT_CODES` in `src/cli/exit-codes.ts` (0 ok, 1 needs attention, 2 refused, 3 breach, 4 internal). The `code` stays stable. `next` says what to do. Set `nextCommand` when the next step is itself a command.
-4. Do not build a second JSON document. `src/cli/schemas.ts` is the `--json` envelope (`exit_code`, `next_command`). `printOutput` in `src/cli/output.ts` sends the human text to stderr when `--json` is set.
+4. Do not build a second JSON document. `src/cli/schemas.ts` is the `--json` envelope (`exit_code`, `next_command`). `printOutput` in `src/cli/output.ts` leaves stderr empty on a successful `--json` result. A failure still writes the human text there.
 5. Add a behaviour test that runs the command through the router. Do not assert on source size. Use a throwaway factory home.
 6. Add a row on [The factory command](/reference/cli). Add a page and a sidebar entry when the command needs more than a row. Keep [Architecture](/architecture) and the home page honest about what is shipped.
 

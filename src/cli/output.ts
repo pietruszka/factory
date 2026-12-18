@@ -29,8 +29,9 @@ function humanText(envelope: CliOutput): string {
 }
 
 /**
- * Validates the envelope and prints it. In `--json` mode stdout holds only the JSON document and
- * the human message goes to stderr; otherwise the message goes to stdout (ok) or stderr (error).
+ * Validates the envelope and prints it. In `--json` mode stdout holds only the JSON document.
+ * A successful result writes nothing to stderr. A failure still writes the human message there.
+ * Without `--json`, the message goes to stdout (ok) or stderr (error).
  * An envelope that fails its own schema is replaced by an `internal_error` envelope (exit 4).
  * Returns the exit code to use.
  */
@@ -45,7 +46,7 @@ export function printOutput(envelope: CliOutput, io: CliIo, json: boolean): numb
 
   if (json) {
     io.stdout(`${JSON.stringify(checked)}\n`);
-    io.stderr(humanText(checked));
+    if (!checked.ok) io.stderr(humanText(checked));
   } else if (checked.ok) {
     io.stdout(humanText(checked));
   } else {

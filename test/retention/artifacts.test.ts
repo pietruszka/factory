@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync }
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { parseEnvelope } from '../support/cli-harness.js';
 import {
   contentsUnder,
   dataOf,
@@ -160,7 +161,7 @@ describe('artifact retention: large evidence goes after 30 days, kept files neve
 });
 
 describe('artifact retention: a shared run folder stays while a newer run needs it', () => {
-  // `--json` leaves the human message on stderr, so `Nothing to clean.` is not on stdout.
+  // A successful `--json` command leaves stderr empty. The human sentence is `message`.
   test('when two runs share a run folder and only the older run ended more than 30 days ago, factory clean leaves ticket.json, prompts and evidence', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', worktree: false, endedAgoMs: 31 * DAY });
@@ -175,7 +176,8 @@ describe('artifact retention: a shared run folder stays while a newer run needs 
     expect(dataOf(result).artifacts_deleted).toEqual([]);
     expect(dataOf(result).worktrees_removed).toEqual([]);
     expect(dataOf(result).worktrees_skipped).toEqual([]);
-    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+    expect(result.stderr).toBe('');
+    expect(parseEnvelope(result).message.startsWith('Nothing to clean.\n')).toBe(true);
     expect(eventsOf(fx.reader, 'run-a', 'retention_cleaned')).toEqual([]);
     expect(eventsOf(fx.reader, 'run-b', 'retention_cleaned')).toEqual([]);
     expect(fx.codeHost.calls).toEqual([]);
@@ -200,7 +202,8 @@ describe('artifact retention: a shared run folder stays while a newer run needs 
     expect(dataOf(result).artifacts_deleted).toEqual([]);
     expect(dataOf(result).worktrees_removed).toEqual([]);
     expect(dataOf(result).worktrees_skipped).toEqual([]);
-    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+    expect(result.stderr).toBe('');
+    expect(parseEnvelope(result).message.startsWith('Nothing to clean.\n')).toBe(true);
     expect(eventsOf(fx.reader, 'run-a', 'retention_cleaned')).toEqual([]);
     expect(eventsOf(fx.reader, 'run-b', 'retention_cleaned')).toEqual([]);
     expect(fx.codeHost.calls).toEqual([]);
@@ -230,8 +233,9 @@ describe('artifact retention: a shared run folder stays while a newer run needs 
     expect(eventsOf(fx.reader, 'run-b', 'retention_cleaned')).toEqual([]);
     expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
     expect(fx.codeHost.calls).toEqual([]);
-    expect(result.stderr).toContain('Deleted artifacts:');
-    expect(result.stderr).toContain('run-a');
+    expect(result.stderr).toBe('');
+    expect(parseEnvelope(result).message).toContain('Deleted artifacts:');
+    expect(parseEnvelope(result).message).toContain('run-a');
   });
 
   test('a run still in building keeps its worktree and its artifacts past both age limits', async () => {
@@ -257,7 +261,8 @@ describe('artifact retention: a shared run folder stays while a newer run needs 
     expect(eventsOf(fx.reader, 'run-a', 'retention_cleaned')).toEqual([]);
     expect(fx.codeHost.calls).toEqual([]);
     expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
-    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+    expect(result.stderr).toBe('');
+    expect(parseEnvelope(result).message.startsWith('Nothing to clean.\n')).toBe(true);
   });
 });
 

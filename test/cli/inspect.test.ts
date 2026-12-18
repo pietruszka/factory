@@ -180,7 +180,7 @@ describe('inspect socket', () => {
     expect(envelope.errors).toEqual([]);
     expect(envelope.data).toEqual({ host: '127.0.0.1', port: info.port });
     expect(envelope.message).toBe(`http://127.0.0.1:${info.port}`);
-    expect(run.stderr).toBe(`http://127.0.0.1:${info.port}\n`);
+    expect(run.stderr).toBe('');
     const list = await httpCall(info.port, 'GET', '/api/runs');
     expect(list.status).toBe(200);
     expect(list.body).toBe('{"schema_version":1,"runs":[]}');

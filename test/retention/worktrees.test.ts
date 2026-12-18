@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, renameSync, symlinkSync, writeFileSync } from 'n
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { parseEnvelope } from '../support/cli-harness.js';
 import { dataOf, DAY, retentionFixture } from '../support/retention.js';
 import { cleanupStatusTest } from '../support/status.js';
 import { makeTempHome } from '../support/temp-home.js';
@@ -145,7 +146,7 @@ describe('worktree retention: every run is judged on its own', () => {
 });
 
 describe('worktree retention: a shared worktree stays while a newer run needs it', () => {
-  // `--json` leaves the human message on stderr, so `Nothing to clean.` is not on stdout.
+  // A successful `--json` command leaves stderr empty. The human sentence is `message`.
   test('when two runs record the same worktree path and the newer run is not past 7 days, factory clean leaves the worktree', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }] });
@@ -164,7 +165,8 @@ describe('worktree retention: a shared worktree stays while a newer run needs it
     expect(eventsOf(fx.reader, 'run-b', 'worktree_removed')).toEqual([]);
     expect(fx.codeHost.calls).toEqual([]);
     expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
-    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+    expect(result.stderr).toBe('');
+    expect(parseEnvelope(result).message.startsWith('Nothing to clean.\n')).toBe(true);
   });
 
   test('when two runs record the same worktree path and only the older pull request merged more than 7 days ago, factory clean leaves the worktree and does not read the merge time', async () => {
@@ -185,7 +187,8 @@ describe('worktree retention: a shared worktree stays while a newer run needs it
     expect(eventsOf(fx.reader, 'run-b', 'worktree_removed')).toEqual([]);
     expect(fx.codeHost.calls).toEqual([]);
     expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
-    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+    expect(result.stderr).toBe('');
+    expect(parseEnvelope(result).message.startsWith('Nothing to clean.\n')).toBe(true);
   });
 
   test('when two runs record the same worktree path and the newer run is still building, factory clean leaves the worktree', async () => {
@@ -211,7 +214,8 @@ describe('worktree retention: a shared worktree stays while a newer run needs it
     expect(eventsOf(fx.reader, 'run-b', 'worktree_removed')).toEqual([]);
     expect(fx.codeHost.calls).toEqual([]);
     expect(fx.eventRows().slice(0, rowsBefore.length)).toEqual(rowsBefore);
-    expect(result.stderr.startsWith('Nothing to clean.\n')).toBe(true);
+    expect(result.stderr).toBe('');
+    expect(parseEnvelope(result).message.startsWith('Nothing to clean.\n')).toBe(true);
   });
 
   test('when two runs record the same worktree path and the newer run is killed and was abandoned more than 7 days ago, factory clean removes the worktree', async () => {
