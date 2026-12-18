@@ -10,6 +10,7 @@ import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { stoppedMs } from '../run-state/stopped-ms.js';
 import { writeSecureFile } from './files.js';
 import { openRunFolder } from './folder.js';
 import { runFolderInvalid } from './path.js';
@@ -187,17 +188,28 @@ function routeRule(log: EventLogReadOnly, runId: string): string {
   return row === undefined ? 'not recorded' : readPayload(row, 'route').rule;
 }
 
-function formatDuration(startedAt: string | undefined, endedAt: string | undefined): string {
+function formatDuration(startedAt: string | undefined, endedAt: string | undefined, pausedMs = 0): string {
   if (startedAt === undefined || endedAt === undefined) {
     return 'not finished (no end time recorded)';
   }
-  const ms = Date.parse(endedAt) - Date.parse(startedAt);
+  const ms = Date.parse(endedAt) - Date.parse(startedAt) - pausedMs;
   if (!Number.isFinite(ms) || ms < 0) {
     return 'unknown (the start and end times do not form a duration)';
   }
   const seconds = Math.round(ms / 1000);
   const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60];
   return h > 0 ? `${h}h ${m}m ${s}s` : m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+function activeDuration(log: EventLogReadOnly, runId: string, startedAt: string | undefined, endedAt: string | undefined): string {
+  const endMs = endedAt === undefined ? NaN : Date.parse(endedAt);
+  const paused = Number.isFinite(endMs)
+    ? stoppedMs(
+        log.query('SELECT started_at, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id', runId, 'run_status'),
+        endMs,
+      )
+    : 0;
+  return formatDuration(startedAt, endedAt, paused);
 }
 
 function artifactLines(folder: string, flow: string): string[] {
@@ -246,7 +258,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     '## Cost and duration',
     '',
     ...costLines(log, runId),
-    `- **Duration:** ${formatDuration(asText(run.started_at), asText(run.ended_at))}`,
+    `- **Duration:** ${activeDuration(log, runId, asText(run.started_at), asText(run.ended_at))}`,
     '',
     '## Workspace',
     '',

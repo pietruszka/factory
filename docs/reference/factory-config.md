@@ -114,7 +114,7 @@ A file that holds only a `models:` section, as `factory dev-init` writes it, is 
 | `gates.lint`, `gates.typecheck`, `gates.test` | string | none | Required in the merged result. |
 | `gates.build` | string | none | Optional. |
 | `gates.e2e` | string or `null` | none | Optional. |
-| `gates.test_report` | relative path or `null` | none | Optional. Relative to `gates_cwd`. Empty, absolute, or a `..` segment is `config_invalid`. `factory init` does not write it. It is not a drift check. A repo that omits it fails every test acceptance criterion at verifying. |
+| `gates.test_report` | relative path or `null` | none | Optional. Relative to `gates_cwd`. Empty, absolute, or a `..` segment is `config_invalid`. `factory init` does not write it. It is not a drift check. A repo that omits it stops at verifying before any verify-fix step when the plan has a test criterion. A manual-only plan does not need it. |
 | `protected_globs`, `forbidden_globs`, `pr_labels` | list of strings | `[]` | `protected_globs` entries are worktree-relative globs. `forbidden_globs` and `pr_labels` are plain non-empty strings. |
 | `snapshot_ignore` | list of strings | `node_modules/**`, then any repo entries that are not already that glob | |
 | `role_write_globs.<role>` | list of strings | `{}` | Roles are `planner`, `builder`, `reviewer`, `visionJudge`. Entries are worktree-relative globs. |

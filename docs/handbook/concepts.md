@@ -43,6 +43,6 @@ A cap is the dollar limit and the time limit on one run. Hitting either stops th
 
 `report.md` in the run folder is the note you read after a stop. It names the artifacts the flow required and, when the stop wrote one, the next action. Factory saves each prompt under `prompts/`. It does not save the model's raw reply, so the inspector can show the prompt, the diff and the review, and not the full answer the model gave.
 
-A test acceptance criterion is checked against `gates.test_report` in the repo config, a path to a test report relative to `gates_cwd`. If you leave that key unset, those criteria fail verification after the two fix attempts, and the run stops as `needs_human`. A manual criterion does not need the report.
+A test acceptance criterion is checked against `gates.test_report` in the repo config, a path to a test report relative to `gates_cwd`. If you leave that key unset and the plan has a test criterion, verifying stops at once as `needs_human` and tells you to set `gates.test_report`. A manual criterion does not need the report.
 
 Details: [Run folder](/reference/run-folder), [Worktrees](/reference/worktrees), [Write scope](/reference/write-scope), [Plan contract](/reference/plan-contract).

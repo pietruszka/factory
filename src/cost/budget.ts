@@ -3,7 +3,7 @@ import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { isJsonValue, jsonNumber } from '../platform/json.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
-import { PHASES } from '../run-state/transition.js';
+import { stoppedMs } from '../run-state/stopped-ms.js';
 import type { Run } from '../session/run.js';
 import type { StepResult } from '../worker-runtime/types.js';
 import { formatUsd } from './format.js';
@@ -98,21 +98,11 @@ const runNotFound = (runId: string): FactoryError =>
   });
 
 /** Milliseconds from each `run_status` event whose `to` is not a phase until the next one whose `to` is. */
-function stoppedMs(reader: RunStateContext['reader'], runId: string, now: number): number {
-  let total = 0;
-  let stoppedAt: number | undefined;
-  for (const row of reader.query('SELECT started_at, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id', runId, 'run_status')) {
-    const at = Date.parse(String(row.started_at));
-    if (!Number.isFinite(at)) continue;
-    const { to } = readPayload(row, 'run_status');
-    if (PHASES.some((phase) => phase === to)) {
-      if (stoppedAt !== undefined) total += at - stoppedAt;
-      stoppedAt = undefined;
-    } else {
-      stoppedAt ??= at;
-    }
-  }
-  return stoppedAt === undefined ? total : total + now - stoppedAt;
+function stoppedMsOf(reader: RunStateContext['reader'], runId: string, now: number): number {
+  return stoppedMs(
+    reader.query('SELECT started_at, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id', runId, 'run_status'),
+    now,
+  );
 }
 
 /** The whole minutes granted by `resumed` events (`--minutes`). */
@@ -130,7 +120,7 @@ function wallClock({ deps, reader, runId }: WallClockInput): WallClock {
   const run = reader.query('SELECT started_at FROM runs WHERE run_id = ?', runId)[0];
   if (run === undefined) throw runNotFound(runId);
   return {
-    elapsedMs: now - Date.parse(String(run.started_at)) - stoppedMs(reader, runId, now),
+    elapsedMs: now - Date.parse(String(run.started_at)) - stoppedMsOf(reader, runId, now),
     addedMinutes: addedMinutes(reader, runId),
   };
 }

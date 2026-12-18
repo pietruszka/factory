@@ -27,7 +27,7 @@ The global file is `~/.factory/config.yaml`. It holds `models`, the default `cap
 
 `models` names a CLI and a model id for `planner`, `builder`, `reviewer` and `visionJudge`. The CLIs factory will start are `cursor-agent` and `opencode`. Copilot CLI is not used. `visionJudge` may be `cli: null`. A model id has to appear in that CLI's model list, and a fast variant is refused. The defaults and the price table are on the models page. This page does not repeat the sign-in steps, because the existing docs stop at that list check.
 
-`gates.test_report` is a path, relative to `gates_cwd`, to the test report your test command writes. `factory init` does not write the key. Leave it unset and every test acceptance criterion fails verification after the two fix attempts. A manual criterion does not need it.
+`gates.test_report` is a path, relative to `gates_cwd`, to the test report your test command writes. `factory init` does not write the key. Leave it unset and a plan with a test criterion stops at verifying, before any verify-fix step, until you set the key. A manual criterion does not need it.
 
 `secrets` names where a value lives. An entry is `{ env: VARIABLE_NAME }` or `{ keychain: item-name }`, never the value itself. A string that looks like a token, or a key whose name looks like a password, is refused when the file is loaded. Put the value in the environment or the keychain, and name it here.
 
