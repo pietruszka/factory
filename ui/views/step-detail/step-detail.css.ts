@@ -144,14 +144,6 @@ export const kicker = style({
   textTransform: 'uppercase',
 });
 
-export const reviewRow = style({
-  display: 'flex',
-  alignItems: 'baseline',
-  justifyContent: 'space-between',
-  gap: '12px',
-  padding: '12px 16px',
-});
-
 export const kickerInline = style({
   margin: 0,
   color: vars.color.muted,
@@ -171,8 +163,35 @@ export const outputsBody = style({
 export const outputsCount = style({
   margin: 0,
   color: vars.color.text,
-  fontSize: '20px',
+  fontSize: '22px',
   fontWeight: 600,
+  lineHeight: '29px',
+});
+
+export const countLine = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  gap: '12px',
+});
+
+export const countPair = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '12px',
+  minWidth: 0,
+});
+
+export const plusInline = style({
+  color: vars.color.ok,
+});
+
+export const minusInline = style({
+  color: vars.color.err,
+});
+
+export const findingsEnd = style({
+  textAlign: 'right',
 });
 
 export const outputsFile = style({
@@ -417,12 +436,108 @@ export const percentRow = style({
   alignItems: 'baseline',
 });
 
+export const outputsPad = style({
+  paddingBottom: '12px',
+});
+
 export const stoppedCard = style({
+  paddingBottom: '10px',
+  overflow: 'hidden',
   backgroundColor: vars.color.panel,
   backgroundImage: sheen,
   border: `1px solid ${vars.color.border}`,
   borderLeft: `3px solid ${vars.color.err}`,
   borderRadius: vars.radius.card,
+});
+
+export const stoppedTitle = style({
+  margin: '16px 18px 2px',
+  color: vars.color.err,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
+  fontWeight: 500,
+  letterSpacing: '0.08em',
+});
+
+export const labelRow = style({
+  display: 'grid',
+  gridTemplateColumns: '140px minmax(0, auto) minmax(0, 1fr)',
+  alignItems: 'center',
+  columnGap: '12px',
+  minHeight: '36px',
+  padding: '2px 18px',
+});
+
+export const rowValue = style({
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const accentValue = style({
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const rowAside = style({
+  justifySelf: 'end',
+  margin: 0,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+  textAlign: 'right',
+});
+
+export const statusPill = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '24px',
+  margin: 0,
+  padding: '0 10px',
+  border: '1px solid transparent',
+  borderRadius: vars.radius.badge,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+  lineHeight: '24px',
+  whiteSpace: 'nowrap',
+  selectors: {
+    '&[data-variant="live"]': {
+      color: vars.color.accentText,
+      background: vars.color.accentSoft,
+      borderColor: vars.color.accentBorder,
+    },
+    '&[data-variant="human"]': {
+      color: vars.color.violetText,
+      background: vars.color.violetSoft,
+      borderColor: vars.color.violetBorder,
+    },
+    '&[data-variant="ok"]': {
+      color: vars.color.ok,
+      background: vars.color.okSoft,
+      borderColor: 'color-mix(in srgb, currentColor 40%, transparent)',
+    },
+    '&[data-variant="attention"]': {
+      color: vars.color.err,
+      background: vars.color.errSoft,
+      borderColor: 'color-mix(in srgb, currentColor 40%, transparent)',
+    },
+    '&[data-variant="solid"]': {
+      color: vars.color.bg,
+      background: vars.color.err,
+      borderColor: vars.color.err,
+    },
+    '&[data-variant="amber"]': {
+      color: vars.color.warn,
+      background: vars.color.warnSoft,
+      borderColor: 'color-mix(in srgb, currentColor 40%, transparent)',
+    },
+    '&[data-variant="neutral"]': {
+      color: vars.color.muted,
+      background: vars.color.panel2,
+      borderColor: vars.color.borderStrong,
+    },
+  },
 });
 
 export const liveDot = style({
@@ -435,11 +550,128 @@ export const liveDot = style({
   verticalAlign: 'middle',
 });
 
-export const pendingBar = style({
-  height: '8px',
-  margin: '8px 16px 12px',
-  borderRadius: '4px',
-  background: vars.color.border,
+export const pendingHead = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  gap: '12px',
+  padding: '16px 18px 4px',
+});
+
+export const pendingTitle = style({
+  margin: 0,
+  color: vars.color.text,
+  fontSize: '18px',
+  fontWeight: 600,
+  lineHeight: '24px',
+});
+
+export const sinceLine = style({
+  margin: 0,
+  color: vars.color.text2,
+  fontSize: '14px',
+  lineHeight: '22px',
+});
+
+export const pendingRow = style({
+  display: 'grid',
+  gridTemplateColumns: '140px auto minmax(0, 1fr)',
+  alignItems: 'center',
+  columnGap: '12px',
+  minHeight: '32px',
+  padding: '0 18px',
+});
+
+export const pendingWord = style({
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
+export const skeleton = style({
+  display: 'block',
+  width: '100%',
+  maxWidth: '420px',
+  height: '12px',
+  borderRadius: '6px',
+  background: vars.color.panel2,
+  selectors: {
+    '&[data-span="short"]': { maxWidth: '320px' },
+  },
+});
+
+export const deltaRow = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  gap: '8px',
+  padding: '16px 18px 8px',
+});
+
+export const deltaFigure = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '10px',
+  margin: 0,
+  fontFamily: vars.font.mono,
+  fontSize: '20px',
+  fontWeight: 600,
+  lineHeight: '29px',
+});
+
+export const plus = style({
+  color: vars.color.ok,
+});
+
+export const minus = style({
+  color: vars.color.err,
+});
+
+export const filePill = style({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: '12px',
+  minHeight: '36px',
+  margin: '0 18px 8px',
+  padding: '0 14px',
+  background: vars.color.panel2,
+  borderRadius: vars.radius.chip,
+});
+
+export const fileKind = style({
+  flexShrink: 0,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const reviewHead = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  gap: '12px',
+  padding: '16px 18px 0',
+});
+
+export const reviewCount = style({
+  margin: 0,
+  color: vars.color.text,
+  fontSize: '16px',
+  fontWeight: 600,
+  lineHeight: '24px',
+});
+
+export const reviewScope = style({
+  margin: '8px 18px 0',
+  color: vars.color.text2,
+  fontSize: '14px',
+  lineHeight: '22px',
+});
+
+export const findingsWrap = style({
+  margin: '8px 18px 0',
+  overflow: 'auto',
 });
 
 export const tabs = style({

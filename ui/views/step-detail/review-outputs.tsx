@@ -1,6 +1,6 @@
 import type { StepResponse } from '../../hooks/use-run-step';
-import { badge, table } from '../run-detail/run-detail.css';
-import { kicker, kickerInline, outputsCount, outputsLink, outputsMeta, planCell, reviewRow, severity } from './step-detail.css';
+import { table } from '../run-detail/run-detail.css';
+import { findingsEnd, findingsWrap, kicker, kickerInline, labelRow, outputsLink, planCell, reviewCount, reviewHead, reviewScope, rowValue, severity, statusPill } from './step-detail.css';
 
 type ReviewCard = NonNullable<NonNullable<StepResponse['step']>['review_outputs']>;
 
@@ -22,30 +22,35 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
   const listed = findings !== null && findings.length > 0;
   return (
     <>
-      {outputs.outcome === null ? null : (
-        <p className={reviewRow}>
-          <span
-            className={badge}
-            data-variant={outputs.outcome === 'approve' ? 'ok' : 'amber'}
-            data-testid="step-detail.outputs.outcome"
-          >
-            {outputs.outcome === 'approve' ? 'approved' : 'changes_requested'}
-          </span>
-        </p>
+      {outputs.outcome === null && !listed ? null : (
+        <div className={reviewHead}>
+          {outputs.outcome === null ? null : (
+            <span
+              className={statusPill}
+              data-variant={outputs.outcome === 'approve' ? 'ok' : 'amber'}
+              data-testid="step-detail.outputs.outcome"
+            >
+              {outputs.outcome === 'approve' ? 'approved' : 'changes_requested'}
+            </span>
+          )}
+          {listed && findings !== null ? (
+            <p className={reviewCount} data-testid="step-detail.outputs.count">{countLine(findings.length)}</p>
+          ) : null}
+        </div>
       )}
       {listed && findings !== null ? (
         <>
-          <p className={outputsCount} data-testid="step-detail.outputs.count">{countLine(findings.length)}</p>
-          <p className={outputsMeta} data-testid="step-detail.outputs.scope">
+          <p className={reviewScope} data-testid="step-detail.outputs.scope">
             {'findings of this review step only \u00b7 nothing carried over from other steps'}
           </p>
           <p className={kicker} data-testid="step-detail.outputs.findings-label">{`FINDINGS \u00b7 ${String(findings.length)}`}</p>
+          <div className={findingsWrap}>
           <table className={table}>
             <thead>
               <tr>
                 <th className={planCell}>SEVERITY</th>
                 <th className={planCell}>FINDING</th>
-                <th className={planCell}>FILE:LINE</th>
+                <th className={`${planCell} ${findingsEnd}`}>FILE:LINE</th>
               </tr>
             </thead>
             <tbody>
@@ -57,23 +62,24 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
                       <span className={severity} data-severity={finding.severity} data-testid={`${id}.severity`}>{finding.severity}</span>
                     </td>
                     <td className={planCell}><span data-testid={`${id}.text`}>{finding.text}</span></td>
-                    <td className={planCell}><span data-testid={`${id}.place`}>{placeOf(finding)}</span></td>
+                    <td className={`${planCell} ${findingsEnd}`}><span data-testid={`${id}.place`}>{placeOf(finding)}</span></td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          </div>
         </>
       ) : null}
-      {findings !== null && findings.length === 0 ? <p data-testid="step-detail.outputs.findings-none">findings: none</p> : null}
-      {findings === null ? <p data-testid="step-detail.outputs.findings-missing">findings not recorded</p> : null}
+      {findings !== null && findings.length === 0 ? <p className={reviewScope} data-testid="step-detail.outputs.findings-none">findings: none</p> : null}
+      {findings === null ? <p className={reviewScope} data-testid="step-detail.outputs.findings-missing">findings not recorded</p> : null}
       {outputs.criteria.map((row) => (
-        <div key={row.ac} className={reviewRow}>
-          <span data-testid={`step-detail.outputs.criterion.${String(row.ac)}.ac`}>{`AC-${String(row.ac)}`}</span>
-          <span data-testid={`step-detail.outputs.criterion.${String(row.ac)}.status`}>{row.status}</span>
+        <div key={row.ac} className={labelRow}>
+          <span className={rowValue} data-testid={`step-detail.outputs.criterion.${String(row.ac)}.ac`}>{`AC-${String(row.ac)}`}</span>
+          <span className={rowValue} data-testid={`step-detail.outputs.criterion.${String(row.ac)}.status`}>{row.status}</span>
         </div>
       ))}
-      <div className={reviewRow}>
+      <div className={labelRow}>
         <span className={kickerInline}>FIX STEP</span>
         {outputs.fix_step !== null && outputs.fix_attempt !== null ? (
           <a
@@ -83,11 +89,11 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
           >
             {`\u2192 ${outputs.fix_step}`}
           </a>
-        ) : <span data-testid="step-detail.outputs.fix">none</span>}
+        ) : <span className={rowValue} data-testid="step-detail.outputs.fix">none</span>}
       </div>
-      <div className={reviewRow}>
+      <div className={labelRow}>
         <span className={kickerInline}>DIFF</span>
-        <span data-testid="step-detail.outputs.diff">none for a review step</span>
+        <span className={rowValue} data-testid="step-detail.outputs.diff">none for a review step</span>
       </div>
     </>
   );

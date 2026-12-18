@@ -2,11 +2,11 @@ import type { RunStatus } from '../../../src/event-log/schema';
 import { RUN_STATUSES } from '../../../src/event-log/schema';
 import type { StepResponse } from '../../hooks/use-run-step';
 import { variant } from '../run-list/display';
-import { badge, head, heading, table, tableWrap } from '../run-detail/run-detail.css';
+import { head, heading, table, tableWrap } from '../run-detail/run-detail.css';
 import { localClock, viewerZone } from './clock';
 import { outputLayout } from './output-layout';
 import { ReviewOutputs } from './review-outputs';
-import { acCell, card, code, criterion, diffLine, kicker, kickerInline, liveDot, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, pendingBar, planCell, planTable, prose, reviewRow, sectionHead, stack, stoppedCard } from './step-detail.css';
+import { acCell, accentValue, card, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingHead, pendingRow, pendingTitle, pendingWord, planCell, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sectionHead, sinceLine, skeleton, stack, statusPill, stoppedCard, stoppedTitle } from './step-detail.css';
 
 type StepFiles = NonNullable<StepResponse['step']>;
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
@@ -48,10 +48,16 @@ function clockOf(value: string): string {
   return /^\d{2}:\d{2}:\d{2}$/.test(clock) ? clock : value;
 }
 
-function approvalText(outputs: PlanOutputs): string {
-  if (outputs.approval === 'approved') return `approved · next: factory run ${outputs.ticket ?? ''}`;
-  if (outputs.approval === 'awaiting') return 'awaiting approval';
-  return 'plan changed since approval';
+function approvalNode(outputs: PlanOutputs) {
+  if (outputs.approval === 'approved') {
+    return (
+      <>
+        <span className={statusPill} data-variant="ok">approved</span>{` · next: factory run ${outputs.ticket ?? ''}`}
+      </>
+    );
+  }
+  const word = outputs.approval === 'awaiting' ? 'awaiting approval' : 'plan changed since approval';
+  return <span className={statusPill} data-variant="amber">{word}</span>;
 }
 
 function approvalMeta(outputs: PlanOutputs): string {
@@ -75,29 +81,33 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
     <>
       {outputs.gap ? <p className={code} data-testid="step-detail.outputs.gap">plan.md</p> : (
         <div className={outputsBody}>
-          <p className={outputsCount} data-testid="step-detail.outputs.count">{`${outputs.ac_count} ACs`}</p>
-          <p className={outputsMeta} data-testid="step-detail.outputs.split">{`${outputs.test_count} tests · ${outputs.manual_count} manual checks`}</p>
+          <div className={countLine}>
+            <div className={countPair}>
+              <p className={outputsCount} data-testid="step-detail.outputs.count">{`${outputs.ac_count} ACs`}</p>
+              <p className={outputsMeta} data-testid="step-detail.outputs.split">{`${outputs.test_count} tests · ${outputs.manual_count} manual checks`}</p>
+            </div>
+            <a className={outputsLink} href="#plan-slice" data-testid="step-detail.outputs.link">Plan slice ↓</a>
+          </div>
           <p className={outputsMeta} data-testid="step-detail.outputs.hint">each AC maps to one check · the map is in the Plan slice below</p>
           <p className={outputsMeta} data-testid="step-detail.outputs.per-test">
             {outputs.per_test === 'on' ? 'per-test verification: on' : 'per-test verification: off (no test report configured)'}
           </p>
-          <a className={outputsLink} href="#plan-slice" data-testid="step-detail.outputs.link">Plan slice ↓</a>
         </div>
       )}
       {outputs.gap || outputs.plan_hash === null ? null : (
-        <div className={reviewRow}>
+        <div className={labelRow}>
           <span className={kickerInline}>Plan hash</span>
-          <span data-testid="step-detail.outputs.hash">{`sha256 ${shortHash(outputs.plan_hash)}`}</span>
+          <span className={rowValue} data-testid="step-detail.outputs.hash">{`sha256 ${shortHash(outputs.plan_hash)}`}</span>
         </div>
       )}
-      <div className={reviewRow}>
+      <div className={labelRow}>
         <span className={kickerInline}>Approval</span>
-        <span data-testid="step-detail.outputs.approval">{approvalText(outputs)}</span>
+        <span className={rowValue} data-testid="step-detail.outputs.approval">{approvalNode(outputs)}</span>
+        <span className={rowAside} data-testid="step-detail.outputs.approval.meta">{approvalMeta(outputs)}</span>
       </div>
-      <p className={outputsMeta} data-testid="step-detail.outputs.approval.meta">{approvalMeta(outputs)}</p>
-      <div className={reviewRow}>
+      <div className={labelRow}>
         <span className={kickerInline}>Diff · findings</span>
-        <span data-testid="step-detail.outputs.none">none for a plan step</span>
+        <span className={rowValue} data-testid="step-detail.outputs.none">none for a plan step</span>
       </div>
     </>
   );
@@ -106,15 +116,18 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
 function RunningOutputs({ startedAt, pending }: { startedAt: string | null; pending: readonly string[] }) {
   return (
     <>
-      <p className={kicker} data-testid="step-detail.outputs.pending"><span className={liveDot} />outputs pending</p>
-      <p className={note} data-testid="step-detail.outputs.since">{`running since ${localClock(startedAt, viewerZone())}`}</p>
-      {pending.map((label) => (
-        <div key={label}>
-          <div className={reviewRow}>
-            <span className={kickerInline}>{label}</span>
-            <span data-testid={`step-detail.outputs.pending.${pendingId(label)}`}>pending</span>
-          </div>
-          <div className={pendingBar} />
+      <div className={pendingHead}>
+        <p className={pendingTitle} data-testid="step-detail.outputs.pending"><span className={liveDot} />outputs pending</p>
+        <p className={sinceLine}>
+          <span data-testid="step-detail.outputs.since">{`running since ${localClock(startedAt, viewerZone())}`}</span>
+          <span> · written when the step ends</span>
+        </p>
+      </div>
+      {pending.map((label, index) => (
+        <div className={pendingRow} key={label}>
+          <span className={kickerInline}>{label}</span>
+          <span className={pendingWord} data-testid={`step-detail.outputs.pending.${pendingId(label)}`}>pending</span>
+          <span className={skeleton} data-span={index === 0 ? 'long' : 'short'} />
         </div>
       ))}
     </>
@@ -124,23 +137,30 @@ function RunningOutputs({ startedAt, pending }: { startedAt: string | null; pend
 function StoppedOutputs({ outputs }: { outputs: Outputs }) {
   return (
     <>
-      <p className={kicker} data-testid="step-detail.outputs.stopped">{'STOPPED \u00b7 NO OUTPUTS'}</p>
-      <p className={reviewRow}>
-        <span className={badge} data-variant={chipKind(outputs.run_status)} data-testid="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</span>
-      </p>
-      <p className={note} data-testid="step-detail.outputs.exit-reason">{outputs.exit_reason ?? DASH}</p>
-      <p className={note} data-testid="step-detail.outputs.next">{DASH}</p>
-      <p className={note} data-testid="step-detail.outputs.next-command">{outputs.next_command ?? DASH}</p>
+      <p className={stoppedTitle} data-testid="step-detail.outputs.stopped">{'STOPPED \u00b7 NO OUTPUTS'}</p>
+      <div className={labelRow}>
+        <span className={kickerInline}>Stop reason</span>
+        <span className={statusPill} data-variant={chipKind(outputs.run_status)} data-testid="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</span>
+        <span className={rowValue} data-testid="step-detail.outputs.exit-reason">{outputs.exit_reason ?? DASH}</span>
+      </div>
+      <div className={labelRow}>
+        <span className={kickerInline}>Next</span>
+        <span className={rowValue} data-testid="step-detail.outputs.next">{DASH}</span>
+      </div>
+      <div className={labelRow}>
+        <span className={kickerInline}>Next command</span>
+        <span className={outputs.next_command === null ? rowValue : accentValue} data-testid="step-detail.outputs.next-command">{outputs.next_command ?? DASH}</span>
+      </div>
     </>
   );
 }
 
 function NoChanges() {
   return (
-    <>
-      <p className={kicker} data-testid="step-detail.outputs.delta">{'+0\u22120'}</p>
-      <p className={prose} data-testid="step-detail.outputs.no-changes">no changes in this step</p>
-    </>
+    <div className={deltaRow}>
+      <p className={deltaFigure} data-testid="step-detail.outputs.delta"><span className={plus}>+0</span><span className={minus}>{'\u22120'}</span></p>
+      <p className={outputsMeta} data-testid="step-detail.outputs.no-changes">no changes in this step</p>
+    </div>
   );
 }
 
@@ -170,18 +190,31 @@ function headerNote(step: string, files: StepFiles): { text: string; marked: boo
   return null;
 }
 
-function runTotalText(total: { files: number; added: number; removed: number } | null): string {
-  if (total === null) return 'run total \u2013';
-  const files = total.files === 1 ? '1 file' : `${total.files} files`;
-  return `run total +${total.added} \u2212${total.removed} in ${files}`;
+function RunTotal({ total }: { total: { files: number; added: number; removed: number } | null }) {
+  if (total === null) return <>{'run total \u2013'}</>;
+  const files = total.files === 1 ? '1 file' : `${String(total.files)} files`;
+  return (
+    <>
+      {'run total '}
+      <span className={plusInline}>{`+${String(total.added)}`}</span>
+      {' '}
+      <span className={minusInline}>{`\u2212${String(total.removed)}`}</span>
+      {` in ${files}`}
+    </>
+  );
+}
+
+function changedLine(count: number): string {
+  const noun = count === 1 ? '1 file' : `${String(count)} files`;
+  return `${noun} changed in this step ·`;
 }
 
 function ReviewFindings({ review }: { review: readonly string[] }) {
   if (review.length === 0) {
     return (
-      <div className={reviewRow}>
+      <div className={labelRow}>
         <span className={kickerInline}>Review findings</span>
-        <span data-testid="step-detail.review.gap">none</span>
+        <span className={rowValue} data-testid="step-detail.review.gap">none</span>
       </div>
     );
   }
@@ -200,20 +233,20 @@ function TestsCard({ files }: { files: StepFiles }) {
     <>
       <p className={kicker} data-testid="step-detail.outputs.frozen.label">current frozen list</p>
       {tests.frozen === null
-        ? <p data-testid="step-detail.outputs.frozen.missing">frozen list is missing</p>
+        ? <p className={reviewScope} data-testid="step-detail.outputs.frozen.missing">frozen list is missing</p>
         : tests.frozen.map((file) => (
-          <div key={file.path} className={reviewRow}>
-            <span data-testid={`step-detail.outputs.frozen.${file.path}`}>{file.path}</span>
-            <span data-testid={`step-detail.outputs.frozen.${file.path}.sha`}>{`sha256 ${shortHash(file.sha256)}`}</span>
+          <div key={file.path} className={filePill}>
+            <span className={outputsFile} data-testid={`step-detail.outputs.frozen.${file.path}`}>{file.path}</span>
+            <span className={fileKind} data-testid={`step-detail.outputs.frozen.${file.path}.sha`}>{`sha256 ${shortHash(file.sha256)}`}</span>
           </div>
         ))}
       {tests.files === null ? null : (
         <>
           <p className={kicker} data-testid="step-detail.outputs.changed">this attempt</p>
           {tests.files.map((file) => (
-            <div key={file.path} className={reviewRow}>
-              <span data-testid={`step-detail.outputs.file.${file.path}`}>{file.path}</span>
-              <span data-testid={`step-detail.outputs.file.${file.path}.kind`}>{file.kind}</span>
+            <div key={file.path} className={filePill}>
+              <span className={outputsFile} data-testid={`step-detail.outputs.file.${file.path}`}>{file.path}</span>
+              <span className={fileKind} data-testid={`step-detail.outputs.file.${file.path}.kind`}>{file.kind}</span>
             </div>
           ))}
         </>
@@ -236,11 +269,14 @@ function BuilderOutputs({ files }: { files: StepFiles }) {
   if (built === null) return <BuildOutputs files={files} />;
   return (
     <>
-      <p className={outputsMeta} data-testid="step-detail.outputs.run-total">{runTotalText(built.run_total)}</p>
+      <div className={deltaRow}>
+        <p className={outputsMeta}>{changedLine(built.changes.length)}</p>
+        <p className={outputsMeta} data-testid="step-detail.outputs.run-total"><RunTotal total={built.run_total} /></p>
+      </div>
       {built.changes.map((change) => (
-        <div className={reviewRow} key={change.path}>
+        <div className={filePill} key={change.path}>
           <span className={outputsFile} data-testid={`step-detail.outputs.file.${change.path}`}>{change.path}</span>
-          <span data-testid={`step-detail.outputs.kind.${change.path}`}>{change.kind}</span>
+          <span className={fileKind} data-testid={`step-detail.outputs.kind.${change.path}`}>{change.kind}</span>
         </div>
       ))}
       <ReviewFindings review={files.review} />
@@ -271,7 +307,7 @@ export function StepMain({ files, step, attempt, startedAt, runId }: { files: St
             <p className={note} {...(noteLine.marked ? { 'data-testid': 'step-detail.outputs.note' } : {})}>{noteLine.text}</p>
           )}
         </div>
-        <div className={files.outputs.state === 'stopped' ? stoppedCard : card}>
+        <div className={files.outputs.state === 'stopped' ? stoppedCard : `${card} ${outputsPad}`}>
           {renderOutputs(files, step, startedAt, runId)}
         </div>
       </section>
