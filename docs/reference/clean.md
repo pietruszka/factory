@@ -1,6 +1,6 @@
 ---
 title: factory clean and retention (FAC-27)
-description: What factory clean removes and keeps - worktrees 7 days after a merge, an abandon, or the end of a breach or refused run, ticket.json, prompts and evidence 30 days after a run ended - where the ages come from, and the disk use per area with its 10 GiB soft warning.
+description: What factory clean removes and keeps - worktrees 7 days after a merge, an abandon, or the end of a breach or refused run, ticket.json, prompts, conversations and evidence 30 days after a run ended - where the ages come from, and the disk use per area with its 10 GiB soft warning.
 ---
 
 # factory clean and retention (FAC-27)
@@ -14,7 +14,7 @@ description: What factory clean removes and keeps - worktrees 7 days after a mer
 | What | When | How |
 | --- | --- | --- |
 | The run's worktree under the cache folder ([Worktrees](/reference/worktrees)) | More than 7 days after the pull request merged, after the run's latest outcome was recorded as `abandoned`, or after `ended_at` when the stored status is `breach` or `refused` | `removeWorktree`, which also records `worktree_removed` |
-| `ticket.json`, everything under `prompts/`, everything under `evidence/` (`diff.patch` and the gate logs included) | More than 30 days after `runs.ended_at` | Files are deleted, and one `retention_cleaned` event lists the paths |
+| `ticket.json`, everything under `prompts/`, everything under `conversations/`, everything under `evidence/` (`diff.patch` and the gate logs included) | More than 30 days after `runs.ended_at` | Files are deleted, and one `retention_cleaned` event lists the paths |
 
 Both limits are strict: exactly 7 or exactly 30 days is not yet old enough.
 
@@ -38,7 +38,7 @@ The default code host is `createGhCodeHost` ([Ports](/reference/ports#code-host)
 ## Limits and care
 
 - Every run is walked, oldest first (`started_at`, then `rowid`), each against its own `ended_at`, latest outcome and latest `draft_pr`. The same `started_at` still has an order: the higher `rowid` is newer. (FAC-36) A shared path is left when a newer run still needs it.
-- A run folder is shared by every run with the same `repo` and `ticket`. The folder is still needed when that run is in a phase (`preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`), or `ended_at` is missing, or `ended_at` is not strictly more than 30 days ago. `ticket.json`, `prompts/` and `evidence/` stay.
+- A run folder is shared by every run with the same `repo` and `ticket`. The folder is still needed when that run is in a phase (`preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`), or `ended_at` is missing, or `ended_at` is not strictly more than 30 days ago. `ticket.json`, `prompts/`, `conversations/` and `evidence/` stay.
 - A worktree is shared when two runs still have the same recorded path: the latest `worktree_created` path, unless a later `worktree_removed` names that path. The paths match when `resolveComparablePath` says they are the same folder, which is how a removal event is matched to the create event. The worktree is still needed when that run is in a phase, or the 7-day merge, abandon, breach or refused rule has not fired. A failed merge-time read counts as not fired. A newer run with no `worktree_created` does not share the path, so the older worktree can still go.
 - A recorded path that sits strictly inside another run's path is a nested worktree. While that child's `.git` is still there, `clean` leaves the parent and writes no skip line. The child can go in the same pass when it is due. The parent goes on a later `factory clean`.
 - A run in a phase keeps its own artifacts and worktree, even past either age. A stopped run (`killed`, `interrupted`, `budget`, and the other statuses outside the phases) does not. Keeping a path, whether the run is in a phase or a newer run still needs it, writes no skip line and no `retention_cleaned` or `worktree_removed` event.

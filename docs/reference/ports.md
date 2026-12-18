@@ -87,7 +87,7 @@ Exit 1 is gh's generic failure, so an unknown pull request and some other failur
 
 The POSIX process table asks `ps -o command= -p <pid>`. A newline in the recorded command still matches: `ps` prints that newline as a space, and the comparison folds newlines the same way. It does not trim, and it does not drop the prompt. The fake table stays exact equality and lets a test call `plantRecycledPid(pid, otherCommand)` so `stillMatches` turns false.
 
-The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` calls) and `kills`, and hands out ascending pids. `createFakeSpawner({ reply })` scripts each child's stdout, stderr and exit code.
+The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` calls) and `kills`, and hands out ascending pids. `createFakeSpawner({ reply })` scripts each child's stdout, stderr and exit code. `SpawnRequest.onChunk` is optional. The POSIX spawner calls it from the stdout and stderr `data` handlers with the same string it buffers, and still resolves `output` on `close`. `reply.chunks` is delivered to `onChunk` in order and joined into that output. When `chunks` is absent and a tap is set, a non-empty stdout or stderr string is one chunk. `createFakeSpawner({ open: true })` returns an `OpenFakeSpawner` whose `openChildren` gain a child inside `spawn`. `exit` stays pending until `finish`. `push` emits `onChunk` before `finish`. A reply that sets neither `chunks` nor `open` still resolves immediately.
 
 ## Platform
 

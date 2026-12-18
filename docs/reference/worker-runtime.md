@@ -47,7 +47,7 @@ This is not the L2 parser type in `src/adapters/step-result.ts`. `toRuntimeStepR
 
 | | Cursor agent | OpenCode |
 | --- | --- | --- |
-| Command | `agent -p --trust [--always-approve] --output-format json [--mode ask] --model <model> [--resume <id>] <prompt>` | `opencode run --format json [--agent plan] --model <model> [--session <id>] <prompt>` |
+| Command | `agent -p --trust [--always-approve] --output-format stream-json [--mode ask] --model <model> [--resume <id>] <prompt>` | `opencode run --format json [--agent plan] --model <model> [--session <id>] <prompt>` |
 | `readOnly` | `--mode ask` | `--agent plan` |
 
 `--always-approve` is only for a write role, and it sits immediately after `--trust`. `--mode ask` is only for a read-only role. `--resume` is only when there is a session id. The OpenCode brackets are the read-only agent and a resume session id.
@@ -74,8 +74,8 @@ A write role passes `--always-approve` immediately after `--trust`. A read-only 
 flowchart TB
   S["step-runner startAttempt"] --> G["write-scope guard: snapshot worktree"]
   G --> A["cursor-agent.ts cursorAgentArgs"]
-  A -->|"write role"| W["agent -p --trust --always-approve --output-format json --model M prompt"]
-  A -->|"readOnly"| R["agent -p --trust --output-format json --mode ask --model M prompt"]
+  A -->|"write role"| W["agent -p --trust --always-approve --output-format stream-json --model M prompt"]
+  A -->|"readOnly"| R["agent -p --trust --output-format stream-json --mode ask --model M prompt"]
   W --> P["parseCursorAgentStepResult: stdout + stderr"]
   R --> P
   P --> D{"stderr or result has a permission refusal?"}
@@ -88,7 +88,7 @@ flowchart TB
   N -->|"no"| OK["continue pipeline"]
 ```
 
-The diagram shows where `--always-approve` is added, only for a write role, and where a refusal is taken from the output factory already captured.
+The diagram shows where `--always-approve` is added, only for a write role, and where a refusal is taken from the output factory already captured. `parseCursorAgentStepResult` reads the last stdout line whose `type` is `result`. When no line is a result, it still parses one pretty-printed result object. Usage stays on that terminal event. OpenCode stays `--format json`. A `StepRequest.tap`, set by the step runner for these two runtimes, receives each chunk and one close record. The probe runner stays `--output-format json`.
 
 ### Timeout and kill
 

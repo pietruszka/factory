@@ -38,12 +38,15 @@ The writers add these files:
 | Function | Writes |
 | --- | --- |
 | `savePrompt({ env, repo, ticket, step, prompt, extraSecrets? })` | `prompts/<step>.md` |
+| `openConversation({ env, repo, ticket, step, deps })` | `conversations/<step>.ndjson` |
 | `writeEvidenceDiff({ env, repo, ticket, diff })` | `evidence/diff.patch` |
 | `writeReport({ env, log, runId, worktreePath })` | `report.md` |
 | `intakeTicket({ env, repo, ticket, source })` | `ticket.json` |
 | `writeContextPack({ env, repo, ticket, fetched, ... })` | `context/pack.json` |
 
 `runSteps` is the production caller of `savePrompt`. It passes the step id on attempt 1 and `<step>-<attempt>` on a later attempt, so the files are `prompts/build.md`, `prompts/build-2.md`, `prompts/fix-1.md` and `prompts/review-1.md`. The earlier file is left as it was. An empty prompt writes nothing. `repo` and `ticket` come from the run row. See [Run state](/reference/run-state). `factory inspect` reads `prompts/<step>.md` for attempt 1 and `prompts/<step>-<attempt>.md` for a later attempt. It does not write those files.
+
+For a `cursor-agent` or `opencode` step, `runSteps` also opens `conversations/<stem>.ndjson` with the same stem (`build`, `build-2`). The directory is created on the first append, mode `0700`, and is not one of `createRunFolder`'s directories. Each line is one JSON object ending in a newline, mode `0600`. A non-empty prompt is a `prompt` line (`path`, redacted `text`, `at`). Each complete stdout or stderr chunk is a `stdout` or `stderr` line. `onClose` flushes a tail that has no newline and writes an `exit` line (`code`, `signal`, `timed_out`, `stopped`, `at`). `at` is `deps.toIso(deps.now())`. Redaction is the same two layers as `savePrompt`, applied to each whole line. A secret split by a newline is not one match. The fake worker does not get a file. The inspector reads the file and does not rewrite it.
 
 The pack holds the ticket, the numbered criteria, the gates, and the glob lists, and it holds no secrets. See [Plan contract](/reference/plan-contract).
 
@@ -108,7 +111,7 @@ Directories are `0700` and files `0600`. Every writer sets `0600` after it write
 
 ## Retention
 
-[`factory clean`](/reference/clean) deletes `ticket.json`, everything under `prompts/` and everything under `evidence/` (including `diff.patch` and the gate logs) more than 30 days after `runs.ended_at`. It leaves those files when a newer run of the same repo and ticket is in a phase, has no `ended_at`, or ended less than or exactly 30 days ago. `report.md`, `plan.md`, `plan.approved`, `decisions.md`, `review.md`, `frozen-tests.json`, `context/`, `verify/` and the run folder itself are kept.
+[`factory clean`](/reference/clean) deletes `ticket.json`, everything under `prompts/`, everything under `conversations/` and everything under `evidence/` (including `diff.patch` and the gate logs) more than 30 days after `runs.ended_at`. It leaves those files when a newer run of the same repo and ticket is in a phase, has no `ended_at`, or ended less than or exactly 30 days ago. `report.md`, `plan.md`, `plan.approved`, `decisions.md`, `review.md`, `frozen-tests.json`, `context/`, `verify/` and the run folder itself are kept.
 
 ## Errors
 
