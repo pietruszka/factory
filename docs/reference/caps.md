@@ -60,7 +60,7 @@ The step is checkpointed `failed` with `exit_reason` `cost_missing`, the run mov
 Caps are checked before and after each step, so the last step is checked too.
 
 - Summed cost at or over `cap_usd_effective` stops the run as `budget`.
-- Elapsed wall-clock at or over the flow's minutes plus the minutes granted on resume stops the run as `timeout`.
+- Elapsed wall-clock at or over the flow's minutes plus the minutes granted on resume stops the run as `timeout`. A step that hits its own 15 minute timeout also stops as `timeout` even when the wall-clock cap is not reached, and that next line names `--minutes +15`.
 
 The worktree is never removed. A step's `timeoutMs` is tightened to the wall-clock left in the run, so a hang cannot run past the cap by more than the step timeout. A step stopped for time is killed with `Spawner.killTree`, which sends SIGKILL.
 

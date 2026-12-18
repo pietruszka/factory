@@ -4,12 +4,13 @@ import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import type { Config } from '../config/schema.js';
-import { openBudget, type Budget } from '../cost/budget.js';
+import { openBudget, spentUsdOf, type Budget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
 import { EVENT_PAYLOAD_SCHEMAS } from '../event-log/payloads.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, refused } from '../platform/errors.js';
+import { jsonNumber } from '../platform/json.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt, testsPrompt } from '../plan/builder-prompt.js';
 import { testFile, validatePlan, type AcCheck, type PlanCriterion } from '../plan/contract.js';
@@ -71,6 +72,18 @@ interface LoadedPlan {
 
 const EARLY_PHASES: readonly RunStatus[] = ['preflight', 'routing', 'planning'];
 
+/** The resume line stored when a build step stops and no `run_stop` for that status exists yet. */
+function resumeHint(run: Run, status: string): string {
+  const ticket = run.ticket;
+  if (status !== 'timeout') return `factory resume ${ticket}`;
+  const spent = spentUsdOf(run.context.reader, run.runId);
+  const stored = run.context.reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', run.runId)[0]?.cap;
+  const parsed = jsonNumber.safeParse(stored);
+  const cap = parsed.success && Number.isFinite(parsed.data) ? parsed.data : undefined;
+  if (cap !== undefined && spent >= cap) return `factory resume ${ticket} --minutes +15 --cap '+$2'`;
+  return `factory resume ${ticket} --minutes +15`;
+}
+
 function buildStopped(run: Run, outcome: RunStepsOutcome): never {
   const ticket = run.ticket;
   const already = run.context.reader.query(
@@ -78,7 +91,7 @@ function buildStopped(run: Run, outcome: RunStepsOutcome): never {
     run.runId,
     outcome.status,
   );
-  if (already.length === 0) stop(run, outcome.status, { next: `factory resume ${ticket}` });
+  if (already.length === 0) stop(run, outcome.status, { next: resumeHint(run, outcome.status) });
   const detail =
     outcome.status === 'needs_human' && outcome.stop !== undefined && outcome.stop.rawText !== ''
       ? ` ${outcome.stop.stepId} (${outcome.stop.model}): ${outcome.stop.rawText}`
