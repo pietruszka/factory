@@ -1,0 +1,1 @@
+{"edits":[{"path":"src/new-file.ts","content":"export const added = 1;\n"},{"path":"src/other.ts","content":"export const other = 1;\n"}],"costUsd":1}

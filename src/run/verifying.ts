@@ -192,10 +192,10 @@ function section(verified: Verified): string {
 function failureOf(failed: readonly Verified[]): RoundFailure | undefined {
   const first = failed[0];
   if (first === undefined) return undefined;
-  const bad = first.rows.find((row) => !row.ok);
+  const bad = first.rows.filter((row) => !row.ok);
   return {
     name: first.verifier,
-    reason: bad === undefined ? 'inspected_nothing' : `${bad.item}: ${bad.note ?? 'failed'}`,
+    reason: bad.length === 0 ? 'inspected_nothing' : bad.map((row) => `${row.item}: ${row.note ?? 'failed'}`).join('; '),
     prompt: [...failed.map(section), FIX_LINE].join('\n'),
   };
 }

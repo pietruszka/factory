@@ -18,7 +18,7 @@ Both run in phase `verifying`, after the gates. Each stores one `verifier` event
 
 A failed round goes back to the builder as step `verify-fix-1`, then `verify-fix-2`, in the same phase. The prompt names each failing verifier and the reason. After each fix every configured gate runs again from the first, still in `verifying`, and then the verifiers run again. A fix that changed the tree writes `evidence/diff.patch` again.
 
-The third failure is `verify_failed` (exit 1). The run is `needs_human`, the report names the check, and review and the pull request do not run. A fix step that stops is `verify_fix_breach` (exit 3) or `verify_fix_stopped` (exit 1).
+The third failure is `verify_failed` (exit 1). The run is `needs_human`. The report names that check and every failing row, joined by `; ` (a single failing row stays one `item: note`). Review and the pull request do not run. A fix step that stops is `verify_fix_breach` (exit 3) or `verify_fix_stopped` (exit 1).
 
 A verifier round uses role `verifier`, which may change nothing. A changed file is `verify_breach` (exit 3). See [Write scope](/reference/write-scope).
 

@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
@@ -19,6 +19,11 @@ const FROZEN_PACK =
   '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":2,"text":"Second criterion"}],"protected_globs":[]}\n';
 const FROZEN_PLAN =
   '---\nallowed_paths:\n  - src/app.ts\n  - src/new-file.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 2\n    test: "test/b.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nTwo criteria.\n';
+const SPLIT_PACK =
+  '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":3,"text":"Third criterion"}],"protected_globs":[]}\n';
+const SPLIT_PLAN =
+  '---\nallowed_paths:\n  - src/app.ts\n  - src/new-file.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "test/a.test.ts::first criterion"\n  - ac: 3\n    test: "test/b.test.ts::second criterion"\nopen_questions: []\n---\n\n# Plan\n\nTwo criteria.\n';
+const NO_REPORT = 'not verified per test: no test report';
 const STORED_DIGEST = '681db3c98a256778211c5b3f18336dfc4f182b05ebd573df3040f4282a1a2ac5';
 const STORED_TICKET = {
   key: 'FE-123',
@@ -369,14 +374,15 @@ describe('factory run verifiers', () => {
 
   test('a test ac with no report fails verification', async () => {
     const state = arrange({ plan: FROZEN_PLAN, pack: FROZEN_PACK });
-    const next = 'Check ac_check failed (ac-1: not verified per test: no test report). The run is needs_human. Review and PR are not built yet.';
+    const reason = `ac-1: ${NO_REPORT}; ac-2: ${NO_REPORT}`;
+    const next = `Check ac_check failed (${reason}). The run is needs_human. Review and PR are not built yet.`;
 
     const { result } = await run(state, { writeTests: 'tests-both', build: 'build-edit' });
 
     expectStop(result, {
       exit: 1,
       code: 'verify_failed',
-      message: 'Verifiers for FE-123 failed on ac_check: ac-1: not verified per test: no test report.',
+      message: `Verifiers for FE-123 failed on ac_check: ${reason}.`,
       nextCommand: STATUS,
     });
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'ac_check', next });
@@ -444,5 +450,66 @@ describe('factory run verifiers', () => {
     const diff = readFileSync(join(state.runFolder, 'evidence', 'diff.patch'), 'utf8');
     expect(diff).toContain('src/app.ts');
     expect(diff).not.toContain('src/new-file.ts');
+  });
+
+  test('a stop names both failing acceptance criteria', async () => {
+    const state = arrange({ plan: SPLIT_PLAN, pack: SPLIT_PACK });
+    enableReport(state, NAMED_REPORT);
+    unlinkSync(join(state.worktree, 'reports', 'junit.xml'));
+    const reason = `ac-1: ${NO_REPORT}; ac-3: ${NO_REPORT}`;
+    const next = `Check ac_check failed (${reason}). The run is needs_human. Review and PR are not built yet.`;
+
+    const { result, requests } = await run(state, { writeTests: 'tests-both', build: 'build-edit' });
+
+    expectStop(result, {
+      exit: 1,
+      code: 'verify_failed',
+      message: `Verifiers for FE-123 failed on ac_check: ${reason}.`,
+      nextCommand: STATUS,
+    });
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'ac_check', next });
+    expect(stepIds(requests)).toEqual(['write_tests', 'build', 'verify-fix-1', 'verify-fix-2']);
+  });
+
+  test('a stop names both paths when plan conformance fails for two files', async () => {
+    const state = arrange({ plan: manualPlan(['src/app.ts']) });
+    const reason = `src/new-file.ts: ${OUTSIDE}; src/other.ts: ${OUTSIDE}`;
+    const next = `Check plan_conformance failed (${reason}). The run is needs_human. Review and PR are not built yet.`;
+
+    const { result } = await run(state, { build: 'build-two-outside' });
+
+    expectStop(result, {
+      exit: 1,
+      code: 'verify_failed',
+      message: `Verifiers for FE-123 failed on plan_conformance: ${reason}.`,
+      nextCommand: STATUS,
+    });
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'plan_conformance', next });
+  });
+
+  test('a stop names only the one failing acceptance criterion', async () => {
+    const state = arrange({ plan: FROZEN_PLAN, pack: FROZEN_PACK });
+    enableReport(state, NAMED_REPORT);
+    const reason = `ac-1: ${FROZEN_CHANGED}`;
+    const next = `Check ac_check failed (${reason}). The run is needs_human. Review and PR are not built yet.`;
+
+    const { result } = await run(
+      state,
+      { writeTests: 'tests-both', build: 'build-edit' },
+      {
+        beforeGate: (command, cwd) => {
+          if (command === 'npm test') writeFileSync(join(cwd, 'test', 'a.test.ts'), '// first criterion test\n// edited\n');
+        },
+      },
+    );
+
+    expectStop(result, {
+      exit: 1,
+      code: 'verify_failed',
+      message: `Verifiers for FE-123 failed on ac_check: ${reason}.`,
+      nextCommand: STATUS,
+    });
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'ac_check', next });
+    expect(parseEnvelope(result).errors[0]?.message).not.toContain('ac-3');
   });
 });
