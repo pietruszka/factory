@@ -66,10 +66,10 @@ describe('factory kill FE-123', () => {
 
     const envelope = parseEnvelope(run);
     expect(envelope).toMatchObject({ command: 'kill', ok: true, exit_code: 0, next_command: 'factory resume FE-123' });
-    // With --json the human text goes to stderr.
-    expect(run.stderr).toContain('FE-123');
-    expect(run.stderr.toLowerCase()).toMatch(/worktree.*kept|kept.*worktree/);
-    expect(run.stderr).toContain(join(state.fx.sb.home, 'runs', 'example-frontend', 'FE-123'));
+    expect(run.stderr).toBe('');
+    expect(envelope.message).toContain('FE-123');
+    expect(envelope.message.toLowerCase()).toMatch(/worktree.*kept|kept.*worktree/);
+    expect(envelope.message).toContain(join(state.fx.sb.home, 'runs', 'example-frontend', 'FE-123'));
     await worker.step.result;
   }, 20_000);
 

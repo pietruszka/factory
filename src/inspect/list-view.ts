@@ -243,6 +243,9 @@ function later(mark: Mark, seen: Mark): boolean {
   return mark.seq > seen.seq;
 }
 
+/** Events that name a lane outcome. `usage` and `write_scope` do not. */
+const LANE_EVENTS = new Set(['route', 'draft_pr', 'gate', 'verifier', 'review', 'loop']);
+
 function lanesOf(events: readonly SqlRow[], steps: readonly SqlRow[]): Record<Lane, LaneState> {
   const marks = new Map<Lane, Mark>();
   const consider = (lane: Lane | null, mark: Mark): void => {
@@ -252,6 +255,7 @@ function lanesOf(events: readonly SqlRow[], steps: readonly SqlRow[]): Record<La
   };
   for (const row of events) {
     const type = asText(row.type);
+    if (type === null || !LANE_EVENTS.has(type)) continue;
     consider(laneOf({ type, role: asText(row.role), kind: loopKind(type, row.payload_json) }), {
       at: asText(row.started_at) ?? '',
       step: false,

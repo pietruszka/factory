@@ -85,7 +85,7 @@ Exit 1 is gh's generic failure, so an unknown pull request and some other failur
 
 `termTree` asks `ps -A -o pid=,ppid=,pgid=,command=` and remembers that process group on the POSIX spawner. A later `killTree` for the same pid SIGKILLs members still in the group when the pid itself is gone. When the pid is alive, the check is the same `stillMatches`. When it is gone or a zombie (`ps -o stat=` starts with `Z`), each member is signalled only if a fresh `ps -o pgid=,command= -p <pid>` still shows that group, and a member from the remembered listing only if its command is unchanged. Every `process.kill` uses a positive pid. The fake spawner remembers no group. A child that has left the group is outside this walk.
 
-The POSIX process table asks `ps -o command= -p <pid>`. The fake table lets a test call `plantRecycledPid(pid, otherCommand)` so `stillMatches` turns false.
+The POSIX process table asks `ps -o command= -p <pid>`. A newline in the recorded command still matches: `ps` prints that newline as a space, and the comparison folds newlines the same way. It does not trim, and it does not drop the prompt. The fake table stays exact equality and lets a test call `plantRecycledPid(pid, otherCommand)` so `stillMatches` turns false.
 
 The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` calls) and `kills`, and hands out ascending pids. `createFakeSpawner({ reply })` scripts each child's stdout, stderr and exit code.
 

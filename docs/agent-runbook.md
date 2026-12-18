@@ -36,7 +36,7 @@ factory help
 
 ### Machine output
 
-Pass `--json` when you need one document on stdout. The human text goes to stderr. The document includes `exit_code` and `next_command`.
+Pass `--json` when you need one document on stdout. A successful command leaves stderr empty. A failure still writes the human text there. The document includes `exit_code` and `next_command`.
 
 | `exit_code` | Meaning |
 | --- | --- |

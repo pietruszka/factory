@@ -2,6 +2,7 @@ import { unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Config } from '../config/schema.js';
+import { jsonText } from '../platform/json.js';
 import type { Budget } from '../cost/budget.js';
 import { plannerPrompt, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
 import { evaluateShadowVerdict } from '../plan/shadow-verdict.js';
@@ -39,6 +40,24 @@ const FLOW_A_PLANNING: PlanningFlowDefinition = {
 
 const BLOCKING_NEXT = 'This plan has blocking questions, so it cannot be approved yet.';
 const SYMLINK_ERROR = 'plan.md in the worktree is a symlink.';
+const MISSING_PLAN = 'The plan step ended without a plan.md.';
+
+/** One `run_stop` when a plan step left the run in `needs_human` without one (a cap or an earlier stop already stored it). */
+function recordPlanFailure(run: Run): void {
+  const already = run.context.reader.query(
+    "SELECT id FROM events WHERE run_id = ? AND type = 'run_stop' AND status = 'needs_human' LIMIT 1",
+    run.runId,
+  );
+  if (already.length > 0) return;
+  const reason = jsonText.safeParse(
+    run.context.reader.query(
+      "SELECT exit_reason FROM steps WHERE run_id = ? AND step = 'plan' ORDER BY attempt DESC LIMIT 1",
+      run.runId,
+    )[0]?.exit_reason,
+  );
+  if (!reason.success || reason.data === '') return;
+  stop(run, 'needs_human', { next: `The plan step failed (${reason.data}).` });
+}
 
 interface PlanRevise {
   changes: string;
@@ -78,7 +97,8 @@ export interface PlanResult {
  * is checked with `validatePlan`; one invalid plan is sent back once. Only a valid plan is copied into the run
  * folder, from those same bytes, and the run stops at `awaiting_approval`. The worktree path is put back to its
  * pre-step bytes on every exit, or removed when it did not exist. A second invalid plan, a symlink, or a missing
- * `plan.md` ends the run as `needs_human`; any earlier stop (including `breach`) copies nothing. With `revise`,
+ * `plan.md` ends the run as `needs_human`. A worker that does not finish, and a missing `plan.md`, each write one
+ * `run_stop` when that status has none yet. Any earlier stop (including `breach`) copies nothing. With `revise`,
  * the current plan is written after the snapshot, the first prompt is `plannerRevisePrompt`, and the first
  * attempt passes `rerun: ['plan']` because the plan step is already done.
  */
@@ -116,6 +136,7 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
     let markdown: string;
     for (let retried = false; ; retried = true) {
       if (outcome.status !== phase) {
+        if (outcome.status === 'needs_human') recordPlanFailure(run);
         return { status: outcome.status };
       }
       const taken = readPlanFile({ path: scratch });
@@ -129,7 +150,7 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
         return { status: 'needs_human', error: SYMLINK_ERROR };
       }
       if (taken.kind === 'absent') {
-        run.transition('needs_human');
+        stop(run, 'needs_human', { next: MISSING_PLAN });
         return { status: 'needs_human' };
       }
       markdown = taken.bytes.toString('utf8');

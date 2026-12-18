@@ -115,35 +115,60 @@ function currentStep(stepRows: readonly Row[]): string | null {
   return (steps.find(([, { status }]) => status !== 'done') ?? steps.at(-1))?.[0] ?? null;
 }
 
+interface RouteNotes {
+  rule?: string;
+  /** The route event's `next`, when that event exists. */
+  routeNext?: string;
+  /** The latest `run_stop` whose status is still the run status. */
+  stopNext?: string;
+}
+
+function noted(notes: RouteNotes, next?: string): Pick<StatusRow, 'rule' | 'next'> {
+  const rule = notes.rule === undefined ? {} : { rule: notes.rule };
+  return next === undefined ? rule : { ...rule, next };
+}
+
 /**
  * `passed` has no next step. `refused`, `breach` and `abandoned` start again with `factory run`.
- * Any other status keeps the route or `run_stop` next.
+ * A matching `run_stop` wins. Only `awaiting_approval` keeps the route next. `planning` waits.
+ * `needs_human` with no stored stop names abandon or plan. Every other status keeps the rule only.
  */
 function nextForEnded(
   filter: string | undefined,
   status: string,
   rowTicket: string,
-  notes: Pick<StatusRow, 'rule' | 'next'>,
+  notes: RouteNotes,
 ): Pick<StatusRow, 'rule' | 'next'> {
   if (filter === undefined) return {};
   if (status === 'passed') return notes.rule === undefined ? {} : { rule: notes.rule };
   if (status === 'refused' || status === 'breach' || status === 'abandoned') {
-    return { ...notes, next: `factory run ${rowTicket}` };
+    return noted(notes, `factory run ${rowTicket}`);
   }
-  return notes;
+  if (notes.stopNext !== undefined) return noted(notes, notes.stopNext);
+  if (status === 'awaiting_approval') return noted(notes, notes.routeNext);
+  if (status === 'planning') return noted(notes, 'Wait for the plan step to finish.');
+  if (status === 'needs_human') {
+    return noted(notes, `Read why the run stopped, then factory abandon ${rowTicket} or factory plan ${rowTicket}`);
+  }
+  return notes.rule === undefined ? {} : { rule: notes.rule };
 }
 
-/** The rule and next action of a run from its `route` event, or its latest `run_stop` that is still the run status. */
-function routeNotes(reader: EventLogReadOnly, runId: string, status: string): Pick<StatusRow, 'rule' | 'next'> {
+/** The rule, the route next, and the latest `run_stop` that is still the run status. */
+function routeNotes(reader: EventLogReadOnly, runId: string, status: string): RouteNotes {
   const events = reader.query(
     "SELECT type, status, payload_json FROM events WHERE run_id = ? AND type IN ('route', 'run_stop') ORDER BY id",
     runId,
   );
   const routed = events.find((event) => event.type === 'route');
-  if (routed === undefined) return {};
-  const { rule, next } = readPayload(routed, 'route');
   const stop = events.filter((event) => event.type === 'run_stop' && event.status === status).at(-1);
-  return { rule, next: stop === undefined ? next : readPayload(stop, 'run_stop').next };
+  const notes: RouteNotes = {};
+  if (routed !== undefined) {
+    const payload = readPayload(routed, 'route');
+    notes.rule = payload.rule;
+    notes.routeNext = payload.next;
+  }
+  if (stop !== undefined) notes.stopNext = readPayload(stop, 'run_stop').next;
+  return notes;
 }
 
 /** The run's latest shadow verdict and whether that same plan hash is approved. Nothing when the run has no verdict. */

@@ -51,7 +51,7 @@ The diagram shows the happy path. Any phase can also end in a stop status. `fact
 | `cost_missing` | A step did not report usage factory could price. | Fix what the model CLI reports, or the `rate_table` entry, then `factory resume <ticket>`. |
 | `config_drift` | The repo config no longer matches the lockfile, `install`, or a gate. The error names the key. There is no `factory preflight` command, and `next_command` is null. | Fix that key, or restore the file it points at. If the run is still `awaiting_approval`, run `factory run <ticket>` again. If the status is `config_drift`, run `factory abandon <ticket>`, then `factory plan <ticket>`. |
 | `killed` | You ran `factory kill <ticket>` while the run was in a phase. | `factory resume <ticket>` |
-| `interrupted` | The process died, for example after a crash. This stop does not write its own next line, so `factory status` can still show the route's next line. | `factory resume <ticket>` |
+| `interrupted` | The process died, for example after a crash. This stop does not write its own next line, so `factory status` shows the rule and no `Next:` line. | `factory resume <ticket>` |
 | `refused` | The ticket or the tools were refused before work started. Final. | Fix the cause, then `factory run <ticket>`. |
 | `breach` | A step wrote outside its write scope. Final. The process exits 3. | `factory run <ticket>` for a new run. |
 | `abandoned` | You ended the run with `factory abandon <ticket>`. Final. | `factory run <ticket>` for a new run. |

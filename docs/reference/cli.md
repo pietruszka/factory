@@ -264,7 +264,7 @@ factory clean --json
 
 ## `--json`
 
-With `--json`, stdout holds exactly one JSON document followed by a newline. The human message goes to stderr. Without `--json`, the message goes to stdout on success and to stderr on failure.
+With `--json`, stdout holds exactly one JSON document followed by a newline. A successful result writes nothing to stderr. A failure still writes the human message there. Without `--json`, the message goes to stdout on success and to stderr on failure.
 
 ```json
 {

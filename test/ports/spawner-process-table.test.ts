@@ -21,6 +21,30 @@ describe('a fake ProcessTable', () => {
   });
 });
 
+describe('posix stillMatches folds newlines the way ps does', () => {
+  const command = 'cursor-agent --print line one\nline two';
+  const ps = (stdout: string, exitCode: number) =>
+    createPosixProcessTable({
+      run: async () => ({ stdout, stderr: '', exitCode }),
+    });
+
+  test('a live pid whose ps output has spaces where the recorded command has newlines still matches', async () => {
+    await expect(ps('cursor-agent --print line one line two\n', 0).stillMatches(4242, command)).resolves.toBe(true);
+  });
+
+  test('a one-line command still matches the ps line', async () => {
+    await expect(ps('cursor-agent --print\n', 0).stillMatches(4242, 'cursor-agent --print')).resolves.toBe(true);
+  });
+
+  test('a different command does not match', async () => {
+    await expect(ps('sleep 100\n', 0).stillMatches(4242, command)).resolves.toBe(false);
+  });
+
+  test('a pid ps cannot see does not match', async () => {
+    await expect(ps('', 1).stillMatches(4242, command)).resolves.toBe(false);
+  });
+});
+
 describe('the macOS Spawner and ProcessTable', () => {
   test('exist and are testable without starting a real worker CLI', async () => {
     const processTable = createPosixProcessTable();

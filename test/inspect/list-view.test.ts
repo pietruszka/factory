@@ -615,3 +615,151 @@ test('the existing active, week, cost and next literals stay', async () => {
   expect(byTicket('FE-102')?.cost).toBe('$5.00 reported');
   expect(byTicket('FE-102')?.next).toBeNull();
 });
+
+test('a failed plan step stays failed after a later usage and an ok write_scope', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run-plan-failed', ticket: 'FE-123', status: 'needs_human', startedAt: CLOCK });
+  log.upsertStep({
+    run_id: 'run-plan-failed',
+    step: 'plan',
+    attempt: 1,
+    role: 'planner',
+    status: 'failed',
+    exit_reason: 'exit_nonzero',
+    started_at: '2026-03-09T00:01:00.000Z',
+  });
+  log.appendEvent({
+    run_id: 'run-plan-failed',
+    type: 'write_scope',
+    role: 'planner',
+    status: 'ok',
+    step: 'plan',
+    attempt: 1,
+    started_at: '2026-03-09T00:01:01.000Z',
+    payload: { changes: [], restored: [] },
+  });
+  log.appendEvent({
+    run_id: 'run-plan-failed',
+    type: 'usage',
+    role: 'planner',
+    step: 'plan',
+    attempt: 1,
+    started_at: '2026-03-09T00:02:00.000Z',
+  });
+  log.close();
+
+  const { body } = await view(sb, CLOCK);
+  expect(body.runs.find((run) => run.run_id === 'run-plan-failed')?.lanes.planner).toBe('failed');
+});
+
+test('a done plan step stays done after a later usage event', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run-plan-done', ticket: 'FE-123', status: 'awaiting_approval', startedAt: CLOCK });
+  log.upsertStep({
+    run_id: 'run-plan-done',
+    step: 'plan',
+    attempt: 1,
+    role: 'planner',
+    status: 'done',
+    started_at: '2026-03-09T00:01:00.000Z',
+  });
+  log.appendEvent({
+    run_id: 'run-plan-done',
+    type: 'usage',
+    role: 'planner',
+    started_at: '2026-03-09T00:02:00.000Z',
+  });
+  log.close();
+
+  const { body } = await view(sb, CLOCK);
+  expect(body.runs.find((run) => run.run_id === 'run-plan-done')?.lanes.planner).toBe('done');
+});
+
+test('a running plan step stays running', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run-plan-running', ticket: 'FE-123', status: 'planning', startedAt: CLOCK });
+  log.upsertStep({
+    run_id: 'run-plan-running',
+    step: 'plan',
+    attempt: 1,
+    role: 'planner',
+    status: 'running',
+    started_at: '2026-03-09T00:01:00.000Z',
+  });
+  log.close();
+
+  const { body } = await view(sb, CLOCK);
+  expect(body.runs.find((run) => run.run_id === 'run-plan-running')?.lanes.planner).toBe('running');
+});
+
+test('a timed-out build step stays failed after a later usage event', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run-build-timeout', ticket: 'FE-123', status: 'timeout', startedAt: CLOCK });
+  log.upsertStep({
+    run_id: 'run-build-timeout',
+    step: 'build',
+    attempt: 1,
+    role: 'builder',
+    status: 'failed',
+    exit_reason: 'timeout',
+    started_at: '2026-03-09T00:01:00.000Z',
+  });
+  log.appendEvent({
+    run_id: 'run-build-timeout',
+    type: 'usage',
+    role: 'builder',
+    started_at: '2026-03-09T00:02:00.000Z',
+  });
+  log.close();
+
+  const { body } = await view(sb, CLOCK);
+  expect(body.runs.find((run) => run.run_id === 'run-build-timeout')?.lanes.builder).toBe('failed');
+});
+
+test('a write_scope breach after a failed build does not mark the builder lane done', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run-build-breach', ticket: 'FE-123', status: 'breach', startedAt: CLOCK });
+  log.upsertStep({
+    run_id: 'run-build-breach',
+    step: 'build',
+    attempt: 1,
+    role: 'builder',
+    status: 'failed',
+    exit_reason: 'breach',
+    started_at: '2026-03-09T00:01:00.000Z',
+  });
+  log.appendEvent({
+    run_id: 'run-build-breach',
+    type: 'write_scope',
+    role: 'builder',
+    status: 'breach',
+    step: 'build',
+    attempt: 1,
+    started_at: '2026-03-09T00:01:01.000Z',
+    payload: { changes: [{ path: 'src/App.tsx', kind: 'modified' }], restored: [] },
+  });
+  log.close();
+
+  const { body } = await view(sb, CLOCK);
+  expect(body.runs.find((run) => run.run_id === 'run-build-breach')?.lanes.builder).toBe('failed');
+});
+
+test('a planning run with a multi-line prompt is not stale while that pid is alive', async () => {
+  const command = 'cursor-agent --print line one\nline two of the prompt';
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run-live', ticket: 'FE-123', status: 'planning', startedAt: CLOCK });
+  log.appendProcess({ run_id: 'run-live', step: 'plan', pid: 4242, command, started_at: CLOCK });
+  log.close();
+  const table = createFakeProcessTable();
+  table.record({ pid: 4242, command, startedAt: 0 });
+
+  const { body } = await view(sb, CLOCK, table);
+
+  expect(body.runs.find((run) => run.run_id === 'run-live')?.stale).toBe(false);
+});

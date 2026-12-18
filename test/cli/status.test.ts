@@ -325,6 +325,171 @@ describe('factory status is read-only and needs no preflight, CLI or network', (
   });
 });
 
+const APPROVE_ROUTE = {
+  flow: 'A',
+  tier: 'T1',
+  size: 'S',
+  clarity: 'clear',
+  ui_involvement: 'none',
+  contract_need: 'none',
+  rule: 'default:A+tier:T1',
+  decision: 'accept',
+  reason: 'example',
+  next: 'factory approve FE-123',
+  paths: [] as string[],
+};
+
+describe('factory status next action when the plan never finished', () => {
+  test('factory status FE-123 on a needs_human run with no run_stop does not offer factory approve', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-human', ticket: 'FE-123', status: 'needs_human', lastEventAgoMs: HOUR });
+    fx.log.appendEvent({ run_id: 'run-human', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+
+    const text = await statusCli(fx, ['FE-123']);
+    const json = await statusCli(fx, ['FE-123', '--json']);
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(text.stdout).not.toContain('factory approve FE-123');
+    expect(text.stdout).toContain(
+      'FE-123  needs_human  rule: default:A+tier:T1\nNext: Read why the run stopped, then factory abandon FE-123 or factory plan FE-123',
+    );
+    expect(json.exitCode, json.stderr).toBe(0);
+    expect(rowsOf(json).map((row) => row.next)).toEqual([
+      'Read why the run stopped, then factory abandon FE-123 or factory plan FE-123',
+    ]);
+  });
+
+  test('factory status FE-123 while planning does not offer factory approve', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-plan', ticket: 'FE-123', status: 'planning', lastEventAgoMs: MINUTE, process: 'live' });
+    fx.log.appendEvent({ run_id: 'run-plan', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+
+    const text = await statusCli(fx, ['FE-123']);
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(text.stdout).not.toContain('Next: factory approve FE-123');
+    expect(text.stdout).toContain('FE-123  planning  rule: default:A+tier:T1\nNext: Wait for the plan step to finish.');
+  });
+
+  test('factory status FE-123 on an awaiting_approval run with no run_stop still offers factory approve', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-wait', ticket: 'FE-123', status: 'awaiting_approval', lastEventAgoMs: HOUR });
+    fx.log.appendEvent({ run_id: 'run-wait', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+
+    const text = await statusCli(fx, ['FE-123']);
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(text.stdout).toContain('FE-123  awaiting_approval  rule: default:A+tier:T1\nNext: factory approve FE-123');
+  });
+
+  test('a stored needs_human run_stop is the next line, and a killed run with only a route has no approve hint', async () => {
+    const stored = statusFixture();
+    stored.addRun({ runId: 'run-stored', ticket: 'FE-123', status: 'needs_human', lastEventAgoMs: HOUR });
+    stored.log.appendEvent({ run_id: 'run-stored', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+    stored.log.appendEvent({
+      run_id: 'run-stored',
+      type: 'run_stop',
+      status: 'needs_human',
+      started_at: iso(NOW),
+      payload: { next: 'The plan step failed (exit_nonzero).' },
+    });
+
+    const kept = await statusCli(stored, ['FE-123', '--json']);
+
+    expect(kept.exitCode, kept.stderr).toBe(0);
+    expect(rowsOf(kept)[0]?.next).toBe('The plan step failed (exit_nonzero).');
+
+    const killed = statusFixture();
+    killed.addRun({ runId: 'run-killed', ticket: 'FE-123', status: 'killed', lastEventAgoMs: HOUR });
+    killed.log.appendEvent({ run_id: 'run-killed', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+
+    const stopped = await statusCli(killed, ['FE-123']);
+
+    expect(stopped.exitCode, stopped.stderr).toBe(0);
+    expect(stopped.stdout).toContain('FE-123  killed  rule: default:A+tier:T1');
+    expect(stopped.stdout).not.toContain('factory approve');
+    expect(stopped.stdout).not.toContain('Next:');
+  });
+});
+
+describe('factory status treats a live worker with a multi-line prompt as live', () => {
+  const command = 'cursor-agent --print line one\nline two of the prompt';
+
+  test('a planning run whose recorded command holds a multi-line prompt is not stale while that pid is alive', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-live', ticket: 'FE-123', status: 'planning', lastEventAgoMs: MINUTE });
+    fx.log.appendProcess({ run_id: 'run-live', step: 'plan', pid: 4242, command });
+    fx.processTable.record({ pid: 4242, command, startedAt: NOW });
+
+    const text = await statusCli(fx, ['FE-123']);
+    const json = await statusCli(fx, ['FE-123', '--json']);
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(linesWith(text.stdout, 'FE-123')[0]).toContain('planning');
+    expect(linesWith(text.stdout, 'FE-123')[0]).not.toContain('stale');
+    expect(json.exitCode, json.stderr).toBe(0);
+    expect(rowsOf(json).map((row) => [row.status, row.stale])).toEqual([['planning', false]]);
+  });
+
+  test('the same planning run is stale when that pid is gone, and a finished run stays not stale', async () => {
+    const gone = statusFixture();
+    gone.addRun({ runId: 'run-gone', ticket: 'FE-123', status: 'planning', lastEventAgoMs: MINUTE });
+    gone.log.appendProcess({ run_id: 'run-gone', step: 'plan', pid: 4242, command });
+
+    const missing = await statusCli(gone, ['FE-123', '--json']);
+    const missingText = await statusCli(gone, ['FE-123']);
+
+    expect(missing.exitCode, missing.stderr).toBe(0);
+    expect(rowsOf(missing).map((row) => [row.status, row.stale])).toEqual([['planning', true]]);
+    expect(linesWith(missingText.stdout, 'FE-123')[0]).toContain('planning (stale)');
+
+    const done = statusFixture();
+    done.addRun({ runId: 'run-done', ticket: 'FE-123', status: 'passed', lastEventAgoMs: HOUR });
+    done.log.appendProcess({ run_id: 'run-done', step: 'plan', pid: 4242, command });
+
+    const finished = await statusCli(done, ['FE-123', '--json']);
+
+    expect(finished.exitCode, finished.stderr).toBe(0);
+    expect(rowsOf(finished).map((row) => row.stale)).toEqual([false]);
+  });
+});
+
+describe('factory status --json writes nothing to stderr on success', () => {
+  test('a recorded run of FE-123 prints one JSON document and leaves stderr empty', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-123', ticket: 'FE-123', status: 'passed', lastEventAgoMs: HOUR });
+
+    const run = await statusCli(fx, ['FE-123', '--json']);
+
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).toBe('');
+    expect(run.stdout.trimEnd().split('\n')).toHaveLength(1);
+    expect(parseEnvelope(run).ok).toBe(true);
+    expect(rowsOf(run)[0]?.ticket).toBe('FE-123');
+  });
+
+  test('an invalid ticket key still writes the error message to stderr', async () => {
+    const fx = statusFixture();
+
+    const run = await statusCli(fx, ['bad key', '--json']);
+
+    expect(run.exitCode).toBe(2);
+    expect(run.stderr).toContain('The ticket "bad key" is not a Jira work item key such as FE-123.');
+    expect(parseEnvelope(run).ok).toBe(false);
+    expect(parseEnvelope(run).errors[0]?.message).toBe('The ticket "bad key" is not a Jira work item key such as FE-123.');
+  });
+
+  test('factory status without --json still prints the table header TICKET on stdout', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-123', ticket: 'FE-123', status: 'passed', lastEventAgoMs: HOUR });
+
+    const run = await statusCli(fx, ['FE-123']);
+
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(run.stdout).toContain('TICKET');
+  });
+});
+
 describe('factory status usage', () => {
   test('help lists status with an optional ticket', async () => {
     const help = await runCapture(['help']);
