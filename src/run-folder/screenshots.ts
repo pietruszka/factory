@@ -1,0 +1,159 @@
+import { appendFileSync, chmodSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import type { Deps } from '../platform/deps.js';
+import { isJsonRecord, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
+import { DIR_MODE, FILE_MODE } from './files.js';
+import { openRunFolder } from './folder.js';
+import { assertSlug } from './path.js';
+
+export interface OpenScreenshotsOptions {
+  env: NodeJS.ProcessEnv;
+  repo: string;
+  ticket: string;
+  /** Already `promptStem(stepId, attempt)`. */
+  step: string;
+  deps: Deps;
+}
+
+export interface ScreenshotTap {
+  onChunk(stream: 'stdout' | 'stderr', text: string): void;
+}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const DATA_PNG = 'data:image/png;base64,';
+// shortcut: MCP image/png only, upgrade when a build browser returns JPEG and the owner wants that file kept.
+const BROWSER_TOOL = /browser|screenshot|playwright/i;
+
+function decodePng(data: string): Buffer | undefined {
+  const bytes = Buffer.from(data, 'base64');
+  if (bytes.length < PNG_SIGNATURE.length || !bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) return undefined;
+  return bytes;
+}
+
+function pngField(record: JsonRecord): string | undefined {
+  const mime = jsonText.safeParse(record.mimeType);
+  const data = jsonText.safeParse(record.data);
+  if (!mime.success || mime.data !== 'image/png' || !data.success) return undefined;
+  return data.data;
+}
+
+function pngsFromContent(content: JsonValue): Buffer[] {
+  if (!Array.isArray(content)) return [];
+  const found: Buffer[] = [];
+  for (const item of content) {
+    if (!isJsonRecord(item)) continue;
+    const wrapped = isJsonRecord(item.image) ? pngField(item.image) : undefined;
+    const plain = item.type === 'image' ? pngField(item) : undefined;
+    const data = wrapped ?? plain;
+    if (data === undefined) continue;
+    const png = decodePng(data);
+    if (png !== undefined) found.push(png);
+  }
+  return found;
+}
+
+function pngsFromCursor(record: JsonRecord): Buffer[] {
+  if (record.type !== 'tool_call' || record.subtype !== 'completed') return [];
+  const toolCall = isJsonRecord(record.tool_call) ? record.tool_call : undefined;
+  const mcp = toolCall !== undefined && isJsonRecord(toolCall.mcpToolCall) ? toolCall.mcpToolCall : undefined;
+  if (mcp === undefined) return [];
+  const result = isJsonRecord(mcp.result) ? mcp.result : undefined;
+  const success = result !== undefined && isJsonRecord(result.success) ? result.success : undefined;
+  if (success === undefined || success.content === undefined) return [];
+  return pngsFromContent(success.content);
+}
+
+function pngsFromOpenCode(record: JsonRecord): Buffer[] {
+  if (record.type !== 'tool_use') return [];
+  const part = isJsonRecord(record.part) ? record.part : undefined;
+  const tool = part === undefined ? undefined : jsonText.safeParse(part.tool);
+  if (part === undefined || tool === undefined || !tool.success || !BROWSER_TOOL.test(tool.data)) return [];
+  const state = isJsonRecord(part.state) ? part.state : undefined;
+  if (state === undefined || state.status !== 'completed' || !Array.isArray(state.attachments)) return [];
+  const found: Buffer[] = [];
+  for (const attachment of state.attachments) {
+    if (!isJsonRecord(attachment)) continue;
+    const mime = jsonText.safeParse(attachment.mime);
+    if (mime.success && mime.data !== 'image/png') continue;
+    const url = jsonText.safeParse(attachment.url);
+    if (!url.success || !url.data.startsWith(DATA_PNG)) continue;
+    const png = decodePng(url.data.slice(DATA_PNG.length));
+    if (png !== undefined) found.push(png);
+  }
+  return found;
+}
+
+function pngsInLine(line: string): Buffer[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return [];
+  }
+  if (!isJsonRecord(parsed)) return [];
+  const cursor = pngsFromCursor(parsed);
+  return cursor.length > 0 ? cursor : pngsFromOpenCode(parsed);
+}
+
+/**
+ * Incremental `evidence/screenshots/<step>/<nn>.png` for one build attempt.
+ * The directory is created on the first PNG. A step with none leaves it absent.
+ */
+export function openScreenshots(options: OpenScreenshotsOptions): ScreenshotTap {
+  const { env, repo, ticket, step, deps } = options;
+  assertSlug('step', step);
+  const runFolder = openRunFolder(env, { repo, ticket }).require();
+  const root = join(runFolder, 'evidence', 'screenshots');
+  const folder = join(root, step);
+  let next = 1;
+  let pending = '';
+
+  const save = (bytes: Buffer): void => {
+    // shortcut: pad width 2, so 100.png is the hundredth file, upgrade when a listing must stay fixed-width past 99.
+    const n = String(next).padStart(2, '0');
+    const name = `${n}.png`;
+    mkdirSync(folder, { recursive: true, mode: DIR_MODE });
+    chmodSync(root, DIR_MODE);
+    chmodSync(folder, DIR_MODE);
+    const dest = join(folder, name);
+    const temp = join(folder, `.${name}.tmp`);
+    try {
+      writeFileSync(temp, bytes, { mode: FILE_MODE });
+      chmodSync(temp, FILE_MODE);
+      renameSync(temp, dest);
+      chmodSync(dest, FILE_MODE);
+    } catch (error) {
+      try {
+        unlinkSync(temp);
+      } catch {
+        // The temp file was already gone.
+      }
+      throw error;
+    }
+    next += 1;
+    const index = join(folder, 'index.ndjson');
+    const record = { n, file: name, bytes: bytes.length, at: deps.toIso(deps.now()) };
+    appendFileSync(index, `${JSON.stringify(record)}\n`, { mode: FILE_MODE });
+    chmodSync(index, FILE_MODE);
+  };
+
+  return {
+    onChunk(stream, text) {
+      if (stream !== 'stdout') return;
+      pending += text;
+      const parts = pending.split('\n');
+      pending = parts.pop() ?? '';
+      for (const line of parts) {
+        if (line === '') continue;
+        for (const png of pngsInLine(line)) {
+          try {
+            save(png);
+          } catch {
+            // A full disk or a bad rename must not fail the step.
+          }
+        }
+      }
+    },
+  };
+}

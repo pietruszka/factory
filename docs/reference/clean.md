@@ -14,7 +14,7 @@ description: What factory clean removes and keeps - worktrees 7 days after a mer
 | What | When | How |
 | --- | --- | --- |
 | The run's worktree under the cache folder ([Worktrees](/reference/worktrees)) | More than 7 days after the pull request merged, after the run's latest outcome was recorded as `abandoned`, or after `ended_at` when the stored status is `breach` or `refused` | `removeWorktree`, which also records `worktree_removed` |
-| `ticket.json`, everything under `prompts/`, everything under `conversations/`, everything under `evidence/` (`diff.patch` and the gate logs included) | More than 30 days after `runs.ended_at` | Files are deleted, and one `retention_cleaned` event lists the paths |
+| `ticket.json`, everything under `prompts/`, everything under `conversations/`, everything under `evidence/` (`diff.patch`, the gate logs, and `evidence/screenshots/` included) | More than 30 days after `runs.ended_at` | Files are deleted, and one `retention_cleaned` event lists the paths |
 
 Both limits are strict: exactly 7 or exactly 30 days is not yet old enough.
 

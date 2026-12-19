@@ -90,6 +90,28 @@ flowchart TB
 
 The diagram shows where `--always-approve` is added, only for a write role, and where a refusal is taken from the output factory already captured. `parseCursorAgentStepResult` reads the last stdout line whose `type` is `result`. When no line is a result, it still parses one pretty-printed result object. Usage stays on that terminal event. OpenCode stays `--format json`. A `StepRequest.tap`, set by the step runner for these two runtimes, receives each chunk and one close record. The probe runner stays `--output-format json`.
 
+For a `build` step that tap also reads each stdout line for a browser MCP PNG. `openScreenshots` writes `evidence/screenshots/<stem>/<nn>.png` as the line arrives (`01.png`, then `02.png`) and appends `index.ndjson`. A `fix` step does not. JPEG and a built-in read tool do not. The fake worker has no tap, so it writes no screenshot.
+
+```mermaid
+flowchart TB
+  A["step-runner startAttempt"] --> B{"runtime id is cursor-agent or opencode?"}
+  B -->|no| Z["runtime.start with no tap"]
+  B -->|yes| C["promptStem then openConversation"]
+  C --> D{"stepId is build?"}
+  D -->|yes| E["openScreenshots; one tap calls both"]
+  D -->|no| F["tap is conversation.tap only"]
+  E --> G["startStep sets SpawnRequest.onChunk"]
+  F --> G
+  G --> H["screenshots.ts buffers stdout to one JSON line"]
+  H --> I{"completed MCP PNG block?"}
+  I -->|no| J["directory stays absent"]
+  J --> M["step result unchanged"]
+  I -->|yes| K["write .NN.png.tmp mode 0600, rename to NN.png"]
+  K --> L["append index.ndjson"]
+```
+
+The diagram is the build-step path from `startAttempt` through the one spawner callback to the PNG rename. A line with no PNG leaves the folder untouched, and a write failure stays inside the screenshot tap.
+
 ### Timeout and kill
 
 The step is killed with `Spawner.killTree` when `timeoutMs` passes (`exitReason: 'timeout'`) or when `kill()` is called (`'killed'`). `killTree` is always SIGKILL; a child that ignores SIGTERM is still killed. The polite stop and the wait-then-escalate path belong to [`factory kill`](/reference/kill), not to the runtime.

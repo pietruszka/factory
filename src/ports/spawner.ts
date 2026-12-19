@@ -330,7 +330,7 @@ export function createPosixSpawner(options: {
           stdio: ['ignore', 'pipe', 'pipe'],
         });
         const chunks: Chunks = { stdout: [], stderr: [] };
-        // shortcut: one onChunk callback, wrap it to fan out, upgrade when FAC-207 adds a second consumer.
+        // The step runner fans conversation and screenshots into this one callback.
         child.stdout.setEncoding('utf8').on('data', (text: string) => {
           chunks.stdout.push(text);
           request.onChunk?.('stdout', text);

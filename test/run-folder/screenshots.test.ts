@@ -1,0 +1,328 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { createCursorAgentRuntime } from '../../src/adapters/cursor-agent.js';
+import { createOpenCodeRuntime } from '../../src/adapters/opencode.js';
+import { createFakeProcessTable } from '../../src/ports/process-table.js';
+import { createFakeSpawner, type OpenFakeSpawner } from '../../src/ports/spawner.js';
+import { runSteps } from '../../src/run-state/step-runner.js';
+import type { StepResult, WorkerRuntime } from '../../src/worker-runtime/types.js';
+import { childRecorded, cleanupRunStateTest, instrument, runStateFixture, stepSpec, type RunStateFixture } from '../support/run-state.js';
+
+afterEach(cleanupRunStateTest);
+
+const AT = '2026-01-01T10:00:00.000Z';
+const PNG_A = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const PNG_B = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const RESULT =
+  '{"type":"result","subtype":"success","is_error":false,"result":"PROBE_OK","session_id":"ses_1","usage":{"inputTokens":3,"outputTokens":1}}';
+const STEP_FINISH = '{"type":"step_finish","part":{"tokens":{"input":1,"output":1},"cost":0}}';
+
+const png = (data: string): Buffer => Buffer.from(data, 'base64');
+
+function wrapped(data: string): { image: { data: string; mimeType: string } } {
+  return { image: { data, mimeType: 'image/png' } };
+}
+
+function block(data: string): { type: string; data: string; mimeType: string } {
+  return { type: 'image', data, mimeType: 'image/png' };
+}
+
+function mcpLine(content: readonly unknown[]): string {
+  return JSON.stringify({
+    type: 'tool_call',
+    subtype: 'completed',
+    call_id: 'c1',
+    tool_call: {
+      mcpToolCall: {
+        args: { toolName: 'browser_take_screenshot', providerIdentifier: 'playwright' },
+        result: { success: { content } },
+      },
+    },
+  });
+}
+
+function shotDir(state: RunStateFixture, stem: string): string {
+  return join(state.runFolder, 'evidence', 'screenshots', stem);
+}
+
+function mode(path: string): number {
+  return statSync(path).mode & 0o777;
+}
+
+interface Started {
+  state: RunStateFixture;
+  pending: ReturnType<typeof runSteps>;
+  results: StepResult[];
+}
+
+function startBuild(state: RunStateFixture, runtime: WorkerRuntime, timeoutMs?: number): Started {
+  const recorded = instrument(runtime);
+  const spec = stepSpec('build', { prompt: 'Do the build step.' });
+  if (timeoutMs !== undefined) spec.timeoutMs = timeoutMs;
+  const pending = runSteps({
+    ...state.context,
+    runtime: recorded.runtime,
+    runId: 'run-1',
+    phase: 'building',
+    cwd: state.worktree,
+    steps: [spec],
+  });
+  return { state, pending, results: recorded.results };
+}
+
+function cursorRuntime(state: RunStateFixture, spawner: OpenFakeSpawner): WorkerRuntime {
+  return createCursorAgentRuntime({
+    spawner,
+    processTable: createFakeProcessTable(),
+    deps: state.context.deps,
+    eventLog: state.context.log,
+  });
+}
+
+function prepared(): RunStateFixture {
+  const state = runStateFixture();
+  mkdirSync(state.worktree, { recursive: true });
+  state.arrange('building');
+  return state;
+}
+
+async function openChild(state: RunStateFixture, spawner: OpenFakeSpawner) {
+  await childRecorded(state);
+  const child = spawner.openChildren[0];
+  if (child === undefined) throw new Error('open child missing');
+  return child;
+}
+
+describe('build step screenshots', () => {
+  test('a build step saves three full pngs and does not overwrite them', async () => {
+    const state = prepared();
+    const stdout = [mcpLine([wrapped(PNG_A)]), mcpLine([wrapped(PNG_B)]), mcpLine([wrapped(PNG_A)]), RESULT].join('\n') + '\n';
+    const spawner = createFakeSpawner({ reply: () => ({ stdout }) });
+    const started = startBuild(state, cursorRuntime(state, spawner));
+
+    await started.pending;
+
+    const dir = shotDir(state, 'build');
+    expect(readdirSync(dir).sort()).toEqual(['01.png', '02.png', '03.png', 'index.ndjson']);
+    expect(readFileSync(join(dir, '01.png'))).toEqual(png(PNG_A));
+    expect(readFileSync(join(dir, '02.png'))).toEqual(png(PNG_B));
+    expect(readFileSync(join(dir, '03.png'))).toEqual(png(PNG_A));
+    expect(mode(dir)).toBe(0o700);
+    for (const name of ['01.png', '02.png', '03.png', 'index.ndjson']) expect(mode(join(dir, name))).toBe(0o600);
+    const index = readFileSync(join(dir, 'index.ndjson'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as unknown);
+    expect(index).toEqual([
+      { n: '01', file: '01.png', bytes: 68, at: AT },
+      { n: '02', file: '02.png', bytes: 70, at: AT },
+      { n: '03', file: '03.png', bytes: 68, at: AT },
+    ]);
+    expect(readFileSync(join(state.runFolder, 'conversations', 'build.ndjson'), 'utf8')).toContain('PROBE_OK');
+    expect(state.status()).toBe('building');
+    expect(started.results[0]?.exitReason).toBe('ok');
+  });
+
+  test('attempt 2 saves build-2/01.png and leaves build/01.png', async () => {
+    const state = prepared();
+    let n = 0;
+    const spawner = createFakeSpawner({
+      reply: () => {
+        n += 1;
+        const data = n === 1 ? PNG_A : PNG_B;
+        return { stdout: `${mcpLine([wrapped(data)])}\n${RESULT}\n` };
+      },
+    });
+    const runtime = cursorRuntime(state, spawner);
+    await startBuild(state, runtime).pending;
+    const first = readFileSync(join(shotDir(state, 'build'), '01.png'));
+
+    await runSteps({
+      ...state.context,
+      runtime,
+      runId: 'run-1',
+      phase: 'building',
+      cwd: state.worktree,
+      rerun: ['build'],
+      steps: [stepSpec('build', { prompt: 'Do the build step.' })],
+    });
+
+    expect(readFileSync(join(shotDir(state, 'build'), '01.png'))).toEqual(first);
+    expect(first).toEqual(png(PNG_A));
+    expect(readFileSync(join(shotDir(state, 'build-2'), '01.png'))).toEqual(png(PNG_B));
+    expect(readdirSync(shotDir(state, 'build')).sort()).toEqual(['01.png', 'index.ndjson']);
+  });
+
+  test('timeout keeps the two pngs already written', async () => {
+    const state = prepared();
+    const spawner = createFakeSpawner({ open: true });
+    const started = startBuild(state, cursorRuntime(state, spawner), 1000);
+    const child = await openChild(state, spawner);
+
+    child.push('stdout', `${mcpLine([wrapped(PNG_A)])}\n`);
+    child.push('stdout', `${mcpLine([wrapped(PNG_B)])}\n`);
+    state.fx.deps.advance(1000);
+    child.finish({ code: null, signal: 'SIGKILL' });
+    await started.pending;
+
+    const dir = shotDir(state, 'build');
+    expect(readFileSync(join(dir, '01.png'))).toEqual(png(PNG_A));
+    expect(readFileSync(join(dir, '02.png'))).toEqual(png(PNG_B));
+    expect(mode(join(dir, '01.png'))).toBe(0o600);
+    expect(mode(join(dir, '02.png'))).toBe(0o600);
+    expect(started.results[0]?.exitReason).toBe('timeout');
+  });
+
+  test('a non-zero exit keeps the two pngs already written', async () => {
+    const state = prepared();
+    const spawner = createFakeSpawner({
+      reply: () => ({
+        code: 1,
+        chunks: [
+          { stream: 'stdout', text: `${mcpLine([wrapped(PNG_A)])}\n` },
+          { stream: 'stdout', text: `${mcpLine([wrapped(PNG_B)])}\n` },
+        ],
+      }),
+    });
+    const started = startBuild(state, cursorRuntime(state, spawner));
+
+    await started.pending;
+
+    const dir = shotDir(state, 'build');
+    expect(readFileSync(join(dir, '01.png'))).toEqual(png(PNG_A));
+    expect(readFileSync(join(dir, '02.png'))).toEqual(png(PNG_B));
+    expect(started.results[0]?.exitReason).toBe('exit_nonzero');
+  });
+
+  test('kill keeps the two pngs already written', async () => {
+    const state = prepared();
+    const spawner = createFakeSpawner({ open: true });
+    const inner = cursorRuntime(state, spawner);
+    const recorded = instrument(inner);
+    let kill: (() => Promise<void>) | undefined;
+    const runtime: WorkerRuntime = {
+      id: recorded.runtime.id,
+      capabilities: () => recorded.runtime.capabilities(),
+      detectVersion: () => recorded.runtime.detectVersion(),
+      start(request) {
+        const step = recorded.runtime.start(request);
+        kill = () => step.kill();
+        return step;
+      },
+    };
+    const pending = runSteps({
+      ...state.context,
+      runtime,
+      runId: 'run-1',
+      phase: 'building',
+      cwd: state.worktree,
+      steps: [stepSpec('build', { prompt: 'Do the build step.' })],
+    });
+    const child = await openChild(state, spawner);
+    child.push('stdout', `${mcpLine([wrapped(PNG_A)])}\n`);
+    child.push('stdout', `${mcpLine([wrapped(PNG_B)])}\n`);
+    if (kill === undefined) throw new Error('kill missing');
+    await kill();
+    child.finish({ code: null, signal: 'SIGKILL' });
+    await pending;
+
+    const dir = shotDir(state, 'build');
+    expect(readFileSync(join(dir, '01.png'))).toEqual(png(PNG_A));
+    expect(readFileSync(join(dir, '02.png'))).toEqual(png(PNG_B));
+    expect(recorded.results[0]?.exitReason).toBe('killed');
+  });
+
+  test('a build step with no png writes no screenshot file', async () => {
+    const state = prepared();
+    const stdout = `{"type":"assistant","text":"hello"}\n${RESULT}\n`;
+    const spawner = createFakeSpawner({ reply: () => ({ stdout }) });
+    const started = startBuild(state, cursorRuntime(state, spawner));
+
+    await started.pending;
+
+    expect(existsSync(join(state.runFolder, 'evidence', 'screenshots'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'conversations', 'build.ndjson'))).toBe(true);
+    expect(state.status()).toBe('building');
+    expect(started.results[0]?.exitReason).toBe('ok');
+  });
+
+  test('a jpeg block and a read tool write no screenshot file', async () => {
+    const state = prepared();
+    const jpeg = mcpLine([{ image: { data: 'aaaa', mimeType: 'image/jpeg' } }]);
+    const read = JSON.stringify({
+      type: 'tool_call',
+      subtype: 'completed',
+      call_id: 'c2',
+      tool_call: { readToolCall: { result: { success: { content: PNG_A } } } },
+    });
+    const spawner = createFakeSpawner({ reply: () => ({ stdout: `${jpeg}\n${read}\n${RESULT}\n` }) });
+    const started = startBuild(state, cursorRuntime(state, spawner));
+
+    await started.pending;
+
+    expect(existsSync(join(state.runFolder, 'evidence', 'screenshots'))).toBe(false);
+    expect(state.status()).toBe('building');
+  });
+
+  test('two pngs are complete before the child exits', async () => {
+    const state = prepared();
+    const spawner = createFakeSpawner({ open: true });
+    const started = startBuild(state, cursorRuntime(state, spawner));
+    const child = await openChild(state, spawner);
+    const second = `${mcpLine([wrapped(PNG_B)])}\n`;
+    const splitAt = second.indexOf(PNG_B) + 8;
+
+    child.push('stdout', `${mcpLine([wrapped(PNG_A)])}\n`);
+    child.push('stdout', second.slice(0, splitAt));
+    const dir = shotDir(state, 'build');
+    expect(readdirSync(dir).sort()).toEqual(['01.png', 'index.ndjson']);
+    child.push('stdout', second.slice(splitAt));
+
+    expect(readFileSync(join(dir, '01.png'))).toEqual(png(PNG_A));
+    expect(readFileSync(join(dir, '02.png'))).toEqual(png(PNG_B));
+    expect(mode(join(dir, '01.png'))).toBe(0o600);
+    expect(mode(join(dir, '02.png'))).toBe(0o600);
+    expect(readFileSync(join(dir, '01.png')).subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(readFileSync(join(dir, '02.png')).subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(readdirSync(dir).some((name) => name.endsWith('.tmp'))).toBe(false);
+    child.push('stdout', `${RESULT}\n`);
+    child.finish({ code: 0 });
+    await started.pending;
+
+    expect(started.results[0]?.exitReason).toBe('ok');
+  });
+
+  test('two png blocks in one tool result write 01.png and 02.png', async () => {
+    const state = prepared();
+    const stdout = `${mcpLine([wrapped(PNG_A), block(PNG_B)])}\n${RESULT}\n`;
+    const spawner = createFakeSpawner({ reply: () => ({ stdout }) });
+    await startBuild(state, cursorRuntime(state, spawner)).pending;
+
+    const dir = shotDir(state, 'build');
+    expect(readFileSync(join(dir, '01.png'))).toEqual(png(PNG_A));
+    expect(readFileSync(join(dir, '02.png'))).toEqual(png(PNG_B));
+  });
+
+  test('an opencode browser tool saves the png attachment', async () => {
+    const state = prepared();
+    const tool = JSON.stringify({
+      type: 'tool_use',
+      part: {
+        tool: 'browser_take_screenshot',
+        state: {
+          status: 'completed',
+          attachments: [{ type: 'file', mime: 'image/png', url: `data:image/png;base64,${PNG_A}` }],
+        },
+      },
+    });
+    const spawner = createFakeSpawner({ reply: () => ({ stdout: `${tool}\n${STEP_FINISH}\n` }) });
+    const runtime = createOpenCodeRuntime({
+      spawner,
+      processTable: createFakeProcessTable(),
+      deps: state.context.deps,
+      eventLog: state.context.log,
+    });
+    await startBuild(state, runtime).pending;
+
+    expect(readFileSync(join(shotDir(state, 'build'), '01.png'))).toEqual(png(PNG_A));
+  });
+});

@@ -6,6 +6,7 @@ import { readPayload } from '../event-log/payloads.js';
 import { jsonText } from '../platform/json.js';
 import { openConversation } from '../run-folder/conversation.js';
 import { promptStem, savePrompt } from '../run-folder/prompts.js';
+import { openScreenshots } from '../run-folder/screenshots.js';
 import type { StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -157,7 +158,23 @@ async function startAttempt(
       if (captures) {
         const conversation = openConversation({ env: options.env, repo, ticket, step, deps: options.deps });
         if (prompt !== '') conversation.appendPrompt(prompt, `prompts/${step}.md`);
-        request.tap = conversation.tap;
+        const shots =
+          spec.stepId === 'build'
+            ? openScreenshots({ env: options.env, repo, ticket, step, deps: options.deps })
+            : undefined;
+        request.tap = {
+          onChunk(stream, text) {
+            conversation.tap.onChunk(stream, text);
+            try {
+              shots?.onChunk(stream, text);
+            } catch {
+              // A bad image must not fail the step or skip the conversation tap.
+            }
+          },
+          onClose(close) {
+            conversation.tap.onClose(close);
+          },
+        };
       }
     }
     const started =
