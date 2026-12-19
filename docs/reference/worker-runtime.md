@@ -90,7 +90,7 @@ flowchart TB
 
 The diagram shows where `--always-approve` is added, only for a write role, and where a refusal is taken from the output factory already captured. `parseCursorAgentStepResult` reads the last stdout line whose `type` is `result`. When no line is a result, it still parses one pretty-printed result object. Usage stays on that terminal event. OpenCode stays `--format json`. A `StepRequest.tap`, set by the step runner for these two runtimes, receives each chunk and one close record. The probe runner stays `--output-format json`.
 
-For a `build` step that tap also reads each stdout line for a browser MCP PNG. `openScreenshots` writes `evidence/screenshots/<stem>/<nn>.png` as the line arrives (`01.png`, then `02.png`) and appends `index.ndjson`. A `cursor-agent` build step is also told to pass `take_screenshot` `filePath` as an absolute `.png` path inside a directory under the OS temp dir, and the child receives that path as `FACTORY_SCREENSHOTS_DIR`. Each complete stdout line, and the tap close, copies a real PNG from that directory through the same save. Identical bytes on one stdout line are stored once. A later line that repeats those bytes is another file. The temp directory is removed on close. OpenCode keeps the caller's prompt and still saves an inline `image/png` data URL. A `fix` step does not. JPEG and a built-in read tool do not. The fake worker has no tap, so it writes no screenshot.
+For a `build` step that tap also reads each stdout line for a browser MCP PNG. `openScreenshots` writes `evidence/screenshots/<stem>/<nn>.png` as the line arrives (`01.png`, then `02.png`) and appends `index.ndjson`. A `cursor-agent` build step is told to pass `take_screenshot` `filePath` as an absolute `.png` path inside a directory under the OS temp dir. The prompt says factory copies that directory (`FACTORY_SCREENSHOTS_DIR`) itself, and the child receives the path as `FACTORY_SCREENSHOTS_DIR`. Each complete stdout line, and the tap close, copies a real PNG from that directory through the same save. The inbox file stays until close. An unchanged inbox entry (same path, size, and mtime) is skipped. Identical PNG bytes, from the inbox or from inline base64, are stored once for that attempt. Close removes the temp directory. OpenCode keeps the caller's prompt and still saves an inline `image/png` data URL. A `fix` step does not. JPEG and a built-in read tool do not. The fake worker has no tap, so it writes no screenshot.
 
 ```mermaid
 flowchart TB
@@ -100,13 +100,13 @@ flowchart TB
   C --> D["cursor-agent only: prompt line and FACTORY_SCREENSHOTS_DIR"]
   D --> E["cli-runtime startStep SpawnRequest.onChunk"]
   E --> F["pngsInLine inline image/png, unchanged"]
-  F --> G["scan inbox: realpath inside inbox and PNG signature"]
-  G --> H["save evidence/screenshots/stem/NN.png and index.ndjson"]
+  F --> G["scan inbox: skip seen path+size+mtime, realpath, PNG signature"]
+  G --> H["save once per step-wide sha256: NN.png and index.ndjson"]
   E --> I["tap onClose: flush tail, scan, rm inbox"]
   I --> J["write-scope guard diffs the worktree cwd only"]
 ```
 
-The diagram is the build-step path. Inline blocks and inbox files share one `save`. The inbox is removed on close. The write-scope snapshot never includes it, because it is not under the worktree. A write failure stays inside the screenshot tap.
+The diagram is the build-step path. Inline blocks and inbox files share one `save`. Inbox files stay until close, then the directory is removed. The write-scope snapshot never includes it, because it is not under the worktree. A write failure stays inside the screenshot tap.
 
 ### Timeout and kill
 

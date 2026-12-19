@@ -161,7 +161,7 @@ async function startAttempt(
           shots = openScreenshots({ env: options.env, repo, ticket, step, deps: options.deps });
           // The inbox is outside the worktree, so chrome-devtools can write it and write-scope does not see it.
           if (runtime.id === 'cursor-agent') {
-            request.prompt = `${prompt}\nBrowser screenshots: call chrome-devtools take_screenshot with format png and an absolute filePath ending in .png inside ${shots.dir}. Do not write screenshots in the worktree.`;
+            request.prompt = `${prompt}\nBrowser screenshots: call chrome-devtools take_screenshot with format png and an absolute filePath ending in .png inside ${shots.dir} (FACTORY_SCREENSHOTS_DIR). Factory copies those PNGs itself and leaves them in that directory until the step ends. Do not write screenshots in the worktree.`;
             request.env = { FACTORY_SCREENSHOTS_DIR: shots.dir };
           }
         }
