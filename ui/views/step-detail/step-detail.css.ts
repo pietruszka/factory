@@ -1,8 +1,11 @@
-import { keyframes, style } from '@vanilla-extract/css';
+import { createVar, keyframes, style } from '@vanilla-extract/css';
 
 import { vars } from '../../theme.css';
 
 const sheen = `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`;
+
+// Centre of the row's first line. Text rows are 16px. A tool or fold header is 36px. A result title sits 21px in.
+const head = createVar();
 
 export const page = style({
   display: 'flex',
@@ -680,11 +683,12 @@ export const tabCount = style({
   height: '18px',
   padding: '0 6px',
   borderRadius: '6px',
-  border: `1px solid ${vars.color.border}`,
-  background: vars.color.panel2,
-  color: vars.color.text2,
+  border: `1px solid ${vars.color.accentBorder}`,
+  background: vars.color.accentSoft,
+  color: vars.color.accentText,
   fontFamily: vars.font.mono,
   fontSize: '11px',
+  fontWeight: 500,
 });
 
 export const tabMeta = style({
@@ -813,30 +817,44 @@ export const convCard = style({
 
 export const convTrack = style({
   position: 'relative',
-  '::before': {
-    content: '""',
-    position: 'absolute',
-    left: '6px',
-    top: '18px',
-    bottom: '18px',
-    width: '1px',
-    background: vars.color.border,
-  },
 });
 
 export const convRow = style({
+  vars: { [head]: '16px' },
   display: 'grid',
   gridTemplateColumns: '14px minmax(0, 1fr) auto',
   columnGap: '12px',
   alignItems: 'start',
   padding: '10px 0',
   position: 'relative',
+  '::before': {
+    content: '""',
+    position: 'absolute',
+    left: '6.5px',
+    width: '1px',
+    top: '0',
+    bottom: '0',
+    background: vars.color.border,
+    zIndex: 0,
+  },
+  selectors: {
+    '&:first-child::before': { top: `calc(10px + ${head} / 2)` },
+    '&:last-child::before': { bottom: `calc(100% - 10px - ${head} / 2)` },
+  },
+});
+
+export const convRowCard = style({
+  vars: { [head]: '36px' },
+});
+
+export const convRowResult = style({
+  vars: { [head]: '42px' },
 });
 
 export const convDot = style({
-  width: '7px',
-  height: '7px',
-  marginTop: '6px',
+  width: '9px',
+  height: '9px',
+  marginTop: `calc((${head} - 9px) / 2)`,
   borderRadius: '50%',
   justifySelf: 'center',
   position: 'relative',
@@ -848,33 +866,45 @@ export const dotOk = style({ background: vars.color.ok });
 export const dotWarn = style({ background: vars.color.warn });
 export const dotErr = style({ background: vars.color.err });
 export const dotMuted = style({ background: vars.color.muted });
+export const dotViolet = style({ background: vars.color.violetText });
+export const dotText = style({ background: vars.color.text2 });
 
 export const convTime = style({
+  height: head,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
   fontSize: '12px',
-  lineHeight: '20px',
+  lineHeight: head,
 });
 
 export const roleLabel = style({
+  display: 'block',
+  height: '16px',
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
   fontSize: '11px',
   fontWeight: 500,
   letterSpacing: '0.08em',
+  lineHeight: '16px',
 });
+
+export const promptLabel = style([roleLabel, { color: vars.color.violetText }]);
+
+export const labelMuted = style([roleLabel, { color: vars.color.muted }]);
 
 export const promptHead = style({
   display: 'flex',
   flexWrap: 'wrap',
-  alignItems: 'baseline',
+  alignItems: 'center',
   gap: '8px 12px',
+  minHeight: '16px',
 });
 
 export const promptMeta = style({
   color: vars.color.muted,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
+  lineHeight: '16px',
 });
 
 export const overviewLink = style({
@@ -885,6 +915,7 @@ export const overviewLink = style({
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
+  lineHeight: '16px',
   cursor: 'pointer',
 });
 
@@ -894,6 +925,7 @@ export const codeWell = style({
   overflow: 'auto',
   padding: '8px 14px',
   borderRadius: vars.radius.chip,
+  border: `1px solid ${vars.color.border}`,
   background: vars.color.bg,
   color: vars.color.text,
   fontFamily: vars.font.mono,
@@ -927,13 +959,18 @@ export const toolShell = style({
   background: vars.color.panel2,
 });
 
+export const toolShellOpen = style({
+  borderColor: `color-mix(in srgb, ${vars.color.accent} 25%, transparent)`,
+});
+
 export const toolButton = style({
   display: 'flex',
-  alignItems: 'baseline',
+  alignItems: 'center',
   gap: '8px',
   width: '100%',
+  height: '34px',
   margin: 0,
-  padding: '8px 10px',
+  padding: '0 10px',
   border: 'none',
   background: 'transparent',
   color: vars.color.text,
@@ -941,15 +978,21 @@ export const toolButton = style({
   fontSize: '12.5px',
   textAlign: 'left',
   cursor: 'pointer',
+  boxSizing: 'border-box',
 });
 
 export const toolMark = style({
   color: vars.color.muted,
   flexShrink: 0,
+  display: 'inline-block',
+  width: '8px',
+  textAlign: 'center',
 });
 
+export const toolMarkOpen = style({ color: vars.color.accentText });
+
 export const toolName = style({
-  color: vars.color.accentText,
+  color: vars.color.text,
   flexShrink: 0,
 });
 
@@ -958,13 +1001,17 @@ export const toolArg = style({
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
-  color: vars.color.muted,
+  color: vars.color.codeText,
 });
+
+export const toolPath = style([toolArg, { color: vars.color.synString }]);
+
+export const toolPlain = style({ cursor: 'default' });
 
 export const toolOk = style({
   marginLeft: 'auto',
   flexShrink: 0,
-  color: vars.color.ok,
+  color: vars.color.muted,
 });
 
 export const toolRun = style({
@@ -986,7 +1033,6 @@ const spin = keyframes({
 export const spinner = style({
   width: '10px',
   height: '10px',
-  marginTop: '4px',
   borderRadius: '50%',
   border: `1.5px solid ${vars.color.accentBorder}`,
   borderTopColor: vars.color.accent,
@@ -1034,6 +1080,7 @@ export const resultTitle = style({
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
   fontWeight: 600,
+  lineHeight: '16px',
   letterSpacing: '0.04em',
 });
 
@@ -1043,6 +1090,7 @@ export const resultTitleErr = style({
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
   fontWeight: 600,
+  lineHeight: '16px',
   letterSpacing: '0.04em',
 });
 
@@ -1055,9 +1103,11 @@ export const resultBody = style({
 
 export const foldRow = style({
   display: 'flex',
-  alignItems: 'baseline',
+  alignItems: 'center',
+  boxSizing: 'border-box',
+  height: '36px',
   gap: '8px',
-  padding: '8px 10px',
+  padding: '0 10px',
   border: `1px dashed ${vars.color.borderStrong}`,
   borderRadius: vars.radius.chip,
 });
@@ -1196,5 +1246,6 @@ export const errorLine = style({
   color: vars.color.err,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
+  lineHeight: '16px',
   whiteSpace: 'pre-wrap',
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 
 import { localClock } from './clock';
-import { nextScroll, runningLabel, type ScrollState } from './conversation-scroll';
+import { nextScroll, runningLabel, toolSpan, type ScrollState } from './conversation-scroll';
 import {
   agentText,
   bannerGrid,
@@ -19,6 +19,8 @@ import {
   convEnd,
   convMeta,
   convRow,
+  convRowCard,
+  convRowResult,
   convSecrets,
   convStack,
   convTime,
@@ -26,6 +28,8 @@ import {
   dotErr,
   dotMuted,
   dotOk,
+  dotText,
+  dotViolet,
   dotWarn,
   emptyLink,
   emptyMark,
@@ -40,9 +44,11 @@ import {
   foldRow,
   foldSummary,
   jumpPill,
+  labelMuted,
   overviewLink,
   pausedBadge,
   promptHead,
+  promptLabel,
   promptMeta,
   resultBody,
   resultCard,
@@ -58,10 +64,14 @@ import {
   toolBody,
   toolButton,
   toolMark,
+  toolMarkOpen,
   toolName,
   toolOk,
+  toolPath,
+  toolPlain,
   toolRun,
   toolShell,
+  toolShellOpen,
   toolWarn,
 } from './step-detail.css';
 
@@ -115,7 +125,7 @@ type Filter = 'all' | 'agent' | 'tools' | 'errors';
 type Row =
   | { key: 'system'; subtype: string; session: string; model: string; cwd: string; at: string }
   | { key: 'assistant'; text: string; at: string }
-  | { key: 'tool'; name: string; arg: string; callId: string; running: boolean; resultText: string | null; at: string }
+  | { key: 'tool'; name: string; arg: string; argPath: boolean; callId: string; running: boolean; resultText: string | null; at: string; endedAt: string | null }
   | { key: 'result'; error: boolean; text: string; at: string }
   | { key: 'error'; text: string; at: string }
   | { key: 'other'; type: string; at: string };
@@ -133,28 +143,29 @@ function toolResult(value: unknown): string | null {
   const parsed = toolBodySchema.safeParse(value);
   if (!parsed.success || parsed.data.result === undefined) return null;
   const success = parsed.data.result.success;
-  if (success?.diff !== undefined) return `DIFF\n${success.diff}`;
-  if (success?.content !== undefined) return success.content;
-  return JSON.stringify(parsed.data.result);
+  if (success?.diff !== undefined && success.diff.trim() !== '') return `DIFF\n${success.diff}`;
+  if (success?.content !== undefined && success.content.trim() !== '') return success.content;
+  return null;
 }
 
-function toolArgOf(value: unknown): string {
+function toolArgOf(value: unknown): { arg: string; argPath: boolean } {
   const parsed = toolBodySchema.safeParse(value);
-  if (!parsed.success || parsed.data.args === undefined) return '';
+  if (!parsed.success || parsed.data.args === undefined) return { arg: '', argPath: false };
   const { path, command, pattern } = parsed.data.args;
-  if (command !== undefined) return command;
-  if (pattern !== undefined && path !== undefined) return `${pattern} · ${path}`;
-  if (pattern !== undefined) return pattern;
-  return path ?? '';
+  if (command !== undefined) return { arg: command, argPath: false };
+  if (pattern !== undefined && path !== undefined) return { arg: `${pattern} · ${path}`, argPath: true };
+  if (pattern !== undefined) return { arg: pattern, argPath: true };
+  return { arg: path ?? '', argPath: path !== undefined };
 }
 
-function toolParts(call: Record<string, unknown> | undefined): { name: string; arg: string; resultText: string | null } {
-  if (call === undefined) return { name: 'tool', arg: '', resultText: null };
+function toolParts(call: Record<string, unknown> | undefined): { name: string; arg: string; argPath: boolean; resultText: string | null } {
+  if (call === undefined) return { name: 'tool', arg: '', argPath: false, resultText: null };
   for (const key of Object.keys(call)) {
     if (!key.endsWith('ToolCall')) continue;
-    return { name: key, arg: toolArgOf(call[key]), resultText: toolResult(call[key]) };
+    const arg = toolArgOf(call[key]);
+    return { name: key, arg: arg.arg, argPath: arg.argPath, resultText: toolResult(call[key]) };
   }
-  return { name: 'tool', arg: '', resultText: null };
+  return { name: 'tool', arg: '', argPath: false, resultText: null };
 }
 
 function addTool(rows: Row[], body: z.infer<typeof cliLine>, at: string): void {
@@ -169,8 +180,10 @@ function addTool(rows: Row[], body: z.infer<typeof cliLine>, at: string): void {
         ...current,
         name: named.name,
         arg: named.arg === '' ? current.arg : named.arg,
+        argPath: named.arg === '' ? current.argPath : named.argPath,
         running: completed ? false : current.running,
         resultText: named.resultText ?? current.resultText,
+        endedAt: completed ? at : current.endedAt,
       };
     }
     return;
@@ -179,10 +192,12 @@ function addTool(rows: Row[], body: z.infer<typeof cliLine>, at: string): void {
     key: 'tool',
     name: named.name,
     arg: named.arg,
+    argPath: named.argPath,
     callId,
     running: !completed,
     resultText: completed ? named.resultText : null,
     at,
+    endedAt: completed ? at : null,
   });
 }
 
@@ -411,9 +426,9 @@ export function ConversationView(props: {
     if (row.key === 'system') {
       return (
         <div key={`system-${index}`} className={convRow}>
-          <span className={convDot} />
+          <span className={`${convDot} ${dotMuted}`} />
           <div>
-            <span className={roleLabel}>SYSTEM</span>
+            <span className={labelMuted}>SYSTEM</span>
             <p className={systemDetail} data-testid={index === firstSystem ? 'step-detail.conversation.system' : undefined}>{systemLine(row)}</p>
           </div>
           {time}
@@ -435,25 +450,36 @@ export function ConversationView(props: {
     if (row.key === 'tool') {
       const id = row.callId === '' ? `i${index}` : row.callId;
       const shown = toolShown(id);
+      const took = row.endedAt === null ? null : toolSpan(row.at, row.endedAt);
       const state = row.running && stopped
         ? { label: 'killed at cap', tone: toolWarn }
         : row.running
           ? { label: Number.isFinite(Date.parse(row.at)) ? runningLabel(Date.parse(row.at), nowMs) : 'running', tone: toolRun }
-          : { label: 'ok', tone: toolOk };
+          : { label: took === null ? 'ok' : `ok · ${took}`, tone: toolOk };
       const diff = row.resultText !== null && row.resultText.startsWith('DIFF\n');
+      const live = row.running && !stopped;
+      const expandable = row.resultText !== null;
+      const open = shown && expandable;
+      const head = (
+        <>
+          {live ? <span className={spinner} /> : <span className={open ? `${toolMark} ${toolMarkOpen}` : toolMark}>{expandable ? (shown ? '▾' : '▸') : ''}</span>}
+          <span className={toolName} data-testid={`step-detail.conversation.tool.${row.name}`}>{row.name}</span>
+          {row.arg === '' ? null : <span className={row.argPath ? toolPath : toolArg}>{row.arg}</span>}
+          <span className={state.tone} data-testid={`step-detail.conversation.tool.${row.name}.state`}>{state.label}</span>
+        </>
+      );
       return (
-        <div key={`tool-${id}-${index}`} className={convRow}>
-          <span className={`${convDot} ${row.running && stopped ? dotWarn : dotMuted}`} />
-          <div className={toolShell}>
-            <button type="button" className={toolButton} onClick={() => toggleTool(id)}>
-              {row.running && !stopped ? <span className={spinner} /> : <span className={toolMark}>{shown ? '▾' : '▸'}</span>}
-              <span className={toolName} data-testid={`step-detail.conversation.tool.${row.name}`}>{row.name}</span>
-              {row.arg === '' ? null : <span className={toolArg}>{row.arg}</span>}
-              <span className={state.tone}>{state.label}</span>
-            </button>
-            {shown && row.resultText !== null ? (
+        <div key={`tool-${id}-${index}`} className={`${convRow} ${convRowCard}`}>
+          <span className={`${convDot} ${row.running && stopped ? dotWarn : dotText}`} />
+          <div className={open ? `${toolShell} ${toolShellOpen}` : toolShell}>
+            {expandable ? (
+              <button type="button" className={toolButton} onClick={() => toggleTool(id)}>{head}</button>
+            ) : (
+              <div className={`${toolButton} ${toolPlain}`}>{head}</div>
+            )}
+            {shown && expandable && row.resultText !== null ? (
               <div className={toolBody}>
-                {diff ? <span className={roleLabel}>DIFF</span> : null}
+                {diff ? <span className={labelMuted}>DIFF</span> : null}
                 <pre className={codeWell} data-testid={`step-detail.conversation.tool.${row.name}.result`}>{diff ? row.resultText.slice(5) : row.resultText}</pre>
               </div>
             ) : null}
@@ -464,7 +490,7 @@ export function ConversationView(props: {
     }
     if (row.key === 'result') {
       return (
-        <div key={`result-${index}`} className={convRow}>
+        <div key={`result-${index}`} className={`${convRow} ${convRowResult}`}>
           <span className={`${convDot} ${row.error ? dotErr : dotOk}`} />
           <div className={row.error ? resultCardErr : resultCard}>
             <p className={row.error ? resultTitleErr : resultTitle} data-testid="step-detail.conversation.result">{row.error ? 'RESULT · ERROR' : 'RESULT · DONE'}</p>
@@ -526,10 +552,10 @@ export function ConversationView(props: {
         <div className={convTrack}>
           {prompt === undefined ? null : (
             <div className={convRow}>
-              <span className={convDot} />
+              <span className={`${convDot} ${dotViolet}`} />
               <div>
                 <div className={promptHead}>
-                  <span className={roleLabel}>PROMPT</span>
+                  <span className={promptLabel}>PROMPT</span>
                   <span className={promptMeta}>{promptBits.join(' · ')}</span>
                   <button type="button" className={overviewLink} onClick={props.onOverview}>full prompt in Overview →</button>
                 </div>
@@ -540,7 +566,7 @@ export function ConversationView(props: {
           )}
           {paint(head, 0)}
           {view.hiddenRows.length === 0 ? null : (
-            <div className={convRow}>
+            <div className={`${convRow} ${convRowCard}`}>
               <span className={`${convDot} ${dotMuted}`} />
               <div className={foldRow}>
                 <span className={toolMark}>▸</span>
