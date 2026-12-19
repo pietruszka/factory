@@ -40,6 +40,7 @@ The writers add these files:
 | `savePrompt({ env, repo, ticket, step, prompt, extraSecrets? })` | `prompts/<step>.md` |
 | `openConversation({ env, repo, ticket, step, deps })` | `conversations/<step>.ndjson` |
 | `openScreenshots({ env, repo, ticket, step, deps })` | `evidence/screenshots/<step>/<nn>.png` and `index.ndjson`, from an inline PNG or a temp inbox |
+| `screenshotDir({ env, repo, ticket, runId, stem })` | reads, and does not write. `runs/<runId>/evidence/screenshots/<stem>` when that directory exists and stays inside the run folder, otherwise `evidence/screenshots/<stem>` |
 | `writeEvidenceDiff({ env, repo, ticket, diff })` | `evidence/diff.patch` |
 | `writeReport({ env, log, runId, worktreePath })` | `report.md` |
 | `intakeTicket({ env, repo, ticket, source })` | `ticket.json` |
