@@ -1,14 +1,17 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createCursorAgentRuntime } from '../../src/adapters/cursor-agent.js';
 import { createOpenCodeRuntime } from '../../src/adapters/opencode.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
-import { createFakeSpawner, type OpenFakeSpawner } from '../../src/ports/spawner.js';
+import { createFakeSpawner, type OpenFakeSpawner, type SpawnRequest } from '../../src/ports/spawner.js';
 import { runSteps } from '../../src/run-state/step-runner.js';
 import type { StepResult, WorkerRuntime } from '../../src/worker-runtime/types.js';
+import { createWorktree } from '../../src/worktree/create.js';
 import { childRecorded, cleanupRunStateTest, instrument, runStateFixture, stepSpec, type RunStateFixture } from '../support/run-state.js';
+import { listTree } from '../support/work-repo.js';
+import { scopeConfig } from '../support/write-scope.js';
 
 afterEach(cleanupRunStateTest);
 
@@ -41,6 +44,36 @@ function mcpLine(content: readonly unknown[]): string {
       },
     },
   });
+}
+
+function strippedLine(): string {
+  return JSON.stringify({
+    type: 'tool_call',
+    subtype: 'completed',
+    call_id: 'c1',
+    tool_call: {
+      mcpToolCall: {
+        args: { toolName: 'chrome-devtools__take_screenshot' },
+        result: {
+          success: {
+            content: [
+              {
+                type: 'text',
+                text: "Took a screenshot of the current page's viewport.\n[image content will be provided separately]",
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+}
+
+function writeInbox(request: SpawnRequest, name: string, bytes: Buffer): string {
+  const dir = request.env?.FACTORY_SCREENSHOTS_DIR;
+  if (dir === undefined) throw new Error('inbox missing');
+  writeFileSync(join(dir, name), bytes);
+  return dir;
 }
 
 function shotDir(state: RunStateFixture, stem: string): string {
@@ -324,5 +357,76 @@ describe('build step screenshots', () => {
     await startBuild(state, runtime).pending;
 
     expect(readFileSync(join(shotDir(state, 'build'), '01.png'))).toEqual(png(PNG_A));
+  });
+
+  test('a stripped tool result saves the png from the temp inbox', async () => {
+    const state = prepared();
+    const spawner = createFakeSpawner({
+      reply: (request) => {
+        writeInbox(request, 'view.png', png(PNG_A));
+        return { stdout: `${strippedLine()}\n${RESULT}\n` };
+      },
+    });
+    const started = startBuild(state, cursorRuntime(state, spawner));
+
+    await started.pending;
+
+    const dir = shotDir(state, 'build');
+    const inbox = spawner.requests[0]?.env?.FACTORY_SCREENSHOTS_DIR;
+    if (inbox === undefined) throw new Error('inbox missing');
+    expect(readFileSync(join(dir, '01.png'))).toEqual(png(PNG_A));
+    expect(mode(join(dir, '01.png'))).toBe(0o600);
+    const index = readFileSync(join(dir, 'index.ndjson'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as unknown);
+    expect(index).toEqual([{ n: '01', file: '01.png', bytes: png(PNG_A).length, at: AT }]);
+    expect(existsSync(inbox)).toBe(false);
+    expect(readFileSync(join(state.runFolder, 'prompts', 'build.md'), 'utf8')).toContain(inbox);
+    expect(started.results[0]?.exitReason).toBe('ok');
+  });
+
+  test('the same png bytes from the inbox and an inline block are stored once', async () => {
+    const state = prepared();
+    const spawner = createFakeSpawner({
+      reply: (request) => {
+        writeInbox(request, 'view.png', png(PNG_A));
+        return { stdout: `${mcpLine([wrapped(PNG_A)])}\n${RESULT}\n` };
+      },
+    });
+
+    await startBuild(state, cursorRuntime(state, spawner)).pending;
+
+    expect(readdirSync(shotDir(state, 'build')).sort()).toEqual(['01.png', 'index.ndjson']);
+    expect(readFileSync(join(shotDir(state, 'build'), '01.png'))).toEqual(png(PNG_A));
+  });
+
+  test('an inbox png does not breach write scope', async () => {
+    const state = runStateFixture();
+    createWorktree(state.fx.options());
+    state.arrange('building');
+    const scratch = join(state.fx.sb.tmp, 'scratch');
+    mkdirSync(scratch, { recursive: true });
+    const spawner = createFakeSpawner({
+      reply: (request) => {
+        writeInbox(request, 'view.png', png(PNG_A));
+        return { stdout: `${strippedLine()}\n${RESULT}\n` };
+      },
+    });
+    const recorded = instrument(cursorRuntime(state, spawner));
+
+    await runSteps({
+      ...state.context,
+      runtime: recorded.runtime,
+      runId: 'run-1',
+      phase: 'building',
+      cwd: state.worktree,
+      steps: [stepSpec('build', { prompt: 'Do the build step.', role: 'builder' })],
+      writeScope: { config: scopeConfig(), tempDir: scratch },
+    });
+
+    expect(recorded.results[0]?.exitReason).toBe('ok');
+    expect(readFileSync(join(shotDir(state, 'build'), '01.png'))).toEqual(png(PNG_A));
+    expect(state.rows("SELECT status, payload_json FROM events WHERE run_id = 'run-1' AND type = 'write_scope'")).toEqual([
+      { status: 'ok', payload_json: '{"changes":[],"restored":[]}' },
+    ]);
+    expect(listTree(state.worktree, true).filter((name) => name.endsWith('.png'))).toEqual([]);
   });
 });

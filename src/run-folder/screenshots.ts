@@ -1,5 +1,7 @@
-import { appendFileSync, chmodSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
 
 import type { Deps } from '../platform/deps.js';
 import { isJsonRecord, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
@@ -17,7 +19,11 @@ export interface OpenScreenshotsOptions {
 }
 
 export interface ScreenshotTap {
+  /** Absolute inbox under `os.tmpdir()`. The child may write PNGs here. */
+  readonly dir: string;
   onChunk(stream: 'stdout' | 'stderr', text: string): void;
+  /** Flushes a trailing stdout line, copies any inbox PNG, and removes `dir`. A second call does nothing. */
+  onClose(): void;
 }
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -25,10 +31,13 @@ const DATA_PNG = 'data:image/png;base64,';
 // shortcut: MCP image/png only, upgrade when a build browser returns JPEG and the owner wants that file kept.
 const BROWSER_TOOL = /browser|screenshot|playwright/i;
 
-function decodePng(data: string): Buffer | undefined {
-  const bytes = Buffer.from(data, 'base64');
+function pngBytes(bytes: Buffer): Buffer | undefined {
   if (bytes.length < PNG_SIGNATURE.length || !bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) return undefined;
   return bytes;
+}
+
+function decodePng(data: string): Buffer | undefined {
+  return pngBytes(Buffer.from(data, 'base64'));
 }
 
 function pngField(record: JsonRecord): string | undefined {
@@ -99,6 +108,7 @@ function pngsInLine(line: string): Buffer[] {
 /**
  * Incremental `evidence/screenshots/<step>/<nn>.png` for one build attempt.
  * The directory is created on the first PNG. A step with none leaves it absent.
+ * The inbox is under the OS temp dir so a browser MCP `filePath` can write it without touching the worktree.
  */
 export function openScreenshots(options: OpenScreenshotsOptions): ScreenshotTap {
   const { env, repo, ticket, step, deps } = options;
@@ -106,8 +116,15 @@ export function openScreenshots(options: OpenScreenshotsOptions): ScreenshotTap 
   const runFolder = openRunFolder(env, { repo, ticket }).require();
   const root = join(runFolder, 'evidence', 'screenshots');
   const folder = join(root, step);
+  const digest = createHash('sha256').update(`${runFolder}\0${step}`).digest('hex').slice(0, 24);
+  const inbox = join(tmpdir(), 'factory-shots', digest);
+  mkdirSync(inbox, { recursive: true, mode: DIR_MODE });
+  chmodSync(inbox, DIR_MODE);
   let next = 1;
   let pending = '';
+  let closed = false;
+  // Per stdout line, so a later capture of the same pixels is still kept.
+  let lineHashes = new Set<string>();
 
   const save = (bytes: Buffer): void => {
     // shortcut: pad width 2, so 100.png is the hundredth file, upgrade when a listing must stay fixed-width past 99.
@@ -138,21 +155,96 @@ export function openScreenshots(options: OpenScreenshotsOptions): ScreenshotTap 
     chmodSync(index, FILE_MODE);
   };
 
+  const keep = (bytes: Buffer): void => {
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    if (lineHashes.has(hash)) return;
+    save(bytes);
+    lineHashes.add(hash);
+  };
+
+  const insideInbox = (file: string): boolean => {
+    let inboxReal: string;
+    let fileReal: string;
+    try {
+      inboxReal = realpathSync(inbox);
+      fileReal = realpathSync(file);
+    } catch {
+      return false;
+    }
+    return fileReal === inboxReal || fileReal.startsWith(`${inboxReal}${sep}`);
+  };
+
+  // shortcut: a file is ingested when it has a PNG signature; a truncated PNG that already has the signature can be stored; upgrade when a live run saves a truncated file.
+  // shortcut: screenshots of 2_000_000 bytes or more that the MCP server saves to its own temp path, outside this inbox, are not copied; upgrade when a live full-page shot is dropped that way.
+  const ingest = (): void => {
+    let names: string[];
+    try {
+      names = readdirSync(inbox);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (!name.endsWith('.png')) continue;
+      const path = join(inbox, name);
+      if (!insideInbox(path)) continue;
+      let bytes: Buffer;
+      try {
+        bytes = readFileSync(path);
+      } catch {
+        continue;
+      }
+      if (pngBytes(bytes) === undefined) continue;
+      try {
+        keep(bytes);
+      } catch {
+        // A full disk or a bad rename must not fail the step.
+        continue;
+      }
+      try {
+        unlinkSync(path);
+      } catch {
+        // The inbox file was already gone.
+      }
+    }
+  };
+
+  const takeLine = (line: string): void => {
+    if (line === '') return;
+    lineHashes = new Set<string>();
+    for (const png of pngsInLine(line)) {
+      try {
+        keep(png);
+      } catch {
+        // A full disk or a bad rename must not fail the step.
+      }
+    }
+    ingest();
+  };
+
   return {
+    dir: inbox,
     onChunk(stream, text) {
-      if (stream !== 'stdout') return;
+      if (stream !== 'stdout' || closed) return;
       pending += text;
       const parts = pending.split('\n');
       pending = parts.pop() ?? '';
-      for (const line of parts) {
-        if (line === '') continue;
-        for (const png of pngsInLine(line)) {
-          try {
-            save(png);
-          } catch {
-            // A full disk or a bad rename must not fail the step.
-          }
-        }
+      for (const line of parts) takeLine(line);
+    },
+    onClose() {
+      if (closed) return;
+      closed = true;
+      try {
+        const tail = pending;
+        pending = '';
+        takeLine(tail);
+        ingest();
+      } catch {
+        // A full disk or a bad rename must not fail the step.
+      }
+      try {
+        rmSync(inbox, { recursive: true, force: true });
+      } catch {
+        // The inbox was already gone.
       }
     },
   };
