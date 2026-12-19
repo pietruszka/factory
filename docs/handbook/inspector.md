@@ -39,6 +39,18 @@ flowchart LR
 
 Overview and Conversation both load the historical JSON, so the button can show the event count either way. The stream opens only on the Conversation tab, and only while the step is running. The file is only read.
 
+A plan step shows the plan file under Outputs, read-only, as the rendered text or the source. The page says when the file is missing or no longer matches the approval. Details: [factory inspect](/reference/inspect).
+
+```mermaid
+flowchart LR
+  step["plan step Overview"] --> hook["useRunStep"]
+  hook --> api["GET /api/runs/id/steps/plan/attempt"]
+  api --> file["run folder plan.md"]
+  api --> view["PlanViewer"]
+```
+
+The diagram is the plan step reading `plan.md` through the step route the page already calls.
+
 On a build step the Screenshots tab and the Overview strip show the PNGs that step saved, in capture order. A running build shows the shots saved so far. A build that saved none says so and links to the conversation. Both are read-only. `factory clean` removes them 30 days after the run ended, and the page says so when they are gone. Any other step stays on Overview and Conversation. Details: [factory inspect](/reference/inspect).
 
 ```mermaid
