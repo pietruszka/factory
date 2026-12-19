@@ -39,7 +39,7 @@ The writers add these files:
 | --- | --- |
 | `savePrompt({ env, repo, ticket, step, prompt, extraSecrets? })` | `prompts/<step>.md` |
 | `openConversation({ env, repo, ticket, step, deps })` | `conversations/<step>.ndjson` |
-| `openScreenshots({ env, repo, ticket, step, deps })` | `evidence/screenshots/<step>/<nn>.png` and `index.ndjson` |
+| `openScreenshots({ env, repo, ticket, step, deps })` | `evidence/screenshots/<step>/<nn>.png` and `index.ndjson`, from an inline PNG or a temp inbox |
 | `writeEvidenceDiff({ env, repo, ticket, diff })` | `evidence/diff.patch` |
 | `writeReport({ env, log, runId, worktreePath })` | `report.md` |
 | `intakeTicket({ env, repo, ticket, source })` | `ticket.json` |
@@ -50,6 +50,8 @@ The writers add these files:
 For a `cursor-agent` or `opencode` step, `runSteps` also opens `conversations/<stem>.ndjson` with the same stem (`build`, `build-2`). The directory is created on the first append, mode `0700`, and is not one of `createRunFolder`'s directories. Each line is one JSON object ending in a newline, mode `0600`. A non-empty prompt is a `prompt` line (`path`, redacted `text`, `at`). Each complete stdout or stderr chunk is a `stdout` or `stderr` line. `onClose` flushes a tail that has no newline and writes an `exit` line (`code`, `signal`, `timed_out`, `stopped`, `at`). `at` is `deps.toIso(deps.now())`. Redaction is the same two layers as `savePrompt`, applied to each whole line. A secret split by a newline is not one match. The fake worker does not get a file. The inspector reads the file and does not rewrite it.
 
 For a `cursor-agent` or `opencode` `build` step, `runSteps` also opens `evidence/screenshots/<stem>/` with that same stem. The directory is created on the first PNG, mode `0700`, and is not one of `createRunFolder`'s directories. Each file is `<nn>.png` (`01.png`, `02.png`, …), mode `0600`, written to `.NN.png.tmp` in that directory and renamed into place. `index.ndjson` in the same directory gets one line per file (`n`, `file`, `bytes`, `at`). `at` is `deps.toIso(deps.now())`. A step with no PNG leaves the directory absent. A later attempt writes `evidence/screenshots/build-2/` and leaves `build/` as it was. [`factory clean`](/reference/clean) removes the directory with the rest of `evidence/`.
+
+A `cursor-agent` build step also gets one prompt line and `FACTORY_SCREENSHOTS_DIR` on the child. The line names an absolute directory under the OS temp dir, mode `0700`, created when the attempt starts. `take_screenshot` `filePath` writes land there. Each complete stdout line, and the tap close, copies a PNG whose real path stays inside that directory into `<nn>.png` through the same temp-file rename, then deletes the inbox file. Identical bytes on that one line are stored once. A later line that repeats those bytes is another file. The temp directory is removed when the attempt ends, including when no PNG was saved. OpenCode does not get the prompt line or the env var. Its inline `image/png` data URL is still saved. A path outside the inbox is left where it is.
 
 The pack holds the ticket, the numbered criteria, the gates, and the glob lists, and it holds no secrets. See [Plan contract](/reference/plan-contract).
 
