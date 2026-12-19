@@ -6,7 +6,7 @@ import { readPayload } from '../event-log/payloads.js';
 import { jsonText } from '../platform/json.js';
 import { openConversation } from '../run-folder/conversation.js';
 import { promptStem, savePrompt } from '../run-folder/prompts.js';
-import { openScreenshots } from '../run-folder/screenshots.js';
+import { openScreenshots, type ScreenshotTap } from '../run-folder/screenshots.js';
 import type { StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -148,42 +148,61 @@ async function startAttempt(
     timeoutMs: stepTimeout(options, spec),
     env: {},
   };
+  let shots: ScreenshotTap | undefined;
   try {
     const captures = runtime.id === 'cursor-agent' || runtime.id === 'opencode';
-    if (prompt !== '' || captures) {
-      const { repo, ticket } = readRun(options, runId);
-      // Attempt 1 is prompts/<step>.md; a later attempt is prompts/<step>-<n>.md so the earlier file stays.
-      const step = promptStem(spec.stepId, attempt);
-      if (prompt !== '') savePrompt({ env: options.env, repo, ticket, step, prompt });
-      if (captures) {
-        const conversation = openConversation({ env: options.env, repo, ticket, step, deps: options.deps });
-        if (prompt !== '') conversation.appendPrompt(prompt, `prompts/${step}.md`);
-        const shots =
-          spec.stepId === 'build'
-            ? openScreenshots({ env: options.env, repo, ticket, step, deps: options.deps })
-            : undefined;
-        request.tap = {
-          onChunk(stream, text) {
-            conversation.tap.onChunk(stream, text);
-            try {
-              shots?.onChunk(stream, text);
-            } catch {
-              // A bad image must not fail the step or skip the conversation tap.
-            }
-          },
-          onClose(close) {
-            conversation.tap.onClose(close);
-          },
-        };
+    let started: { result: StepResult; breach: boolean };
+    try {
+      if (prompt !== '' || captures) {
+        const { repo, ticket } = readRun(options, runId);
+        // Attempt 1 is prompts/<step>.md; a later attempt is prompts/<step>-<n>.md so the earlier file stays.
+        const step = promptStem(spec.stepId, attempt);
+        if (captures && spec.stepId === 'build') {
+          shots = openScreenshots({ env: options.env, repo, ticket, step, deps: options.deps });
+          // The inbox is outside the worktree, so chrome-devtools can write it and write-scope does not see it.
+          if (runtime.id === 'cursor-agent') {
+            request.prompt = `${prompt}\nBrowser screenshots: call chrome-devtools take_screenshot with format png and an absolute filePath ending in .png inside ${shots.dir}. Do not write screenshots in the worktree.`;
+            request.env = { FACTORY_SCREENSHOTS_DIR: shots.dir };
+          }
+        }
+        if (prompt !== '') savePrompt({ env: options.env, repo, ticket, step, prompt: request.prompt });
+        if (captures) {
+          const conversation = openConversation({ env: options.env, repo, ticket, step, deps: options.deps });
+          if (prompt !== '') conversation.appendPrompt(request.prompt, `prompts/${step}.md`);
+          request.tap = {
+            onChunk(stream, text) {
+              conversation.tap.onChunk(stream, text);
+              try {
+                shots?.onChunk(stream, text);
+              } catch {
+                // A bad image must not fail the step or skip the conversation tap.
+              }
+            },
+            onClose(close) {
+              try {
+                shots?.onClose();
+              } catch {
+                // A bad image must not fail the step or skip the conversation tap.
+              }
+              conversation.tap.onClose(close);
+            },
+          };
+        }
+      }
+      started =
+        options.writeScope === undefined
+          ? { result: await runtime.start(request).result, breach: false }
+          : await openWriteScope({ context: options, runId }, options.writeScope).guard(
+              { role: spec.role, stepId: spec.stepId, attempt, cwd },
+              () => runtime.start(request).result,
+            );
+    } finally {
+      try {
+        shots?.onClose();
+      } catch {
+        // Removing the inbox must not fail the step.
       }
     }
-    const started =
-      options.writeScope === undefined
-        ? { result: await runtime.start(request).result, breach: false }
-        : await openWriteScope({ context: options, runId }, options.writeScope).guard(
-            { role: spec.role, stepId: spec.stepId, attempt, cwd },
-            () => runtime.start(request).result,
-          );
     // A breach outranks every other exit reason: the step is recorded as failed and the run stops.
     const checked: AttemptResult = started.breach ? { ...started.result, exitReason: 'breach' } : started.result;
     return withUsage(options, spec, attempt, checked);
