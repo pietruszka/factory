@@ -151,6 +151,7 @@ test('a build overview strip shows the last three shots and view all opens the g
   click('step-detail.screenshots.view-all');
 
   expect(router.state.location.search).toBe('?tab=screenshots');
+  expect(screen.getByText(/order 01 \u2192 05/)).toBeTruthy();
   const first = screen.getByTestId('step-detail.screenshots.shot.01.png');
   const last = screen.getByTestId('step-detail.screenshots.shot.05.png');
   expect(first.textContent).toBe('01.png');
@@ -209,6 +210,7 @@ test('a running build names the next png, then the one after it arrives', async 
   await advance(0);
 
   expect(text('step-detail.screenshots.pending')).toBe('waiting for 04.png');
+  expect(screen.getByText('next capture \u00b7 pending')).toBeTruthy();
   count = 4;
   await advance(1000);
   expect(text('step-detail.screenshots.pending')).toBe('waiting for 05.png');
@@ -224,6 +226,7 @@ test('a stopped build trail keeps the saved shots and one uncaptured slot', asyn
   expect(await see('step-detail.screenshots.stopped')).toBe('STOPPED \u00b7 PARTIAL SCREENSHOT TRAIL');
   expect(screen.getByText(/3 kept up to the stop/)).toBeTruthy();
   expect(text('step-detail.screenshots.pending')).toBe('stopped before capture');
+  expect(screen.getByText('04.png \u00b7 not captured')).toBeTruthy();
   expect(screen.queryByText('04.png')).toBeNull();
 });
 
@@ -232,6 +235,8 @@ test('an empty build step has no strip and the conversation link leaves the tab'
   const router = openAt('/runs/run_0001/steps/build/1?tab=screenshots');
 
   expect(await see('step-detail.screenshots.empty')).toBe('No screenshots saved for this step');
+  expect(screen.getByText('\u2205')).toBeTruthy();
+  expect(text('step-detail.screenshots.empty.conversation')).toBe('conversations/build.ndjson \u2192 Conversation');
   expect(screen.getByText(/did not use the browser/)).toBeTruthy();
   expect(screen.queryByTestId('step-detail.screenshots.strip')).toBeNull();
   expect(screen.queryByTestId('step-detail.tabs.screenshots.count')).toBeNull();

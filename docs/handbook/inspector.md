@@ -39,7 +39,7 @@ flowchart LR
 
 Overview and Conversation both load the historical JSON, so the button can show the event count either way. The stream opens only on the Conversation tab, and only while the step is running. The file is only read.
 
-On a build step the Screenshots tab and the Overview strip show the PNGs that step saved. Both are read-only. `factory clean` removes them 30 days after the run ended, and the page says so when they are gone. Any other step stays on Overview and Conversation. Details: [factory inspect](/reference/inspect).
+On a build step the Screenshots tab and the Overview strip show the PNGs that step saved, in capture order. A running build shows the shots saved so far. A build that saved none says so and links to the conversation. Both are read-only. `factory clean` removes them 30 days after the run ended, and the page says so when they are gone. Any other step stays on Overview and Conversation. Details: [factory inspect](/reference/inspect).
 
 ```mermaid
 flowchart TD

@@ -1250,6 +1250,44 @@ export const errorLine = style({
   whiteSpace: 'pre-wrap',
 });
 
+export const shotPad = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '14px',
+  padding: '16px 20px 18px',
+});
+
+export const stripPad = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '12px',
+  padding: '16px 20px 20px',
+});
+
+export const stripLine = style({
+  margin: 0,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
+export const stripShot = style({
+  gap: '8px',
+});
+
+export const shotFilters = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: '12px',
+});
+
+export const shotOrder = style({
+  marginLeft: 'auto',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
 export const stripGrid = style({
   display: 'grid',
   gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
@@ -1262,10 +1300,47 @@ export const shotGrid = style({
   gap: '16px',
 });
 
+export const slotGrid = style({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+  gap: '12px',
+  '@media': {
+    '(max-width: 720px)': { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+  },
+});
+
+export const trailRow = style({
+  display: 'grid',
+  gridTemplateColumns: '1fr 20px 1fr 20px 1fr',
+  gridTemplateRows: 'auto auto auto',
+  columnGap: '4px',
+  rowGap: '4px',
+});
+
+export const shotArrow = style({
+  gridRow: '1',
+  alignSelf: 'center',
+  justifySelf: 'center',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '14px',
+});
+
+export const rowArrow = style({
+  display: 'grid',
+  gridTemplateColumns: '1fr 20px 1fr 20px 1fr',
+  columnGap: '4px',
+  height: '18px',
+  margin: '8px 0',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+});
+
 export const shotButton = style({
   display: 'flex',
   flexDirection: 'column',
   gap: '4px',
+  minWidth: 0,
   margin: 0,
   padding: 0,
   border: 'none',
@@ -1275,18 +1350,43 @@ export const shotButton = style({
   cursor: 'pointer',
 });
 
+export const shotCell = style({
+  display: 'grid',
+  gridTemplateRows: 'subgrid',
+  gridRow: 'span 3',
+  alignContent: 'start',
+});
+
 export const shotFrame = style({
+  position: 'relative',
   display: 'block',
   aspectRatio: '16 / 9',
   overflow: 'hidden',
   border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
-  background: vars.color.panel,
+  borderRadius: '10px',
+  background: vars.color.panel2,
+});
+
+export const seqBadge = style({
+  position: 'absolute',
+  top: '8px',
+  left: '8px',
+  display: 'grid',
+  placeItems: 'center',
+  height: '20px',
+  minWidth: '26px',
+  padding: '0 6px',
+  borderRadius: '6px',
+  background: vars.color.bg,
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
 });
 
 export const shotImg = style({
+  display: 'block',
   width: '100%',
-  height: 'auto',
+  height: '100%',
   objectFit: 'cover',
 });
 
@@ -1295,25 +1395,102 @@ export const shotName = style({
   fontSize: '12.5px',
 });
 
+export const shotCaption = style({
+  display: 'flex',
+  minWidth: 0,
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+  whiteSpace: 'nowrap',
+});
+
 export const shotMeta = style({
   color: vars.color.muted,
   fontFamily: vars.font.mono,
   fontSize: '12px',
+  whiteSpace: 'nowrap',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
 });
 
 export const stripFoot = style({
   margin: 0,
   color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
+export const viewAll = style({
+  margin: 0,
+  padding: 0,
+  border: 'none',
+  background: 'none',
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  fontWeight: 500,
+  cursor: 'pointer',
+});
+
+export const liveLine = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: '8px',
+  margin: 0,
+  fontFamily: vars.font.mono,
   fontSize: '12.5px',
 });
 
-export const pendingSlot = style({
-  margin: 0,
-  padding: '16px',
+export const liveWord = style({
+  color: vars.color.accentText,
+  fontWeight: 600,
+});
+
+export const liveRest = style({
+  color: vars.color.muted,
+});
+
+export const pendingBox = style({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: '6px',
+  aspectRatio: '16 / 9',
   border: `1px dashed ${vars.color.borderStrong}`,
-  borderRadius: vars.radius.card,
+  borderRadius: '10px',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  textAlign: 'center',
+  selectors: {
+    '&[data-state="live"]': {
+      color: vars.color.accentText,
+      borderColor: vars.color.accentBorder,
+    },
+  },
+});
+
+export const pendingRing = style({
+  width: '28px',
+  height: '28px',
+  borderRadius: '999px',
+  border: `2px solid ${vars.color.accentBorder}`,
+});
+
+export const warnTitle = style({
+  color: vars.color.warn,
+  selectors: {
+    '&[data-variant="attention"]': { color: vars.color.err },
+  },
+});
+
+export const emptyPath = style({
+  margin: 0,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
 });
 
 export const partialBanner = style({
@@ -1331,58 +1508,211 @@ export const partialBanner = style({
 export const viewerBackdrop = style({
   position: 'fixed',
   inset: 0,
+  zIndex: 20,
   display: 'grid',
   placeItems: 'center',
-  background: `color-mix(in srgb, ${vars.color.bg} 72%, transparent)`,
+  background: `color-mix(in srgb, ${vars.color.bg} 82%, transparent)`,
 });
 
 export const viewerPanel = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '8px',
-  width: 'min(960px, calc(100% - 48px))',
+  width: 'min(1200px, calc(100% - 48px))',
   maxHeight: 'calc(100% - 48px)',
-  padding: '16px',
   border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
-  background: vars.color.panel,
+  borderRadius: vars.radius.panel,
+  background: vars.color.bg,
+  overflow: 'auto',
 });
 
 export const viewerBar = style({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+  alignItems: 'center',
+  gap: '16px',
+  minHeight: '60px',
+  padding: '0 24px',
+  borderBottom: `1px solid ${vars.color.border}`,
+  '@media': {
+    '(max-width: 720px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+  },
+});
+
+export const viewerTitle = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '12px',
+  minWidth: 0,
+});
+
+export const viewerName = style({
+  margin: 0,
+  flex: 'none',
+  fontFamily: vars.font.mono,
+  fontSize: '14px',
+  fontWeight: 500,
+});
+
+export const viewerSub = style({
+  margin: 0,
+  minWidth: 0,
+  overflow: 'hidden',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+  whiteSpace: 'nowrap',
+  textOverflow: 'ellipsis',
+});
+
+export const zoomToggle = style({
+  display: 'flex',
+  justifySelf: 'center',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  overflow: 'hidden',
+});
+
+export const zoomButton = style({
+  width: '62px',
+  height: '30px',
+  border: 'none',
+  background: 'transparent',
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  cursor: 'pointer',
+  selectors: {
+    '&[aria-pressed="true"]': {
+      background: vars.color.accentSoft,
+      color: vars.color.accentText,
+    },
+  },
+});
+
+export const viewerNav = style({
   display: 'flex',
   alignItems: 'center',
+  justifyContent: 'flex-end',
   gap: '8px',
 });
 
+export const navButton = style({
+  height: '30px',
+  padding: '0 12px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: vars.color.panel,
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  cursor: 'pointer',
+  selectors: {
+    '&:disabled': { opacity: 0.4, cursor: 'default' },
+  },
+});
+
 export const viewerClose = style({
-  marginLeft: 'auto',
+  width: '30px',
+  padding: 0,
+});
+
+export const viewerCount = style({
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const viewerStage = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '16px',
+  padding: '20px 16px 8px',
+  minWidth: 0,
 });
 
 export const viewerFrame = style({
   display: 'flex',
+  flex: '1',
   alignItems: 'center',
-  gap: '8px',
+  justifyContent: 'center',
   minWidth: 0,
+  minHeight: '240px',
+  maxHeight: 'min(670px, calc(100vh - 240px))',
+  overflow: 'hidden',
   selectors: {
-    '&[data-fit="actual"]': { overflow: 'auto' },
+    '&[data-fit="actual"]': {
+      alignItems: 'flex-start',
+      justifyContent: 'flex-start',
+      minHeight: 'min(670px, calc(100vh - 240px))',
+      overflow: 'auto',
+    },
   },
 });
 
 export const viewerImg = style({
-  maxWidth: '100%',
+  width: '100%',
   height: 'auto',
+  maxHeight: 'min(670px, calc(100vh - 240px))',
+  objectFit: 'contain',
 });
 
 export const viewerActual = style({
+  margin: 'auto',
+  flexShrink: 0,
   maxWidth: 'none',
   width: 'auto',
   height: 'auto',
 });
 
 export const viewerSide = style({
-  flex: '0 0 auto',
+  flex: '0 0 32px',
+  width: '32px',
+  height: '40px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: vars.color.panel,
+  color: vars.color.text,
+  fontSize: '18px',
+  cursor: 'pointer',
+  selectors: {
+    '&:disabled': { opacity: 0.35, cursor: 'default' },
+  },
 });
 
-export const viewerFile = style({
+export const viewerMeta = style({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+  gap: '12px',
+  padding: '16px 24px',
+  borderTop: `1px solid ${vars.color.border}`,
+  '@media': {
+    '(max-width: 720px)': { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+  },
+});
+
+export const viewerKey = style({
+  display: 'block',
+  color: vars.color.muted,
   fontFamily: vars.font.mono,
+  fontSize: '11px',
+  fontWeight: 500,
+  letterSpacing: '0.08em',
+});
+
+export const viewerValue = style({
+  display: 'block',
+  marginTop: '4px',
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+});
+
+export const viewerHint = style({
+  margin: 0,
+  padding: '0 24px 16px',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
 });

@@ -114,7 +114,9 @@ export function StepDetail() {
     : shotBody.shots.length;
   const shotBytes = shotBody === null ? 0 : shotBody.shots.reduce((sum, shot) => sum + shot.bytes, 0);
   const tabNote = tabName === 'screenshots'
-    ? shotCount === null || shotBody === null ? 'no screenshots' : `${shotBody.dir}/ · ${shotCount} PNGs · ${shotSize(shotBytes)} · full-res`
+    ? shotBody !== null && shotBody.state === 'running'
+      ? `live \u00b7 ${shotBody.shots.length} captured so far`
+      : shotCount === null || shotBody === null ? 'no screenshots' : `${shotBody.dir}/ \u00b7 ${shotCount} PNGs \u00b7 ${shotSize(shotBytes)} \u00b7 full-res`
     : tabName !== 'conversation' || loaded === null
       ? null
       : loaded.empty_reason !== null ? 'no conversation log' : `conversations/${loaded.stem}.ndjson`;
