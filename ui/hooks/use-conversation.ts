@@ -33,11 +33,11 @@ export type ConversationResponse = z.infer<typeof conversationSchema>;
 export type ConversationRecord = z.infer<typeof recordSchema>;
 
 /**
- * Historical JSON for the Conversation tab. While the step is running and the page has
- * `EventSource`, the stream is the record list (the server replays the file, then tails it).
+ * Historical JSON loads with the step so the tab can show the event count.
+ * `openStream` is the live tail, and only while the Conversation tab is selected.
  */
-export function useConversation(runId: string | null, step: string | null, attempt: string | null, enabled: boolean) {
-  const ready = enabled && runId !== null && step !== null && attempt !== null;
+export function useConversation(runId: string | null, step: string | null, attempt: string | null, openStream: boolean) {
+  const ready = runId !== null && step !== null && attempt !== null;
   const query = useQuery({
     queryKey: ['conversation', runId, step, attempt],
     enabled: ready,
@@ -57,7 +57,7 @@ export function useConversation(runId: string | null, step: string | null, attem
   const live = query.data?.conversation?.live === true;
   const [stream, setStream] = useState<ConversationRecord[] | null>(null);
   useEffect(() => {
-    if (!ready || !live || typeof EventSource !== 'function') {
+    if (!openStream || !ready || !live || typeof EventSource !== 'function') {
       setStream(null);
       return;
     }
@@ -82,7 +82,7 @@ export function useConversation(runId: string | null, step: string | null, attem
     source.addEventListener('record', onRecord);
     source.addEventListener('done', () => source.close());
     return () => source.close();
-  }, [ready, live, runId, step, attempt]);
+  }, [openStream, ready, live, runId, step, attempt]);
   const records = stream ?? query.data?.conversation?.records ?? [];
   return { query, records };
 }

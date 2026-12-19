@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, expect, test } from 'vitest';
 
 import { ConversationView, type ConversationLine } from '../../ui/views/step-detail/conversation';
-import { nextScroll, runningLabel } from '../../ui/views/step-detail/conversation-scroll';
+import { nextScroll, runningLabel, toolSpan } from '../../ui/views/step-detail/conversation-scroll';
 import { EMPTY_TOTALS, runDetailBody } from '../support/inspect-fixtures';
 import { server } from '../support/msw';
 import { openAt } from '../support/render-routes';
@@ -89,6 +89,7 @@ test('the Conversation tab counts system, assistant, tool and result, and expand
 
   expect(await see('step-detail.prompt.body')).toBe('Write the list view.');
   expect(screen.queryByTestId('step-detail.conversation.result')).toBeNull();
+  expect(await see('step-detail.tabs.conversation.count')).toBe('4');
 
   click('step-detail.tabs.conversation');
 
@@ -107,17 +108,56 @@ test('the Conversation tab counts system, assistant, tool and result, and expand
   expect(text('step-detail.conversation.tool.readToolCall.result')).toBe('file');
 });
 
+test('a tool with no output keeps the row and hides the chevron', async () => {
+  const empty = {
+    kind: 'stdout',
+    line: '{"type":"tool_call","subtype":"completed","call_id":"c2","tool_call":{"shellToolCall":{"args":{"command":"true"},"result":{"success":{}}}}}',
+    at: '2026-12-18T00:00:00.000Z',
+  };
+  stub(conversationBody([empty, TOOL]));
+  openAt('/runs/run-1/steps/build/1?tab=conversation');
+
+  const shell = await screen.findByTestId('step-detail.conversation.tool.shellToolCall');
+  const read = screen.getByTestId('step-detail.conversation.tool.readToolCall');
+  expect(shell.parentElement?.firstElementChild?.textContent).toBe('');
+  expect(read.parentElement?.firstElementChild?.textContent).toBe('▸');
+
+  click('step-detail.conversation.expand');
+
+  expect(screen.queryByTestId('step-detail.conversation.tool.shellToolCall.result')).toBeNull();
+  expect(text('step-detail.conversation.tool.readToolCall.result')).toBe('file');
+});
+
+test('a finished tool shows how long the call took', async () => {
+  const started = {
+    kind: 'stdout',
+    line: '{"type":"tool_call","subtype":"started","call_id":"c1","tool_call":{"readToolCall":{"args":{"path":"a.ts"}}}}',
+    at: '2026-12-18T00:00:00.000Z',
+  };
+  stub(conversationBody([started, { ...TOOL, at: '2026-12-18T00:00:00.200Z' }]));
+  openAt('/runs/run-1/steps/build/1?tab=conversation');
+
+  expect(await see('step-detail.conversation.tool.readToolCall.state')).toBe('ok · 0.2s');
+  expect(toolSpan('2026-12-18T00:00:00.000Z', '2026-12-18T00:00:00.044Z')).toBe('44ms');
+  expect(toolSpan('2026-12-18T00:00:00.000Z', '2026-12-18T00:00:06.100Z')).toBe('6.1s');
+  expect(toolSpan('2026-12-18T00:00:00.000Z', '2026-12-18T00:00:00.000Z')).toBeNull();
+});
+
 test('a missing log points at the prompt and returns to Overview', async () => {
   stub(conversationBody([], 'missing', 12));
-  openAt('/runs/run-1/steps/build/1');
+  const router = openAt('/runs/run-1/steps/build/1');
   await see('step-detail.prompt.body');
+  expect(screen.queryByTestId('step-detail.tabs.conversation.count')).toBeNull();
   click('step-detail.tabs.conversation');
 
+  expect(router.state.location.search).toBe('?tab=conversation');
   expect(await see('step-detail.conversation.empty')).toBe('No conversation log recorded for this step');
+  expect(screen.queryByTestId('step-detail.tabs.conversation.count')).toBeNull();
   expect(text('step-detail.conversation.empty.prompt')).toBe('prompts/build.md · 12 B → Overview');
 
   click('step-detail.conversation.empty.prompt');
 
+  expect(router.state.location.search).toBe('');
   expect(text('step-detail.prompt.body')).toBe('Write the list view.');
 });
 
@@ -140,6 +180,19 @@ test('a timeout with no result event shows the stopped banner', async () => {
   expect(screen.getByTestId('step-detail.conversation.stopped').getAttribute('data-variant')).toBe('warn');
   expect(text('step-detail.conversation.stop-reason')).toBe('timeout');
   expect(text('step-detail.conversation.stop-log')).toBe('kept up to the stop · no result event');
+});
+
+test('?tab=conversation opens the log and any other value stays on Overview', async () => {
+  stub(conversationBody([PROMPT, SYSTEM, ASSISTANT, TOOL, RESULT]));
+  openAt('/runs/run-1/steps/build/1?tab=conversation');
+
+  expect(await see('step-detail.conversation.filters.all')).toBe('all 4');
+
+  cleanup();
+  openAt('/runs/run-1/steps/build/1?tab=nope');
+
+  expect(await see('step-detail.prompt.body')).toBe('Write the list view.');
+  expect(screen.queryByTestId('step-detail.conversation.filters.all')).toBeNull();
 });
 
 test('nextScroll pins, unpins and counts appends, and a paused view shows the jump label', () => {

@@ -24,20 +24,20 @@ Open a card and the address is `/runs/<run_id>`. That is the Timeline. The heade
 
 Gates & verifiers is `/runs/<run_id>/gates`. Each gate command is shown with its result. The two code checks sit beside a row per acceptance criterion: the check, and pass, fail, manual, no row, or not run yet. A run that has not reached verifying shows not run yet. Event log is `/runs/<run_id>/events`. A status row reads as the old status and the new one. A stop row shows the next action that was stored with it.
 
-A step label opens `/runs/<run_id>/steps/<step>/<attempt>`. A shorter address, without the attempt, opens the latest attempt of that step. The page shows the prompt factory sent. A `review-<n>` Outputs card shows that review's outcome and findings, and the fix step link, and does not show the diff line. A finished build, fix, verify-fix or review-fix step lists how many files that step changed, those files, and the run total from the diff. A running step shows outputs pending until it ends. A stopped step shows the run status, the exit reason, and the next command. A done `write_tests` step lists the current frozen test files and the files that attempt changed. It does not show the diff line. Other steps still show the prompt, the first line of the diff, the plan's checks, and the review findings. The side shows the time and the token counts. Overview is the tab that shows that. Conversation is the other tab. It shows the redacted log for that attempt: the prompt excerpt, the CLI lines, and a stopped banner when the step ended without a result event. A missing log says so and points back at Overview. A prompt whose run ended 30 days ago, or that clean has already removed, is shown as expired. Two runs side by side are two browser tabs. The page still has no input box.
+A step label opens `/runs/<run_id>/steps/<step>/<attempt>`. A shorter address, without the attempt, opens the latest attempt of that step. The page shows the prompt factory sent. A `review-<n>` Outputs card shows that review's outcome and findings, and the fix step link, and does not show the diff line. A finished build, fix, verify-fix or review-fix step lists how many files that step changed, those files, and the run total from the diff. A running step shows outputs pending until it ends. A stopped step shows the run status, the exit reason, and the next command. A done `write_tests` step lists the current frozen test files and the files that attempt changed. It does not show the diff line. Other steps still show the prompt, the first line of the diff, the plan's checks, and the review findings. The side shows the time and the token counts. Overview is the tab that shows that. Conversation is the other tab. The accent line under the active tab slides, the same line as on the run page. The address is `?tab=conversation` while that tab is open. Without it, or with any other `tab` value, the page stays on Overview. It shows the redacted log for that attempt: the prompt excerpt, the CLI lines, and a stopped banner when the step ended without a result event. A tool call with captured output can be opened. One with nothing captured keeps the same row and has no chevron. A finished tool shows how long that call took, from its start line to its completed line. A missing log says so and points back at Overview. A prompt whose run ended 30 days ago, or that clean has already removed, is shown as expired. Two runs side by side are two browser tabs. The page still has no input box.
 
 ```mermaid
 flowchart LR
-  tab["step-detail Conversation"] --> hook["useConversation"]
+  page["step-detail"] --> hook["useConversation"]
   hook --> hist["GET /conversation"]
-  hook --> sse["GET /conversation/stream"]
+  tab["Conversation tab"] --> sse["GET /conversation/stream"]
   hist --> read["readConversation"]
   sse --> poll["pollConversation"]
   read --> file["conversations/stem.ndjson"]
   poll --> file
 ```
 
-The diagram is the Conversation tab. Overview does not call those routes. The stream is polled while the step is running. The file is only read.
+Overview and Conversation both load the historical JSON, so the button can show the event count either way. The stream opens only on the Conversation tab, and only while the step is running. The file is only read.
 
 Fix loops on a card count gate fixes and verify-fix steps. Review fixes are not included. Duration on a card and in the run header is time the run spent in a phase. Time spent stopped is left out. The approval wait stays inside that duration and still has its own line.
 
