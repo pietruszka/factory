@@ -1249,3 +1249,140 @@ export const errorLine = style({
   lineHeight: '16px',
   whiteSpace: 'pre-wrap',
 });
+
+export const stripGrid = style({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+  gap: '12px',
+});
+
+export const shotGrid = style({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+  gap: '16px',
+});
+
+export const shotButton = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '4px',
+  margin: 0,
+  padding: 0,
+  border: 'none',
+  background: 'none',
+  color: 'inherit',
+  textAlign: 'left',
+  cursor: 'pointer',
+});
+
+export const shotFrame = style({
+  display: 'block',
+  aspectRatio: '16 / 9',
+  overflow: 'hidden',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.card,
+  background: vars.color.panel,
+});
+
+export const shotImg = style({
+  width: '100%',
+  height: 'auto',
+  objectFit: 'cover',
+});
+
+export const shotName = style({
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const shotMeta = style({
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
+export const stripFoot = style({
+  margin: 0,
+  color: vars.color.muted,
+  fontSize: '12.5px',
+});
+
+export const pendingSlot = style({
+  margin: 0,
+  padding: '16px',
+  border: `1px dashed ${vars.color.borderStrong}`,
+  borderRadius: vars.radius.card,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+});
+
+export const partialBanner = style({
+  padding: '12px 14px',
+  borderLeft: `3px solid ${vars.color.warn}`,
+  background: vars.color.warnSoft,
+  selectors: {
+    '&[data-variant="attention"]': {
+      borderLeftColor: vars.color.err,
+      background: vars.color.errSoft,
+    },
+  },
+});
+
+export const viewerBackdrop = style({
+  position: 'fixed',
+  inset: 0,
+  display: 'grid',
+  placeItems: 'center',
+  background: `color-mix(in srgb, ${vars.color.bg} 72%, transparent)`,
+});
+
+export const viewerPanel = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px',
+  width: 'min(960px, calc(100% - 48px))',
+  maxHeight: 'calc(100% - 48px)',
+  padding: '16px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.card,
+  background: vars.color.panel,
+});
+
+export const viewerBar = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '8px',
+});
+
+export const viewerClose = style({
+  marginLeft: 'auto',
+});
+
+export const viewerFrame = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '8px',
+  minWidth: 0,
+  selectors: {
+    '&[data-fit="actual"]': { overflow: 'auto' },
+  },
+});
+
+export const viewerImg = style({
+  maxWidth: '100%',
+  height: 'auto',
+});
+
+export const viewerActual = style({
+  maxWidth: 'none',
+  width: 'auto',
+  height: 'auto',
+});
+
+export const viewerSide = style({
+  flex: '0 0 auto',
+});
+
+export const viewerFile = style({
+  fontFamily: vars.font.mono,
+});

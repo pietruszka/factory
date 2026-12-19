@@ -1,9 +1,11 @@
 import type { RunStatus } from '../../../src/event-log/schema';
 import { RUN_STATUSES } from '../../../src/event-log/schema';
+import type { ScreenshotShot } from '../../hooks/use-screenshots';
 import type { StepResponse } from '../../hooks/use-run-step';
 import { variant } from '../run-list/display';
 import { head, heading, table, tableWrap } from '../run-detail/run-detail.css';
 import { localClock, viewerZone } from './clock';
+import { ScreenshotStrip } from './screenshot-strip';
 import { outputLayout } from './output-layout';
 import { ReviewOutputs } from './review-outputs';
 import { acCell, accentValue, card, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingHead, pendingRow, pendingTitle, pendingWord, planCell, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sectionHead, sinceLine, skeleton, stack, statusPill, stoppedCard, stoppedTitle } from './step-detail.css';
@@ -284,7 +286,16 @@ function BuilderOutputs({ files }: { files: StepFiles }) {
   );
 }
 
-export function StepMain({ files, step, attempt, startedAt, runId }: { files: StepFiles; step: string; attempt: string; startedAt: string | null; runId: string }) {
+export function StepMain({ files, step, attempt, startedAt, runId, strip, onViewShots, onOpenShot }: {
+  files: StepFiles;
+  step: string;
+  attempt: string;
+  startedAt: string | null;
+  runId: string;
+  strip: { dir: string; shots: readonly ScreenshotShot[] } | null;
+  onViewShots: () => void;
+  onOpenShot: (file: string) => void;
+}) {
   const promptGap = files.gaps.find((gap) => gap === 'expired' || gap === 'missing');
   const noteLine = headerNote(step, files);
   return (
@@ -311,6 +322,15 @@ export function StepMain({ files, step, attempt, startedAt, runId }: { files: St
           {renderOutputs(files, step, startedAt, runId)}
         </div>
       </section>
+      {strip === null ? null : (
+        <ScreenshotStrip
+          dir={strip.dir}
+          attempt={attempt}
+          shots={strip.shots}
+          onViewAll={onViewShots}
+          onOpen={onOpenShot}
+        />
+      )}
       <section className={stack} id="plan-slice">
         <div className={sectionHead}>
           <h2 className={heading}>Plan slice</h2>
