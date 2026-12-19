@@ -1,4 +1,4 @@
-import { style } from '@vanilla-extract/css';
+import { keyframes, style } from '@vanilla-extract/css';
 
 import { vars } from '../../theme.css';
 
@@ -674,31 +674,60 @@ export const findingsWrap = style({
   overflow: 'auto',
 });
 
+const tabBase = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '8px',
+  height: '40px',
+  margin: 0,
+  padding: 0,
+  border: 'none',
+  borderBottom: '2px solid transparent',
+  background: 'none',
+  color: vars.color.muted,
+  fontSize: '14px',
+  cursor: 'pointer',
+} as const;
+
 export const tabs = style({
   display: 'flex',
-  gap: '8px',
+  alignItems: 'center',
+  gap: '22px',
+  borderBottom: `1px solid ${vars.color.border}`,
 });
 
-export const tab = style({
+export const tab = style(tabBase);
+
+export const tabOn = style({
+  ...tabBase,
+  color: vars.color.text,
+  // Sits on the row rule: 1px above it, 1px covering it.
+  marginBottom: '-1px',
+  borderBottom: `2px solid ${vars.color.accent}`,
+});
+
+const chipBase = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '30px',
   margin: 0,
-  padding: '6px 10px',
-  border: `1px solid ${vars.color.border}`,
+  padding: '0 10px',
   borderRadius: vars.radius.chip,
-  background: 'transparent',
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.panel,
   color: vars.color.text2,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
-});
+  cursor: 'pointer',
+} as const;
 
-export const tabOn = style({
-  margin: 0,
-  padding: '6px 10px',
-  border: `1px solid ${vars.color.accentBorder}`,
-  borderRadius: vars.radius.chip,
+export const convChip = style(chipBase);
+
+export const convChipOn = style({
+  ...chipBase,
   background: vars.color.accentSoft,
-  color: vars.color.accentText,
-  fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  borderColor: vars.color.accentBorder,
+  color: vars.color.text,
 });
 
 export const filterRow = style({
@@ -708,6 +737,30 @@ export const filterRow = style({
   alignItems: 'center',
 });
 
+export const convSecrets = style({
+  margin: '0 0 0 auto',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const expandLink = style({
+  margin: '0 0 0 auto',
+  padding: 0,
+  border: 'none',
+  background: 'none',
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  cursor: 'pointer',
+});
+
+export const convStack = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '14px',
+});
+
 export const convMeta = style({
   display: 'flex',
   flexWrap: 'wrap',
@@ -715,19 +768,445 @@ export const convMeta = style({
   alignItems: 'center',
 });
 
-export const rowBlock = style({
-  margin: '8px 0',
+export const streamLive = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '8px',
+  margin: 0,
+  color: vars.color.ok,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const streamDot = style({
+  width: '8px',
+  height: '8px',
+  borderRadius: '50%',
+  background: vars.color.ok,
+  flexShrink: 0,
+});
+
+export const convCount = style({
+  margin: 0,
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const pausedBadge = style({
+  margin: 0,
+  padding: '2px 8px',
+  borderRadius: vars.radius.badge,
+  background: vars.color.warnSoft,
+  color: vars.color.warn,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
+export const jumpPill = style({
+  margin: 0,
+  padding: '4px 12px',
+  border: 'none',
+  borderRadius: vars.radius.badge,
+  background: vars.color.accent,
+  color: vars.color.accentInk,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  cursor: 'pointer',
+});
+
+export const convCard = style({
+  backgroundColor: vars.color.panel,
+  backgroundImage: sheen,
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.card,
+  padding: '6px 16px 14px',
+});
+
+export const convTrack = style({
+  position: 'relative',
+  '::before': {
+    content: '""',
+    position: 'absolute',
+    left: '6px',
+    top: '18px',
+    bottom: '18px',
+    width: '1px',
+    background: vars.color.border,
+  },
+});
+
+export const convRow = style({
+  display: 'grid',
+  gridTemplateColumns: '14px minmax(0, 1fr) auto',
+  columnGap: '12px',
+  alignItems: 'start',
+  padding: '10px 0',
+  position: 'relative',
+});
+
+export const convDot = style({
+  width: '7px',
+  height: '7px',
+  marginTop: '6px',
+  borderRadius: '50%',
+  justifySelf: 'center',
+  position: 'relative',
+  zIndex: 1,
+  background: vars.color.accent,
+});
+
+export const dotOk = style({ background: vars.color.ok });
+export const dotWarn = style({ background: vars.color.warn });
+export const dotErr = style({ background: vars.color.err });
+export const dotMuted = style({ background: vars.color.muted });
+
+export const convTime = style({
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+  lineHeight: '20px',
+});
+
+export const roleLabel = style({
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
+  fontWeight: 500,
+  letterSpacing: '0.08em',
+});
+
+export const promptHead = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  gap: '8px 12px',
+});
+
+export const promptMeta = style({
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const overviewLink = style({
+  margin: '0 0 0 auto',
+  padding: 0,
+  border: 'none',
+  background: 'none',
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  cursor: 'pointer',
+});
+
+export const codeWell = style({
+  margin: '8px 0 0',
+  maxHeight: '160px',
+  overflow: 'auto',
+  padding: '8px 14px',
+  borderRadius: vars.radius.chip,
+  background: vars.color.bg,
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '13px',
+  fontSize: '12.5px',
+  lineHeight: '20px',
+  whiteSpace: 'pre-wrap',
+});
+
+export const systemDetail = style({
+  margin: '2px 0 0',
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  lineHeight: '20px',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+});
+
+export const agentText = style({
+  margin: '4px 0 0',
+  color: vars.color.text,
+  fontSize: '14px',
+  lineHeight: '22px',
+  whiteSpace: 'pre-wrap',
+});
+
+export const toolShell = style({
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: vars.color.panel2,
+});
+
+export const toolButton = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '8px',
+  width: '100%',
+  margin: 0,
+  padding: '8px 10px',
+  border: 'none',
+  background: 'transparent',
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  textAlign: 'left',
+  cursor: 'pointer',
+});
+
+export const toolMark = style({
+  color: vars.color.muted,
+  flexShrink: 0,
+});
+
+export const toolName = style({
+  color: vars.color.accentText,
+  flexShrink: 0,
+});
+
+export const toolArg = style({
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  color: vars.color.muted,
+});
+
+export const toolOk = style({
+  marginLeft: 'auto',
+  flexShrink: 0,
+  color: vars.color.ok,
+});
+
+export const toolRun = style({
+  marginLeft: 'auto',
+  flexShrink: 0,
+  color: vars.color.accentText,
+});
+
+export const toolWarn = style({
+  marginLeft: 'auto',
+  flexShrink: 0,
+  color: vars.color.warn,
+});
+
+const spin = keyframes({
+  to: { transform: 'rotate(360deg)' },
+});
+
+export const spinner = style({
+  width: '10px',
+  height: '10px',
+  marginTop: '4px',
+  borderRadius: '50%',
+  border: `1.5px solid ${vars.color.accentBorder}`,
+  borderTopColor: vars.color.accent,
+  flexShrink: 0,
+  alignSelf: 'center',
+  '@media': {
+    '(prefers-reduced-motion: no-preference)': {
+      animation: `${spin} 0.8s linear infinite`,
+    },
+  },
+});
+
+export const toolBody = style({
+  padding: '0 10px 10px',
+});
+
+const okEdge = `color-mix(in srgb, ${vars.color.ok} 40%, transparent)`;
+const errEdge = `color-mix(in srgb, ${vars.color.err} 40%, transparent)`;
+
+// Longhands only. A `border` shorthand is emitted after `borderLeft` and wipes the 3px bar.
+const resultBase = {
+  borderRadius: vars.radius.chip,
+  padding: '12px 14px',
+  background: vars.color.okSoft,
+  borderTop: `1px solid ${okEdge}`,
+  borderRight: `1px solid ${okEdge}`,
+  borderBottom: `1px solid ${okEdge}`,
+  borderLeft: `3px solid ${vars.color.ok}`,
+} as const;
+
+export const resultCard = style(resultBase);
+
+export const resultCardErr = style({
+  ...resultBase,
+  background: vars.color.errSoft,
+  borderTop: `1px solid ${errEdge}`,
+  borderRight: `1px solid ${errEdge}`,
+  borderBottom: `1px solid ${errEdge}`,
+  borderLeft: `3px solid ${vars.color.err}`,
+});
+
+export const resultTitle = style({
+  margin: 0,
+  color: vars.color.ok,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  fontWeight: 600,
+  letterSpacing: '0.04em',
+});
+
+export const resultTitleErr = style({
+  margin: 0,
+  color: vars.color.err,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  fontWeight: 600,
+  letterSpacing: '0.04em',
+});
+
+export const resultBody = style({
+  margin: '8px 0 0',
+  color: vars.color.text,
+  fontSize: '14px',
+  lineHeight: '22px',
+});
+
+export const foldRow = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '8px',
+  padding: '8px 10px',
+  border: `1px dashed ${vars.color.borderStrong}`,
+  borderRadius: vars.radius.chip,
+});
+
+export const foldButton = style({
+  margin: 0,
+  padding: 0,
+  border: 'none',
+  background: 'none',
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  cursor: 'pointer',
+});
+
+export const foldSummary = style({
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
+export const convEnd = style({
+  margin: '8px 0 0 26px',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
 });
 
 export const convBanner = style({
-  margin: '12px 0 0',
-  padding: '10px 12px',
-  border: `1px solid ${vars.color.warn}`,
+  margin: '8px 0 0 26px',
+  padding: '12px 14px',
   borderRadius: vars.radius.chip,
+  borderTop: `1px solid ${vars.color.warn}`,
+  borderRight: `1px solid ${vars.color.warn}`,
+  borderBottom: `1px solid ${vars.color.warn}`,
+  borderLeft: `3px solid ${vars.color.warn}`,
+  background: vars.color.warnSoft,
   color: vars.color.warn,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
+  selectors: {
+    '&[data-variant="err"]': {
+      borderTopColor: vars.color.err,
+      borderRightColor: vars.color.err,
+      borderBottomColor: vars.color.err,
+      borderLeftColor: vars.color.err,
+      background: vars.color.errSoft,
+      color: vars.color.err,
+    },
+  },
+});
+
+export const bannerTitle = style({
+  margin: 0,
+  fontWeight: 600,
+  letterSpacing: '0.04em',
+});
+
+export const bannerGrid = style({
+  display: 'grid',
+  gridTemplateColumns: '120px minmax(0, 1fr)',
+  gap: '6px 12px',
+  marginTop: '10px',
+});
+
+export const bannerKey = style({
+  color: vars.color.muted,
+  fontSize: '11px',
+  fontWeight: 500,
+  letterSpacing: '0.08em',
+});
+
+export const bannerNext = style({
+  color: vars.color.accentText,
+});
+
+export const emptyMark = style({
+  display: 'grid',
+  placeItems: 'center',
+  width: '48px',
+  height: '48px',
+  borderRadius: '12px',
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.panel,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '20px',
+});
+
+export const emptyPanel = style({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: '8px',
+  padding: '28px 24px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.card,
+  background: vars.color.panel,
+  textAlign: 'center',
+});
+
+export const emptyTitle = style({
+  margin: 0,
+  color: vars.color.text,
+  fontSize: '16px',
+  fontWeight: 600,
+});
+
+export const emptyWhy = style({
+  margin: 0,
+  color: vars.color.text2,
+  fontSize: '14px',
+  lineHeight: '22px',
+});
+
+export const emptyPrompt = style({
+  margin: 0,
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+export const emptyLink = style({
+  margin: 0,
+  padding: 0,
+  border: 'none',
+  background: 'none',
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  cursor: 'pointer',
+});
+
+export const errorLine = style({
+  margin: 0,
+  color: vars.color.err,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  whiteSpace: 'pre-wrap',
 });
