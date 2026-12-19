@@ -1,4 +1,4 @@
-import { createVar, keyframes, style } from '@vanilla-extract/css';
+import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
 
 import { vars } from '../../theme.css';
 
@@ -1715,4 +1715,167 @@ export const viewerHint = style({
   color: vars.color.muted,
   fontFamily: vars.font.mono,
   fontSize: '12px',
+});
+
+export const planHead = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  gap: '12px',
+  margin: '14px 16px 0',
+});
+
+export const planMeta = style({
+  margin: 0,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+  textAlign: 'right',
+});
+
+export const planToggle = style({
+  display: 'flex',
+  justifyContent: 'flex-end',
+  gap: '4px',
+  margin: '8px 16px 0',
+});
+
+export const planToggleButton = style({
+  margin: 0,
+  padding: '4px 10px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: 'transparent',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+  cursor: 'pointer',
+  selectors: {
+    '&[aria-pressed="true"]': {
+      background: vars.color.panel,
+      color: vars.color.text,
+    },
+  },
+});
+
+export const planYaml = style({
+  margin: '8px 16px 0',
+  padding: '14px 16px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  whiteSpace: 'pre-wrap',
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  lineHeight: '20px',
+});
+
+export const planYamlLabel = style({
+  margin: '8px 16px 0',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
+  letterSpacing: '0.08em',
+});
+
+export const planProse = style({
+  margin: '8px 16px 0',
+  color: vars.color.text2,
+  fontSize: '14px',
+  lineHeight: '22px',
+});
+
+globalStyle(`${planProse} :is(h1, h2, h3)`, {
+  margin: '12px 0 4px',
+  color: vars.color.text,
+  fontSize: '16px',
+  lineHeight: '22px',
+});
+
+globalStyle(`${planProse} :is(p, ul, ol, blockquote)`, { margin: '8px 0' });
+
+globalStyle(`${planProse} code`, {
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+});
+
+globalStyle(`${planProse} pre`, {
+  margin: '8px 0',
+  padding: '10px 12px',
+  whiteSpace: 'pre-wrap',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  fontFamily: vars.font.mono,
+});
+
+globalStyle(`${planProse} table`, {
+  borderCollapse: 'collapse',
+  width: '100%',
+});
+
+globalStyle(`${planProse} :is(th, td)`, {
+  border: `1px solid ${vars.color.border}`,
+  padding: '4px 8px',
+  textAlign: 'left',
+});
+
+globalStyle(`${planProse} a`, { color: vars.color.accentText });
+
+export const planClip = style({
+  position: 'relative',
+  selectors: {
+    '&[data-collapsed="true"]': {
+      maxHeight: '320px',
+      overflow: 'hidden',
+    },
+  },
+});
+
+export const planFade = style({
+  position: 'absolute',
+  right: 0,
+  bottom: 0,
+  left: 0,
+  height: '48px',
+  background: `linear-gradient(transparent, ${vars.color.panel})`,
+  pointerEvents: 'none',
+});
+
+export const planExpand = style({
+  display: 'block',
+  width: '100%',
+  margin: '8px 0 0',
+  padding: '10px 16px',
+  border: 'none',
+  background: 'transparent',
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  cursor: 'pointer',
+});
+
+export const planMismatch = style({
+  margin: '14px 16px 0',
+  padding: '12px 14px',
+  borderRadius: vars.radius.chip,
+  borderTop: `1px solid ${vars.color.warn}`,
+  borderRight: `1px solid ${vars.color.warn}`,
+  borderBottom: `1px solid ${vars.color.warn}`,
+  borderLeft: `3px solid ${vars.color.warn}`,
+  background: vars.color.warnSoft,
+  color: vars.color.warn,
+  fontFamily: vars.font.mono,
+  fontSize: '12.5px',
+  lineHeight: '18px',
+});
+
+export const planMismatchTitle = style({
+  fontWeight: 600,
+  letterSpacing: '0.04em',
+});
+
+export const planEmpty = style({
+  margin: '14px 16px',
+  borderStyle: 'dashed',
+  borderColor: vars.color.borderStrong,
 });

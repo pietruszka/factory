@@ -7,6 +7,7 @@ import { head, heading, table, tableWrap } from '../run-detail/run-detail.css';
 import { localClock, viewerZone } from './clock';
 import { ScreenshotStrip } from './screenshot-strip';
 import { outputLayout } from './output-layout';
+import { PlanViewer } from './plan-viewer';
 import { ReviewOutputs } from './review-outputs';
 import { acCell, accentValue, card, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingHead, pendingRow, pendingTitle, pendingWord, planCell, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sectionHead, sinceLine, skeleton, stack, statusPill, stoppedCard, stoppedTitle } from './step-detail.css';
 
@@ -300,7 +301,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
   const noteLine = headerNote(step, files);
   return (
     <div className={stack}>
-      <section className={stack}>
+      <section className={stack} id="request">
         <div className={sectionHead}>
           <h2 className={heading}>Request and prompt</h2>
           <p className={note}>{promptFile(step, attempt)}</p>
@@ -320,6 +321,9 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
         </div>
         <div className={files.outputs.state === 'stopped' ? stoppedCard : `${card} ${outputsPad}`}>
           {renderOutputs(files, step, startedAt, runId)}
+          {step === 'plan' ? (
+            <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(step, attempt)} />
+          ) : null}
         </div>
       </section>
       {strip === null ? null : (
