@@ -20,7 +20,7 @@ Relative imports in `ui/` and `test/inspect/**/*.tsx` omit the extension. `src/`
 
 ## Composition
 
-The route mounts one screen, `ui/views/<name>/<name>.tsx`. A block a person can name (the run list tiles, the filters, one card) is a file beside it. The screen passes data and callbacks in. A piece does not call `fetch` or React Query. Leave a one-element block in the screen. Do not add `ui/components` until a second screen needs the same piece. Styles stay in `<name>.css.ts` until then.
+The route mounts one screen, `ui/views/<name>/<name>.tsx`. A block a person can name (the run list tiles, the filters, one card) is a file beside it. The screen passes data and callbacks in. A piece does not call `fetch` or React Query. Leave a one-element block in the screen. Do not add `ui/components` until a second screen needs the same piece. Styles stay in `<name>.css.ts` until then. The run page and the step page share `ui/components/tab-bar.tsx`. One accent line slides under the active tab. A new tab row uses that bar.
 
 ## Test ids
 

@@ -99,55 +99,6 @@ export const draft = style({
   color: vars.color.muted,
 });
 
-export const tabs = style({
-  display: 'flex',
-  alignItems: 'center',
-  gap: '22px',
-  position: 'relative',
-  borderBottom: `1px solid ${vars.color.border}`,
-});
-
-export const tabButton = style({
-  margin: 0,
-  padding: 0,
-  border: 'none',
-  background: 'none',
-  font: 'inherit',
-  cursor: 'pointer',
-  textDecoration: 'none',
-});
-
-export const tab = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: '8px',
-  height: '40px',
-  color: vars.color.muted,
-  fontSize: '14px',
-});
-
-export const tabOn = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  height: '40px',
-  color: vars.color.text,
-  fontSize: '14px',
-});
-
-export const tabMark = style({
-  position: 'absolute',
-  left: 0,
-  bottom: 0,
-  height: '2px',
-  background: vars.color.accent,
-  pointerEvents: 'none',
-  '@media': {
-    '(prefers-reduced-motion: no-preference)': {
-      transition: 'transform 220ms ease-out, width 220ms ease-out',
-    },
-  },
-});
-
 export const tiles = style({
   display: 'grid',
   gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',

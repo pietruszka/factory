@@ -1,42 +1,16 @@
-# Two inspector tab bars
+# Shared tab bar
 
-Checked 2026-12-19 on `FAC-210-align-step-conversation`. There is no shared tabs component and no tabs library (`package.json` has no `@radix-ui` or `react-tabs`). Each screen draws its own bar.
+Checked 2026-12-19. The run page and the step page both use `ui/components/tab-bar.tsx`.
 
-## Run page: one sliding mark
+`TabBar` measures the active control and paints one `tabMark`. Links are matched with `[aria-current="page"]`. Buttons are matched with `[aria-pressed="true"]`. The mark moves with `translateX` and `width`, over `220ms ease-out` unless `prefers-reduced-motion` is set (`ui/components/tab-bar.css.ts`). `active` is the dependency that remeasures when the selection changes without a resize. A `ResizeObserver` on the row and on each link and button covers a label that changes width, including the conversation count.
 
-`Tabs` in `ui/views/run-detail/header.tsx` (lines 22–56) renders three `NavLink`s: Timeline, Gates & verifiers, Event log. The active link is whichever route matches (`aria-current="page"`).
-
-The accent line is not on the link. A `useLayoutEffect` measures the active link (`offsetLeft`, `offsetWidth`) and a `ResizeObserver` remeasures the row and each link. A single `span.tabMark` is then placed with `translateX` and `width`.
-
-`tabMark` in `ui/views/run-detail/run-detail.css.ts` (lines 137–149) is a 2px accent bar. It transitions `transform` and `width` over `220ms ease-out` only inside `@media (prefers-reduced-motion: no-preference)`. `tabOn` (lines 129–135) only changes the label colour.
-
-That mark replaced a per-tab `box-shadow: inset 0 -2px 0` in `778cbb4` (`feat(FAC-181): slide the run detail tab underline`, 2026-12-13). `test/inspect/run-tabs.test.tsx` checks the route and `aria-current`. It does not check the mark or the transition.
-
-## Step page: a border on the active button
-
-`StepDetail` in `ui/views/step-detail/step-detail.tsx` (lines 74–81) renders two `<button>`s, Overview and Conversation. The choice is `?tab=conversation`; any other value is Overview. The pressed button gets `aria-pressed` and the `tabOn` class.
-
-`tabOn` in `ui/views/step-detail/step-detail.css.ts` (lines 701–707) draws the accent itself: `borderBottom: 2px solid accent` and `marginBottom: -1px` so the border sits on the row rule. There is no `tabMark`, no measurement, and no `transition`. Switching tabs swaps the border from one button to the other.
-
-The FAC-210 restyle matches the run bar's row: height 40px, gap 22px, 14px type, and a 1px bottom rule (`tabs`, lines 692–697). The underline technique is the pre-FAC-181 one (a line painted on the active control), not the sliding mark.
-
-FAC-205 (`e53954b`) introduced these buttons as chips (`padding: 6px 10px`, accent border, gap 8px). FAC-181 had already shipped, and the step bar did not exist yet, so the slide was never applied here. The current restyle copies the run bar's row and leaves the chip-era "style the active control" approach.
-
-The step bar also has two pieces the run bar does not: the event count (`tabCount`) and the log path (`tabMeta`, `marginLeft: auto`). Those are not tabs.
-
-## What this is not
-
-Filter chips are a third control and they do not underline anything. Conversation filters (`step-detail/conversation.tsx`), event-log role chips (`run-detail.css.ts` `logChip`), and run-list filters all use `aria-pressed` plus an accent fill. They are not the pair above.
-
-Frame `12-step-detail-conversation.png` (`design/inspector/README.md`) draws a static Overview · Conversation row. A PNG cannot show the 220ms slide. The slide is a run-page code decision (FAC-181), not a step-mockup rule.
+The run page (`ui/views/run-detail/header.tsx`) passes the pathname and three `NavLink`s. The step page (`ui/views/step-detail/step-detail.tsx`) passes the tab name, two buttons, and the log path as `trailing`. The event count stays inside the Conversation button (`tabCount` in `step-detail.css.ts`). The log path stays `tabMeta` on that screen.
 
 ```mermaid
 flowchart LR
-  route["NavLink route"] --> measure["measure active link"]
-  measure --> mark["tabMark translateX + width"]
-  mark --> slide["220ms unless reduced motion"]
-  query["?tab= button"] --> swap["tabOn border-bottom"]
-  swap --> still["no transition"]
+  run["header NavLinks"] --> bar["TabBar"]
+  step["step-detail buttons"] --> bar
+  bar --> mark["tabMark 220ms"]
 ```
 
-The run bar moves one shared underline. The step bar restyles the active button, so the accent line appears and disappears instead of sliding.
+Filter chips are separate. They use a pressed fill and do not use this bar.

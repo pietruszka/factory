@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
+import { TabBar, tabClass } from '../../components/tab-bar';
 import { useConversation } from '../../hooks/use-conversation';
 import { useRunDetail, type DetailRun } from '../../hooks/use-run-detail';
 import { useRunStep } from '../../hooks/use-run-step';
 import { ConversationView, conversationEventCount } from './conversation';
 import { nextScroll, type ScrollState } from './conversation-scroll';
-import { layout, main, page, tab, tabCount, tabMeta, tabOn, tabs } from './step-detail.css';
+import { layout, main, page, tabCount, tabMeta } from './step-detail.css';
 import { StepCrumb, StepHeader } from './step-header';
 import { StepMain } from './step-main';
 import { StepRail } from './step-rail';
@@ -71,14 +72,13 @@ export function StepDetail() {
       <div className={layout}>
         <div className={main}>
           <StepHeader run={run} row={row} step={named} attempt={resolved} />
-          <div className={tabs}>
-            <button type="button" className={tabName === 'overview' ? tabOn : tab} aria-pressed={tabName === 'overview'} data-testid="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</button>
-            <button type="button" className={tabName === 'conversation' ? tabOn : tab} aria-pressed={tabName === 'conversation'} data-testid="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
+          <TabBar active={tabName} trailing={tabNote === null ? null : <span className={tabMeta}>{tabNote}</span>}>
+            <button type="button" className={tabClass(tabName === 'overview')} aria-pressed={tabName === 'overview'} data-testid="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</button>
+            <button type="button" className={tabClass(tabName === 'conversation')} aria-pressed={tabName === 'conversation'} data-testid="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
               Conversation
               {eventCount === null ? null : <span className={tabCount} data-testid="step-detail.tabs.conversation.count">{eventCount}</span>}
             </button>
-            {tabNote === null ? null : <span className={tabMeta}>{tabNote}</span>}
-          </div>
+          </TabBar>
           {tabName === 'overview' ? (
             <StepMain files={files} step={named} attempt={resolved} startedAt={row.started_at} runId={runId} />
           ) : (

@@ -674,38 +674,6 @@ export const findingsWrap = style({
   overflow: 'auto',
 });
 
-const tabBase = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: '8px',
-  height: '40px',
-  margin: 0,
-  padding: 0,
-  border: 'none',
-  borderBottom: '2px solid transparent',
-  background: 'none',
-  color: vars.color.muted,
-  fontSize: '14px',
-  cursor: 'pointer',
-} as const;
-
-export const tabs = style({
-  display: 'flex',
-  alignItems: 'center',
-  gap: '22px',
-  borderBottom: `1px solid ${vars.color.border}`,
-});
-
-export const tab = style(tabBase);
-
-export const tabOn = style({
-  ...tabBase,
-  color: vars.color.text,
-  // Sits on the row rule: 1px above it, 1px covering it.
-  marginBottom: '-1px',
-  borderBottom: `2px solid ${vars.color.accent}`,
-});
-
 export const tabCount = style({
   display: 'inline-flex',
   alignItems: 'center',
