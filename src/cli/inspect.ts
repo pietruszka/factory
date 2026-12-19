@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
@@ -343,7 +343,8 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         res.setHeader('Content-Type', 'image/png');
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'no-store');
-        res.sendFile(found, (error) => {
+        // `send` treats every segment of an absolute path as a dotfile check. A home under `.factory` would 404.
+        res.sendFile(basename(found), { root: dirname(found) }, (error) => {
           if (error !== undefined && !res.headersSent) notFound(res);
         });
       });

@@ -364,4 +364,34 @@ describe('screenshot inspector routes', () => {
     expect(missing.body).toEqual({ schema_version: 1, screenshots: null });
     expect(missingImage.status).toBe(404);
   });
+
+  test('a png under a dot-prefixed factory home is served, and a dotfile name stays 400', async () => {
+    const base = eventLogSandbox();
+    const dotHome = join(base.tmp, '.factory');
+    const sb: EventLogSandbox = {
+      tmp: base.tmp,
+      home: dotHome,
+      dbPath: join(dotHome, 'factory.db'),
+      env: { HOME: base.tmp, FACTORY_HOME: dotHome },
+    };
+    pointEnvAt(sb);
+    const { deps, log } = openLog(sb);
+    addRun(log);
+    log.upsertStep({ run_id: 'run_0001', step: 'build', attempt: 1, status: 'done', started_at: START, ended_at: START });
+    const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
+    const dir = join(folder, 'evidence', 'screenshots', 'build');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '01.png'), PNG);
+    writeFileSync(join(dir, 'index.ndjson'), line('01', START));
+    const port = await start(deps);
+
+    const got = await httpCall(port, 'GET', '/api/runs/run_0001/steps/build/1/screenshots/01.png');
+    expect(got.status).toBe(200);
+    expect(got.headers['content-type']).toBe('image/png');
+    expect(got.body).toEqual(PNG);
+
+    const hidden = await httpCall(port, 'GET', '/api/runs/run_0001/steps/build/1/screenshots/.01.png');
+    expect(hidden.status).toBe(400);
+    expect(hidden.body.toString('utf8')).toBe('Bad request');
+  });
 });
