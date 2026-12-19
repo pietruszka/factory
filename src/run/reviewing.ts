@@ -8,7 +8,7 @@ import type { Budget } from '../cost/budget.js';
 import type { CheckRowInput } from '../event-log/schema.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, internal } from '../platform/errors.js';
-import { isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.js';
+import { isJsonRecord, isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.js';
 import { acCheckText, type AcCheck, type PlanCriterion } from '../plan/contract.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { checkReview, parseReviewVerdict, type ReviewCheck, type ReviewVerdict } from '../review/verdict.js';
@@ -146,31 +146,64 @@ function detailOf(verdict: ReviewVerdict, check: ReviewCheck): string {
   return check.problems[0] ?? 'changes requested';
 }
 
-/** The reply as a JSON value: the adapter's parsed value, else the raw text. Undefined when it is not JSON. */
-function replyValue(result: StepResult): JsonValue | undefined {
+function parseJson(text: string): JsonValue | undefined {
   try {
-    const value: unknown = result.parsed === undefined ? JSON.parse(result.rawText) : result.parsed;
+    const value: unknown = JSON.parse(text);
     return isJsonValue(value) ? value : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** A finished review step: the same result, or `malformed` when the reply is not a verdict. A verdict is stored. */
-function judgeReply(result: StepResult, stored: ReviewVerdict[]): StepResult {
-  if (result.exitReason !== 'ok') return result;
+/** The object that ends at the last `}`. The first `{` whose slice parses wins, so nested criteria stay inside it. */
+function widestObject(text: string): JsonValue | undefined {
+  // shortcut: the verdict is the object that ends at the last `}` in rawText, not the last assistant event. Upgrade when a reply has a `}` after the verdict.
+  const end = text.lastIndexOf('}');
+  if (end < 0) return undefined;
+  for (let start = text.indexOf('{'); start >= 0 && start < end; start = text.indexOf('{', start + 1)) {
+    const value = parseJson(text.slice(start, end + 1));
+    if (value !== undefined && isJsonRecord(value)) return value;
+  }
+  return undefined;
+}
+
+/** The reply as a JSON value: the adapter's parsed value, else the raw text, including a trailing object. Undefined when it is not JSON. */
+function replyValue(result: StepResult): JsonValue | undefined {
+  if (result.parsed !== undefined) return isJsonValue(result.parsed) ? result.parsed : undefined;
+  const direct = parseJson(result.rawText.trim());
+  if (direct !== undefined) return direct;
+  return widestObject(result.rawText);
+}
+
+interface ReviewDecision {
+  result: StepResult;
+  verdict?: ReviewVerdict;
+}
+
+/** One parse of a finished review reply. `verdict` is set only when the result stays `ok`. */
+function reviewDecision(result: StepResult): ReviewDecision {
+  if (result.exitReason !== 'ok') return { result };
   const value = replyValue(result);
   if (value === undefined) {
-    const notJson: StepResult = { ...result, exitReason: 'malformed', parseError: 'the review reply was not valid JSON' };
-    return notJson;
+    return { result: { ...result, exitReason: 'malformed', parseError: 'the review reply was not valid JSON' } };
   }
   const parsed = parseReviewVerdict(value);
   if (!parsed.ok) {
-    const notVerdict: StepResult = { ...result, exitReason: 'malformed', parseError: parsed.parseError };
-    return notVerdict;
+    return { result: { ...result, exitReason: 'malformed', parseError: parsed.parseError } };
   }
-  stored.push(parsed.verdict);
-  return result;
+  return { result, verdict: parsed.verdict };
+}
+
+/** The result `judgeReply` would store, without pushing the verdict. */
+export function judgeReviewReply(result: StepResult): StepResult {
+  return reviewDecision(result).result;
+}
+
+/** A finished review step: the same result, or `malformed` when the reply is not a verdict. A verdict is stored. */
+function judgeReply(result: StepResult, stored: ReviewVerdict[]): StepResult {
+  const judged = reviewDecision(result);
+  if (judged.verdict !== undefined) stored.push(judged.verdict);
+  return judged.result;
 }
 
 /** The runtime, except that a reply to `review-1` to `review-3` is read as a verdict before the step runner sees it. */

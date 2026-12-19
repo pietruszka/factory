@@ -13,7 +13,7 @@ The reviewer runs in phase `reviewing`, on `models.reviewer`, as step `review-1`
 
 The prompt names the approved plan, `evidence/diff.patch`, and each acceptance criterion with its check. The reply is JSON: a verdict (`approve` or `changes_requested`), one status (`met` or `unmet`) per criterion, and findings. A finding has a severity (`blocking` or `minor`), a file, a line and a text.
 
-Output that is not JSON, or JSON that is not a verdict, is malformed. The step is retried once; a second failure stops the run `needs_human` as `review_stopped`.
+A reply that is one JSON verdict, a verdict after leading prose, or a verdict inside one `` ```json `` fence, is a verdict. A reply with no JSON object, or JSON that is not a verdict, is malformed. The step is retried once; a second failure stops the run `needs_human` as `review_stopped`.
 
 ## The consistency check
 
