@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 
@@ -123,8 +123,10 @@ export function openScreenshots(options: OpenScreenshotsOptions): ScreenshotTap 
   let next = 1;
   let pending = '';
   let closed = false;
-  // Per stdout line, so a later capture of the same pixels is still kept.
-  let lineHashes = new Set<string>();
+  // Same bytes in one attempt are one file. A later attempt opens a new tap.
+  const seenHashes = new Set<string>();
+  // shortcut: seen key is path plus size and mtimeMs, so a rewrite that keeps both is skipped; upgrade when a live inbox rewrite is dropped.
+  const seenInbox = new Map<string, string>();
 
   const save = (bytes: Buffer): void => {
     // shortcut: pad width 2, so 100.png is the hundredth file, upgrade when a listing must stay fixed-width past 99.
@@ -157,9 +159,9 @@ export function openScreenshots(options: OpenScreenshotsOptions): ScreenshotTap 
 
   const keep = (bytes: Buffer): void => {
     const hash = createHash('sha256').update(bytes).digest('hex');
-    if (lineHashes.has(hash)) return;
+    if (seenHashes.has(hash)) return;
     save(bytes);
-    lineHashes.add(hash);
+    seenHashes.add(hash);
   };
 
   const insideInbox = (file: string): boolean => {
@@ -187,6 +189,15 @@ export function openScreenshots(options: OpenScreenshotsOptions): ScreenshotTap 
       if (!name.endsWith('.png')) continue;
       const path = join(inbox, name);
       if (!insideInbox(path)) continue;
+      let stat: ReturnType<typeof statSync>;
+      try {
+        stat = statSync(path);
+      } catch {
+        continue;
+      }
+      if (!stat.isFile()) continue;
+      const stamp = `${stat.size}:${stat.mtimeMs}`;
+      if (seenInbox.get(path) === stamp) continue;
       let bytes: Buffer;
       try {
         bytes = readFileSync(path);
@@ -200,17 +211,13 @@ export function openScreenshots(options: OpenScreenshotsOptions): ScreenshotTap 
         // A full disk or a bad rename must not fail the step.
         continue;
       }
-      try {
-        unlinkSync(path);
-      } catch {
-        // The inbox file was already gone.
-      }
+      // Inbox files stay until onClose removes the directory, so a builder ls still sees the PNG.
+      seenInbox.set(path, stamp);
     }
   };
 
   const takeLine = (line: string): void => {
     if (line === '') return;
-    lineHashes = new Set<string>();
     for (const png of pngsInLine(line)) {
       try {
         keep(png);

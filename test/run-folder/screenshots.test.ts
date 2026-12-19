@@ -129,7 +129,7 @@ async function openChild(state: RunStateFixture, spawner: OpenFakeSpawner) {
 }
 
 describe('build step screenshots', () => {
-  test('a build step saves three full pngs and does not overwrite them', async () => {
+  test('a build step saves each distinct png once', async () => {
     const state = prepared();
     const stdout = [mcpLine([wrapped(PNG_A)]), mcpLine([wrapped(PNG_B)]), mcpLine([wrapped(PNG_A)]), RESULT].join('\n') + '\n';
     const spawner = createFakeSpawner({ reply: () => ({ stdout }) });
@@ -138,17 +138,15 @@ describe('build step screenshots', () => {
     await started.pending;
 
     const dir = shotDir(state, 'build');
-    expect(readdirSync(dir).sort()).toEqual(['01.png', '02.png', '03.png', 'index.ndjson']);
+    expect(readdirSync(dir).sort()).toEqual(['01.png', '02.png', 'index.ndjson']);
     expect(readFileSync(join(dir, '01.png'))).toEqual(png(PNG_A));
     expect(readFileSync(join(dir, '02.png'))).toEqual(png(PNG_B));
-    expect(readFileSync(join(dir, '03.png'))).toEqual(png(PNG_A));
     expect(mode(dir)).toBe(0o700);
-    for (const name of ['01.png', '02.png', '03.png', 'index.ndjson']) expect(mode(join(dir, name))).toBe(0o600);
+    for (const name of ['01.png', '02.png', 'index.ndjson']) expect(mode(join(dir, name))).toBe(0o600);
     const index = readFileSync(join(dir, 'index.ndjson'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as unknown);
     expect(index).toEqual([
       { n: '01', file: '01.png', bytes: 68, at: AT },
       { n: '02', file: '02.png', bytes: 70, at: AT },
-      { n: '03', file: '03.png', bytes: 68, at: AT },
     ]);
     expect(readFileSync(join(state.runFolder, 'conversations', 'build.ndjson'), 'utf8')).toContain('PROBE_OK');
     expect(state.status()).toBe('building');
@@ -428,5 +426,57 @@ describe('build step screenshots', () => {
       { status: 'ok', payload_json: '{"changes":[],"restored":[]}' },
     ]);
     expect(listTree(state.worktree, true).filter((name) => name.endsWith('.png'))).toEqual([]);
+  });
+
+  test('an inbox png stays until close and is stored once per step', async () => {
+    const state = prepared();
+    const spawner = createFakeSpawner({ open: true });
+    const started = startBuild(state, cursorRuntime(state, spawner));
+    const child = await openChild(state, spawner);
+    const request = spawner.requests[0];
+    if (request === undefined) throw new Error('request missing');
+    const inbox = writeInbox(request, 'view.png', png(PNG_A));
+    const dir = shotDir(state, 'build');
+    const index = (): unknown[] =>
+      readFileSync(join(dir, 'index.ndjson'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as unknown);
+
+    child.push('stdout', `${strippedLine()}\n`);
+    expect(readFileSync(join(dir, '01.png'))).toEqual(png(PNG_A));
+    expect(index()).toEqual([{ n: '01', file: '01.png', bytes: png(PNG_A).length, at: AT }]);
+    expect(readFileSync(join(inbox, 'view.png'))).toEqual(png(PNG_A));
+
+    child.push('stdout', `${strippedLine()}\n`);
+    expect(readdirSync(dir).sort()).toEqual(['01.png', 'index.ndjson']);
+    expect(readFileSync(join(inbox, 'view.png'))).toEqual(png(PNG_A));
+
+    writeInbox(request, 'again.png', png(PNG_A));
+    child.push('stdout', `${strippedLine()}\n`);
+    expect(readdirSync(dir).sort()).toEqual(['01.png', 'index.ndjson']);
+
+    child.push('stdout', `${mcpLine([wrapped(PNG_A)])}\n`);
+    expect(readdirSync(dir).sort()).toEqual(['01.png', 'index.ndjson']);
+
+    writeInbox(request, 'view.png', png(PNG_B));
+    child.push('stdout', `${strippedLine()}\n`);
+    expect(readFileSync(join(dir, '01.png'))).toEqual(png(PNG_A));
+    expect(readFileSync(join(dir, '02.png'))).toEqual(png(PNG_B));
+    expect(index()).toEqual([
+      { n: '01', file: '01.png', bytes: png(PNG_A).length, at: AT },
+      { n: '02', file: '02.png', bytes: png(PNG_B).length, at: AT },
+    ]);
+    expect(readFileSync(join(inbox, 'view.png'))).toEqual(png(PNG_B));
+
+    child.push('stdout', `${RESULT}\n`);
+    child.finish({ code: 0 });
+    await started.pending;
+
+    expect(existsSync(inbox)).toBe(false);
+    expect(started.results[0]?.exitReason).toBe('ok');
+    const prompt = readFileSync(join(state.runFolder, 'prompts', 'build.md'), 'utf8');
+    expect(prompt).toContain(inbox);
+    expect(prompt).toContain('FACTORY_SCREENSHOTS_DIR');
   });
 });
