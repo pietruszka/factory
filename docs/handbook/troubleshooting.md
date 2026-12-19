@@ -22,7 +22,7 @@ The diagram is the choice after a stop. `passed` is not a new run. The other thr
 | Status | What you do |
 | --- | --- |
 | `needs_human` | Read `report.md`. Resume when a check failed and you want the same run to continue. Revise when the plan is what must change. |
-| `budget` | `factory resume <ticket> --cap '+$2'` |
+| `budget` | Read `report.md` for this run, then `factory resume <ticket> --cap '+$2'`. |
 | `timeout` | `factory resume <ticket> --minutes +15`. Without `--minutes` the command is refused. |
 | `cost_missing` | Fix the model CLI's usage report or the `rate_table` entry, then resume. |
 | `config_drift` | Fix the named key, or restore the lockfile or script. If the run is still `awaiting_approval`, run `factory run <ticket>` again. If the status is `config_drift`, abandon it, then `factory plan <ticket>`. |

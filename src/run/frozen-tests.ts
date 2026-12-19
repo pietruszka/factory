@@ -115,7 +115,17 @@ function readRecord(path: string, ticket: string): readonly string[] {
   return result.data.files.map((file) => file.path);
 }
 
-/** Runs `write_tests` when the plan has a `test` check, then writes `frozen-tests.json` once. */
+/** True when this run already saved `frozen-tests.json`. A file left by an earlier run does not count. */
+function thisRunFroze(run: Run): boolean {
+  return (
+    run.context.reader.query(
+      `SELECT 1 AS ok FROM events WHERE run_id = ? AND type = 'frozen_tests' LIMIT 1`,
+      run.runId,
+    ).length > 0
+  );
+}
+
+/** Runs `write_tests` when the plan has a `test` check, then writes `frozen-tests.json` once for this run. */
 export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Promise<FrozenTestsResult> {
   const groups = groupTests(input.acChecks);
   if (groups.length === 0) return { paths: [], skipped: [] };
@@ -160,7 +170,7 @@ export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Prom
   const opened = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket });
   opened.require();
   const path = opened.frozenTests.path;
-  if (existsSync(path)) return { paths: readRecord(path, run.ticket), skipped: outcome.skipped };
+  if (existsSync(path) && thisRunFroze(run)) return { paths: readRecord(path, run.ticket), skipped: outcome.skipped };
   const labels = missingLabels(groups, input.cwd);
   if (labels.length > 0) stopMissing(run, labels);
 
