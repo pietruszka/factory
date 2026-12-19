@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { purposeOf } from '../run-detail/steps';
@@ -39,12 +39,22 @@ export function StepCrumb({ run, step }: { run: DetailRun; step: string }) {
   );
 }
 
+function attemptSearch(step: string, params: URLSearchParams): string {
+  const tab = params.get('tab');
+  const search = new URLSearchParams();
+  if (tab === 'conversation' || (tab === 'screenshots' && step === 'build')) search.set('tab', tab);
+  const query = search.toString();
+  return query === '' ? '' : `?${query}`;
+}
+
 export function StepHeader({ run, row, step, attempt: current }: {
   run: DetailRun;
   row: StepRow;
   step: string;
   attempt: string;
 }) {
+  const [params] = useSearchParams();
+  const search = attemptSearch(step, params);
   const ticket = run.ticket ?? DASH;
   const purpose = purposeOf(step, row.purpose);
   const siblings = run.steps
@@ -87,7 +97,7 @@ export function StepHeader({ run, row, step, attempt: current }: {
           const here = String(item.attempt) === current;
           const href = run.run_id === null || item.attempt === null
             ? null
-            : `/runs/${run.run_id}/steps/${step}/${item.attempt}`;
+            : `/runs/${run.run_id}/steps/${step}/${item.attempt}${search}`;
           if (href === null || here) {
             return <span key={label} className={attempt} aria-current="page">{label}</span>;
           }

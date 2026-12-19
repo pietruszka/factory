@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 
 import type { Deps } from '../platform/deps.js';
 import { isJsonRecord, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
+import { isWithinOrSamePath } from '../platform/path-helpers.js';
 import { DIR_MODE, FILE_MODE } from './files.js';
 import { openRunFolder } from './folder.js';
-import { assertSlug } from './path.js';
+import { assertSlug, isSlug, runFolderPath } from './path.js';
 
 export interface OpenScreenshotsOptions {
   env: NodeJS.ProcessEnv;
@@ -255,4 +256,44 @@ export function openScreenshots(options: OpenScreenshotsOptions): ScreenshotTap 
       }
     },
   };
+}
+
+export interface ScreenshotLocation {
+  /** Absolute directory that passed the containment check, or the lexical legacy path when neither directory exists. */
+  readonly dir: string;
+  /** Posix path relative to the run folder. Never an absolute path. */
+  readonly relative: string;
+}
+
+function containedDir(base: string, relative: string): string | undefined {
+  const absolute = join(base, ...relative.split('/'));
+  if (!existsSync(absolute)) return undefined;
+  try {
+    const root = realpathSync(base);
+    const dir = realpathSync(absolute);
+    if (dir === root || !isWithinOrSamePath(root, dir)) return undefined;
+    return dir;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The attempt's screenshot directory. Prefers `runs/<runId>/evidence/screenshots/<stem>` when that directory
+ * exists and stays inside the run folder, otherwise the flat `evidence/screenshots/<stem>`. Creates nothing.
+ */
+export function screenshotDir(
+  env: NodeJS.ProcessEnv,
+  ids: { repo: string; ticket: string; runId: string; stem: string },
+): ScreenshotLocation | undefined {
+  const { repo, ticket, runId, stem } = ids;
+  if (!isSlug(repo) || !isSlug(ticket) || !isSlug(runId) || !isSlug(stem)) return undefined;
+  const base = runFolderPath(env, repo, ticket);
+  const perRun = `runs/${runId}/evidence/screenshots/${stem}`;
+  const legacy = `evidence/screenshots/${stem}`;
+  const preferred = containedDir(base, perRun);
+  if (preferred !== undefined) return { dir: preferred, relative: perRun };
+  const flat = containedDir(base, legacy);
+  if (flat !== undefined) return { dir: flat, relative: legacy };
+  return { dir: join(base, 'evidence', 'screenshots', stem), relative: legacy };
 }

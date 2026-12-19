@@ -154,7 +154,7 @@ The event log is the `/runs/<run_id>/events` tab: role chips, step and type filt
 - **Live shell output:** `stream-json` does not stream a shell command's output while it runs. The output arrives only when the call completes, so a running `shellToolCall` shows its spinner, `running · <time>` and the command, with no output lines until it completes.
 - The builder and fix layout of frame 03 stays as it is. It is the reference for FAC-188. `write_tests` (FAC-189) has no frame yet.
 
-The stories FAC-185 to FAC-189 build on these frames. FAC-205 builds on frames 12–12c. Frames 13–13d are the Proposed screenshot viewer beside FAC-207. The inspector does not build them yet.
+The stories FAC-185 to FAC-189 build on these frames. FAC-205 builds on frames 12–12c. Frames 13–13d are the screenshot viewer on a build step (FAC-219). The inspector serves them from the Screenshots tab and the Overview strip.
 
 **Proposed for FAC-208** (drawn, not decided; companion persistence story FAC-207):
 - **Both places:** the Overview tab gets a compact strip of the 3 most recent screenshots with `View all 5 →`; the dedicated `Screenshots` tab shows the full ordered trail of the selected attempt.

@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
@@ -12,6 +12,7 @@ import { readListView, type ListView } from '../inspect/list-view.js';
 import { readGateEvidence } from '../inspect/gates.js';
 import { readEvents, readRun, readRunList } from '../inspect/read.js';
 import { CONVERSATION_POLL_MS, pollConversation, readConversation } from '../inspect/conversation.js';
+import { readScreenshotFile, readScreenshots } from '../inspect/screenshots.js';
 import { readStep } from '../inspect/step.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
@@ -67,6 +68,22 @@ function inspectorSettings() {
 
 function notFound(res: { status: (code: number) => { type: (value: string) => { send: (body: string) => void } } }): void {
   res.status(404).type('text/plain').send('Not found');
+}
+
+const SHOT_FILE = /^\d{2,}\.png$/;
+
+/** A screenshot file segment that is not `NN.png` is 400 before the route normalizes `..`. */
+function rejectShotName(rawUrl: string): boolean {
+  const raw = rawUrl.split('?')[0] ?? '';
+  const match = /\/steps\/[^/]+\/[^/]+\/screenshots\/([^?#]*)/.exec(raw);
+  if (match === null) return false;
+  let name = match[1] ?? '';
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    return true;
+  }
+  return !SHOT_FILE.test(name);
 }
 
 /** `..`, or a raw `%2e%2e` / `%2f` / `%5c`, which `send` would answer with 403 HTML. */
@@ -189,6 +206,13 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         }
         next();
       });
+      app.use((req, res, next) => {
+        if (!rejectShotName(req.originalUrl || req.url)) {
+          next();
+          return;
+        }
+        res.status(400).type('text/plain').send('Bad request');
+      });
       app.get('/api/runs', (_req, res, next) => {
         if (reader === undefined) {
           res.json({ schema_version: 1, runs: [] });
@@ -264,6 +288,65 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           attempt: attempt.data,
           nowMs: deps.now(),
         }));
+      });
+      app.get('/api/runs/:id/steps/:step/:attempt/screenshots', (req, res) => {
+        if (reader === undefined) {
+          res.json({ schema_version: 1, screenshots: null });
+          return;
+        }
+        const id = z.string().min(1).safeParse(req.params.id);
+        const step = z.string().min(1).safeParse(req.params.step);
+        const attempt = z.string().min(1).safeParse(req.params.attempt);
+        if (!id.success || !step.success || !attempt.success) {
+          res.json({ schema_version: 1, screenshots: null });
+          return;
+        }
+        res.json(readScreenshots({
+          reader,
+          env: process.env,
+          runId: id.data,
+          step: step.data,
+          attempt: attempt.data,
+          nowMs: deps.now(),
+        }));
+      });
+      app.get('/api/runs/:id/steps/:step/:attempt/screenshots/:file', (req, res) => {
+        const file = z.string().min(1).safeParse(req.params.file);
+        if (!file.success || !SHOT_FILE.test(file.data)) {
+          res.status(400).type('text/plain').send('Bad request');
+          return;
+        }
+        if (reader === undefined) {
+          notFound(res);
+          return;
+        }
+        const id = z.string().min(1).safeParse(req.params.id);
+        const step = z.string().min(1).safeParse(req.params.step);
+        const attempt = z.string().min(1).safeParse(req.params.attempt);
+        if (!id.success || !step.success || !attempt.success) {
+          notFound(res);
+          return;
+        }
+        const found = readScreenshotFile({
+          reader,
+          env: process.env,
+          runId: id.data,
+          step: step.data,
+          attempt: attempt.data,
+          nowMs: deps.now(),
+          file: file.data,
+        });
+        if (found === undefined) {
+          notFound(res);
+          return;
+        }
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'no-store');
+        // `send` treats every segment of an absolute path as a dotfile check. A home under `.factory` would 404.
+        res.sendFile(basename(found), { root: dirname(found) }, (error) => {
+          if (error !== undefined && !res.headersSent) notFound(res);
+        });
       });
       app.get('/api/runs/:id/steps/:step/:attempt/conversation/stream', (req, res) => {
         if (req.method === 'HEAD') {
