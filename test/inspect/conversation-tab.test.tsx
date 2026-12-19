@@ -89,6 +89,7 @@ test('the Conversation tab counts system, assistant, tool and result, and expand
 
   expect(await see('step-detail.prompt.body')).toBe('Write the list view.');
   expect(screen.queryByTestId('step-detail.conversation.result')).toBeNull();
+  expect(await see('step-detail.tabs.conversation.count')).toBe('4');
 
   click('step-detail.tabs.conversation');
 
@@ -109,15 +110,19 @@ test('the Conversation tab counts system, assistant, tool and result, and expand
 
 test('a missing log points at the prompt and returns to Overview', async () => {
   stub(conversationBody([], 'missing', 12));
-  openAt('/runs/run-1/steps/build/1');
+  const router = openAt('/runs/run-1/steps/build/1');
   await see('step-detail.prompt.body');
+  expect(screen.queryByTestId('step-detail.tabs.conversation.count')).toBeNull();
   click('step-detail.tabs.conversation');
 
+  expect(router.state.location.search).toBe('?tab=conversation');
   expect(await see('step-detail.conversation.empty')).toBe('No conversation log recorded for this step');
+  expect(screen.queryByTestId('step-detail.tabs.conversation.count')).toBeNull();
   expect(text('step-detail.conversation.empty.prompt')).toBe('prompts/build.md · 12 B → Overview');
 
   click('step-detail.conversation.empty.prompt');
 
+  expect(router.state.location.search).toBe('');
   expect(text('step-detail.prompt.body')).toBe('Write the list view.');
 });
 
@@ -140,6 +145,19 @@ test('a timeout with no result event shows the stopped banner', async () => {
   expect(screen.getByTestId('step-detail.conversation.stopped').getAttribute('data-variant')).toBe('warn');
   expect(text('step-detail.conversation.stop-reason')).toBe('timeout');
   expect(text('step-detail.conversation.stop-log')).toBe('kept up to the stop · no result event');
+});
+
+test('?tab=conversation opens the log and any other value stays on Overview', async () => {
+  stub(conversationBody([PROMPT, SYSTEM, ASSISTANT, TOOL, RESULT]));
+  openAt('/runs/run-1/steps/build/1?tab=conversation');
+
+  expect(await see('step-detail.conversation.filters.all')).toBe('all 4');
+
+  cleanup();
+  openAt('/runs/run-1/steps/build/1?tab=nope');
+
+  expect(await see('step-detail.prompt.body')).toBe('Write the list view.');
+  expect(screen.queryByTestId('step-detail.conversation.filters.all')).toBeNull();
 });
 
 test('nextScroll pins, unpins and counts appends, and a paused view shows the jump label', () => {

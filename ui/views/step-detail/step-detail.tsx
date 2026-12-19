@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 
 import { useConversation } from '../../hooks/use-conversation';
 import { useRunDetail, type DetailRun } from '../../hooks/use-run-detail';
 import { useRunStep } from '../../hooks/use-run-step';
-import { ConversationView } from './conversation';
+import { ConversationView, conversationEventCount } from './conversation';
 import { nextScroll, type ScrollState } from './conversation-scroll';
-import { layout, main, page, tab, tabOn, tabs } from './step-detail.css';
+import { layout, main, page, tab, tabCount, tabMeta, tabOn, tabs } from './step-detail.css';
 import { StepCrumb, StepHeader } from './step-header';
 import { StepMain } from './step-main';
 import { StepRail } from './step-rail';
@@ -24,7 +24,14 @@ export function StepDetail() {
   const { runId = '', step = '', attempt = '' } = useParams();
   const id = runId === '' ? null : runId;
   const named = step === '' ? null : step;
-  const [tabName, setTab] = useState<'overview' | 'conversation'>('overview');
+  const [params, setSearchParams] = useSearchParams();
+  const tabName = params.get('tab') === 'conversation' ? 'conversation' : 'overview';
+  function setTab(next: 'overview' | 'conversation'): void {
+    const copy = new URLSearchParams(params);
+    if (next === 'conversation') copy.set('tab', 'conversation');
+    else copy.delete('tab');
+    setSearchParams(copy);
+  }
   const [scroll, setScroll] = useState<ScrollState>({ pinned: true, pending: 0 });
   const runDetail = useRunDetail(id);
   const run = runDetail.data?.run ?? null;
@@ -53,6 +60,11 @@ export function StepDetail() {
   const files = stepDetail.data.step;
   const row = run.steps.find((item) => item.step === named && item.attempt === Number(resolved));
   if (row === undefined || files === null) return <p data-testid="step-detail.empty">step not found</p>;
+  const loaded = conversation.query.data?.conversation ?? null;
+  const eventCount = loaded === null || loaded.empty_reason !== null ? null : conversationEventCount(conversation.records);
+  const tabNote = tabName !== 'conversation' || loaded === null
+    ? null
+    : loaded.empty_reason !== null ? 'no conversation log' : `conversations/${loaded.stem}.ndjson`;
   return (
     <div className={page}>
       <StepCrumb run={run} step={named} />
@@ -60,8 +72,12 @@ export function StepDetail() {
         <div className={main}>
           <StepHeader run={run} row={row} step={named} attempt={resolved} />
           <div className={tabs}>
-            <button type="button" className={tabName === 'overview' ? tabOn : tab} data-testid="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</button>
-            <button type="button" className={tabName === 'conversation' ? tabOn : tab} data-testid="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>Conversation</button>
+            <button type="button" className={tabName === 'overview' ? tabOn : tab} aria-pressed={tabName === 'overview'} data-testid="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</button>
+            <button type="button" className={tabName === 'conversation' ? tabOn : tab} aria-pressed={tabName === 'conversation'} data-testid="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
+              Conversation
+              {eventCount === null ? null : <span className={tabCount} data-testid="step-detail.tabs.conversation.count">{eventCount}</span>}
+            </button>
+            {tabNote === null ? null : <span className={tabMeta}>{tabNote}</span>}
           </div>
           {tabName === 'overview' ? (
             <StepMain files={files} step={named} attempt={resolved} startedAt={row.started_at} runId={runId} />

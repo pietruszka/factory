@@ -226,6 +226,10 @@ function rowsFrom(records: readonly ConversationLine[]): Row[] {
   return rows;
 }
 
+export function conversationEventCount(records: readonly ConversationLine[]): number {
+  return countsOf(rowsFrom(records)).all;
+}
+
 function countsOf(rows: readonly Row[]): { all: number; agent: number; tools: number; errors: number } {
   const counts = { all: 0, agent: 0, tools: 0, errors: 0 };
   for (const row of rows) {

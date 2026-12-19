@@ -706,6 +706,26 @@ export const tabOn = style({
   borderBottom: `2px solid ${vars.color.accent}`,
 });
 
+export const tabCount = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '18px',
+  padding: '0 6px',
+  borderRadius: '6px',
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.panel2,
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
+});
+
+export const tabMeta = style({
+  marginLeft: 'auto',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+});
+
 const chipBase = {
   display: 'inline-flex',
   alignItems: 'center',
