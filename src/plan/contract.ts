@@ -78,19 +78,36 @@ const isError = (plan: PlanContract | string): plan is string => jsonText.safePa
 const unknownKey = (value: JsonRecord, allowed: readonly string[]) =>
   Object.keys(value).find((key) => !allowed.includes(key));
 
+export interface PlanFrontMatterSplit {
+  front_matter: string | null;
+  body: string;
+}
+
+/** Raw YAML between the opening `---\n` and the next line that is exactly `---`. The body is the rest of the file. */
+export function splitPlanFrontMatter(markdown: string): PlanFrontMatterSplit {
+  // shortcut: CRLF plans do not split front matter; upgrade if a Windows planner is in scope.
+  if (!markdown.startsWith('---\n')) return { front_matter: null, body: markdown };
+  const lines = markdown.split('\n');
+  const end = lines.indexOf('---', 1);
+  if (end < 0) return { front_matter: null, body: markdown };
+  return {
+    front_matter: lines.slice(1, end).join('\n'),
+    body: lines.slice(end + 1).join('\n'),
+  };
+}
+
 /** The front matter of `markdown` as a contract, or the first error (rows 1 to 16 of the contract). */
 function readContract(markdown: string): PlanContract | string {
   if (!markdown.startsWith('---\n')) {
     return 'plan.md is missing front matter.';
   }
-  const lines = markdown.split('\n');
-  const end = lines.indexOf('---', 1);
-  if (end < 0) {
+  const split = splitPlanFrontMatter(markdown);
+  if (split.front_matter === null) {
     return 'plan.md front matter is not closed.';
   }
   let front: unknown;
   try {
-    front = parse(lines.slice(1, end).join('\n'));
+    front = parse(split.front_matter);
   } catch {
     return 'plan.md front matter is not valid YAML.';
   }

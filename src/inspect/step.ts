@@ -8,7 +8,7 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import { isPhase } from '../event-log/schema.js';
 import { readContextPack } from '../plan/context-pack.js';
-import { acCheckText, validatePlan, type AcCheck } from '../plan/contract.js';
+import { acCheckText, splitPlanFrontMatter, validatePlan, type AcCheck } from '../plan/contract.js';
 import { FactoryError } from '../platform/errors.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { isSlug } from '../run-folder/path.js';
@@ -115,12 +115,25 @@ interface TestOutputs {
   files: ScopeChange[] | null;
 }
 
+interface PlanMd {
+  state: 'ok' | 'missing' | 'unreadable' | 'expired' | 'pending';
+  /** Full file text, front matter included, when state is `ok`. Otherwise null. */
+  text: string | null;
+  /** Raw YAML between the fences, or null when there is no closed front matter. */
+  front_matter: string | null;
+  /** Markdown after the closing fence. The whole text when `front_matter` is null. */
+  body: string | null;
+  lines: number | null;
+  bytes: number | null;
+}
+
 interface StepFiles {
   prompt: string | null;
   diff: string | null;
   plan: PlanRow[];
   review: string[];
   gaps: string[];
+  plan_md: PlanMd | null;
   plan_outputs: PlanOutputs | null;
   review_outputs: ReviewOutputs | null;
   builder_outputs: BuilderOutputs | null;
@@ -189,9 +202,7 @@ function folderOf(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | 
   }
 }
 
-export function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string): PlanSlice {
-  const markdown = openRunFolder(env, { repo, ticket }).plan.read();
-  const pack = readContextPack({ env, repo, ticket });
+function planSlice(markdown: string | undefined, pack: ReturnType<typeof readContextPack>): PlanSlice {
   const gaps: string[] = [];
   if (markdown === undefined) gaps.push('plan.md missing');
   if (pack === undefined) gaps.push('pack.json missing');
@@ -208,6 +219,10 @@ export function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string): Pl
     gaps: [],
     entries: verdict.plan.ac_checks,
   };
+}
+
+export function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string): PlanSlice {
+  return planSlice(openRunFolder(env, { repo, ticket }).plan.read(), readContextPack({ env, repo, ticket }));
 }
 
 const packReport = z.object({
@@ -263,11 +278,13 @@ function planOutputs(input: {
   folder: string | undefined;
   ticket: string | null;
   slice: PlanSlice | undefined;
+  /** The same `plan.md` string `plan_md` shows. Ignored when the slice is a gap. */
+  markdown: string | undefined;
 }): PlanOutputs {
   const gap = input.slice === undefined || input.slice.gap;
   const entries = gap ? [] : input.slice?.entries ?? [];
-  const markdown = gap || input.folder === undefined ? undefined : readText(join(input.folder, 'plan.md'));
-  const planHash = markdown === undefined ? null : approvalHash(markdown);
+  const hashed = gap ? undefined : input.markdown;
+  const planHash = hashed === undefined ? null : approvalHash(hashed);
   const file: ApprovalFacts | null = input.folder === undefined
     ? null
     : readApprovalFacts(join(input.folder, 'plan.approved'));
@@ -656,6 +673,64 @@ function reviewOutputs(input: {
   };
 }
 
+type PlanBytes =
+  | { kind: 'absent' }
+  | { kind: 'unreadable' }
+  | { kind: 'text'; text: string; bytes: number };
+
+function readPlanBytes(path: string): PlanBytes {
+  let buffer: Buffer;
+  try {
+    buffer = readFileSync(path);
+  } catch (error) {
+    // SAFETY: readFileSync throws an ErrnoException.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return { kind: 'absent' };
+    return { kind: 'unreadable' };
+  }
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    return { kind: 'text', text, bytes: buffer.byteLength };
+  } catch {
+    return { kind: 'unreadable' };
+  }
+}
+
+function lineCount(text: string): number {
+  if (text === '') return 0;
+  const trimmed = text.endsWith('\n') ? text.slice(0, -1) : text;
+  return trimmed.split('\n').length;
+}
+
+/** Same clock as `promptGap`, but the artifact path is `plan.md`. Clean does not delete that file. */
+function planExpired(endedAt: string | null, nowMs: number, paths: readonly string[]): boolean {
+  if (paths.includes('plan.md')) return true;
+  if (endedAt === null) return false;
+  const age = nowMs - Date.parse(endedAt);
+  return Number.isFinite(age) && age >= PROMPT_EXPIRE_MS;
+}
+
+function blankPlan(state: PlanMd['state']): PlanMd {
+  return { state, text: null, front_matter: null, body: null, lines: null, bytes: null };
+}
+
+function planDocument(loaded: PlanBytes, running: boolean, expired: boolean): PlanMd {
+  if (loaded.kind === 'text') {
+    const split = splitPlanFrontMatter(loaded.text);
+    return {
+      state: 'ok',
+      text: loaded.text,
+      front_matter: split.front_matter,
+      body: split.body,
+      lines: lineCount(loaded.text),
+      bytes: loaded.bytes,
+    };
+  }
+  if (loaded.kind === 'unreadable') return blankPlan('unreadable');
+  if (running) return blankPlan('pending');
+  return blankPlan(expired ? 'expired' : 'missing');
+}
+
 /** True when this run started a plan and never finished one. The shared folder may still hold an older plan.md. */
 function planHidden(reader: EventLogReadOnly, runId: string): boolean {
   const rows = reader.query("SELECT status FROM steps WHERE run_id = ? AND step = 'plan'", runId);
@@ -692,12 +767,19 @@ export function readStep(options: {
   let patch: string | undefined;
   let plan: PlanRow[] = [];
   let slice: PlanSlice | undefined;
+  let planMarkdown: string | undefined;
+  let loaded: PlanBytes = { kind: 'absent' };
+  let cleaned: readonly string[] | undefined;
+  const loadCleaned = (): readonly string[] => {
+    cleaned ??= cleanedPaths(reader, runId);
+    return cleaned;
+  };
   // shortcut: shared run folder; a later successful run overwrites the bytes an earlier successful run still points at.
   const hidePlan = planHidden(reader, runId);
   if (folder !== undefined && repo !== null && ticket !== null) {
     const stem = promptStem(step, attemptNumber);
     const saved = readText(join(folder, 'prompts', `${stem}.md`));
-    if (saved === undefined) gaps.push(promptGap(endedAt, nowMs, cleanedPaths(reader, runId), stem));
+    if (saved === undefined) gaps.push(promptGap(endedAt, nowMs, loadCleaned(), stem));
     else prompt = saved;
     if (builderStarted(reader, runId)) {
       patch = readText(openRunFolder(env, { repo, ticket }).diff.path);
@@ -708,6 +790,12 @@ export function readStep(options: {
       slice = { rows: [], gap: true, gaps: ['plan.md'], entries: [] };
       plan = [];
       gaps.push('plan.md');
+    } else if (step === 'plan') {
+      loaded = readPlanBytes(openRunFolder(env, { repo, ticket }).plan.path);
+      planMarkdown = loaded.kind === 'text' ? loaded.text : undefined;
+      slice = planSlice(planMarkdown, readContextPack({ env, repo, ticket }));
+      plan = slice.rows;
+      if (slice.gap) gaps.push('plan.md');
     } else {
       slice = planOf(env, repo, ticket);
       plan = slice.rows;
@@ -717,6 +805,9 @@ export function readStep(options: {
     gaps.push('missing', 'plan.md');
   }
   const outputs = outputsOf(reader, runId, step, attemptNumber, textCell(row.status));
+  const planMd = step === 'plan'
+    ? planDocument(hidePlan ? { kind: 'absent' } : loaded, outputs.state === 'running', planExpired(endedAt, nowMs, loadCleaned()))
+    : null;
   return {
     schema_version: 1,
     step: {
@@ -725,8 +816,16 @@ export function readStep(options: {
       plan,
       review: reviewOf(reader, runId),
       gaps,
+      plan_md: planMd,
       plan_outputs: step === 'plan'
-        ? planOutputs({ reader, runId, folder: hidePlan ? undefined : folder, ticket, slice })
+        ? planOutputs({
+          reader,
+          runId,
+          folder: hidePlan ? undefined : folder,
+          ticket,
+          slice,
+          markdown: planMarkdown,
+        })
         : null,
       review_outputs: REVIEW.test(step) ? reviewOutputs({ reader, runId, step, attempt: attemptNumber }) : null,
       builder_outputs: builderOutputs({ reader, runId, step, attempt: attemptNumber, patch }),
