@@ -2,10 +2,12 @@ import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { isJsonValue, jsonNumber } from '../platform/json.js';
+import { writeReport } from '../run-folder/report.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import { stoppedMs } from '../run-state/stopped-ms.js';
 import type { Run } from '../session/run.js';
 import type { StepResult } from '../worker-runtime/types.js';
+import { worktreePath } from '../worktree/path.js';
 import { formatUsd } from './format.js';
 import { reportedUsageColumns } from './price-table.js';
 import type { CostOptions } from './types.js';
@@ -204,6 +206,12 @@ export function openBudget(run: Run, cost: CostOptions): Budget {
       if (verdict.kind === 'within' || (explains !== undefined && explains !== verdict.kind)) return undefined;
       recordStop(context, runId, verdict.kind, { spentUsd: verdict.spentUsd, elapsedMs: verdict.elapsedMs, next: verdict.next });
       run.transition(verdict.kind);
+      writeReport({
+        env: context.env,
+        log: reader,
+        runId,
+        worktreePath: worktreePath(context.env, run.repo, run.ticket, runId),
+      });
       return verdict.kind;
     },
     record(step, result) {
