@@ -3,6 +3,7 @@ import { cleanup, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, expect, test } from 'vitest';
 
+import { planYamlFence, planYamlKey, planYamlString } from '../../ui/views/step-detail/step-detail.css';
 import { EMPTY_TOTALS, runDetailBody } from '../support/inspect-fixtures';
 import { server } from '../support/msw';
 import { openAt } from '../support/render-routes';
@@ -161,7 +162,11 @@ function show(options: {
 test('Rendered is the default and shows the front matter and the body', async () => {
   show({});
   expect(await see('step-detail.plan-viewer.meta')).toBe(`Rendered from plan.md ${DOT} read-only ${DOT} sha256 9f2c1a7e.. ${DOT} 12 lines ${DOT} 6.8 KB`);
+  const matter = screen.getByTestId('step-detail.plan-viewer.front-matter');
   expect(text('step-detail.plan-viewer.front-matter')).toBe(`---\n${YAML}\n---`);
+  expect(matter.querySelector(`.${CSS.escape(planYamlKey)}`)?.textContent).toBe('allowed_paths');
+  expect(matter.querySelector(`.${CSS.escape(planYamlString)}`)?.textContent).toBe('src/list.ts');
+  expect(matter.querySelector(`.${CSS.escape(planYamlFence)}`)?.textContent).toBe('---');
   expect(text('step-detail.plan-viewer.body')).toContain('Goal');
   expect(screen.getByTestId('step-detail.plan-viewer.toggle').getAttribute('data-state')).toBe('rendered');
 });

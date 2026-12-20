@@ -1752,26 +1752,44 @@ export const planHead = style({
   margin: '14px 16px 0',
 });
 
+export const planBanner = style({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: '16px',
+  margin: '14px 16px 0',
+});
+
+export const planTitles = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '6px',
+  minWidth: '0',
+});
+
 export const planMeta = style({
   margin: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
   fontSize: '12px',
-  textAlign: 'right',
 });
 
 export const planToggle = style({
   display: 'flex',
-  justifyContent: 'flex-end',
-  gap: '4px',
-  margin: '8px 16px 0',
+  flexShrink: 0,
+  alignItems: 'center',
+  height: '26px',
+  padding: '2px',
+  borderRadius: vars.radius.chip,
+  background: vars.color.panel,
 });
 
 export const planToggleButton = style({
   margin: 0,
-  padding: '4px 10px',
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.chip,
+  padding: '0 12px',
+  height: '22px',
+  border: 'none',
+  borderRadius: '6px',
   background: 'transparent',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
@@ -1779,44 +1797,71 @@ export const planToggleButton = style({
   cursor: 'pointer',
   selectors: {
     '&[aria-pressed="true"]': {
-      background: vars.color.panel,
+      background: vars.color.panel2,
       color: vars.color.text,
     },
   },
 });
 
 export const planYaml = style({
+  position: 'relative',
   margin: '8px 16px 0',
+});
+
+export const planYamlLang = style({
+  position: 'absolute',
+  top: '8px',
+  right: '14px',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: '11px',
+});
+
+export const planYamlCode = style({
+  margin: 0,
   padding: '14px 16px',
   border: `1px solid ${vars.color.border}`,
   borderRadius: vars.radius.chip,
   whiteSpace: 'pre-wrap',
-  color: vars.color.text,
+  color: vars.color.codeText,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
   lineHeight: '20px',
 });
 
+export const planYamlKey = style({ color: vars.color.violetText });
+
+export const planYamlString = style({ color: vars.color.synString });
+
+export const planYamlFence = style({ color: vars.color.muted });
+
 export const planYamlLabel = style({
-  margin: '8px 16px 0',
-  color: vars.color.muted,
-  fontFamily: vars.font.mono,
-  fontSize: '11px',
-  letterSpacing: '0.08em',
+  margin: '12px 16px 0',
+  color: vars.color.text,
+  fontSize: '13px',
+  lineHeight: '20px',
+});
+
+export const planPanel = style({
+  margin: '12px 16px 0',
+  overflow: 'hidden',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.card,
+  background: vars.color.bg,
 });
 
 export const planProse = style({
-  margin: '8px 16px 0',
+  margin: '8px 16px 14px',
   color: vars.color.text2,
   fontSize: '14px',
   lineHeight: '22px',
 });
 
 globalStyle(`${planProse} :is(h1, h2, h3)`, {
-  margin: '12px 0 4px',
+  margin: '16px 0 8px',
   color: vars.color.text,
-  fontSize: '16px',
-  lineHeight: '22px',
+  fontSize: '18px',
+  lineHeight: '26px',
 });
 
 globalStyle(`${planProse} :is(p, ul, ol, blockquote)`, { margin: '8px 0' });
@@ -1824,6 +1869,13 @@ globalStyle(`${planProse} :is(p, ul, ol, blockquote)`, { margin: '8px 0' });
 globalStyle(`${planProse} code`, {
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
+});
+
+globalStyle(`${planProse} :not(pre) > code`, {
+  padding: '0 5px',
+  borderRadius: '4px',
+  background: vars.color.panel2,
+  color: vars.color.codeText,
 });
 
 globalStyle(`${planProse} pre`, {
@@ -1852,7 +1904,7 @@ export const planClip = style({
   position: 'relative',
   selectors: {
     '&[data-collapsed="true"]': {
-      maxHeight: '320px',
+      maxHeight: '605px',
       overflow: 'hidden',
     },
   },
@@ -1863,18 +1915,19 @@ export const planFade = style({
   right: 0,
   bottom: 0,
   left: 0,
-  height: '48px',
-  background: `linear-gradient(transparent, ${vars.color.panel})`,
+  height: '64px',
+  background: `linear-gradient(transparent, ${vars.color.bg})`,
   pointerEvents: 'none',
 });
 
 export const planExpand = style({
   display: 'block',
   width: '100%',
-  margin: '8px 0 0',
-  padding: '10px 16px',
+  margin: 0,
+  height: '36px',
+  padding: 0,
   border: 'none',
-  background: 'transparent',
+  background: vars.color.panel,
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
   fontSize: '12.5px',
