@@ -86,6 +86,7 @@ Use the project skills under `.agents/skills/` when they match the task:
 - `factory-test` — isolation, fakes, L3
 - `factory-docs` — VitePress sync
 - `factory-ui` — inspector page under `ui/`
+- `align-mockup` — match an inspector screen to its Figcraft frame
 
 ## Ponytail
 
