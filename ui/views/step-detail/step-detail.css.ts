@@ -471,6 +471,33 @@ export const labelRow = style({
   padding: '2px 18px',
 });
 
+export const planRule = style({
+  height: '1px',
+  margin: '4px 18px',
+  background: vars.color.border,
+});
+
+export const planStates = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px',
+  padding: '10px 18px 8px',
+});
+
+export const planStateRow = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '14px',
+  minHeight: '24px',
+});
+
+export const planStateAside = style({
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '12px',
+  lineHeight: '24px',
+});
+
 export const rowValue = style({
   color: vars.color.text,
   fontFamily: vars.font.mono,
