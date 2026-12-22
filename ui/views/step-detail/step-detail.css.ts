@@ -1,6 +1,7 @@
 import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
 
 import { microLabel } from '../../components/section-header.css';
+import { textButton } from '../../components/text-button.css';
 import { vars } from '../../theme.css';
 
 // Centre of the row's first line. Text rows are 16px. A tool or fold header is 36px. A result title sits 21px in.
@@ -206,7 +207,7 @@ export const planTable = style({
 });
 
 export const planCell = style({
-  padding: '10px 12px',
+  padding: '10px 14px',
   borderBottom: `1px solid ${vars.color.border}`,
   textAlign: 'left',
   verticalAlign: 'top',
@@ -633,7 +634,9 @@ export const convSecrets = style({
 });
 
 export const expandLink = style({
-  margin: '0 0 0 auto',
+  selectors: {
+    [`${textButton}&`]: { margin: '0 0 0 auto' },
+  },
 });
 
 export const convStack = style({
@@ -789,8 +792,10 @@ export const promptMeta = style({
 });
 
 export const overviewLink = style({
-  margin: '0 0 0 auto',
   lineHeight: '16px',
+  selectors: {
+    [`${textButton}&`]: { margin: '0 0 0 auto' },
+  },
 });
 
 export const codeWell = style({
@@ -1058,59 +1063,11 @@ export const bannerNext = style({
   color: vars.color.accentText,
 });
 
-export const emptyMark = style({
-  display: 'grid',
-  placeItems: 'center',
-  width: '48px',
-  height: '48px',
-  borderRadius: vars.radius.table,
-  border: `1px solid ${vars.color.border}`,
-  background: vars.color.panel,
-  color: vars.color.muted,
-  fontFamily: vars.font.mono,
-  fontSize: '20px',
-});
-
-export const emptyPanel = style({
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  gap: vars.space.sm,
-  padding: '28px 24px',
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
-  background: vars.color.panel,
-  textAlign: 'center',
-});
-
-export const emptyTitle = style({
-  margin: 0,
-  color: vars.color.text,
-  fontSize: vars.fontSize.section,
-  fontWeight: 600,
-});
-
-export const emptyWhy = style({
-  margin: 0,
-  color: vars.color.text2,
-  fontSize: vars.fontSize.body,
-  lineHeight: '22px',
-});
-
 export const emptyPrompt = style({
   margin: 0,
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.mono,
-});
-
-export const errorLine = style({
-  margin: 0,
-  color: vars.color.err,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
-  lineHeight: '16px',
-  whiteSpace: 'pre-wrap',
 });
 
 export const shotPad = style({

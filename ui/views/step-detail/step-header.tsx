@@ -63,7 +63,7 @@ export function StepHeader({ run, row, step, attempt: current }: {
     <header className={stack}>
       <PageHeader title={ticket} summary={purpose === step ? step : `${step} \u00b7 ${purpose}`}>
         <span className={roleChip} data-testid="step-detail.request.role">{row.role ?? ''}</span>
-        <StatusBadge tone={stepTone(row.status)} size="detail" border="none" dot>{row.status ?? DASH}</StatusBadge>
+        <StatusBadge tone={stepTone(row.status)} size="detail" dot>{row.status ?? DASH}</StatusBadge>
         {fixStep(step) && run.fix_loops.count > 0
           ? <span className={loopChip}>{`fix loop ${run.fix_loops.count} / ${cap}`}</span>
           : null}

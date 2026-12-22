@@ -1,9 +1,11 @@
+import { DataTable, head as headVar } from '../../components/data-table';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { StepResponse } from '../../hooks/use-run-step';
 import { DASH } from '../../format';
-import { table } from '../../components/data-table';
 import { findingsEnd, findingsWrap, kicker, kickerInline, labelRow, outputsLink, planCell, reviewCount, reviewScope, rowValue, severity } from './step-detail.css';
+
+const head = headVar.run;
 
 type ReviewCard = NonNullable<NonNullable<StepResponse['step']>['review_outputs']>;
 
@@ -29,8 +31,7 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
             <StatusBadge
               tone={outputs.outcome === 'approve' ? 'ok' : 'amber'}
               size="step"
-              border="step"
-              dot={false}
+              dot
               testId="step-detail.outputs.outcome"
             >
               {outputs.outcome === 'approve' ? 'approved' : 'changes_requested'}
@@ -48,12 +49,12 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
           </p>
           <p className={kicker} data-testid="step-detail.outputs.findings-label">{`FINDINGS \u00b7 ${String(findings.length)}`}</p>
           <div className={findingsWrap}>
-          <table className={table.run}>
+          <DataTable density="run">
             <thead>
               <tr>
-                <th className={planCell}>SEVERITY</th>
-                <th className={planCell}>FINDING</th>
-                <th className={`${planCell} ${findingsEnd}`}>FILE:LINE</th>
+                <th className={`${planCell} ${head}`}>SEVERITY</th>
+                <th className={`${planCell} ${head}`}>FINDING</th>
+                <th className={`${planCell} ${head} ${findingsEnd}`}>FILE:LINE</th>
               </tr>
             </thead>
             <tbody>
@@ -70,7 +71,7 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
           </div>
         </>
       ) : null}

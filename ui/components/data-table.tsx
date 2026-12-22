@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { table, wrap } from './data-table.css';
 
-export { cell, head, table } from './data-table.css';
+export { cell, head } from './data-table.css';
 
 export function DataTable({
   density,

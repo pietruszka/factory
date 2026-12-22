@@ -88,7 +88,7 @@ export function Steps({ run }: { run: DetailRun }) {
                   <td className={cell} data-testid={`${prefix}.cost`}>{step.usage.cost}</td>
                   <td className={cell} data-testid={`${prefix}.tokens`}>{`${side(step.usage.input_tokens)} / ${side(step.usage.output_tokens)}`}</td>
                   <td className={cell} data-testid={`${prefix}.context`}>{contextCell(step.usage.context_used, step.usage.context_window)}</td>
-                  <td className={cell} data-testid={`${prefix}.status`}><StatusBadge tone={stepTone(step.status)} size="detail" border="none" dot>{step.status ?? DASH}</StatusBadge></td>
+                  <td className={cell} data-testid={`${prefix}.status`}><StatusBadge tone={stepTone(step.status)} size="log" dot>{step.status ?? DASH}</StatusBadge></td>
                   <td className={cell} data-testid={`${prefix}.purpose`}>{purposeOf(id, step.purpose)}</td>
                 </tr>
               );

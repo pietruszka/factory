@@ -35,6 +35,7 @@ All are errors.
 - `quality/no-reduce-accumulator-copy`
 - `oxc/no-accumulating-spread`
 - `local/no-module-mocking`
+- `local/no-cross-view-import`, on `ui/views/` only. A view may import `ui/components/`, `ui/hooks/`, `ui/format.ts`, and its own folder. The one allowed sibling import is `ui/views/run-detail/run-detail.tsx` → `../gate-evidence/gate-evidence`.
 - `local/use-deps` (P-14), on `src/` except `src/platform/deps.ts`
 - `local/no-home-paths` (NFR-33), on `src/` except `src/platform/paths.ts`
 - `local/require-safety-comment`, on `src/` only
