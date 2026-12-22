@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 
 import { RUN_STATUSES, type RunStatus } from '../../../src/event-log/schema';
+import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { TextButton } from '../../components/text-button';
@@ -13,7 +14,6 @@ import {
   bannerGrid,
   bannerKey,
   bannerTitle,
-  card,
   emptyMark,
   emptyPanel,
   emptyPath,
@@ -216,7 +216,7 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
           ) : null}
         </div>
       )}
-      <div className={`${card} ${shotPad}`}>
+      <Panel className={shotPad}>
         {live ? (
           <p className={liveLine} data-testid="step-detail.screenshots.live">
             <span className={liveDot} />
@@ -265,7 +265,7 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
             </div>
           </aside>
         ) : null}
-      </div>
+      </Panel>
       {!slotted && first !== undefined && last !== undefined ? (
         <p className={stripFoot}>{`${body.dir}/${first.file} \u2026 ${last.file} \u00b7 capture order \u00b7 full-res PNG \u00b7 kept 30 days`}</p>
       ) : null}

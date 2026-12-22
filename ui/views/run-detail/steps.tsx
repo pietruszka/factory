@@ -1,10 +1,14 @@
 import { Link } from 'react-router';
 
+import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { compactTokens, DASH, purposeOf, span } from '../../format';
-import { cell, head, stepLink, stepsCard, stepsNote, table, tableWrap, total } from './run-detail.css';
+import { stepLink, stepsCard, stepsNote, total } from './run-detail.css';
+
+const cell = cellVar.run;
+const head = headVar.run;
 
 function words(ms: number): string {
   const seconds = Math.round(ms / 1000);
@@ -53,8 +57,7 @@ export function Steps({ run }: { run: DetailRun }) {
       <SectionHeader title="Steps" titleTestId="run-detail.steps.heading">
         <p className={stepsNote}>attempts in order · the Σ row equals the header</p>
       </SectionHeader>
-      <div className={tableWrap}>
-        <table className={table}>
+      <DataTable density="run">
           <thead>
             <tr>
               {['Step', 'Role', 'Model', 'Start', 'Duration', 'Cost', 'In / out', 'Context', 'Status', 'Purpose'].map((name) => (
@@ -103,8 +106,7 @@ export function Steps({ run }: { run: DetailRun }) {
               <td className={cell}>{approval === null ? null : <span data-testid="run-detail.steps.total.approval">{approval}</span>}</td>
             </tr>
           </tbody>
-        </table>
-      </div>
+      </DataTable>
     </section>
   );
 }

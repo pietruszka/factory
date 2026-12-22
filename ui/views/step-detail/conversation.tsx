@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 
+import { Panel } from '../../components/panel';
 import { TextButton } from '../../components/text-button';
 import { localClock } from './clock';
 import { nextScroll, runningLabel, toolSpan, type ScrollState } from './conversation-scroll';
@@ -12,7 +13,6 @@ import {
   bannerTitle,
   codeWell,
   convBanner,
-  convCard,
   convChip,
   convChipOn,
   convCount,
@@ -548,7 +548,7 @@ export function ConversationView(props: {
         <p className={convSecrets} data-testid="step-detail.conversation.secrets">{`[REDACTED] secrets: ${body.secrets}`}</p>
         <TextButton className={expandLink} testId="step-detail.conversation.expand" onClick={() => setToolsOpen(true)}>Expand all tools ↓</TextButton>
       </div>
-      <div className={convCard}>
+      <Panel pad="conv">
         <div className={convTrack}>
           {prompt === undefined ? null : (
             <div className={convRow}>
@@ -597,7 +597,7 @@ export function ConversationView(props: {
         ) : null}
         {!props.running && !stopped && hasResult ? <p className={convEnd}>{`end of conversation · ${counts.all} events`}</p> : null}
         <div ref={endRef} />
-      </div>
+      </Panel>
     </div>
   );
 }

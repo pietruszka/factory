@@ -1,8 +1,12 @@
+import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
-import { cell, head, lines, lookedCol, miss, note, quiet, rowsCol, section, table, tableWrap, verifierCol, verifierResultCol } from './gate-evidence.css';
+import { lines, lookedCol, miss, note, quiet, rowsCol, section, verifierCol, verifierResultCol } from './gate-evidence.css';
+
+const cell = cellVar.gate;
+const head = headVar.gate;
 
 interface Shown {
   text: string;
@@ -15,8 +19,7 @@ export function Verifiers({ verifiers }: { verifiers: Array<GateResponse['verifi
       <SectionHeader title="Verifiers" variant="gate">
         <p className={note}>verifier events and their check rows</p>
       </SectionHeader>
-      <div className={tableWrap}>
-        <table className={table}>
+      <DataTable density="gate">
           <colgroup>
             <col className={verifierCol} />
             <col className={rowsCol} />
@@ -62,8 +65,7 @@ export function Verifiers({ verifiers }: { verifiers: Array<GateResponse['verifi
               );
             })}
           </tbody>
-        </table>
-      </div>
+      </DataTable>
     </section>
   );
 }

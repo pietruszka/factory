@@ -1,12 +1,16 @@
 import { useState } from 'react';
 
+import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { compactTokens, DASH } from '../../format';
 import {
-  cell, head, logApproval, logCheck, logChip, logDetail, logFilters, logFollow,
-  logHead, logId, logLabel, logSelect, logTable, stepsCard, stepsNote, table, tableWrap,
+  logApproval, logCheck, logChip, logDetail, logFilters, logFollow,
+  logHead, logId, logLabel, logSelect, logTable, stepsCard, stepsNote,
 } from './run-detail.css';
+
+const cell = cellVar.run;
+const head = headVar.run;
 
 const ROLES = ['router', 'planner', 'builder', 'gates', 'verifiers', 'reviewer'] as const;
 
@@ -282,8 +286,7 @@ export function EventLog({
           follow newest
         </label>
       </div>
-      <div className={tableWrap}>
-        <table className={`${table} ${logTable}`}>
+      <DataTable density="run" tableClassName={logTable}>
           <thead>
             <tr>
               {['#', 'Time', 'Step', 'Role', 'Type', 'Status', 'Tokens in / out', 'Cost', 'Detail'].map((name) => (
@@ -296,8 +299,7 @@ export function EventLog({
               <ApprovalRow key={`approval-${row.approval.plan_hash ?? 'none'}`} approval={row.approval} />
             ))}
           </tbody>
-        </table>
-      </div>
+      </DataTable>
     </section>
   );
 }

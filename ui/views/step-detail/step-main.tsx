@@ -2,16 +2,19 @@ import type { RunStatus } from '../../../src/event-log/schema';
 import { RUN_STATUSES } from '../../../src/event-log/schema';
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
 import type { StepResponse } from '../../hooks/use-run-step';
+import { DataTable, head as headVar } from '../../components/data-table';
+import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { DASH, variant } from '../../format';
-import { head, table, tableWrap } from '../run-detail/run-detail.css';
 import { localClock, viewerZone } from './clock';
 import { ScreenshotStrip } from './screenshot-strip';
 import { outputLayout } from './output-layout';
 import { PlanViewer } from './plan-viewer';
 import { ReviewOutputs } from './review-outputs';
-import { acCell, accentValue, card, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedCard, stoppedTitle } from './step-detail.css';
+import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
+
+const head = headVar.run;
 
 type StepFiles = NonNullable<StepResponse['step']>;
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
@@ -324,11 +327,11 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
         <SectionHeader title="Request and prompt" variant="step">
           <p className={note}>{promptFile(step, attempt)}</p>
         </SectionHeader>
-        <div className={card}>
+        <Panel>
           {promptGap !== undefined
             ? <p className={code} data-testid="step-detail.prompt.gap">{promptGap}</p>
             : <p className={code} data-testid="step-detail.prompt.body">{files.prompt}</p>}
-        </div>
+        </Panel>
       </section>
       <section className={stack}>
         <SectionHeader title="Outputs" variant="step">
@@ -336,12 +339,23 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
             <p className={note} {...(noteLine.marked ? { 'data-testid': 'step-detail.outputs.note' } : {})}>{noteLine.text}</p>
           )}
         </SectionHeader>
-        <div className={files.outputs.state === 'stopped' ? stoppedCard : `${card} ${outputsPad}`}>
-          {renderOutputs(files, step, startedAt, runId)}
-          {step === 'plan' ? (
-            <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(step, attempt)} />
-          ) : null}
-        </div>
+        {files.outputs.state === 'stopped'
+          ? (
+            <Panel pad="stopped" tone="error">
+              {renderOutputs(files, step, startedAt, runId)}
+              {step === 'plan' ? (
+                <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(step, attempt)} />
+              ) : null}
+            </Panel>
+          )
+          : (
+            <Panel className={outputsPad}>
+              {renderOutputs(files, step, startedAt, runId)}
+              {step === 'plan' ? (
+                <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(step, attempt)} />
+              ) : null}
+            </Panel>
+          )}
       </section>
       {strip === null ? null : (
         <ScreenshotStrip
@@ -359,8 +373,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
             : <p className={note}>plan.md · AC-to-check map</p>}
         </SectionHeader>
         {files.plan.length === 0 ? null : (
-          <div className={tableWrap}>
-            <table className={`${table} ${planTable}`}>
+          <DataTable density="run" tableClassName={planTable}>
               <thead>
                 <tr>
                   <th className={`${planCell} ${head} ${acCell}`}>AC</th>
@@ -380,8 +393,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
                   );
                 })}
               </tbody>
-            </table>
-          </div>
+          </DataTable>
         )}
       </section>
     </div>

@@ -1,7 +1,11 @@
+import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
 import { SectionHeader } from '../../components/section-header';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
-import { acCol, cell, criterion, criterionCol, evidence, foot, head, mapResult, mapResultCol, note, section, table, tableWrap, testCol } from './gate-evidence.css';
+import { acCol, criterion, criterionCol, evidence, foot, mapResult, mapResultCol, note, section, testCol } from './gate-evidence.css';
+
+const cell = cellVar.gate;
+const head = headVar.gate;
 
 function latestCount(verifiers: GateResponse['verifiers']): number {
   for (let index = verifiers.length - 1; index >= 0; index -= 1) {
@@ -40,8 +44,7 @@ export function AcMap({
         <p className={note}>ac_check rows · frozen_tests paths</p>
       </SectionHeader>
       {gaps.map((gap) => <p key={gap} className={note} data-testid="gate-evidence.map.gap">{gap}</p>)}
-      <div className={tableWrap}>
-        <table className={table}>
+      <DataTable density="gate">
           <colgroup>
             <col className={acCol} />
             <col className={criterionCol} />
@@ -81,8 +84,7 @@ export function AcMap({
               <td className={`${cell} ${criterion} ${foot}`} colSpan={3} data-testid="gate-evidence.map.footer">{latestCount(verifiers)} ac_check rows · {frozen.length} frozen tests</td>
             </tr>
           </tfoot>
-        </table>
-      </div>
+      </DataTable>
     </section>
   );
 }

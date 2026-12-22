@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { Panel } from '../../components/panel';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { DASH, purposeOf, span } from '../../format';
 import {
@@ -266,7 +267,7 @@ export function Timeline({ run }: { run: DetailRun }) {
   });
   // shortcut: bars and markers stay plain until the step hash and the gates tab exist
   return (
-    <section className={timeline}>
+    <Panel as="section" pad="timeline" radius="panel" className={timeline}>
       <div className={timelineHead}>
         <p className={timelineTitle}>
           <span className={heading}>Timeline</span>
@@ -300,6 +301,6 @@ export function Timeline({ run }: { run: DetailRun }) {
         {showBand ? <p className={note} data-testid="run-detail.timeline.axis.note" style={{ left: along(bandAt), width: `calc((100% - ${laneGutter}) * ${BAND * axis.scale})` }}>axis compressed</p> : null}
         <div className={lanes} data-testid="run-detail.timeline.lanes">{laneNodes}</div>
       </div>
-    </section>
+    </Panel>
   );
 }

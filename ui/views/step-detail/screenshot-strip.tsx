@@ -1,8 +1,9 @@
+import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { TextButton } from '../../components/text-button';
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
 import { localClock, viewerZone } from './clock';
-import { card, note, shotButton, shotCaption, shotFrame, shotImg, shotMeta, shotName, stack, stripFoot, stripGrid, stripLine, stripPad, stripShot, viewAll } from './step-detail.css';
+import { note, shotButton, shotCaption, shotFrame, shotImg, shotMeta, shotName, stack, stripFoot, stripGrid, stripLine, stripPad, stripShot, viewAll } from './step-detail.css';
 
 export function ScreenshotStrip({ dir, attempt, shots, onViewAll, onOpen }: {
   dir: string;
@@ -18,7 +19,7 @@ export function ScreenshotStrip({ dir, attempt, shots, onViewAll, onOpen }: {
       <SectionHeader title="Screenshots" variant="step">
         <p className={note}>{`${shots.length} saved \u00b7 ${dir}/`}</p>
       </SectionHeader>
-      <div className={`${card} ${stripPad}`}>
+      <Panel className={stripPad}>
         <SectionHeader variant="step">
           <p className={stripLine} data-testid="step-detail.screenshots.strip">{line}</p>
           <TextButton className={viewAll} testId="step-detail.screenshots.view-all" onClick={onViewAll}>{`View all ${shots.length} \u2192`}</TextButton>
@@ -34,7 +35,7 @@ export function ScreenshotStrip({ dir, attempt, shots, onViewAll, onOpen }: {
             </button>
           ))}
         </div>
-      </div>
+      </Panel>
       <p className={stripFoot}>{`Thumbnails are the full-res PNGs scaled by the browser (CSS). Click one to open it full-res, or View all ${shots.length} \u2192 to open the Screenshots tab.`}</p>
     </section>
   );
