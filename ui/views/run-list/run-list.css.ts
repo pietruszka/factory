@@ -65,29 +65,6 @@ export const chips = style({
   gap: vars.space.xs,
 });
 
-const chipBase = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: vars.space.xs,
-  height: '30px',
-  padding: '0 10px',
-  borderRadius: vars.radius.chip,
-  border: `1px solid ${vars.color.border}`,
-  background: vars.color.panel,
-  color: vars.color.text2,
-  fontSize: '13px',
-  cursor: 'pointer',
-} as const;
-
-export const chip = style(chipBase);
-
-export const chipOn = style({
-  ...chipBase,
-  background: vars.color.accentSoft,
-  borderColor: vars.color.accentBorder,
-  color: vars.color.text,
-});
-
 export const chipCount = style({
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.sm,

@@ -618,30 +618,6 @@ export const tabMeta = style({
   fontSize: vars.fontSize.sm,
 });
 
-const chipBase = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  height: '30px',
-  margin: 0,
-  padding: '0 10px',
-  borderRadius: vars.radius.chip,
-  border: `1px solid ${vars.color.border}`,
-  background: vars.color.panel,
-  color: vars.color.text2,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
-  cursor: 'pointer',
-} as const;
-
-export const convChip = style(chipBase);
-
-export const convChipOn = style({
-  ...chipBase,
-  background: vars.color.accentSoft,
-  borderColor: vars.color.accentBorder,
-  color: vars.color.text,
-});
-
 export const filterRow = style({
   display: 'flex',
   flexWrap: 'wrap',
