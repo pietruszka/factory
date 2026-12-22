@@ -1,6 +1,9 @@
 import { Link } from 'react-router';
 
 import { RUN_STATUSES, type RunStatus } from '../../../src/event-log/schema';
+import { SectionHeader } from '../../components/section-header';
+import { StatusBadge } from '../../components/status-badge';
+import { TextButton } from '../../components/text-button';
 import type { ScreenshotsBody, ScreenshotShot } from '../../hooks/use-screenshots';
 import { variant } from '../../format';
 import { localClock, viewerZone } from './clock';
@@ -11,7 +14,6 @@ import {
   bannerKey,
   bannerTitle,
   card,
-  emptyLink,
   emptyMark,
   emptyPanel,
   emptyPath,
@@ -26,7 +28,6 @@ import {
   pendingBox,
   pendingRing,
   rowArrow,
-  sectionHead,
   seqBadge,
   shotArrow,
   shotButton,
@@ -42,7 +43,6 @@ import {
   shotPad,
   slotGrid,
   stack,
-  statusPill,
   partialBanner,
   stripFoot,
   trailRow,
@@ -170,7 +170,7 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
         <p className={emptyWhy}>This build step attempt did not use the browser, so no browser MCP screenshots were taken.</p>
         <p className={emptyPrompt}>
           {'The conversation is still here: '}
-          <button type="button" className={emptyLink} data-testid="step-detail.screenshots.empty.conversation" onClick={onConversation}>{label}</button>
+          <TextButton testId="step-detail.screenshots.empty.conversation" onClick={onConversation}>{label}</TextButton>
         </p>
       </div>
     );
@@ -250,14 +250,14 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
         )}
         {partial ? (
           <aside className={partialBanner} data-variant={tone === 'attention' ? 'attention' : 'amber'}>
-            <div className={sectionHead}>
+            <SectionHeader variant="step">
               <p className={`${bannerTitle} ${warnTitle}`} data-variant={tone} data-testid="step-detail.screenshots.stopped">STOPPED · PARTIAL SCREENSHOT TRAIL</p>
               <p className={shotMeta}>{clock(endedAt)}</p>
-            </div>
+            </SectionHeader>
             <div className={bannerGrid}>
               <span className={bannerKey}>STOP REASON</span>
               <span>
-                <span className={statusPill} data-variant={pillTone}>{exitReason ?? runStatus ?? '\u2013'}</span>
+                <StatusBadge tone={pillTone} size="step" border="step" dot={false}>{exitReason ?? runStatus ?? '\u2013'}</StatusBadge>
                 {exitReason === null ? null : ` exit_reason ${exitReason}`}
               </span>
               <span className={bannerKey}>SCREENSHOTS</span>

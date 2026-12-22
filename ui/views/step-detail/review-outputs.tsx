@@ -1,7 +1,9 @@
+import { SectionHeader } from '../../components/section-header';
+import { StatusBadge } from '../../components/status-badge';
 import type { StepResponse } from '../../hooks/use-run-step';
 import { DASH } from '../../format';
 import { table } from '../run-detail/run-detail.css';
-import { findingsEnd, findingsWrap, kicker, kickerInline, labelRow, outputsLink, planCell, reviewCount, reviewHead, reviewScope, rowValue, severity, statusPill } from './step-detail.css';
+import { findingsEnd, findingsWrap, kicker, kickerInline, labelRow, outputsLink, planCell, reviewCount, reviewScope, rowValue, severity } from './step-detail.css';
 
 type ReviewCard = NonNullable<NonNullable<StepResponse['step']>['review_outputs']>;
 
@@ -22,20 +24,22 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
   return (
     <>
       {outputs.outcome === null && !listed ? null : (
-        <div className={reviewHead}>
+        <SectionHeader variant="review">
           {outputs.outcome === null ? null : (
-            <span
-              className={statusPill}
-              data-variant={outputs.outcome === 'approve' ? 'ok' : 'amber'}
-              data-testid="step-detail.outputs.outcome"
+            <StatusBadge
+              tone={outputs.outcome === 'approve' ? 'ok' : 'amber'}
+              size="step"
+              border="step"
+              dot={false}
+              testId="step-detail.outputs.outcome"
             >
               {outputs.outcome === 'approve' ? 'approved' : 'changes_requested'}
-            </span>
+            </StatusBadge>
           )}
           {listed && findings !== null ? (
             <p className={reviewCount} data-testid="step-detail.outputs.count">{countLine(findings.length)}</p>
           ) : null}
-        </div>
+        </SectionHeader>
       )}
       {listed && findings !== null ? (
         <>

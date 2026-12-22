@@ -1,6 +1,8 @@
+import { SectionHeader } from '../../components/section-header';
+import { StatusBadge } from '../../components/status-badge';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
-import { cell, checkCol, command, commandCol, durationCol, evidence, evidenceCol, exitCol, gateCol, head, heading, lines, note, prompt, quiet, resultCol, section, sectionHead, state as stateClass, table, tableWrap } from './gate-evidence.css';
+import { cell, checkCol, command, commandCol, durationCol, evidence, evidenceCol, exitCol, gateCol, head, lines, note, prompt, quiet, resultCol, section, table, tableWrap } from './gate-evidence.css';
 
 interface Shown {
   text: string;
@@ -15,10 +17,9 @@ function gateName(checks: readonly { item: string }[]): string {
 export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number] & { shown: Shown }> }) {
   return (
     <section className={section}>
-      <div className={sectionHead}>
-        <h2 className={heading}>Code gates</h2>
+      <SectionHeader title="Code gates" variant="gate">
         <p className={note}>in config order, the first failure stops the round</p>
-      </div>
+      </SectionHeader>
       <div className={tableWrap}>
         <table className={table}>
           <colgroup>
@@ -78,7 +79,7 @@ export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number
                     <span className={gate.log_path === null ? undefined : evidence} data-testid={`gate-evidence.gate.${id}.log`}>{gate.log_path ?? DASH}</span>
                   </td>
                   <td className={cell}>
-                    <span className={stateClass} data-state={gate.shown.data} data-testid={`gate-evidence.gate.${id}.state`}>{gate.shown.text}</span>
+                    <StatusBadge tone={gate.shown.data} size="gate" border="gate" dot stateAttr="state" testId={`gate-evidence.gate.${id}.state`}>{gate.shown.text}</StatusBadge>
                   </td>
                 </tr>
               );

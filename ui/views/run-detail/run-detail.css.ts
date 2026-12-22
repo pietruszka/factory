@@ -1,6 +1,9 @@
 import { style } from '@vanilla-extract/css';
 
+import { heading, microLabel } from '../../components/section-header.css';
 import { vars } from '../../theme.css';
+
+export { heading };
 
 const sheen = `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`;
 
@@ -117,14 +120,7 @@ export const tile = style({
   borderRadius: vars.radius.card,
 });
 
-export const tileLabel = style({
-  margin: 0,
-  color: vars.color.muted,
-  fontSize: vars.fontSize.micro,
-  fontWeight: 500,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
-});
+export const tileLabel = style([microLabel, { margin: 0 }]);
 
 export const figure = style({
   margin: '4px 0 0',
@@ -142,52 +138,11 @@ export const sub = style({
   whiteSpace: 'nowrap',
 });
 
-export const badge = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: vars.space.xs,
-  height: '24px',
-  margin: 0,
-  padding: '0 8px',
-  borderRadius: vars.radius.badge,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
-  '::before': {
-    content: '""',
-    width: '6px',
-    height: '6px',
-    borderRadius: '50%',
-    background: 'currentColor',
-    flexShrink: 0,
-  },
-  selectors: {
-    '&[data-variant="live"]': { color: vars.color.accentText, background: vars.color.accentSoft },
-    '&[data-variant="human"]': { color: vars.color.violetText, background: vars.color.violetSoft },
-    '&[data-variant="ok"]': { color: vars.color.ok, background: vars.color.okSoft },
-    '&[data-variant="attention"]': { color: vars.color.err, background: vars.color.errSoft },
-    '&[data-variant="solid"]': { color: vars.color.bg, background: vars.color.err },
-    '&[data-variant="amber"]': { color: vars.color.warn, background: vars.color.warnSoft },
-    '&[data-variant="neutral"]': { color: vars.color.muted, background: vars.color.panel2 },
-  },
-});
-
 export const stepsCard = style({
   display: 'flex',
   flexDirection: 'column',
   gap: '10px',
   marginTop: '22px',
-});
-
-export const stepsHead = style({
-  display: 'flex',
-  alignItems: 'baseline',
-  gap: vars.space.md,
-});
-
-export const heading = style({
-  margin: 0,
-  fontSize: vars.fontSize.section,
-  fontWeight: 600,
 });
 
 export const stepsNote = style({
@@ -203,13 +158,7 @@ export const logFilters = style({
   gap: '8px 12px',
 });
 
-export const logLabel = style({
-  color: vars.color.muted,
-  fontSize: vars.fontSize.micro,
-  fontWeight: 500,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
-});
+export const logLabel = microLabel;
 
 export const logChip = style({
   height: '30px',
@@ -283,14 +232,9 @@ export const cell = style({
   whiteSpace: 'nowrap',
 });
 
-export const head = style({
-  color: vars.color.muted,
+export const head = style([microLabel, {
   fontFamily: vars.font.text,
-  fontSize: vars.fontSize.micro,
-  fontWeight: 500,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
-});
+}]);
 
 export const logTable = style({
   fontSize: vars.fontSize.mono,
@@ -311,11 +255,6 @@ export const logId = style({
 export const logDetail = style({
   fontFamily: vars.font.text,
   fontSize: '13px',
-});
-
-export const logBadge = style({
-  height: '22px',
-  fontSize: vars.fontSize.sm,
 });
 
 export const total = style({

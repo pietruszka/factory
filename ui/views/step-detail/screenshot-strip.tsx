@@ -1,7 +1,8 @@
+import { SectionHeader } from '../../components/section-header';
+import { TextButton } from '../../components/text-button';
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
-import { heading } from '../run-detail/run-detail.css';
 import { localClock, viewerZone } from './clock';
-import { card, note, sectionHead, shotButton, shotCaption, shotFrame, shotImg, shotMeta, shotName, stack, stripFoot, stripGrid, stripLine, stripPad, stripShot, viewAll } from './step-detail.css';
+import { card, note, shotButton, shotCaption, shotFrame, shotImg, shotMeta, shotName, stack, stripFoot, stripGrid, stripLine, stripPad, stripShot, viewAll } from './step-detail.css';
 
 export function ScreenshotStrip({ dir, attempt, shots, onViewAll, onOpen }: {
   dir: string;
@@ -14,15 +15,14 @@ export function ScreenshotStrip({ dir, attempt, shots, onViewAll, onOpen }: {
   const line = `${recent.length} most recent of ${shots.length} \u00b7 attempt ${attempt}`;
   return (
     <section className={stack}>
-      <div className={sectionHead}>
-        <h2 className={heading}>Screenshots</h2>
+      <SectionHeader title="Screenshots" variant="step">
         <p className={note}>{`${shots.length} saved \u00b7 ${dir}/`}</p>
-      </div>
+      </SectionHeader>
       <div className={`${card} ${stripPad}`}>
-        <div className={sectionHead}>
+        <SectionHeader variant="step">
           <p className={stripLine} data-testid="step-detail.screenshots.strip">{line}</p>
-          <button type="button" className={viewAll} data-testid="step-detail.screenshots.view-all" onClick={onViewAll}>{`View all ${shots.length} \u2192`}</button>
-        </div>
+          <TextButton className={viewAll} testId="step-detail.screenshots.view-all" onClick={onViewAll}>{`View all ${shots.length} \u2192`}</TextButton>
+        </SectionHeader>
         <div className={stripGrid}>
           {recent.map((shot) => (
             <button key={shot.file} type="button" className={`${shotButton} ${stripShot}`} onClick={() => onOpen(shot.file)}>

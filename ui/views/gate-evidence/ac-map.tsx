@@ -1,6 +1,7 @@
+import { SectionHeader } from '../../components/section-header';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
-import { acCol, cell, criterion, criterionCol, evidence, foot, head, heading, mapResult, mapResultCol, note, section, sectionHead, table, tableWrap, testCol } from './gate-evidence.css';
+import { acCol, cell, criterion, criterionCol, evidence, foot, head, mapResult, mapResultCol, note, section, table, tableWrap, testCol } from './gate-evidence.css';
 
 function latestCount(verifiers: GateResponse['verifiers']): number {
   for (let index = verifiers.length - 1; index >= 0; index -= 1) {
@@ -35,10 +36,9 @@ export function AcMap({
 }) {
   return (
     <section className={section}>
-      <div className={sectionHead}>
-        <h2 className={heading}>AC-to-test map</h2>
+      <SectionHeader title="AC-to-test map" variant="gate">
         <p className={note}>ac_check rows · frozen_tests paths</p>
-      </div>
+      </SectionHeader>
       {gaps.map((gap) => <p key={gap} className={note} data-testid="gate-evidence.map.gap">{gap}</p>)}
       <div className={tableWrap}>
         <table className={table}>

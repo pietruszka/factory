@@ -1,8 +1,10 @@
 import { Link } from 'react-router';
 
+import { SectionHeader } from '../../components/section-header';
+import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { compactTokens, DASH, purposeOf, span } from '../../format';
-import { badge, cell, head, heading, stepLink, stepsCard, stepsHead, stepsNote, table, tableWrap, total } from './run-detail.css';
+import { cell, head, stepLink, stepsCard, stepsNote, table, tableWrap, total } from './run-detail.css';
 
 function words(ms: number): string {
   const seconds = Math.round(ms / 1000);
@@ -48,10 +50,9 @@ export function Steps({ run }: { run: DetailRun }) {
     : null;
   return (
     <section className={stepsCard}>
-      <div className={stepsHead}>
-        <h2 className={heading} data-testid="run-detail.steps.heading">Steps</h2>
+      <SectionHeader title="Steps" titleTestId="run-detail.steps.heading">
         <p className={stepsNote}>attempts in order · the Σ row equals the header</p>
-      </div>
+      </SectionHeader>
       <div className={tableWrap}>
         <table className={table}>
           <thead>
@@ -84,7 +85,7 @@ export function Steps({ run }: { run: DetailRun }) {
                   <td className={cell} data-testid={`${prefix}.cost`}>{step.usage.cost}</td>
                   <td className={cell} data-testid={`${prefix}.tokens`}>{`${side(step.usage.input_tokens)} / ${side(step.usage.output_tokens)}`}</td>
                   <td className={cell} data-testid={`${prefix}.context`}>{contextCell(step.usage.context_used, step.usage.context_window)}</td>
-                  <td className={cell} data-testid={`${prefix}.status`}><span className={badge} data-variant={stepTone(step.status)}>{step.status ?? DASH}</span></td>
+                  <td className={cell} data-testid={`${prefix}.status`}><StatusBadge tone={stepTone(step.status)} size="detail" border="none" dot>{step.status ?? DASH}</StatusBadge></td>
                   <td className={cell} data-testid={`${prefix}.purpose`}>{purposeOf(id, step.purpose)}</td>
                 </tr>
               );

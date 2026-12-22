@@ -1,10 +1,11 @@
 import { Link, NavLink, useLocation, useParams } from 'react-router';
 
+import { StatusBadge } from '../../components/status-badge';
 import { TabBar, tabClass } from '../../components/tab-bar';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { compactTokens, DASH, splitCost, variant } from '../../format';
 import {
-  badge, crumb, crumbLink, draft, figure, identity, identityKey, meta, metaItem, metaKey,
+  crumb, crumbLink, draft, figure, identity, identityKey, meta, metaItem, metaKey,
   page, prLink, sub, summary, tile, tileLabel, tiles, title, titleRow,
 } from './run-detail.css';
 
@@ -37,7 +38,7 @@ export function Header({ run }: { run: DetailRun }) {
           <span data-testid="run-detail.header.flow">{run.flow ?? DASH}</span>
         </span>
         <span className={identity} data-testid="run-detail.header.tier">{run.tier ?? DASH}</span>
-        <span className={badge} data-variant={variant(run.status)} data-testid="run-detail.header.status">{run.status ?? DASH}</span>
+        <StatusBadge tone={variant(run.status)} size="detail" border="none" dot testId="run-detail.header.status">{run.status ?? DASH}</StatusBadge>
         {run.approved_line === null ? null : <span data-testid="run-detail.header.approved">{run.approved_line}</span>}
         <span className={metaItem}>
           <span className={metaKey}>repo</span>

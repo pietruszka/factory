@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 
+import { StatusBadge } from '../../components/status-badge';
 import { compactTokens, splitCost, variant } from '../../format';
 import {
   cardKey,
@@ -29,9 +30,7 @@ import {
   metric,
   metricLabel,
   repo,
-  status,
   statusBlock,
-  statusVariant,
   subline,
   summary,
   tier,
@@ -79,7 +78,7 @@ function RunCard({ run }: { run: ListRun }) {
         </ul>
       </div>
       <div className={statusBlock}>
-        <p className={`${status} ${statusVariant[kind]}`} data-variant={kind} data-testid={`${id}.status`}>{run.status}</p>
+        <StatusBadge as="p" tone={kind} size="list" border="list" dot testId={`${id}.status`}>{run.status}</StatusBadge>
         {line !== null ? <p className={subline} data-testid={`${id}.subline`}>{line}</p> : null}
       </div>
       <div>

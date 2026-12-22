@@ -1,5 +1,6 @@
 import { style, styleVariants } from '@vanilla-extract/css';
 
+import { microLabel } from '../../components/section-header.css';
 import { vars } from '../../theme.css';
 
 const cardColumns = '40px minmax(16rem, 1fr) 308px minmax(8.5rem, 11rem) 7.5rem 7.25rem 4.5rem';
@@ -53,14 +54,7 @@ export const tile = style({
   borderRadius: vars.radius.card,
 });
 
-export const tileHeading = style({
-  margin: 0,
-  fontSize: vars.fontSize.micro,
-  fontWeight: 500,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
-  color: vars.color.muted,
-});
+export const tileHeading = style([microLabel, { margin: 0 }]);
 
 export const tileCount = style({
   margin: '4px 0 0',
@@ -90,13 +84,7 @@ export const filterCluster = style({
   gap: vars.space.sm,
 });
 
-export const filterLabel = style({
-  fontSize: vars.fontSize.micro,
-  fontWeight: 500,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
-  color: vars.color.muted,
-});
+export const filterLabel = microLabel;
 
 export const chips = style({
   display: 'flex',
@@ -175,18 +163,13 @@ export const search = style({
   fontSize: '13px',
 });
 
-export const columns = style({
+export const columns = style([microLabel, {
   display: 'grid',
   gridTemplateColumns: cardColumns,
   columnGap: vars.space.lg,
   margin: '22px 0 8px',
   padding: '0 20px',
-  fontSize: vars.fontSize.micro,
-  fontWeight: 500,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
-  color: vars.color.muted,
-});
+}]);
 
 export const runHeading = style({
   gridColumn: '1 / span 2',
@@ -338,36 +321,6 @@ export const statusBlock = style({
   flexDirection: 'column',
   alignItems: 'flex-start',
   gap: vars.space.xxs,
-});
-
-export const status = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: vars.space.xs,
-  margin: 0,
-  borderRadius: vars.radius.badge,
-  borderStyle: 'solid',
-  borderWidth: '1px',
-  padding: '2px 8px',
-  fontSize: vars.fontSize.mono,
-  fontFamily: vars.font.mono,
-  '::before': {
-    content: '""',
-    width: '6px',
-    height: '6px',
-    borderRadius: '50%',
-    background: 'currentColor',
-  },
-});
-
-export const statusVariant = styleVariants({
-  live: { color: vars.color.accentText, background: vars.color.accentSoft, borderColor: vars.color.accentBorder },
-  human: { color: vars.color.violetText, background: vars.color.violetSoft, borderColor: vars.color.violetBorder },
-  ok: { color: vars.color.ok, background: vars.color.okSoft, borderColor: vars.color.ok },
-  attention: { color: vars.color.err, background: vars.color.errSoft, borderColor: vars.color.err },
-  solid: { color: vars.color.bg, background: vars.color.err, borderColor: vars.color.err },
-  amber: { color: vars.color.warn, background: vars.color.warnSoft, borderColor: vars.color.warn },
-  neutral: { color: vars.color.muted, background: vars.color.panel2, borderColor: vars.color.borderStrong },
 });
 
 export const subline = style({

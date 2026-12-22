@@ -1,6 +1,8 @@
+import { SectionHeader } from '../../components/section-header';
+import { StatusBadge } from '../../components/status-badge';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
-import { cell, head, heading, lines, lookedCol, miss, note, quiet, rowsCol, section, sectionHead, state as stateClass, table, tableWrap, verifierCol, verifierResultCol } from './gate-evidence.css';
+import { cell, head, lines, lookedCol, miss, note, quiet, rowsCol, section, table, tableWrap, verifierCol, verifierResultCol } from './gate-evidence.css';
 
 interface Shown {
   text: string;
@@ -10,10 +12,9 @@ interface Shown {
 export function Verifiers({ verifiers }: { verifiers: Array<GateResponse['verifiers'][number] & { shown: Shown }> }) {
   return (
     <section className={section}>
-      <div className={sectionHead}>
-        <h2 className={heading}>Verifiers</h2>
+      <SectionHeader title="Verifiers" variant="gate">
         <p className={note}>verifier events and their check rows</p>
-      </div>
+      </SectionHeader>
       <div className={tableWrap}>
         <table className={table}>
           <colgroup>
@@ -55,7 +56,7 @@ export function Verifiers({ verifiers }: { verifiers: Array<GateResponse['verifi
                     )}
                   </td>
                   <td className={cell}>
-                    <span className={stateClass} data-state={verifier.shown.data} data-testid={`gate-evidence.verifier.${id}.state`}>{verifier.shown.text}</span>
+                    <StatusBadge tone={verifier.shown.data} size="gate" border="gate" dot stateAttr="state" testId={`gate-evidence.verifier.${id}.state`}>{verifier.shown.text}</StatusBadge>
                   </td>
                 </tr>
               );
