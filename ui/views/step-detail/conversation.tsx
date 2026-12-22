@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 
+import { TextButton } from '../../components/text-button';
 import { localClock } from './clock';
 import { nextScroll, runningLabel, toolSpan, type ScrollState } from './conversation-scroll';
 import {
@@ -31,7 +32,6 @@ import {
   dotText,
   dotViolet,
   dotWarn,
-  emptyLink,
   emptyMark,
   emptyPanel,
   emptyPrompt,
@@ -382,9 +382,9 @@ export function ConversationView(props: {
         {body !== null && body.empty_reason === 'missing' && body.prompt_bytes !== null ? (
           <p className={emptyPrompt}>
             The prompt is still here:{' '}
-            <button type="button" className={emptyLink} data-testid="step-detail.conversation.empty.prompt" onClick={props.onOverview}>
+            <TextButton testId="step-detail.conversation.empty.prompt" onClick={props.onOverview}>
               {`${body.prompt_path} · ${byteLabel(body.prompt_bytes)} → Overview`}
-            </button>
+            </TextButton>
           </p>
         ) : null}
       </div>
@@ -546,7 +546,7 @@ export function ConversationView(props: {
         <button type="button" className={filter === 'tools' ? convChipOn : convChip} aria-pressed={filter === 'tools'} data-testid="step-detail.conversation.filters.tools" onClick={() => setFilter('tools')}>{`tools ${counts.tools}`}</button>
         <button type="button" className={filter === 'errors' ? convChipOn : convChip} aria-pressed={filter === 'errors'} data-testid="step-detail.conversation.filters.errors" onClick={() => setFilter('errors')}>{`errors ${counts.errors}`}</button>
         <p className={convSecrets} data-testid="step-detail.conversation.secrets">{`[REDACTED] secrets: ${body.secrets}`}</p>
-        <button type="button" className={expandLink} data-testid="step-detail.conversation.expand" onClick={() => setToolsOpen(true)}>Expand all tools ↓</button>
+        <TextButton className={expandLink} testId="step-detail.conversation.expand" onClick={() => setToolsOpen(true)}>Expand all tools ↓</TextButton>
       </div>
       <div className={convCard}>
         <div className={convTrack}>
@@ -557,7 +557,7 @@ export function ConversationView(props: {
                 <div className={promptHead}>
                   <span className={promptLabel}>PROMPT</span>
                   <span className={promptMeta}>{promptBits.join(' · ')}</span>
-                  <button type="button" className={overviewLink} onClick={props.onOverview}>full prompt in Overview →</button>
+                  <TextButton className={overviewLink} onClick={props.onOverview}>full prompt in Overview →</TextButton>
                 </div>
                 <pre className={codeWell} data-testid="step-detail.conversation.prompt">{excerpt(prompt.text)}</pre>
               </div>

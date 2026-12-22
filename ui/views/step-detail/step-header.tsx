@@ -1,8 +1,9 @@
 import { Link, useSearchParams } from 'react-router';
 
+import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { DASH, purposeOf } from '../../format';
-import { badge, crumb, crumbLink, meta, metaItem, metaKey, summary, title, titleRow } from '../run-detail/run-detail.css';
+import { crumb, crumbLink, meta, metaItem, metaKey, summary, title, titleRow } from '../run-detail/run-detail.css';
 import { attempt, attempts, loopChip, roleChip, stack } from './step-detail.css';
 
 type StepRow = DetailRun['steps'][number];
@@ -68,7 +69,7 @@ export function StepHeader({ run, row, step, attempt: current }: {
       </div>
       <div className={meta}>
         <span className={roleChip} data-testid="step-detail.request.role">{row.role ?? ''}</span>
-        <span className={badge} data-variant={stepTone(row.status)}>{row.status ?? DASH}</span>
+        <StatusBadge tone={stepTone(row.status)} size="detail" border="none" dot>{row.status ?? DASH}</StatusBadge>
         {fixStep(step) && run.fix_loops.count > 0
           ? <span className={loopChip}>{`fix loop ${run.fix_loops.count} / ${cap}`}</span>
           : null}

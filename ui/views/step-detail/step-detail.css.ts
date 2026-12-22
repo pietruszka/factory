@@ -1,5 +1,6 @@
 import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
 
+import { microLabel } from '../../components/section-header.css';
 import { vars } from '../../theme.css';
 
 const sheen = `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`;
@@ -41,13 +42,6 @@ export const stack = style({
   display: 'flex',
   flexDirection: 'column',
   gap: vars.space.lg,
-});
-
-export const sectionHead = style({
-  display: 'flex',
-  alignItems: 'baseline',
-  justifyContent: 'space-between',
-  gap: vars.space.md,
 });
 
 export const note = style({
@@ -138,23 +132,13 @@ export const prose = style({
   whiteSpace: 'pre-wrap',
 });
 
-export const kicker = style({
+export const kicker = style([microLabel, {
   margin: '14px 16px 0',
-  color: vars.color.muted,
-  fontSize: vars.fontSize.micro,
-  fontWeight: 500,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
-});
+}]);
 
-export const kickerInline = style({
+export const kickerInline = style([microLabel, {
   margin: 0,
-  color: vars.color.muted,
-  fontSize: vars.fontSize.micro,
-  fontWeight: 500,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
-});
+}]);
 
 export const outputsBody = style({
   display: 'flex',
@@ -519,57 +503,6 @@ export const rowAside = style({
   textAlign: 'right',
 });
 
-export const statusPill = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  height: '24px',
-  margin: 0,
-  padding: '0 10px',
-  border: '1px solid transparent',
-  borderRadius: vars.radius.badge,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.sm,
-  lineHeight: '24px',
-  whiteSpace: 'nowrap',
-  selectors: {
-    '&[data-variant="live"]': {
-      color: vars.color.accentText,
-      background: vars.color.accentSoft,
-      borderColor: vars.color.accentBorder,
-    },
-    '&[data-variant="human"]': {
-      color: vars.color.violetText,
-      background: vars.color.violetSoft,
-      borderColor: vars.color.violetBorder,
-    },
-    '&[data-variant="ok"]': {
-      color: vars.color.ok,
-      background: vars.color.okSoft,
-      borderColor: 'color-mix(in srgb, currentColor 40%, transparent)',
-    },
-    '&[data-variant="attention"]': {
-      color: vars.color.err,
-      background: vars.color.errSoft,
-      borderColor: 'color-mix(in srgb, currentColor 40%, transparent)',
-    },
-    '&[data-variant="solid"]': {
-      color: vars.color.bg,
-      background: vars.color.err,
-      borderColor: vars.color.err,
-    },
-    '&[data-variant="amber"]': {
-      color: vars.color.warn,
-      background: vars.color.warnSoft,
-      borderColor: 'color-mix(in srgb, currentColor 40%, transparent)',
-    },
-    '&[data-variant="neutral"]': {
-      color: vars.color.muted,
-      background: vars.color.panel2,
-      borderColor: vars.color.borderStrong,
-    },
-  },
-});
-
 export const liveDot = style({
   display: 'inline-block',
   width: '8px',
@@ -578,14 +511,6 @@ export const liveDot = style({
   borderRadius: vars.radius.badge,
   background: vars.color.accent,
   verticalAlign: 'middle',
-});
-
-export const pendingHead = style({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'baseline',
-  gap: vars.space.md,
-  padding: '16px 18px 4px',
 });
 
 export const pendingTitle = style({
@@ -676,14 +601,6 @@ export const fileKind = style({
   fontSize: vars.fontSize.mono,
 });
 
-export const reviewHead = style({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'baseline',
-  gap: vars.space.md,
-  padding: '16px 18px 0',
-});
-
 export const reviewCount = style({
   margin: 0,
   color: vars.color.text,
@@ -765,13 +682,6 @@ export const convSecrets = style({
 
 export const expandLink = style({
   margin: '0 0 0 auto',
-  padding: 0,
-  border: 'none',
-  background: 'none',
-  color: vars.color.accentText,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
-  cursor: 'pointer',
 });
 
 export const convStack = style({
@@ -936,14 +846,7 @@ export const promptMeta = style({
 
 export const overviewLink = style({
   margin: '0 0 0 auto',
-  padding: 0,
-  border: 'none',
-  background: 'none',
-  color: vars.color.accentText,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
   lineHeight: '16px',
-  cursor: 'pointer',
 });
 
 export const codeWell = style({
@@ -1257,17 +1160,6 @@ export const emptyPrompt = style({
   fontSize: vars.fontSize.mono,
 });
 
-export const emptyLink = style({
-  margin: 0,
-  padding: 0,
-  border: 'none',
-  background: 'none',
-  color: vars.color.accentText,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
-  cursor: 'pointer',
-});
-
 export const errorLine = style({
   margin: 0,
   color: vars.color.err,
@@ -1448,15 +1340,7 @@ export const stripFoot = style({
 });
 
 export const viewAll = style({
-  margin: 0,
-  padding: 0,
-  border: 'none',
-  background: 'none',
-  color: vars.color.accentText,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
   fontWeight: 500,
-  cursor: 'pointer',
 });
 
 export const liveLine = style({

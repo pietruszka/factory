@@ -1,9 +1,11 @@
 import { useState } from 'react';
 
+import { SectionHeader } from '../../components/section-header';
+import { StatusBadge } from '../../components/status-badge';
 import { compactTokens, DASH } from '../../format';
 import {
-  badge, cell, head, heading, logApproval, logBadge, logCheck, logChip, logDetail, logFilters, logFollow,
-  logHead, logId, logLabel, logSelect, logTable, stepsCard, stepsHead, stepsNote, table, tableWrap,
+  cell, head, logApproval, logCheck, logChip, logDetail, logFilters, logFollow,
+  logHead, logId, logLabel, logSelect, logTable, stepsCard, stepsNote, table, tableWrap,
 } from './run-detail.css';
 
 const ROLES = ['router', 'planner', 'builder', 'gates', 'verifiers', 'reviewer'] as const;
@@ -256,10 +258,9 @@ export function EventLog({
 
   return (
     <section className={stepsCard}>
-      <div className={stepsHead}>
-        <h2 className={heading}>Event log</h2>
+      <SectionHeader title="Event log">
         <p className={stepsNote} data-testid="run-detail.log.count">{`${String(shown.length)} events \u00b7 newest first`}</p>
-      </div>
+      </SectionHeader>
       <div className={logFilters}>
         <span className={logLabel}>Role</span>
         <button type="button" className={logChip} aria-pressed={role === 'all'} data-testid="run-detail.log.role.all" onClick={() => setRole('all')}>all</button>
@@ -311,7 +312,7 @@ function EventRow({ event, gaps }: { event: LogEvent; gaps: readonly string[] })
       <td className={cell} data-testid={`${prefix}.role`}>{cellText(event.role)}</td>
       <td className={cell} data-testid={`${prefix}.type`}>{cellText(event.type)}</td>
       <td className={cell} data-testid={`${prefix}.status`}>
-        {event.status === null ? DASH : <span className={`${badge} ${logBadge}`} data-variant={tone(event.status)}>{event.status}</span>}
+        {event.status === null ? DASH : <StatusBadge tone={tone(event.status)} size="log" border="none" dot>{event.status}</StatusBadge>}
       </td>
       <td className={cell} data-testid={`${prefix}.tokens`}>{tokens(event.input_tokens, event.output_tokens)}</td>
       <td className={cell} data-testid={`${prefix}.cost`}>{event.cost}</td>

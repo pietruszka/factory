@@ -2,14 +2,16 @@ import type { RunStatus } from '../../../src/event-log/schema';
 import { RUN_STATUSES } from '../../../src/event-log/schema';
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
 import type { StepResponse } from '../../hooks/use-run-step';
+import { SectionHeader } from '../../components/section-header';
+import { StatusBadge } from '../../components/status-badge';
 import { DASH, variant } from '../../format';
-import { head, heading, table, tableWrap } from '../run-detail/run-detail.css';
+import { head, table, tableWrap } from '../run-detail/run-detail.css';
 import { localClock, viewerZone } from './clock';
 import { ScreenshotStrip } from './screenshot-strip';
 import { outputLayout } from './output-layout';
 import { PlanViewer } from './plan-viewer';
 import { ReviewOutputs } from './review-outputs';
-import { acCell, accentValue, card, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingHead, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sectionHead, sinceLine, skeleton, stack, statusPill, stoppedCard, stoppedTitle } from './step-detail.css';
+import { acCell, accentValue, card, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedCard, stoppedTitle } from './step-detail.css';
 
 type StepFiles = NonNullable<StepResponse['step']>;
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
@@ -54,12 +56,12 @@ function approvalNode(outputs: PlanOutputs) {
   if (outputs.approval === 'approved') {
     return (
       <>
-        <span className={statusPill} data-variant="ok">approved</span>{` · next: factory run ${outputs.ticket ?? ''}`}
+        <StatusBadge tone="ok" size="step" border="step" dot={false}>approved</StatusBadge>{` · next: factory run ${outputs.ticket ?? ''}`}
       </>
     );
   }
   const word = outputs.approval === 'awaiting' ? 'awaiting approval' : 'plan changed since approval';
-  return <span className={statusPill} data-variant="amber">{word}</span>;
+  return <StatusBadge tone="amber" size="step" border="step" dot={false}>{word}</StatusBadge>;
 }
 
 function approvalMeta(outputs: PlanOutputs): string {
@@ -113,11 +115,11 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
           <div className={planStates}>
             <span className={kickerInline}>Other states</span>
             <div className={planStateRow}>
-              <span className={statusPill} data-variant="human">awaiting approval</span>
+              <StatusBadge tone="human" size="step" border="step" dot={false}>awaiting approval</StatusBadge>
               <span className={planStateAside} data-testid="step-detail.outputs.other.awaiting">{approvalMeta({ ...outputs, approval: 'awaiting' })}</span>
             </div>
             <div className={planStateRow}>
-              <span className={statusPill} data-variant="amber">plan changed since approval</span>
+              <StatusBadge tone="amber" size="step" border="step" dot={false}>plan changed since approval</StatusBadge>
               <span className={planStateAside} data-testid="step-detail.outputs.other.changed">{approvalMeta({ ...outputs, approval: 'changed' })}</span>
             </div>
           </div>
@@ -136,13 +138,13 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
 function RunningOutputs({ startedAt, pending }: { startedAt: string | null; pending: readonly string[] }) {
   return (
     <>
-      <div className={pendingHead}>
+      <SectionHeader variant="pending">
         <p className={pendingTitle} data-testid="step-detail.outputs.pending"><span className={liveDot} />outputs pending</p>
         <p className={sinceLine}>
           <span data-testid="step-detail.outputs.since">{`running since ${localClock(startedAt, viewerZone())}`}</span>
           <span> · written when the step ends</span>
         </p>
-      </div>
+      </SectionHeader>
       {pending.map((label, index) => (
         <div className={pendingRow} key={label}>
           <span className={kickerInline}>{label}</span>
@@ -160,7 +162,7 @@ function StoppedOutputs({ outputs }: { outputs: Outputs }) {
       <p className={stoppedTitle} data-testid="step-detail.outputs.stopped">{'STOPPED \u00b7 NO OUTPUTS'}</p>
       <div className={labelRow}>
         <span className={kickerInline}>Stop reason</span>
-        <span className={statusPill} data-variant={chipKind(outputs.run_status)} data-testid="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</span>
+        <StatusBadge tone={chipKind(outputs.run_status)} size="step" border="step" dot={false} testId="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</StatusBadge>
         <span className={rowValue} data-testid="step-detail.outputs.exit-reason">{outputs.exit_reason ?? DASH}</span>
       </div>
       <div className={labelRow}>
@@ -319,10 +321,9 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
   return (
     <div className={stack}>
       <section className={stack} id="request">
-        <div className={sectionHead}>
-          <h2 className={heading}>Request and prompt</h2>
+        <SectionHeader title="Request and prompt" variant="step">
           <p className={note}>{promptFile(step, attempt)}</p>
-        </div>
+        </SectionHeader>
         <div className={card}>
           {promptGap !== undefined
             ? <p className={code} data-testid="step-detail.prompt.gap">{promptGap}</p>
@@ -330,12 +331,11 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
         </div>
       </section>
       <section className={stack}>
-        <div className={sectionHead}>
-          <h2 className={heading}>Outputs</h2>
+        <SectionHeader title="Outputs" variant="step">
           {noteLine === null ? null : (
             <p className={note} {...(noteLine.marked ? { 'data-testid': 'step-detail.outputs.note' } : {})}>{noteLine.text}</p>
           )}
-        </div>
+        </SectionHeader>
         <div className={files.outputs.state === 'stopped' ? stoppedCard : `${card} ${outputsPad}`}>
           {renderOutputs(files, step, startedAt, runId)}
           {step === 'plan' ? (
@@ -353,12 +353,11 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
         />
       )}
       <section className={stack} id="plan-slice">
-        <div className={sectionHead}>
-          <h2 className={heading}>Plan slice</h2>
+        <SectionHeader title="Plan slice" variant="step">
           {files.gaps.includes('plan.md')
             ? <p className={note} data-testid="step-detail.plan.gap">plan.md</p>
             : <p className={note}>plan.md · AC-to-check map</p>}
-        </div>
+        </SectionHeader>
         {files.plan.length === 0 ? null : (
           <div className={tableWrap}>
             <table className={`${table} ${planTable}`}>

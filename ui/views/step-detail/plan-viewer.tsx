@@ -2,10 +2,10 @@ import { useState, type ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { TextButton } from '../../components/text-button';
 import type { StepResponse } from '../../hooks/use-run-step';
 import {
   code,
-  emptyLink,
   emptyMark,
   emptyPanel,
   emptyPrompt,
@@ -108,7 +108,7 @@ function EmptyPlan({ state, promptPath }: { state: keyof typeof REASON; promptPa
         <p className={emptyWhy} data-testid="step-detail.plan-viewer.empty.why">{REASON[state]}</p>
         <p className={emptyPrompt}>
           The prompt is still here:{' '}
-          <a className={emptyLink} href="#request" data-testid="step-detail.plan-viewer.empty.prompt">{`${promptPath} → Request and prompt`}</a>
+          <TextButton href="#request" testId="step-detail.plan-viewer.empty.prompt">{`${promptPath} → Request and prompt`}</TextButton>
         </p>
       </div>
     </div>
