@@ -2,7 +2,7 @@
 
 Mockups of the read-only inspector that `factory inspect` serves on `127.0.0.1` (PRD FR-13, MVP inspector; see `docs/flow.md` › Run folders and inspect, and `docs/reference/inspect.md`). They were drawn in FigCraft, use the Factory design-system tokens from the landing and docs prototype, and use field names from this repo's event log, run state, run folder and inspect docs.
 
-Updated 2026-12-07 to match `main` at `521146b` (FAC-135 merged) and the owner's decisions on the open mockup questions. Items marked **Proposed** are drawn that way but are not decided yet.
+Updated 2026-12-22 so the frames match the shared inspector chrome at `f87ac79` (FAC-228). Items marked **Proposed** are drawn that way but are not decided yet.
 
 The previous frames, FigCraft files and README are kept unchanged in `deprecated/` for comparison (FAC-138).
 
@@ -125,14 +125,18 @@ Type, sizes and radii:
 - **Labels:** 11 px Medium uppercase, letter-spacing 0.08em, muted. Kicker: 12 px, 0.12em, accent-text.
 - **Sizes:** page title 34 px Semi Bold; key title 28 px mono Bold; section 16 px Semi Bold; body 14–16 px; code 12.5 px with 20–21 px line height. Token stops: `micro` 11, `sm` 12, `mono` 12.5, `body` 14, `section` 16, `summary` 22, `metric` 28, `title` 34.
 - **Spacing:** `xxs` 4, `xs` 6, `sm` 8, `md` 12, `lg` 16, `xl` 20, `xxl` 28.
-- **Radii:** panels 16, cards and stat tiles 14, tables, code and callouts 12 (`table`), controls 10 (`control`), chips and inputs 8, small 6 (`sm`), badges full pill (24 px high, 22 px in tables).
+- **Radii:** panels 16, cards and stat tiles 14, tables, code and callouts 12 (`table`), controls 10 (`control`), chips and inputs 8, small 6 (`sm`), badges full pill (24 px high, 22 px in tables, 21 px on gate and verifier results).
+- **KPI tiles:** padding 14×16. The figure is 28 px JetBrains Mono. The subline is 12 px JetBrains Mono.
+- **Tables:** header fill `panel-2`, cell padding 10×14, radius 12, header labels JetBrains Mono.
+- **Filter chips:** JetBrains Mono 12.5, including the run-list `All` chip. The active chip uses `accent-text`. Attempt chips use the same type and active ink.
+- **Empty, loading, and error:** frames 12c, 13c and 10b keep the shared empty panel. There is no frame for `Loading` or `could not load …`. Frame 06 stays the unbuilt gaps page.
 - **Top bar:** 56 px, bg at 78%, 1 px bottom border. The nav has one item, `Runs`.
 - **Callouts:** 3 px left bar in the tone colour on its soft fill.
 - **`later` tag:** 18 px pill, 10.5 px mono, muted text, dashed `border-strong` outline.
 
 ## What each frame matches
 
-**Built at `521146b`** (the page should match these frames):
+**Built at `f87ac79`** (the page should match these frames):
 - **01 / 07 run list** (`ui/views/run-list/`): nav `Runs` only; tiles Active (`building · FE-148`), Need you (`approval N · needs_human N`), `N runs · 7 days`; status chips with counts; card subline `<step> #<attempt> · live`; cost figure with its label; one summed token figure; `fix loops <count>/<cap>` on every card whose flow has a cap (it counts only `loop` events of kind `fix`); footer with the bound address and no "default port".
 - **02 run detail** (`ui/views/run-detail/`): header chips (flow, tier, status, repo, run id, base, config hash, draft PR; the plan hash appears only while `awaiting_approval`); six tiles (cost with label and the reported + est. split, wall-clock duration with `incl. <wait> approval wait`, tokens in, tokens out, `fix loops <n> / <cap>`, `<n> steps`); the timeline; the Steps table with columns Step, Role, Model, Start, Duration, Cost, Tokens, Context (`used / window` or `–`), Status, Purpose, and a Σ row (`<n> steps`, wall-clock duration, total cost, total tokens, approver `operator · cli`).
 - **05 live run**: the 02 page while `building`, plus the FAC-108 process row (pid, step, start, command) and polling.
@@ -173,7 +177,7 @@ The stories FAC-185 to FAC-189 build on these frames. FAC-205 builds on frames 1
 
 ## Real data vs sample data
 
-**Real**, from this repo at `521146b`:
+**Real**, from this repo at `f87ac79`:
 - **Run statuses:** the 20 `runs.status` values and the legal phase order.
 - **Step ids:** `plan`, `write_tests`, `build`, `fix-<n>`, `verify-fix-<n>`, `review-<n>`, `review-fix-<n>`. The Steps table lists worker steps only. `preflight`, `route`, gates and verifiers are events, not steps.
 - **Derived purposes** when `steps.purpose` is null: `Write the plan`, `Write the frozen tests`, `Implement the plan`, `Fix gate failure <n>`, `Fix verifier failure <n>`, `Fix review findings <n>`, `Review the diff`. A stored purpose wins. **Proposed:** the wording (`purposeOf` marks it a shortcut).
