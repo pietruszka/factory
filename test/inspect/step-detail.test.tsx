@@ -457,14 +457,18 @@ test('a plan step shows the first 8 characters of the plan hash', async () => {
 });
 
 test('a current approval shows approved, the approver, the client and the time', async () => {
-  await openPlan();
+  const { hash } = await openPlan();
+  const short = `${hash.slice(0, 8)}..`;
   expect(await see('step-detail.outputs.approval')).toBe('approved · next: factory run FE-123');
   expect(text('step-detail.outputs.approval.meta')).toBe('operator · cli · 11:04:02');
+  expect(text('step-detail.outputs.other.awaiting')).toBe(`no approval yet · plan_hash sha256 ${short}`);
+  expect(text('step-detail.outputs.other.changed')).toBe(`approved sha256 ${short} · plan.md now sha256 ${short}`);
 });
 
 test('a plan with no approval row shows awaiting approval', async () => {
   await openPlan({ approval: 'none', status: 'awaiting_approval' });
   expect(await see('step-detail.outputs.approval')).toBe('awaiting approval');
+  expect(screen.queryByTestId('step-detail.outputs.other.awaiting')).toBeNull();
 });
 
 test('an approval hash that differs shows plan changed and both hashes', async () => {

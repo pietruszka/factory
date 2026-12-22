@@ -7,8 +7,9 @@ import { head, heading, table, tableWrap } from '../run-detail/run-detail.css';
 import { localClock, viewerZone } from './clock';
 import { ScreenshotStrip } from './screenshot-strip';
 import { outputLayout } from './output-layout';
+import { PlanViewer } from './plan-viewer';
 import { ReviewOutputs } from './review-outputs';
-import { acCell, accentValue, card, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingHead, pendingRow, pendingTitle, pendingWord, planCell, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sectionHead, sinceLine, skeleton, stack, statusPill, stoppedCard, stoppedTitle } from './step-detail.css';
+import { acCell, accentValue, card, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingHead, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sectionHead, sinceLine, skeleton, stack, statusPill, stoppedCard, stoppedTitle } from './step-detail.css';
 
 type StepFiles = NonNullable<StepResponse['step']>;
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
@@ -107,10 +108,28 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
         <span className={rowValue} data-testid="step-detail.outputs.approval">{approvalNode(outputs)}</span>
         <span className={rowAside} data-testid="step-detail.outputs.approval.meta">{approvalMeta(outputs)}</span>
       </div>
+      <div className={planRule} />
+      {outputs.approval === 'approved' ? (
+        <>
+          <div className={planStates}>
+            <span className={kickerInline}>Other states</span>
+            <div className={planStateRow}>
+              <span className={statusPill} data-variant="human">awaiting approval</span>
+              <span className={planStateAside} data-testid="step-detail.outputs.other.awaiting">{approvalMeta({ ...outputs, approval: 'awaiting' })}</span>
+            </div>
+            <div className={planStateRow}>
+              <span className={statusPill} data-variant="amber">plan changed since approval</span>
+              <span className={planStateAside} data-testid="step-detail.outputs.other.changed">{approvalMeta({ ...outputs, approval: 'changed' })}</span>
+            </div>
+          </div>
+          <div className={planRule} />
+        </>
+      ) : null}
       <div className={labelRow}>
         <span className={kickerInline}>Diff · findings</span>
         <span className={rowValue} data-testid="step-detail.outputs.none">none for a plan step</span>
       </div>
+      <div className={planRule} />
     </>
   );
 }
@@ -300,7 +319,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
   const noteLine = headerNote(step, files);
   return (
     <div className={stack}>
-      <section className={stack}>
+      <section className={stack} id="request">
         <div className={sectionHead}>
           <h2 className={heading}>Request and prompt</h2>
           <p className={note}>{promptFile(step, attempt)}</p>
@@ -320,6 +339,9 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
         </div>
         <div className={files.outputs.state === 'stopped' ? stoppedCard : `${card} ${outputsPad}`}>
           {renderOutputs(files, step, startedAt, runId)}
+          {step === 'plan' ? (
+            <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(step, attempt)} />
+          ) : null}
         </div>
       </section>
       {strip === null ? null : (
