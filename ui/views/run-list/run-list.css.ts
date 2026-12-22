@@ -1,5 +1,6 @@
 import { style, styleVariants } from '@vanilla-extract/css';
 
+import { padding, radius, surface, tone } from '../../components/panel.css';
 import { microLabel } from '../../components/section-header.css';
 import { vars } from '../../theme.css';
 
@@ -41,34 +42,6 @@ export const tiles = style({
   display: 'flex',
   gap: vars.space.md,
   flexShrink: 0,
-});
-
-export const tile = style({
-  width: 'max-content',
-  minWidth: '178px',
-  minHeight: '92px',
-  padding: '12px 14px',
-  backgroundColor: vars.color.panel,
-  backgroundImage: `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
-});
-
-export const tileHeading = style([microLabel, { margin: 0 }]);
-
-export const tileCount = style({
-  margin: '4px 0 0',
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.metric,
-  fontWeight: 600,
-  lineHeight: 1.15,
-});
-
-export const tileSub = style({
-  margin: '2px 0 0',
-  fontSize: vars.fontSize.sm,
-  color: vars.color.muted,
-  whiteSpace: 'nowrap',
 });
 
 export const filters = style({
@@ -181,25 +154,15 @@ export const cards = style({
   gap: '10px',
 });
 
-export const card = style({
+export const card = style([surface, radius.card, padding.listCard, tone.live, {
   display: 'grid',
   gridTemplateColumns: cardColumns,
   columnGap: vars.space.lg,
   alignItems: 'center',
   minHeight: '100px',
-  padding: '12px 20px',
-  backgroundColor: vars.color.panel,
-  backgroundImage: `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
   color: 'inherit',
   textDecoration: 'none',
-  selectors: {
-    '&[data-live="true"]': {
-      borderColor: vars.color.accentBorder,
-    },
-  },
-});
+}]);
 
 export const flowCol = style({
   display: 'flex',

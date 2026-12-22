@@ -1,6 +1,7 @@
 import type { ListBody } from '../../hooks/use-run-list';
+import { KpiSub, KpiTile } from '../../components/kpi-tile';
 import { splitCost } from '../../format';
-import { tile, tileCount, tileHeading, tileSub, tiles } from './run-list.css';
+import { tiles } from './run-list.css';
 
 export function Tiles({ list }: { list: ListBody }) {
   const approval = list.runs.filter((run) => run.status === 'awaiting_approval').length;
@@ -9,21 +10,15 @@ export function Tiles({ list }: { list: ListBody }) {
   const weekCost = splitCost(list.week.cost);
   return (
     <div className={tiles}>
-      <section className={tile} aria-label="Active" data-testid="run-list.tiles.active">
-        <h2 className={tileHeading} data-testid="run-list.tiles.active.heading">Active</h2>
-        <p className={tileCount} data-testid="run-list.tiles.active.count">{list.active.count}</p>
-        {list.active.count === 1 ? <p className={tileSub} data-testid="run-list.tiles.active.sub">{list.active.status} · {list.active.ticket}</p> : null}
-      </section>
-      <section className={tile} aria-label="Need you" data-testid="run-list.tiles.need-you">
-        <h2 className={tileHeading} data-testid="run-list.tiles.need-you.heading">Need you</h2>
-        <p className={tileCount} data-testid="run-list.tiles.need-you.count">{needCount}</p>
-        {needCount !== 0 ? <p className={tileSub} data-testid="run-list.tiles.need-you.sub">approval {approval} · needs_human {human}</p> : null}
-      </section>
-      <section className={tile} aria-label="7 days" data-testid="run-list.tiles.week">
-        <h2 className={tileHeading} data-testid="run-list.tiles.week.heading">{list.week.count} runs · 7 days</h2>
-        <p className={tileCount} data-testid="run-list.tiles.week.cost">{weekCost.figure}</p>
-        {weekCost.label !== null ? <p className={tileSub} data-testid="run-list.tiles.week.cost-label">{weekCost.label}</p> : null}
-      </section>
+      <KpiTile variant="list" label="Active" value={list.active.count} ariaLabel="Active" testId="run-list.tiles.active" labelTestId="run-list.tiles.active.heading" valueTestId="run-list.tiles.active.count">
+        {list.active.count === 1 ? <KpiSub variant="list" testId="run-list.tiles.active.sub">{list.active.status} · {list.active.ticket}</KpiSub> : null}
+      </KpiTile>
+      <KpiTile variant="list" label="Need you" value={needCount} ariaLabel="Need you" testId="run-list.tiles.need-you" labelTestId="run-list.tiles.need-you.heading" valueTestId="run-list.tiles.need-you.count">
+        {needCount !== 0 ? <KpiSub variant="list" testId="run-list.tiles.need-you.sub">approval {approval} · needs_human {human}</KpiSub> : null}
+      </KpiTile>
+      <KpiTile variant="list" label={`${list.week.count} runs · 7 days`} value={weekCost.figure} ariaLabel="7 days" testId="run-list.tiles.week" labelTestId="run-list.tiles.week.heading" valueTestId="run-list.tiles.week.cost">
+        {weekCost.label !== null ? <KpiSub variant="list" testId="run-list.tiles.week.cost-label">{weekCost.label}</KpiSub> : null}
+      </KpiTile>
     </div>
   );
 }

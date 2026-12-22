@@ -1,6 +1,5 @@
 import { style } from '@vanilla-extract/css';
 
-import { microLabel } from '../../components/section-header.css';
 import { vars } from '../../theme.css';
 
 export const stack = style({
@@ -29,45 +28,6 @@ export const note = style({
   color: vars.color.muted,
   fontSize: vars.fontSize.sm,
 });
-
-export const tableWrap = style({
-  overflow: 'auto',
-  background: vars.color.panel,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.table,
-});
-
-export const table = style({
-  width: '100%',
-  borderCollapse: 'collapse',
-  tableLayout: 'fixed',
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
-});
-
-export const cell = style({
-  boxSizing: 'border-box',
-  minHeight: '42px',
-  padding: '10px 14px',
-  borderBottom: 'none',
-  boxShadow: `inset 0 -1px 0 ${vars.color.border}`,
-  textAlign: 'left',
-  verticalAlign: 'middle',
-  lineHeight: '22px',
-  whiteSpace: 'nowrap',
-  selectors: {
-    'tfoot &': { boxShadow: 'none' },
-  },
-});
-
-export const head = style([microLabel, {
-  minHeight: '36px',
-  height: '36px',
-  padding: '7px 14px',
-  background: vars.color.panel2,
-  fontFamily: vars.font.text,
-  lineHeight: '22px',
-}]);
 
 export const gateCol = style({ width: '8.721%' });
 export const commandCol = style({ width: '22.529%' });

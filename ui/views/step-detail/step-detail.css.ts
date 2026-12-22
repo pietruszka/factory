@@ -3,8 +3,6 @@ import { createVar, globalStyle, keyframes, style } from '@vanilla-extract/css';
 import { microLabel } from '../../components/section-header.css';
 import { vars } from '../../theme.css';
 
-const sheen = `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`;
-
 // Centre of the row's first line. Text rows are 16px. A tool or fold header is 36px. A result title sits 21px in.
 const head = createVar();
 
@@ -102,13 +100,6 @@ export const attempt = style({
       color: vars.color.accentText,
     },
   },
-});
-
-export const card = style({
-  backgroundColor: vars.color.panel,
-  backgroundImage: sheen,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
 });
 
 export const code = style({
@@ -276,11 +267,6 @@ export const railCard = style({
   display: 'flex',
   flexDirection: 'column',
   gap: vars.space.md,
-  padding: '16px 18px',
-  backgroundColor: vars.color.panel,
-  backgroundImage: sheen,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
 });
 
 export const kvList = style({
@@ -425,16 +411,6 @@ export const percentRow = style({
 
 export const outputsPad = style({
   paddingBottom: vars.space.md,
-});
-
-export const stoppedCard = style({
-  paddingBottom: '10px',
-  overflow: 'hidden',
-  backgroundColor: vars.color.panel,
-  backgroundImage: sheen,
-  border: `1px solid ${vars.color.border}`,
-  borderLeft: `3px solid ${vars.color.err}`,
-  borderRadius: vars.radius.card,
 });
 
 export const stoppedTitle = style({
@@ -742,14 +718,6 @@ export const jumpPill = style({
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.mono,
   cursor: 'pointer',
-});
-
-export const convCard = style({
-  backgroundColor: vars.color.panel,
-  backgroundImage: sheen,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
-  padding: '6px 16px 14px',
 });
 
 export const convTrack = style({

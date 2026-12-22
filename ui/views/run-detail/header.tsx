@@ -1,12 +1,13 @@
 import { Link, NavLink, useLocation, useParams } from 'react-router';
 
+import { KpiSub, KpiTile } from '../../components/kpi-tile';
 import { StatusBadge } from '../../components/status-badge';
 import { TabBar, tabClass } from '../../components/tab-bar';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { compactTokens, DASH, splitCost, variant } from '../../format';
 import {
-  crumb, crumbLink, draft, figure, identity, identityKey, meta, metaItem, metaKey,
-  page, prLink, sub, summary, tile, tileLabel, tiles, title, titleRow,
+  crumb, crumbLink, draft, identity, identityKey, meta, metaItem, metaKey,
+  page, prLink, summary, tiles, title, titleRow,
 } from './run-detail.css';
 
 function tokens(value: number | null): string {
@@ -72,41 +73,27 @@ export function Header({ run }: { run: DetailRun }) {
         <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/events`} data-testid="run-detail.tabs.event-log">Event log</NavLink>
       </TabBar>
       <div className={tiles}>
-        <section className={tile}>
-          <p className={tileLabel}>Cost</p>
-          <p className={figure} data-testid="run-detail.header.cost">{cost.figure}</p>
-          {cost.label === null ? null : <p className={sub} data-testid="run-detail.header.cost-label">{cost.label}</p>}
-          {run.totals.detail === null ? null : <p className={sub} data-testid="run-detail.header.cost-detail">{run.totals.detail}</p>}
-        </section>
-        <section className={tile}>
-          <p className={tileLabel}>Duration</p>
-          <p className={figure} data-testid="run-detail.header.duration">{run.duration}</p>
+        <KpiTile variant="run" label="Cost" value={cost.figure} valueTestId="run-detail.header.cost">
+          {cost.label === null ? null : <KpiSub variant="run" testId="run-detail.header.cost-label">{cost.label}</KpiSub>}
+          {run.totals.detail === null ? null : <KpiSub variant="run" testId="run-detail.header.cost-detail">{run.totals.detail}</KpiSub>}
+        </KpiTile>
+        <KpiTile variant="run" label="Duration" value={run.duration} valueTestId="run-detail.header.duration">
           {run.approval_wait === null ? null : (
-            <p className={sub} data-testid="run-detail.header.approval-wait">{`incl. ${run.approval_wait} approval wait`}</p>
+            <KpiSub variant="run" testId="run-detail.header.approval-wait">{`incl. ${run.approval_wait} approval wait`}</KpiSub>
           )}
-        </section>
-        <section className={tile}>
-          <p className={tileLabel}>Tokens in</p>
-          <p className={figure} data-testid="run-detail.header.tokens-in">{tokens(run.totals.input_tokens)}</p>
+        </KpiTile>
+        <KpiTile variant="run" label="Tokens in" value={tokens(run.totals.input_tokens)} valueTestId="run-detail.header.tokens-in">
           {run.totals.cache_read_tokens === null ? null : (
-            <p className={sub} data-testid="run-detail.header.cache-read">{`cache read ${tokens(run.totals.cache_read_tokens)}`}</p>
+            <KpiSub variant="run" testId="run-detail.header.cache-read">{`cache read ${tokens(run.totals.cache_read_tokens)}`}</KpiSub>
           )}
-        </section>
-        <section className={tile}>
-          <p className={tileLabel}>Tokens out</p>
-          <p className={figure} data-testid="run-detail.header.tokens-out">{tokens(run.totals.output_tokens)}</p>
+        </KpiTile>
+        <KpiTile variant="run" label="Tokens out" value={tokens(run.totals.output_tokens)} valueTestId="run-detail.header.tokens-out">
           {run.totals.reasoning_tokens === null ? null : (
-            <p className={sub} data-testid="run-detail.header.reasoning">{`reasoning ${tokens(run.totals.reasoning_tokens)}`}</p>
+            <KpiSub variant="run" testId="run-detail.header.reasoning">{`reasoning ${tokens(run.totals.reasoning_tokens)}`}</KpiSub>
           )}
-        </section>
-        <section className={tile}>
-          <p className={tileLabel}>Fix loops</p>
-          <p className={figure} data-testid="run-detail.header.fix-loops">{`${run.fix_loops.count} / ${cap}`}</p>
-        </section>
-        <section className={tile}>
-          <p className={tileLabel}>Steps</p>
-          <p className={figure} data-testid="run-detail.header.steps">{`${run.steps.length} steps`}</p>
-        </section>
+        </KpiTile>
+        <KpiTile variant="run" label="Fix loops" value={`${run.fix_loops.count} / ${cap}`} valueTestId="run-detail.header.fix-loops" />
+        <KpiTile variant="run" label="Steps" value={`${run.steps.length} steps`} valueTestId="run-detail.header.steps" />
       </div>
     </header>
   );

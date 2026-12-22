@@ -1,7 +1,8 @@
+import { label as tileLabel, runSub as sub } from '../../components/kpi-tile.css';
+import { Panel } from '../../components/panel';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { localClock, viewerZone } from './clock';
 import { DASH, span, splitCost } from '../../format';
-import { sub, tileLabel } from '../run-detail/run-detail.css';
 import {
   bar, command, costFigure, costLine, fill, kv, kvKey, kvList, mark, percent, percentNote, percentRow, pill,
   rail, railCard, segment, swatch, tokenList, tokenName, tokenRow, tokenValue, track,
@@ -50,7 +51,7 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: StepRow; ste
   const processes = run.processes.filter((item) => item.step === step);
   return (
     <aside className={rail}>
-      <section className={railCard}>
+      <Panel as="section" pad="rail" className={railCard}>
         <p className={tileLabel}>Time</p>
         <div className={kvList}>
           <p className={kv}><span className={kvKey}>started</span><span data-testid="step-detail.rail.started">{localClock(row.started_at, viewerZone())}</span></p>
@@ -58,16 +59,16 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: StepRow; ste
           <p className={kv}><span className={kvKey}>duration</span><span>{span(row.started_at, row.ended_at)}</span></p>
           <p className={kv}><span className={kvKey}>offset in run</span><span>{offset(run.started_at, row.started_at)}</span></p>
         </div>
-      </section>
-      <section className={railCard}>
+      </Panel>
+      <Panel as="section" pad="rail" className={railCard}>
         <p className={tileLabel}>Cost</p>
         <p className={costLine} data-testid="step-detail.cost">
           <span className={costFigure}>{cost.figure}</span>
           {cost.label === null ? null : <>{' '}<span className={pill}>{cost.label}</span></>}
         </p>
         {usage.detail === null ? null : <p className={sub}>{usage.detail}</p>}
-      </section>
-      <section className={railCard}>
+      </Panel>
+      <Panel as="section" pad="rail" className={railCard}>
         <p className={tileLabel}>Tokens</p>
         {counted.length === 0 ? null : (
           <div className={bar}>
@@ -90,9 +91,9 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: StepRow; ste
             );
           })}
         </div>
-      </section>
+      </Panel>
       {percentOf === null ? null : (
-        <section className={railCard}>
+        <Panel as="section" pad="rail" className={railCard}>
           <p className={tileLabel}>Context window</p>
           <div className={percentRow}>
             <p className={percent}>{`${percentOf}%`}</p>
@@ -102,10 +103,10 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: StepRow; ste
             <span className={fill} style={{ width: `${percentOf}%` }} />
             <span className={mark} />
           </div>
-        </section>
+        </Panel>
       )}
       {processes.map((item) => (
-        <section key={`${item.pid ?? ''}-${item.started_at ?? ''}`} className={railCard}>
+        <Panel key={`${item.pid ?? ''}-${item.started_at ?? ''}`} as="section" pad="rail" className={railCard}>
           <p className={tileLabel}>Process</p>
           <div className={kvList}>
             <p className={kv}><span className={kvKey}>pid</span><span>{item.pid ?? DASH}</span></p>
@@ -113,7 +114,7 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: StepRow; ste
             <p className={kv}><span className={kvKey}>ended</span><span>{localClock(item.ended_at, viewerZone())}</span></p>
           </div>
           {item.command === null ? null : <p className={command}>{item.command}</p>}
-        </section>
+        </Panel>
       ))}
     </aside>
   );

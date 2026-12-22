@@ -2,7 +2,7 @@ import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { StepResponse } from '../../hooks/use-run-step';
 import { DASH } from '../../format';
-import { table } from '../run-detail/run-detail.css';
+import { table } from '../../components/data-table';
 import { findingsEnd, findingsWrap, kicker, kickerInline, labelRow, outputsLink, planCell, reviewCount, reviewScope, rowValue, severity } from './step-detail.css';
 
 type ReviewCard = NonNullable<NonNullable<StepResponse['step']>['review_outputs']>;
@@ -48,7 +48,7 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
           </p>
           <p className={kicker} data-testid="step-detail.outputs.findings-label">{`FINDINGS \u00b7 ${String(findings.length)}`}</p>
           <div className={findingsWrap}>
-          <table className={table}>
+          <table className={table.run}>
             <thead>
               <tr>
                 <th className={planCell}>SEVERITY</th>

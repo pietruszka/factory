@@ -5,8 +5,6 @@ import { vars } from '../../theme.css';
 
 export { heading };
 
-const sheen = `linear-gradient(to bottom, ${vars.color.sheen}, transparent 40%)`;
-
 /** Label column shared by the axis and the lanes. The band's left offset uses the same length. */
 export const laneGutter = '110px';
 
@@ -108,36 +106,6 @@ export const tiles = style({
   gap: vars.space.md,
 });
 
-export const tile = style({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '2px',
-  minHeight: '96px',
-  padding: '14px 16px',
-  backgroundColor: vars.color.panel,
-  backgroundImage: sheen,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
-});
-
-export const tileLabel = style([microLabel, { margin: 0 }]);
-
-export const figure = style({
-  margin: '4px 0 0',
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.metric,
-  fontWeight: 600,
-  lineHeight: 1.15,
-});
-
-export const sub = style({
-  margin: '2px 0 0',
-  color: vars.color.muted,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.sm,
-  whiteSpace: 'nowrap',
-});
-
 export const stepsCard = style({
   display: 'flex',
   flexDirection: 'column',
@@ -210,32 +178,6 @@ export const logApproval = style({
   color: vars.color.violetText,
 });
 
-export const tableWrap = style({
-  overflow: 'auto',
-  background: vars.color.panel,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.table,
-});
-
-export const table = style({
-  width: '100%',
-  borderCollapse: 'collapse',
-  fontSize: '13px',
-});
-
-export const cell = style({
-  padding: '10px 12px',
-  borderBottom: `1px solid ${vars.color.border}`,
-  textAlign: 'left',
-  fontFamily: vars.font.mono,
-  verticalAlign: 'middle',
-  whiteSpace: 'nowrap',
-});
-
-export const head = style([microLabel, {
-  fontFamily: vars.font.text,
-}]);
-
 export const logTable = style({
   fontSize: vars.fontSize.mono,
 });
@@ -266,11 +208,6 @@ export const timeline = style({
   flexDirection: 'column',
   gap: vars.space.md,
   marginTop: vars.space.lg,
-  padding: '18px 20px 8px',
-  backgroundColor: vars.color.panel,
-  backgroundImage: sheen,
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.panel,
 });
 
 export const timelineHead = style({

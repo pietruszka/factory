@@ -1,8 +1,12 @@
+import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
-import { cell, checkCol, command, commandCol, durationCol, evidence, evidenceCol, exitCol, gateCol, head, lines, note, prompt, quiet, resultCol, section, table, tableWrap } from './gate-evidence.css';
+import { checkCol, command, commandCol, durationCol, evidence, evidenceCol, exitCol, gateCol, lines, note, prompt, quiet, resultCol, section } from './gate-evidence.css';
+
+const cell = cellVar.gate;
+const head = headVar.gate;
 
 interface Shown {
   text: string;
@@ -20,8 +24,7 @@ export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number
       <SectionHeader title="Code gates" variant="gate">
         <p className={note}>in config order, the first failure stops the round</p>
       </SectionHeader>
-      <div className={tableWrap}>
-        <table className={table}>
+      <DataTable density="gate">
           <colgroup>
             <col className={gateCol} />
             <col className={commandCol} />
@@ -85,8 +88,7 @@ export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number
               );
             })}
           </tbody>
-        </table>
-      </div>
+      </DataTable>
     </section>
   );
 }
