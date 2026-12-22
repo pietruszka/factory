@@ -1,16 +1,14 @@
 import { Link } from 'react-router';
 
+import { compactTokens, splitCost, variant } from '../../format';
 import {
   cardKey,
   cardTestId,
-  compactTokens,
   LANE_LABEL,
   LANES,
   metaLine,
-  splitCost,
   statusLine,
   titleOf,
-  variant,
   type ListRun,
 } from './display';
 import {

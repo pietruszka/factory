@@ -1,14 +1,13 @@
 import type { ReactNode } from 'react';
 
 import type { DetailRun } from '../../hooks/use-run-detail';
-import { purposeOf, span } from './steps';
+import { DASH, purposeOf, span } from '../../format';
 import {
   axisRow, axisTrack, band, bar, caption, contextLine, contextTrack, endMark, endWord, gap, gridline, heading, lane, laneGutter, laneKind, laneName,
   lanes, legend, legendAgent, legendCode, legendContext, legendFailed, legendHuman, marker, note, pill, pillFailed,
   plot, tick, tickEnd, timeline, timelineHead, timelineMeta, timelineTitle, track,
 } from './run-detail.css';
 
-const DASH = '\u2013';
 const DOT = '\u00b7';
 const BAND = 0.12;
 const HATCH = 0.18;

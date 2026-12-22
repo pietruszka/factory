@@ -5,10 +5,34 @@ const font = {
   mono: '"JetBrains Mono", ui-monospace, monospace',
 };
 
+const fontSize = {
+  micro: '11px',
+  sm: '12px',
+  mono: '12.5px',
+  body: '14px',
+  section: '16px',
+  summary: '22px',
+  metric: '28px',
+  title: '34px',
+};
+
+const space = {
+  xxs: '4px',
+  xs: '6px',
+  sm: '8px',
+  md: '12px',
+  lg: '16px',
+  xl: '20px',
+  xxl: '28px',
+};
+
 const radius = {
   panel: '16px',
   card: '14px',
+  table: '12px',
+  control: '10px',
   chip: '8px',
+  sm: '6px',
   badge: '999px',
 };
 
@@ -47,6 +71,8 @@ export const [darkTheme, vars] = createTheme({
     errSoft: '#FF7A881C',
   },
   font,
+  fontSize,
+  space,
   radius,
 });
 
@@ -84,6 +110,8 @@ export const lightTheme = createTheme(vars, {
     errSoft: '#B01E3517',
   },
   font,
+  fontSize,
+  space,
   radius,
 });
 

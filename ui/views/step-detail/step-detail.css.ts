@@ -27,7 +27,7 @@ export const layout = style({
 export const main = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '28px',
+  gap: vars.space.xxl,
   minWidth: 0,
 });
 
@@ -40,21 +40,21 @@ export const rail = style({
 export const stack = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '16px',
+  gap: vars.space.lg,
 });
 
 export const sectionHead = style({
   display: 'flex',
   alignItems: 'baseline',
   justifyContent: 'space-between',
-  gap: '12px',
+  gap: vars.space.md,
 });
 
 export const note = style({
   margin: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const roleChip = style({
@@ -67,7 +67,7 @@ export const roleChip = style({
   border: `1px solid ${vars.color.ok}`,
   color: vars.color.ok,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const loopChip = style({
@@ -80,13 +80,13 @@ export const loopChip = style({
   background: vars.color.warnSoft,
   color: vars.color.warn,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const attempts = style({
   display: 'flex',
   flexWrap: 'wrap',
-  gap: '8px',
+  gap: vars.space.sm,
 });
 
 export const attempt = style({
@@ -99,7 +99,7 @@ export const attempt = style({
   background: vars.color.panel,
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   textDecoration: 'none',
   selectors: {
     '&[aria-current="page"]': {
@@ -125,7 +125,7 @@ export const code = style({
   whiteSpace: 'pre-wrap',
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   lineHeight: '20px',
 });
 
@@ -133,7 +133,7 @@ export const prose = style({
   margin: 0,
   padding: '4px 16px 14px',
   color: vars.color.text2,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
   lineHeight: '22px',
   whiteSpace: 'pre-wrap',
 });
@@ -141,7 +141,7 @@ export const prose = style({
 export const kicker = style({
   margin: '14px 16px 0',
   color: vars.color.muted,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
@@ -150,7 +150,7 @@ export const kicker = style({
 export const kickerInline = style({
   margin: 0,
   color: vars.color.muted,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
@@ -159,14 +159,14 @@ export const kickerInline = style({
 export const outputsBody = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '8px',
+  gap: vars.space.sm,
   padding: '14px 16px',
 });
 
 export const outputsCount = style({
   margin: 0,
   color: vars.color.text,
-  fontSize: '22px',
+  fontSize: vars.fontSize.summary,
   fontWeight: 600,
   lineHeight: '29px',
 });
@@ -175,13 +175,13 @@ export const countLine = style({
   display: 'flex',
   alignItems: 'baseline',
   justifyContent: 'space-between',
-  gap: '12px',
+  gap: vars.space.md,
 });
 
 export const countPair = style({
   display: 'flex',
   alignItems: 'baseline',
-  gap: '12px',
+  gap: vars.space.md,
   minWidth: 0,
 });
 
@@ -201,20 +201,20 @@ export const outputsFile = style({
   minWidth: 0,
   overflowWrap: 'anywhere',
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const outputsMeta = style({
   margin: 0,
   color: vars.color.text2,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
   lineHeight: '22px',
 });
 
 export const outputsLink = style({
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const diffLine = style({
@@ -222,7 +222,7 @@ export const diffLine = style({
   padding: '14px 16px 0',
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   whiteSpace: 'pre-wrap',
 });
 
@@ -236,7 +236,7 @@ export const planCell = style({
   textAlign: 'left',
   verticalAlign: 'top',
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   overflowWrap: 'anywhere',
 });
 
@@ -253,7 +253,7 @@ export const costLine = style({
   display: 'flex',
   alignItems: 'center',
   flexWrap: 'wrap',
-  gap: '8px',
+  gap: vars.space.sm,
   margin: '4px 0 0',
 });
 
@@ -285,13 +285,13 @@ export const pill = style({
   background: vars.color.warnSoft,
   color: vars.color.warn,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
 });
 
 export const railCard = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '12px',
+  gap: vars.space.md,
   padding: '16px 18px',
   backgroundColor: vars.color.panel,
   backgroundImage: sheen,
@@ -302,16 +302,16 @@ export const railCard = style({
 export const kvList = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '8px',
+  gap: vars.space.sm,
 });
 
 export const kv = style({
   display: 'flex',
   justifyContent: 'space-between',
-  gap: '12px',
+  gap: vars.space.md,
   margin: 0,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   lineHeight: '16px',
 });
 
@@ -329,10 +329,10 @@ export const tokenRow = style({
   display: 'grid',
   gridTemplateColumns: '8px auto minmax(0, 1fr)',
   alignItems: 'center',
-  gap: '8px',
+  gap: vars.space.sm,
   margin: 0,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   lineHeight: '17px',
 });
 
@@ -422,7 +422,7 @@ export const command = style({
 export const percent = style({
   margin: '4px 0 0',
   fontFamily: vars.font.mono,
-  fontSize: '28px',
+  fontSize: vars.fontSize.metric,
   fontWeight: 600,
   lineHeight: 1.1,
 });
@@ -431,7 +431,7 @@ export const percentNote = style({
   margin: '0 0 8px 10px',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const percentRow = style({
@@ -440,7 +440,7 @@ export const percentRow = style({
 });
 
 export const outputsPad = style({
-  paddingBottom: '12px',
+  paddingBottom: vars.space.md,
 });
 
 export const stoppedCard = style({
@@ -457,7 +457,7 @@ export const stoppedTitle = style({
   margin: '16px 18px 2px',
   color: vars.color.err,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
 });
@@ -466,7 +466,7 @@ export const labelRow = style({
   display: 'grid',
   gridTemplateColumns: '140px minmax(0, auto) minmax(0, 1fr)',
   alignItems: 'center',
-  columnGap: '12px',
+  columnGap: vars.space.md,
   minHeight: '36px',
   padding: '2px 18px',
 });
@@ -480,7 +480,7 @@ export const planRule = style({
 export const planStates = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '8px',
+  gap: vars.space.sm,
   padding: '10px 18px 8px',
 });
 
@@ -494,20 +494,20 @@ export const planStateRow = style({
 export const planStateAside = style({
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   lineHeight: '24px',
 });
 
 export const rowValue = style({
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const accentValue = style({
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const rowAside = style({
@@ -515,7 +515,7 @@ export const rowAside = style({
   margin: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   textAlign: 'right',
 });
 
@@ -528,7 +528,7 @@ export const statusPill = style({
   border: '1px solid transparent',
   borderRadius: vars.radius.badge,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   lineHeight: '24px',
   whiteSpace: 'nowrap',
   selectors: {
@@ -574,8 +574,8 @@ export const liveDot = style({
   display: 'inline-block',
   width: '8px',
   height: '8px',
-  marginRight: '8px',
-  borderRadius: '999px',
+  marginRight: vars.space.sm,
+  borderRadius: vars.radius.badge,
   background: vars.color.accent,
   verticalAlign: 'middle',
 });
@@ -584,7 +584,7 @@ export const pendingHead = style({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'baseline',
-  gap: '12px',
+  gap: vars.space.md,
   padding: '16px 18px 4px',
 });
 
@@ -599,7 +599,7 @@ export const pendingTitle = style({
 export const sinceLine = style({
   margin: 0,
   color: vars.color.text2,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
   lineHeight: '22px',
 });
 
@@ -607,7 +607,7 @@ export const pendingRow = style({
   display: 'grid',
   gridTemplateColumns: '140px auto minmax(0, 1fr)',
   alignItems: 'center',
-  columnGap: '12px',
+  columnGap: vars.space.md,
   minHeight: '32px',
   padding: '0 18px',
 });
@@ -615,7 +615,7 @@ export const pendingRow = style({
 export const pendingWord = style({
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const skeleton = style({
@@ -623,7 +623,7 @@ export const skeleton = style({
   width: '100%',
   maxWidth: '420px',
   height: '12px',
-  borderRadius: '6px',
+  borderRadius: vars.radius.sm,
   background: vars.color.panel2,
   selectors: {
     '&[data-span="short"]': { maxWidth: '320px' },
@@ -634,7 +634,7 @@ export const deltaRow = style({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'baseline',
-  gap: '8px',
+  gap: vars.space.sm,
   padding: '16px 18px 8px',
 });
 
@@ -661,7 +661,7 @@ export const filePill = style({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: '12px',
+  gap: vars.space.md,
   minHeight: '36px',
   margin: '0 18px 8px',
   padding: '0 14px',
@@ -673,21 +673,21 @@ export const fileKind = style({
   flexShrink: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const reviewHead = style({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'baseline',
-  gap: '12px',
+  gap: vars.space.md,
   padding: '16px 18px 0',
 });
 
 export const reviewCount = style({
   margin: 0,
   color: vars.color.text,
-  fontSize: '16px',
+  fontSize: vars.fontSize.section,
   fontWeight: 600,
   lineHeight: '24px',
 });
@@ -695,7 +695,7 @@ export const reviewCount = style({
 export const reviewScope = style({
   margin: '8px 18px 0',
   color: vars.color.text2,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
   lineHeight: '22px',
 });
 
@@ -709,12 +709,12 @@ export const tabCount = style({
   alignItems: 'center',
   height: '18px',
   padding: '0 6px',
-  borderRadius: '6px',
+  borderRadius: vars.radius.sm,
   border: `1px solid ${vars.color.accentBorder}`,
   background: vars.color.accentSoft,
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
 });
 
@@ -722,7 +722,7 @@ export const tabMeta = style({
   marginLeft: 'auto',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 const chipBase = {
@@ -736,7 +736,7 @@ const chipBase = {
   background: vars.color.panel,
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   cursor: 'pointer',
 } as const;
 
@@ -752,7 +752,7 @@ export const convChipOn = style({
 export const filterRow = style({
   display: 'flex',
   flexWrap: 'wrap',
-  gap: '8px',
+  gap: vars.space.sm,
   alignItems: 'center',
 });
 
@@ -760,7 +760,7 @@ export const convSecrets = style({
   margin: '0 0 0 auto',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const expandLink = style({
@@ -770,7 +770,7 @@ export const expandLink = style({
   background: 'none',
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   cursor: 'pointer',
 });
 
@@ -783,18 +783,18 @@ export const convStack = style({
 export const convMeta = style({
   display: 'flex',
   flexWrap: 'wrap',
-  gap: '12px',
+  gap: vars.space.md,
   alignItems: 'center',
 });
 
 export const streamLive = style({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '8px',
+  gap: vars.space.sm,
   margin: 0,
   color: vars.color.ok,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const streamDot = style({
@@ -809,7 +809,7 @@ export const convCount = style({
   margin: 0,
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const pausedBadge = style({
@@ -819,7 +819,7 @@ export const pausedBadge = style({
   background: vars.color.warnSoft,
   color: vars.color.warn,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const jumpPill = style({
@@ -830,7 +830,7 @@ export const jumpPill = style({
   background: vars.color.accent,
   color: vars.color.accentInk,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   cursor: 'pointer',
 });
 
@@ -850,7 +850,7 @@ export const convRow = style({
   vars: { [head]: '16px' },
   display: 'grid',
   gridTemplateColumns: '14px minmax(0, 1fr) auto',
-  columnGap: '12px',
+  columnGap: vars.space.md,
   alignItems: 'start',
   padding: '10px 0',
   position: 'relative',
@@ -900,7 +900,7 @@ export const convTime = style({
   height: head,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   lineHeight: head,
 });
 
@@ -909,7 +909,7 @@ export const roleLabel = style({
   height: '16px',
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
   lineHeight: '16px',
@@ -930,7 +930,7 @@ export const promptHead = style({
 export const promptMeta = style({
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   lineHeight: '16px',
 });
 
@@ -941,7 +941,7 @@ export const overviewLink = style({
   background: 'none',
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   lineHeight: '16px',
   cursor: 'pointer',
 });
@@ -956,7 +956,7 @@ export const codeWell = style({
   background: vars.color.bg,
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   lineHeight: '20px',
   whiteSpace: 'pre-wrap',
 });
@@ -965,7 +965,7 @@ export const systemDetail = style({
   margin: '2px 0 0',
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   lineHeight: '20px',
   overflow: 'hidden',
   textOverflow: 'ellipsis',
@@ -975,7 +975,7 @@ export const systemDetail = style({
 export const agentText = style({
   margin: '4px 0 0',
   color: vars.color.text,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
   lineHeight: '22px',
   whiteSpace: 'pre-wrap',
 });
@@ -993,7 +993,7 @@ export const toolShellOpen = style({
 export const toolButton = style({
   display: 'flex',
   alignItems: 'center',
-  gap: '8px',
+  gap: vars.space.sm,
   width: '100%',
   height: '34px',
   margin: 0,
@@ -1002,7 +1002,7 @@ export const toolButton = style({
   background: 'transparent',
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   textAlign: 'left',
   cursor: 'pointer',
   boxSizing: 'border-box',
@@ -1105,7 +1105,7 @@ export const resultTitle = style({
   margin: 0,
   color: vars.color.ok,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   fontWeight: 600,
   lineHeight: '16px',
   letterSpacing: '0.04em',
@@ -1115,7 +1115,7 @@ export const resultTitleErr = style({
   margin: 0,
   color: vars.color.err,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   fontWeight: 600,
   lineHeight: '16px',
   letterSpacing: '0.04em',
@@ -1124,7 +1124,7 @@ export const resultTitleErr = style({
 export const resultBody = style({
   margin: '8px 0 0',
   color: vars.color.text,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
   lineHeight: '22px',
 });
 
@@ -1133,7 +1133,7 @@ export const foldRow = style({
   alignItems: 'center',
   boxSizing: 'border-box',
   height: '36px',
-  gap: '8px',
+  gap: vars.space.sm,
   padding: '0 10px',
   border: `1px dashed ${vars.color.borderStrong}`,
   borderRadius: vars.radius.chip,
@@ -1146,21 +1146,21 @@ export const foldButton = style({
   background: 'none',
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   cursor: 'pointer',
 });
 
 export const foldSummary = style({
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const convEnd = style({
   margin: '8px 0 0 26px',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const convBanner = style({
@@ -1174,7 +1174,7 @@ export const convBanner = style({
   background: vars.color.warnSoft,
   color: vars.color.warn,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   selectors: {
     '&[data-variant="err"]': {
       borderTopColor: vars.color.err,
@@ -1202,7 +1202,7 @@ export const bannerGrid = style({
 
 export const bannerKey = style({
   color: vars.color.muted,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
 });
@@ -1216,7 +1216,7 @@ export const emptyMark = style({
   placeItems: 'center',
   width: '48px',
   height: '48px',
-  borderRadius: '12px',
+  borderRadius: vars.radius.table,
   border: `1px solid ${vars.color.border}`,
   background: vars.color.panel,
   color: vars.color.muted,
@@ -1228,7 +1228,7 @@ export const emptyPanel = style({
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  gap: '8px',
+  gap: vars.space.sm,
   padding: '28px 24px',
   border: `1px solid ${vars.color.border}`,
   borderRadius: vars.radius.card,
@@ -1239,14 +1239,14 @@ export const emptyPanel = style({
 export const emptyTitle = style({
   margin: 0,
   color: vars.color.text,
-  fontSize: '16px',
+  fontSize: vars.fontSize.section,
   fontWeight: 600,
 });
 
 export const emptyWhy = style({
   margin: 0,
   color: vars.color.text2,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
   lineHeight: '22px',
 });
 
@@ -1254,7 +1254,7 @@ export const emptyPrompt = style({
   margin: 0,
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const emptyLink = style({
@@ -1264,7 +1264,7 @@ export const emptyLink = style({
   background: 'none',
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   cursor: 'pointer',
 });
 
@@ -1272,7 +1272,7 @@ export const errorLine = style({
   margin: 0,
   color: vars.color.err,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   lineHeight: '16px',
   whiteSpace: 'pre-wrap',
 });
@@ -1287,50 +1287,50 @@ export const shotPad = style({
 export const stripPad = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '12px',
+  gap: vars.space.md,
   padding: '16px 20px 20px',
 });
 
 export const stripLine = style({
   margin: 0,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const stripShot = style({
-  gap: '8px',
+  gap: vars.space.sm,
 });
 
 export const shotFilters = style({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  gap: '12px',
+  gap: vars.space.md,
 });
 
 export const shotOrder = style({
   marginLeft: 'auto',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const stripGrid = style({
   display: 'grid',
   gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-  gap: '12px',
+  gap: vars.space.md,
 });
 
 export const shotGrid = style({
   display: 'grid',
   gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-  gap: '16px',
+  gap: vars.space.lg,
 });
 
 export const slotGrid = style({
   display: 'grid',
   gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-  gap: '12px',
+  gap: vars.space.md,
   '@media': {
     '(max-width: 720px)': { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
   },
@@ -1340,8 +1340,8 @@ export const trailRow = style({
   display: 'grid',
   gridTemplateColumns: '1fr 20px 1fr 20px 1fr',
   gridTemplateRows: 'auto auto auto',
-  columnGap: '4px',
-  rowGap: '4px',
+  columnGap: vars.space.xxs,
+  rowGap: vars.space.xxs,
 });
 
 export const shotArrow = style({
@@ -1350,13 +1350,13 @@ export const shotArrow = style({
   justifySelf: 'center',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
 });
 
 export const rowArrow = style({
   display: 'grid',
   gridTemplateColumns: '1fr 20px 1fr 20px 1fr',
-  columnGap: '4px',
+  columnGap: vars.space.xxs,
   height: '18px',
   margin: '8px 0',
   color: vars.color.muted,
@@ -1366,7 +1366,7 @@ export const rowArrow = style({
 export const shotButton = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '4px',
+  gap: vars.space.xxs,
   minWidth: 0,
   margin: 0,
   padding: 0,
@@ -1390,7 +1390,7 @@ export const shotFrame = style({
   aspectRatio: '16 / 9',
   overflow: 'hidden',
   border: `1px solid ${vars.color.border}`,
-  borderRadius: '10px',
+  borderRadius: vars.radius.control,
   background: vars.color.panel2,
 });
 
@@ -1403,11 +1403,11 @@ export const seqBadge = style({
   height: '20px',
   minWidth: '26px',
   padding: '0 6px',
-  borderRadius: '6px',
+  borderRadius: vars.radius.sm,
   background: vars.color.bg,
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
 });
 
 export const shotImg = style({
@@ -1419,7 +1419,7 @@ export const shotImg = style({
 
 export const shotName = style({
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const shotCaption = style({
@@ -1427,14 +1427,14 @@ export const shotCaption = style({
   minWidth: 0,
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   whiteSpace: 'nowrap',
 });
 
 export const shotMeta = style({
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   whiteSpace: 'nowrap',
   overflow: 'hidden',
   textOverflow: 'ellipsis',
@@ -1444,7 +1444,7 @@ export const stripFoot = style({
   margin: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const viewAll = style({
@@ -1454,7 +1454,7 @@ export const viewAll = style({
   background: 'none',
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   fontWeight: 500,
   cursor: 'pointer',
 });
@@ -1463,10 +1463,10 @@ export const liveLine = style({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  gap: '8px',
+  gap: vars.space.sm,
   margin: 0,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const liveWord = style({
@@ -1483,13 +1483,13 @@ export const pendingBox = style({
   flexDirection: 'column',
   alignItems: 'center',
   justifyContent: 'center',
-  gap: '6px',
+  gap: vars.space.xs,
   aspectRatio: '16 / 9',
   border: `1px dashed ${vars.color.borderStrong}`,
-  borderRadius: '10px',
+  borderRadius: vars.radius.control,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   textAlign: 'center',
   selectors: {
     '&[data-state="live"]': {
@@ -1502,7 +1502,7 @@ export const pendingBox = style({
 export const pendingRing = style({
   width: '28px',
   height: '28px',
-  borderRadius: '999px',
+  borderRadius: vars.radius.badge,
   border: `2px solid ${vars.color.accentBorder}`,
 });
 
@@ -1517,7 +1517,7 @@ export const emptyPath = style({
   margin: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const partialBanner = style({
@@ -1556,7 +1556,7 @@ export const viewerBar = style({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
   alignItems: 'center',
-  gap: '16px',
+  gap: vars.space.lg,
   minHeight: '60px',
   padding: '0 24px',
   borderBottom: `1px solid ${vars.color.border}`,
@@ -1568,7 +1568,7 @@ export const viewerBar = style({
 export const viewerTitle = style({
   display: 'flex',
   alignItems: 'baseline',
-  gap: '12px',
+  gap: vars.space.md,
   minWidth: 0,
 });
 
@@ -1576,7 +1576,7 @@ export const viewerName = style({
   margin: 0,
   flex: 'none',
   fontFamily: vars.font.mono,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
   fontWeight: 500,
 });
 
@@ -1586,7 +1586,7 @@ export const viewerSub = style({
   overflow: 'hidden',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   whiteSpace: 'nowrap',
   textOverflow: 'ellipsis',
 });
@@ -1606,7 +1606,7 @@ export const zoomButton = style({
   background: 'transparent',
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   cursor: 'pointer',
   selectors: {
     '&[aria-pressed="true"]': {
@@ -1620,7 +1620,7 @@ export const viewerNav = style({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'flex-end',
-  gap: '8px',
+  gap: vars.space.sm,
 });
 
 export const navButton = style({
@@ -1631,7 +1631,7 @@ export const navButton = style({
   background: vars.color.panel,
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   cursor: 'pointer',
   selectors: {
     '&:disabled': { opacity: 0.4, cursor: 'default' },
@@ -1646,13 +1646,13 @@ export const viewerClose = style({
 export const viewerCount = style({
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const viewerStage = style({
   display: 'flex',
   alignItems: 'center',
-  gap: '16px',
+  gap: vars.space.lg,
   padding: '20px 16px 8px',
   minWidth: 0,
 });
@@ -1709,7 +1709,7 @@ export const viewerSide = style({
 export const viewerMeta = style({
   display: 'grid',
   gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-  gap: '12px',
+  gap: vars.space.md,
   padding: '16px 24px',
   borderTop: `1px solid ${vars.color.border}`,
   '@media': {
@@ -1721,17 +1721,17 @@ export const viewerKey = style({
   display: 'block',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
 });
 
 export const viewerValue = style({
   display: 'block',
-  marginTop: '4px',
+  marginTop: vars.space.xxs,
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
 });
@@ -1741,14 +1741,14 @@ export const viewerHint = style({
   padding: '0 24px 16px',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const planHead = style({
   display: 'flex',
   alignItems: 'baseline',
   justifyContent: 'space-between',
-  gap: '12px',
+  gap: vars.space.md,
   margin: '14px 16px 0',
 });
 
@@ -1756,14 +1756,14 @@ export const planBanner = style({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: '16px',
+  gap: vars.space.lg,
   margin: '14px 16px 0',
 });
 
 export const planTitles = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '6px',
+  gap: vars.space.xs,
   minWidth: '0',
 });
 
@@ -1771,7 +1771,7 @@ export const planMeta = style({
   margin: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const planToggle = style({
@@ -1789,11 +1789,11 @@ export const planToggleButton = style({
   padding: '0 12px',
   height: '22px',
   border: 'none',
-  borderRadius: '6px',
+  borderRadius: vars.radius.sm,
   background: 'transparent',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   cursor: 'pointer',
   selectors: {
     '&[aria-pressed="true"]': {
@@ -1814,7 +1814,7 @@ export const planYamlLang = style({
   right: '14px',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
 });
 
 export const planYamlCode = style({
@@ -1825,7 +1825,7 @@ export const planYamlCode = style({
   whiteSpace: 'pre-wrap',
   color: vars.color.codeText,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   lineHeight: '20px',
 });
 
@@ -1853,7 +1853,7 @@ export const planPanel = style({
 export const planProse = style({
   margin: '8px 16px 14px',
   color: vars.color.text2,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
   lineHeight: '22px',
 });
 
@@ -1868,7 +1868,7 @@ globalStyle(`${planProse} :is(p, ul, ol, blockquote)`, { margin: '8px 0' });
 
 globalStyle(`${planProse} code`, {
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 globalStyle(`${planProse} :not(pre) > code`, {
@@ -1930,7 +1930,7 @@ export const planExpand = style({
   background: vars.color.panel,
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   cursor: 'pointer',
 });
 
@@ -1945,7 +1945,7 @@ export const planMismatch = style({
   background: vars.color.warnSoft,
   color: vars.color.warn,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   lineHeight: '18px',
 });
 

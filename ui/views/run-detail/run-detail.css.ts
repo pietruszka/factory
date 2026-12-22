@@ -16,7 +16,7 @@ export const page = style({
 export const crumb = style({
   display: 'flex',
   alignItems: 'center',
-  gap: '8px',
+  gap: vars.space.sm,
   margin: 0,
   color: vars.color.muted,
   fontSize: '13px',
@@ -41,7 +41,7 @@ export const titleRow = style({
 
 export const title = style({
   margin: 0,
-  fontSize: '34px',
+  fontSize: vars.fontSize.title,
   fontWeight: 600,
   letterSpacing: '-0.8px',
   lineHeight: 1.15,
@@ -50,7 +50,7 @@ export const title = style({
 export const summary = style({
   margin: 0,
   color: vars.color.text2,
-  fontSize: '22px',
+  fontSize: vars.fontSize.summary,
   fontWeight: 500,
   lineHeight: 1.2,
 });
@@ -63,13 +63,13 @@ export const meta = style({
   margin: 0,
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const identity = style({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '6px',
+  gap: vars.space.xs,
   height: '24px',
   padding: '0 8px',
   borderRadius: vars.radius.badge,
@@ -84,7 +84,7 @@ export const identityKey = style({
 export const metaItem = style({
   display: 'inline-flex',
   alignItems: 'baseline',
-  gap: '6px',
+  gap: vars.space.xs,
 });
 
 export const metaKey = style({
@@ -102,7 +102,7 @@ export const draft = style({
 export const tiles = style({
   display: 'grid',
   gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
-  gap: '12px',
+  gap: vars.space.md,
 });
 
 export const tile = style({
@@ -120,7 +120,7 @@ export const tile = style({
 export const tileLabel = style({
   margin: 0,
   color: vars.color.muted,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
@@ -129,7 +129,7 @@ export const tileLabel = style({
 export const figure = style({
   margin: '4px 0 0',
   fontFamily: vars.font.mono,
-  fontSize: '28px',
+  fontSize: vars.fontSize.metric,
   fontWeight: 600,
   lineHeight: 1.15,
 });
@@ -138,20 +138,20 @@ export const sub = style({
   margin: '2px 0 0',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   whiteSpace: 'nowrap',
 });
 
 export const badge = style({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '6px',
+  gap: vars.space.xs,
   height: '24px',
   margin: 0,
   padding: '0 8px',
   borderRadius: vars.radius.badge,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   '::before': {
     content: '""',
     width: '6px',
@@ -181,12 +181,12 @@ export const stepsCard = style({
 export const stepsHead = style({
   display: 'flex',
   alignItems: 'baseline',
-  gap: '12px',
+  gap: vars.space.md,
 });
 
 export const heading = style({
   margin: 0,
-  fontSize: '16px',
+  fontSize: vars.fontSize.section,
   fontWeight: 600,
 });
 
@@ -205,7 +205,7 @@ export const logFilters = style({
 
 export const logLabel = style({
   color: vars.color.muted,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
@@ -219,7 +219,7 @@ export const logChip = style({
   background: vars.color.panel,
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   selectors: {
     '&[aria-pressed="true"]': {
       borderColor: vars.color.accentBorder,
@@ -237,17 +237,17 @@ export const logSelect = style({
   background: vars.color.panel2,
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const logFollow = style({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '8px',
+  gap: vars.space.sm,
   marginLeft: 'auto',
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const logCheck = style({
@@ -265,7 +265,7 @@ export const tableWrap = style({
   overflow: 'auto',
   background: vars.color.panel,
   border: `1px solid ${vars.color.border}`,
-  borderRadius: '12px',
+  borderRadius: vars.radius.table,
 });
 
 export const table = style({
@@ -286,14 +286,14 @@ export const cell = style({
 export const head = style({
   color: vars.color.muted,
   fontFamily: vars.font.text,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
 });
 
 export const logTable = style({
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const logHead = style({
@@ -315,7 +315,7 @@ export const logDetail = style({
 
 export const logBadge = style({
   height: '22px',
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const total = style({
@@ -325,8 +325,8 @@ export const total = style({
 export const timeline = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '12px',
-  marginTop: '16px',
+  gap: vars.space.md,
+  marginTop: vars.space.lg,
   padding: '18px 20px 8px',
   backgroundColor: vars.color.panel,
   backgroundImage: sheen,
@@ -338,14 +338,14 @@ export const timelineHead = style({
   display: 'flex',
   justifyContent: 'space-between',
   alignItems: 'center',
-  gap: '16px',
+  gap: vars.space.lg,
   flexWrap: 'wrap',
 });
 
 export const timelineTitle = style({
   display: 'flex',
   alignItems: 'baseline',
-  gap: '12px',
+  gap: vars.space.md,
   margin: 0,
 });
 
@@ -353,7 +353,7 @@ export const timelineMeta = style({
   margin: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 const swatch = {
@@ -367,9 +367,9 @@ const swatch = {
 const legendItem = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '8px',
+  gap: vars.space.sm,
   color: vars.color.text2,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 } as const;
 
 export const legend = style({
@@ -428,7 +428,7 @@ export const tick = style({
   top: 0,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   whiteSpace: 'nowrap',
 });
 
@@ -460,7 +460,7 @@ export const gap = style({
   backgroundImage: `repeating-linear-gradient(-45deg, transparent, transparent 5px, ${vars.color.border} 5px, ${vars.color.border} 6px)`,
   borderLeft: `1px solid ${vars.color.borderStrong}`,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   lineHeight: 1.35,
   textAlign: 'center',
   pointerEvents: 'none',
@@ -485,7 +485,7 @@ export const endWord = style({
   bottom: '28px',
   color: vars.color.warn,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   whiteSpace: 'nowrap',
   selectors: {
     [`${endMark}[data-tone="refused"] &`]: { color: vars.color.err },
@@ -513,12 +513,12 @@ export const laneName = style({
   display: 'flex',
   flexDirection: 'column',
   gap: '2px',
-  paddingTop: '4px',
+  paddingTop: vars.space.xxs,
 });
 
 export const laneKind = style({
   color: vars.color.muted,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
 });
 
 export const track = style({
@@ -530,16 +530,16 @@ const pillBase = {
   position: 'relative' as const,
   display: 'flex',
   alignItems: 'center',
-  gap: '4px',
+  gap: vars.space.xxs,
   width: '100%',
   minWidth: 0,
   height: '24px',
   padding: '0 8px',
   boxSizing: 'border-box' as const,
   overflow: 'hidden',
-  borderRadius: '6px',
+  borderRadius: vars.radius.sm,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   whiteSpace: 'nowrap' as const,
 };
 
@@ -568,7 +568,7 @@ export const caption = style({
   display: 'block',
   marginTop: '2px',
   color: vars.color.muted,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   lineHeight: 1.2,
   whiteSpace: 'nowrap',
   selectors: {
@@ -597,9 +597,9 @@ export const marker = style({
   zIndex: 2,
   display: 'flex',
   alignItems: 'center',
-  gap: '6px',
+  gap: vars.space.xs,
   color: vars.color.muted,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   whiteSpace: 'nowrap',
   '::before': {
     content: '""',
@@ -629,7 +629,7 @@ export const band = style({
   background: vars.color.violetSoft,
   border: `1px dashed ${vars.color.violetBorder}`,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   lineHeight: 1.35,
   textAlign: 'center',
   pointerEvents: 'none',
@@ -642,7 +642,7 @@ export const note = style({
   margin: 0,
   color: vars.color.violetText,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   lineHeight: 1.3,
   textAlign: 'center',
   pointerEvents: 'none',
@@ -660,12 +660,12 @@ export const processLine = style({
   background: vars.color.panel,
   color: vars.color.text,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const processLabel = style({
   color: vars.color.muted,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
 });
@@ -673,7 +673,7 @@ export const processLabel = style({
 export const namedGaps = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '6px',
+  gap: vars.space.xs,
   margin: 0,
   padding: 0,
   listStyle: 'none',

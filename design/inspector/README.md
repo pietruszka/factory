@@ -123,8 +123,9 @@ These are copied from the design prototype's `assets/site.css`. rgba values are 
 Type, sizes and radii:
 - **Fonts:** JetBrains Mono for keys, labels, numbers, code and badges. Inter for text.
 - **Labels:** 11 px Medium uppercase, letter-spacing 0.08em, muted. Kicker: 12 px, 0.12em, accent-text.
-- **Sizes:** page title 34 px Semi Bold; key title 28 px mono Bold; section 16 px Semi Bold; body 14–16 px; code 12.5 px with 20–21 px line height.
-- **Radii:** panels 16, cards and stat tiles 14, tables, code and callouts 12, chips and inputs 8, badges full pill (24 px high, 22 px in tables).
+- **Sizes:** page title 34 px Semi Bold; key title 28 px mono Bold; section 16 px Semi Bold; body 14–16 px; code 12.5 px with 20–21 px line height. Token stops: `micro` 11, `sm` 12, `mono` 12.5, `body` 14, `section` 16, `summary` 22, `metric` 28, `title` 34.
+- **Spacing:** `xxs` 4, `xs` 6, `sm` 8, `md` 12, `lg` 16, `xl` 20, `xxl` 28.
+- **Radii:** panels 16, cards and stat tiles 14, tables, code and callouts 12 (`table`), controls 10 (`control`), chips and inputs 8, small 6 (`sm`), badges full pill (24 px high, 22 px in tables).
 - **Top bar:** 56 px, bg at 78%, 1 px bottom border. The nav has one item, `Runs`.
 - **Callouts:** 3 px left bar in the tone colour on its soft fill.
 - **`later` tag:** 18 px pill, 10.5 px mono, muted text, dashed `border-strong` outline.

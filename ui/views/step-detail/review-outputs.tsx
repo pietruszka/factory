@@ -1,10 +1,9 @@
 import type { StepResponse } from '../../hooks/use-run-step';
+import { DASH } from '../../format';
 import { table } from '../run-detail/run-detail.css';
 import { findingsEnd, findingsWrap, kicker, kickerInline, labelRow, outputsLink, planCell, reviewCount, reviewHead, reviewScope, rowValue, severity, statusPill } from './step-detail.css';
 
 type ReviewCard = NonNullable<NonNullable<StepResponse['step']>['review_outputs']>;
-
-const DASH = '\u2013';
 
 function countLine(count: number): string {
   const noun = count === 1 ? '1 finding' : `${String(count)} findings`;

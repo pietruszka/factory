@@ -1,10 +1,8 @@
 import { Link } from 'react-router';
 
 import type { DetailRun } from '../../hooks/use-run-detail';
-import { compactTokens } from '../run-list/display';
+import { compactTokens, DASH, purposeOf, span } from '../../format';
 import { badge, cell, head, heading, stepLink, stepsCard, stepsHead, stepsNote, table, tableWrap, total } from './run-detail.css';
-
-const DASH = '\u2013';
 
 function words(ms: number): string {
   const seconds = Math.round(ms / 1000);
@@ -12,13 +10,6 @@ function words(ms: number): string {
   const minutes = Math.floor((seconds % 3600) / 60);
   const rest = seconds % 60;
   return hours > 0 ? `${hours}h ${minutes}m ${rest}s` : minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
-}
-
-export function span(startedAt: string | null, endedAt: string | null): string {
-  if (startedAt === null || endedAt === null) return DASH;
-  const ms = Date.parse(endedAt) - Date.parse(startedAt);
-  if (!Number.isFinite(ms) || ms < 0) return DASH;
-  return words(ms);
 }
 
 function offset(runStart: string | null, stepStart: string | null): string {
@@ -36,19 +27,6 @@ function contextCell(used: number | null, window: number | null): string {
   if (window === null || !Number.isInteger(window) || window <= 0) return DASH;
   if (used === null || !Number.isInteger(used) || used < 0) return DASH;
   return `${used} / ${window}`;
-}
-
-// shortcut: purpose phrases are fixed in the UI, remove them when a writer stores steps.purpose
-export function purposeOf(step: string, stored: string | null): string {
-  if (stored !== null) return stored;
-  if (step === 'plan') return 'Write the plan';
-  if (step === 'write_tests') return 'Write the frozen tests';
-  if (step === 'build') return 'Implement the plan';
-  if (step.startsWith('review-fix-')) return `Fix review findings ${step.slice('review-fix-'.length)}`;
-  if (step.startsWith('verify-fix-')) return `Fix verifier failure ${step.slice('verify-fix-'.length)}`;
-  if (step.startsWith('review-')) return 'Review the diff';
-  if (step.startsWith('fix-')) return `Fix gate failure ${step.slice('fix-'.length)}`;
-  return step;
 }
 
 function labelOf(step: string, attempt: number | null): string {

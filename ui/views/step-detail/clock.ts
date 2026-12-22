@@ -1,4 +1,4 @@
-const DASH = '\u2013';
+import { DASH } from '../../format';
 
 /** The viewer's zone. Tests spy this so a fixture instant stays a fixed clock. */
 export function viewerZone(): string {

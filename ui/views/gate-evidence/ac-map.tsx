@@ -1,7 +1,6 @@
+import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
 import { acCol, cell, criterion, criterionCol, evidence, foot, head, heading, mapResult, mapResultCol, note, section, sectionHead, table, tableWrap, testCol } from './gate-evidence.css';
-
-const DASH = '\u2013';
 
 function latestCount(verifiers: GateResponse['verifiers']): number {
   for (let index = verifiers.length - 1; index >= 0; index -= 1) {

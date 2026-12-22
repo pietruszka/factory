@@ -32,21 +32,21 @@ export const sectionHead = style({
 
 export const heading = style({
   margin: 0,
-  fontSize: '16px',
+  fontSize: vars.fontSize.section,
   fontWeight: 600,
 });
 
 export const note = style({
   margin: 0,
   color: vars.color.muted,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });
 
 export const tableWrap = style({
   overflow: 'auto',
   background: vars.color.panel,
   border: `1px solid ${vars.color.border}`,
-  borderRadius: '12px',
+  borderRadius: vars.radius.table,
 });
 
 export const table = style({
@@ -54,7 +54,7 @@ export const table = style({
   borderCollapse: 'collapse',
   tableLayout: 'fixed',
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });
 
 export const cell = style({
@@ -79,7 +79,7 @@ export const head = style({
   background: vars.color.panel2,
   color: vars.color.muted,
   fontFamily: vars.font.text,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
   lineHeight: '22px',
@@ -119,7 +119,7 @@ export const evidence = style({
 export const lines = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '4px',
+  gap: vars.space.xxs,
 });
 
 export const miss = style({
@@ -135,13 +135,13 @@ export const state = style({
   alignItems: 'center',
   boxSizing: 'border-box',
   verticalAlign: 'middle',
-  gap: '6px',
+  gap: vars.space.xs,
   height: '21px', // a 22px pill makes the 42px row 43px tall
   padding: '0 8px',
   borderRadius: vars.radius.badge,
   border: '1px solid transparent',
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   lineHeight: 1,
   '::before': {
     content: '""',
@@ -176,7 +176,7 @@ export const criterion = style({
 });
 
 export const mapResult = style({
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   selectors: {
     '&[data-tone="ok"]': { color: vars.color.ok },
     '&[data-tone="err"]': { color: vars.color.err },
@@ -188,5 +188,5 @@ export const foot = style({
   boxShadow: 'none',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
 });

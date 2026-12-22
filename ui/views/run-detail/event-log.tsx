@@ -1,12 +1,11 @@
 import { useState } from 'react';
 
-import { compactTokens } from '../run-list/display';
+import { compactTokens, DASH } from '../../format';
 import {
   badge, cell, head, heading, logApproval, logBadge, logCheck, logChip, logDetail, logFilters, logFollow,
   logHead, logId, logLabel, logSelect, logTable, stepsCard, stepsHead, stepsNote, table, tableWrap,
 } from './run-detail.css';
 
-const DASH = '\u2013';
 const ROLES = ['router', 'planner', 'builder', 'gates', 'verifiers', 'reviewer'] as const;
 
 interface LogEvent {

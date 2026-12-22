@@ -13,7 +13,7 @@ export const headingRow = style({
 
 export const eyebrow = style({
   margin: 0,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   fontWeight: 500,
   letterSpacing: '0.12em',
   textTransform: 'uppercase',
@@ -22,7 +22,7 @@ export const eyebrow = style({
 
 export const title = style({
   margin: '6px 0 0',
-  fontSize: '34px',
+  fontSize: vars.fontSize.title,
   fontWeight: 600,
   letterSpacing: '-0.8px',
   lineHeight: 1.2,
@@ -31,14 +31,14 @@ export const title = style({
 export const lede = style({
   maxWidth: '790px',
   margin: '8px 0 0',
-  fontSize: '16px',
+  fontSize: vars.fontSize.section,
   lineHeight: 1.35,
   color: vars.color.text2,
 });
 
 export const tiles = style({
   display: 'flex',
-  gap: '12px',
+  gap: vars.space.md,
   flexShrink: 0,
 });
 
@@ -55,7 +55,7 @@ export const tile = style({
 
 export const tileHeading = style({
   margin: 0,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
@@ -65,14 +65,14 @@ export const tileHeading = style({
 export const tileCount = style({
   margin: '4px 0 0',
   fontFamily: vars.font.mono,
-  fontSize: '28px',
+  fontSize: vars.fontSize.metric,
   fontWeight: 600,
   lineHeight: 1.15,
 });
 
 export const tileSub = style({
   margin: '2px 0 0',
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   color: vars.color.muted,
   whiteSpace: 'nowrap',
 });
@@ -81,17 +81,17 @@ export const filters = style({
   display: 'flex',
   alignItems: 'center',
   gap: '18px',
-  marginTop: '28px',
+  marginTop: vars.space.xxl,
 });
 
 export const filterCluster = style({
   display: 'flex',
   alignItems: 'center',
-  gap: '8px',
+  gap: vars.space.sm,
 });
 
 export const filterLabel = style({
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
@@ -101,13 +101,13 @@ export const filterLabel = style({
 export const chips = style({
   display: 'flex',
   alignItems: 'center',
-  gap: '6px',
+  gap: vars.space.xs,
 });
 
 const chipBase = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '6px',
+  gap: vars.space.xs,
   height: '30px',
   padding: '0 10px',
   borderRadius: vars.radius.chip,
@@ -129,7 +129,7 @@ export const chipOn = style({
 
 export const chipCount = style({
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   color: vars.color.muted,
 });
 
@@ -178,10 +178,10 @@ export const search = style({
 export const columns = style({
   display: 'grid',
   gridTemplateColumns: cardColumns,
-  columnGap: '16px',
+  columnGap: vars.space.lg,
   margin: '22px 0 8px',
   padding: '0 20px',
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   fontWeight: 500,
   letterSpacing: '0.08em',
   textTransform: 'uppercase',
@@ -201,7 +201,7 @@ export const cards = style({
 export const card = style({
   display: 'grid',
   gridTemplateColumns: cardColumns,
-  columnGap: '16px',
+  columnGap: vars.space.lg,
   alignItems: 'center',
   minHeight: '100px',
   padding: '12px 20px',
@@ -222,7 +222,7 @@ export const flowCol = style({
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  gap: '4px',
+  gap: vars.space.xxs,
 });
 
 export const flow = style({
@@ -231,7 +231,7 @@ export const flow = style({
   margin: 0,
   display: 'grid',
   placeItems: 'center',
-  borderRadius: '10px',
+  borderRadius: vars.radius.control,
   border: `1px solid ${vars.color.borderStrong}`,
   background: vars.color.panel2,
   fontFamily: vars.font.mono,
@@ -245,7 +245,7 @@ export const flowEmpty = style({
 export const tier = style({
   margin: 0,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   color: vars.color.muted,
   selectors: {
     '&[data-tier="T2"]': { color: vars.color.warn },
@@ -259,14 +259,14 @@ export const identity = style({
 export const titleLine = style({
   display: 'flex',
   alignItems: 'baseline',
-  gap: '8px',
+  gap: vars.space.sm,
   margin: 0,
 });
 
 export const cardTitle = style({
   margin: 0,
   fontFamily: vars.font.mono,
-  fontSize: '16px',
+  fontSize: vars.fontSize.section,
   fontWeight: 600,
 });
 
@@ -278,32 +278,32 @@ export const repo = style({
 
 export const summary = style({
   margin: '2px 0 0',
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
 });
 
 export const meta = style({
   margin: '2px 0 0',
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   color: vars.color.muted,
 });
 
 export const laneBlock = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '6px',
+  gap: vars.space.xs,
 });
 
 export const fixLoops = style({
   margin: 0,
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   color: vars.color.warn,
 });
 
 export const lanes = style({
   display: 'flex',
-  gap: '4px',
+  gap: vars.space.xxs,
   margin: 0,
   padding: 0,
   listStyle: 'none',
@@ -312,7 +312,7 @@ export const lanes = style({
 export const lane = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: '4px',
+  gap: vars.space.xxs,
   width: '48px',
   fontFamily: vars.font.mono,
   fontSize: '10px',
@@ -337,19 +337,19 @@ export const statusBlock = style({
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'flex-start',
-  gap: '4px',
+  gap: vars.space.xxs,
 });
 
 export const status = style({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '6px',
+  gap: vars.space.xs,
   margin: 0,
   borderRadius: vars.radius.badge,
   borderStyle: 'solid',
   borderWidth: '1px',
   padding: '2px 8px',
-  fontSize: '12.5px',
+  fontSize: vars.fontSize.mono,
   fontFamily: vars.font.mono,
   '::before': {
     content: '""',
@@ -373,7 +373,7 @@ export const statusVariant = styleVariants({
 export const subline = style({
   margin: 0,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
   color: vars.color.muted,
 });
 
@@ -381,7 +381,7 @@ export const metric = style({
   margin: 0,
   textAlign: 'right',
   fontFamily: vars.font.mono,
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
   whiteSpace: 'nowrap',
 });
 
@@ -389,7 +389,7 @@ export const metricLabel = style({
   margin: '2px 0 0',
   textAlign: 'right',
   fontFamily: vars.font.mono,
-  fontSize: '11px',
+  fontSize: vars.fontSize.micro,
   color: vars.color.muted,
 });
 
@@ -397,8 +397,8 @@ export const footer = style({
   display: 'flex',
   justifyContent: 'space-between',
   gap: '24px',
-  marginTop: '28px',
+  marginTop: vars.space.xxl,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: '12px',
+  fontSize: vars.fontSize.sm,
 });

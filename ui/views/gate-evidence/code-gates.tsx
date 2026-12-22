@@ -1,3 +1,4 @@
+import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
 import { cell, checkCol, command, commandCol, durationCol, evidence, evidenceCol, exitCol, gateCol, head, heading, lines, note, prompt, quiet, resultCol, section, sectionHead, state as stateClass, table, tableWrap } from './gate-evidence.css';
 
@@ -5,8 +6,6 @@ interface Shown {
   text: string;
   data: 'pass' | 'failed' | 'inspected_nothing';
 }
-
-const DASH = '\u2013';
 
 function gateName(checks: readonly { item: string }[]): string {
   const item = checks.find((check) => check.item.startsWith('gates.'))?.item;

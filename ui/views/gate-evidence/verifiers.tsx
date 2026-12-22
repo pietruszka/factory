@@ -1,3 +1,4 @@
+import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
 import { cell, head, heading, lines, lookedCol, miss, note, quiet, rowsCol, section, sectionHead, state as stateClass, table, tableWrap, verifierCol, verifierResultCol } from './gate-evidence.css';
 
@@ -5,8 +6,6 @@ interface Shown {
   text: string;
   data: 'pass' | 'failed' | 'inspected_nothing';
 }
-
-const DASH = '\u2013';
 
 export function Verifiers({ verifiers }: { verifiers: Array<GateResponse['verifiers'][number] & { shown: Shown }> }) {
   return (
