@@ -1,11 +1,9 @@
 import { Link, useSearchParams } from 'react-router';
 
 import type { DetailRun } from '../../hooks/use-run-detail';
-import { purposeOf } from '../run-detail/steps';
+import { DASH, purposeOf } from '../../format';
 import { badge, crumb, crumbLink, meta, metaItem, metaKey, summary, title, titleRow } from '../run-detail/run-detail.css';
 import { attempt, attempts, loopChip, roleChip, stack } from './step-detail.css';
-
-const DASH = '\u2013';
 
 type StepRow = DetailRun['steps'][number];
 

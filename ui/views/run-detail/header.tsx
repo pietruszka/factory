@@ -2,14 +2,11 @@ import { Link, NavLink, useLocation, useParams } from 'react-router';
 
 import { TabBar, tabClass } from '../../components/tab-bar';
 import type { DetailRun } from '../../hooks/use-run-detail';
-// shortcut: token, cost and badge display live in the run-list folder, move them when a third screen needs them
-import { compactTokens, splitCost, variant } from '../run-list/display';
+import { compactTokens, DASH, splitCost, variant } from '../../format';
 import {
   badge, crumb, crumbLink, draft, figure, identity, identityKey, meta, metaItem, metaKey,
   page, prLink, sub, summary, tile, tileLabel, tiles, title, titleRow,
 } from './run-detail.css';
-
-const DASH = '\u2013';
 
 function tokens(value: number | null): string {
   return value === null ? DASH : compactTokens(String(Math.trunc(value)));

@@ -1,5 +1,5 @@
 import type { ListBody } from '../../hooks/use-run-list';
-import { splitCost } from './display';
+import { splitCost } from '../../format';
 import { tile, tileCount, tileHeading, tileSub, tiles } from './run-list.css';
 
 export function Tiles({ list }: { list: ListBody }) {

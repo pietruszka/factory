@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 
 import { RUN_STATUSES, type RunStatus } from '../../../src/event-log/schema';
 import type { ScreenshotsBody, ScreenshotShot } from '../../hooks/use-screenshots';
-import { variant } from '../run-list/display';
+import { variant } from '../../format';
 import { localClock, viewerZone } from './clock';
 import {
   attempt,

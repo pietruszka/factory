@@ -1,14 +1,12 @@
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { localClock, viewerZone } from './clock';
-import { splitCost } from '../run-list/display';
-import { span } from '../run-detail/steps';
+import { DASH, span, splitCost } from '../../format';
 import { sub, tileLabel } from '../run-detail/run-detail.css';
 import {
   bar, command, costFigure, costLine, fill, kv, kvKey, kvList, mark, percent, percentNote, percentRow, pill,
   rail, railCard, segment, swatch, tokenList, tokenName, tokenRow, tokenValue, track,
 } from './step-detail.css';
 
-const DASH = '\u2013';
 // en-US matches the mockup's grouped counts. The OS locale would move the separators.
 const counts = new Intl.NumberFormat('en-US');
 const TOKENS = [

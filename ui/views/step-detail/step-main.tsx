@@ -2,7 +2,7 @@ import type { RunStatus } from '../../../src/event-log/schema';
 import { RUN_STATUSES } from '../../../src/event-log/schema';
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
 import type { StepResponse } from '../../hooks/use-run-step';
-import { variant } from '../run-list/display';
+import { DASH, variant } from '../../format';
 import { head, heading, table, tableWrap } from '../run-detail/run-detail.css';
 import { localClock, viewerZone } from './clock';
 import { ScreenshotStrip } from './screenshot-strip';
@@ -15,7 +15,6 @@ type StepFiles = NonNullable<StepResponse['step']>;
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
 type Outputs = StepFiles['outputs'];
 
-const DASH = '\u2013';
 const PENDING_ID: Record<string, string> = {
   DIFF: 'diff',
   SUMMARY: 'summary',
