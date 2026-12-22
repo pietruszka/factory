@@ -1,11 +1,12 @@
 import { useState } from 'react';
 
 import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
+import { FilterChip } from '../../components/filter-chip';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { compactTokens, DASH } from '../../format';
 import {
-  logApproval, logCheck, logChip, logDetail, logFilters, logFollow,
+  logApproval, logCheck, logDetail, logFilters, logFollow,
   logHead, logId, logLabel, logSelect, logTable, stepsCard, stepsNote,
 } from './run-detail.css';
 
@@ -267,9 +268,9 @@ export function EventLog({
       </SectionHeader>
       <div className={logFilters}>
         <span className={logLabel}>Role</span>
-        <button type="button" className={logChip} aria-pressed={role === 'all'} data-testid="run-detail.log.role.all" onClick={() => setRole('all')}>all</button>
+        <FilterChip variant="log" pressed={role === 'all'} testId="run-detail.log.role.all" onClick={() => setRole('all')}>all</FilterChip>
         {ROLES.map((name) => (
-          <button key={name} type="button" className={logChip} aria-pressed={role === name} data-testid={`run-detail.log.role.${name}`} onClick={() => setRole(name)}>{name}</button>
+          <FilterChip key={name} variant="log" pressed={role === name} testId={`run-detail.log.role.${name}`} onClick={() => setRole(name)}>{name}</FilterChip>
         ))}
         <span className={logLabel}>Step</span>
         <select className={logSelect} data-testid="run-detail.log.step" value={step} onChange={(event) => setStep(event.currentTarget.value)}>

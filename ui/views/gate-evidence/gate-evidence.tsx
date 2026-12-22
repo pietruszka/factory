@@ -1,3 +1,4 @@
+import { QueryState } from '../../components/empty-state';
 import { useGateEvidence } from '../../hooks/use-gate-evidence';
 import { AcMap } from './ac-map';
 import { CodeGates } from './code-gates';
@@ -18,8 +19,8 @@ function stateOf(checks: readonly { ok: boolean }[], status: string | null): Sho
 
 export function GateEvidence({ runId, status }: { runId: string; status: string | null }) {
   const gateEvidence = useGateEvidence(runId, status);
-  if (gateEvidence.isError && gateEvidence.data === undefined) return <p data-testid="gate-evidence.error">could not load gates</p>;
-  if (gateEvidence.data === undefined) return <p>Loading</p>;
+  if (gateEvidence.isError && gateEvidence.data === undefined) return <QueryState testId="gate-evidence.error">could not load gates</QueryState>;
+  if (gateEvidence.data === undefined) return <QueryState>Loading</QueryState>;
   const page = gateEvidence.data;
   return (
     <div className={stack}>

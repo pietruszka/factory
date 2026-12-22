@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
+import { QueryState } from '../../components/empty-state';
 import { TabBar, tabClass } from '../../components/tab-bar';
 import { useConversation } from '../../hooks/use-conversation';
 import { useRunDetail, type DetailRun } from '../../hooks/use-run-detail';
@@ -97,12 +98,12 @@ export function StepDetail() {
       return next;
     });
   }, [recordCount]);
-  if (runDetail.isError && runDetail.data === undefined) return <p data-testid="step-detail.error">could not load run</p>;
-  if (runDetail.data === undefined) return <p>Loading</p>;
+  if (runDetail.isError && runDetail.data === undefined) return <QueryState testId="step-detail.error">could not load run</QueryState>;
+  if (runDetail.data === undefined) return <QueryState>Loading</QueryState>;
   if (run == null) return <p data-testid="step-detail.empty">run not found</p>;
   if (resolved === null || named === null) return <p data-testid="step-detail.empty">step not found</p>;
-  if (stepDetail.isError && stepDetail.data === undefined) return <p data-testid="step-detail.error">could not load step</p>;
-  if (stepDetail.data === undefined) return <p>Loading</p>;
+  if (stepDetail.isError && stepDetail.data === undefined) return <QueryState testId="step-detail.error">could not load step</QueryState>;
+  if (stepDetail.data === undefined) return <QueryState>Loading</QueryState>;
   const files = stepDetail.data.step;
   const row = run.steps.find((item) => item.step === named && item.attempt === Number(resolved));
   if (row === undefined || files === null) return <p data-testid="step-detail.empty">step not found</p>;

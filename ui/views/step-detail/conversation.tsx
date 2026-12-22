@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 
+import { FilterChip } from '../../components/filter-chip';
 import { Panel } from '../../components/panel';
 import { TextButton } from '../../components/text-button';
 import { localClock } from './clock';
@@ -13,8 +14,6 @@ import {
   bannerTitle,
   codeWell,
   convBanner,
-  convChip,
-  convChipOn,
   convCount,
   convDot,
   convEnd,
@@ -541,10 +540,10 @@ export function ConversationView(props: {
         </div>
       ) : null}
       <div className={filterRow}>
-        <button type="button" className={filter === 'all' ? convChipOn : convChip} aria-pressed={filter === 'all'} data-testid="step-detail.conversation.filters.all" onClick={() => setFilter('all')}>{`all ${counts.all}`}</button>
-        <button type="button" className={filter === 'agent' ? convChipOn : convChip} aria-pressed={filter === 'agent'} data-testid="step-detail.conversation.filters.agent" onClick={() => setFilter('agent')}>{`agent ${counts.agent}`}</button>
-        <button type="button" className={filter === 'tools' ? convChipOn : convChip} aria-pressed={filter === 'tools'} data-testid="step-detail.conversation.filters.tools" onClick={() => setFilter('tools')}>{`tools ${counts.tools}`}</button>
-        <button type="button" className={filter === 'errors' ? convChipOn : convChip} aria-pressed={filter === 'errors'} data-testid="step-detail.conversation.filters.errors" onClick={() => setFilter('errors')}>{`errors ${counts.errors}`}</button>
+        <FilterChip variant="conversation" pressed={filter === 'all'} testId="step-detail.conversation.filters.all" onClick={() => setFilter('all')}>{`all ${counts.all}`}</FilterChip>
+        <FilterChip variant="conversation" pressed={filter === 'agent'} testId="step-detail.conversation.filters.agent" onClick={() => setFilter('agent')}>{`agent ${counts.agent}`}</FilterChip>
+        <FilterChip variant="conversation" pressed={filter === 'tools'} testId="step-detail.conversation.filters.tools" onClick={() => setFilter('tools')}>{`tools ${counts.tools}`}</FilterChip>
+        <FilterChip variant="conversation" pressed={filter === 'errors'} testId="step-detail.conversation.filters.errors" onClick={() => setFilter('errors')}>{`errors ${counts.errors}`}</FilterChip>
         <p className={convSecrets} data-testid="step-detail.conversation.secrets">{`[REDACTED] secrets: ${body.secrets}`}</p>
         <TextButton className={expandLink} testId="step-detail.conversation.expand" onClick={() => setToolsOpen(true)}>Expand all tools ↓</TextButton>
       </div>

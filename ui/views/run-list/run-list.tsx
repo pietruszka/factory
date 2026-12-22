@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { QueryState } from '../../components/empty-state';
 import { useServer } from '../../hooks/use-server';
 import { useRunList } from '../../hooks/use-run-list';
 import { footerLeft, matchesSearch, matchesStatus } from './display';
@@ -51,8 +52,8 @@ export function RunList() {
         {list === undefined ? null : <Tiles list={list} />}
       </div>
       {runList.isError && list === undefined ? (
-        <p data-testid="run-list.error">could not load runs</p>
-      ) : list === undefined || serverPending ? <p>Loading</p> : (
+        <QueryState testId="run-list.error">could not load runs</QueryState>
+      ) : list === undefined || serverPending ? <QueryState>Loading</QueryState> : (
         <>
           <Filters
             runs={runs}

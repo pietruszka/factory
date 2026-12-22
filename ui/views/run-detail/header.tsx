@@ -1,13 +1,13 @@
-import { Link, NavLink, useLocation, useParams } from 'react-router';
+import { NavLink, useLocation, useParams } from 'react-router';
 
 import { KpiSub, KpiTile } from '../../components/kpi-tile';
+import { Breadcrumb, metaItem, metaKey, PageHeader } from '../../components/page-header';
 import { StatusBadge } from '../../components/status-badge';
 import { TabBar, tabClass } from '../../components/tab-bar';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { compactTokens, DASH, splitCost, variant } from '../../format';
 import {
-  crumb, crumbLink, draft, identity, identityKey, meta, metaItem, metaKey,
-  page, prLink, summary, tiles, title, titleRow,
+  draft, identity, identityKey, page, prLink, tiles,
 } from './run-detail.css';
 
 function tokens(value: number | null): string {
@@ -24,16 +24,8 @@ export function Header({ run }: { run: DetailRun }) {
   const ticket = run.ticket ?? DASH;
   return (
     <header className={page}>
-      <p className={crumb}>
-        <Link className={crumbLink} to="/runs">Runs</Link>
-        <span>/</span>
-        <span>{ticket}</span>
-      </p>
-      <div className={titleRow}>
-        <h1 className={title} data-testid="run-detail.header.title">{ticket}</h1>
-        {run.summary === null ? null : <p className={summary} data-testid="run-detail.header.summary">{run.summary}</p>}
-      </div>
-      <div className={meta}>
+      <Breadcrumb items={[{ label: 'Runs', to: '/runs' }, { label: ticket }]} />
+      <PageHeader title={ticket} titleTestId="run-detail.header.title" summary={run.summary === null ? undefined : run.summary} summaryTestId="run-detail.header.summary">
         <span className={identity}>
           <span className={identityKey}>flow</span>
           <span data-testid="run-detail.header.flow">{run.flow ?? DASH}</span>
@@ -66,7 +58,7 @@ export function Header({ run }: { run: DetailRun }) {
           </span>
         )}
         {planHash === null ? null : <span data-testid="run-detail.header.plan-hash">{planHash}</span>}
-      </div>
+      </PageHeader>
       <TabBar active={pathname}>
         <NavLink end className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}`} data-testid="run-detail.tabs.timeline">Timeline</NavLink>
         <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/gates`} data-testid="run-detail.tabs.gates">Gates & verifiers</NavLink>

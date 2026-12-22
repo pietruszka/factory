@@ -1,5 +1,6 @@
 import { LuSearch } from 'react-icons/lu';
 
+import { FilterChip } from '../../components/filter-chip';
 import {
   FLOWS,
   matchesStatus,
@@ -8,9 +9,7 @@ import {
   type ListRun,
 } from './display';
 import {
-  chip,
   chipCount,
-  chipOn,
   chips,
   dot,
   dotTone,
@@ -38,11 +37,11 @@ function Chip({
   onClick: () => void;
 }) {
   return (
-    <button type="button" className={pressed ? chipOn : chip} aria-pressed={pressed} aria-label={label} data-testid={testId} onClick={onClick}>
+    <FilterChip variant="list" pressed={pressed} ariaLabel={label} testId={testId} onClick={onClick}>
       {tone !== undefined ? <span className={`${dot} ${dotTone[tone]}`} /> : null}
       <span aria-hidden="true">{label}</span>
       <span className={chipCount} aria-hidden="true">{count}</span>
-    </button>
+    </FilterChip>
   );
 }
 
