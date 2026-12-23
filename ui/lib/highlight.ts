@@ -1,6 +1,8 @@
 import { refractor } from 'refractor/core';
+import bash from 'refractor/bash';
 import diff from 'refractor/diff';
 import json from 'refractor/json';
+import typescript from 'refractor/typescript';
 import yaml from 'refractor/yaml';
 
 export type GrammarToken = {
@@ -30,6 +32,8 @@ export type HastRoot = { type: 'root'; children: readonly HastChild[] };
 refractor.register(json);
 refractor.register(yaml);
 refractor.register(diff);
+refractor.register(bash);
+refractor.register(typescript);
 
 const stockDiff = refractor.languages.diff;
 if (stockDiff !== undefined) {

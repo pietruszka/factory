@@ -87,3 +87,42 @@ test('diff added, removed and hunk lines keep distinct classes', () => {
   expect(oldFile?.className).toBe(hunk?.className);
   expect(newFile?.className).toBe(hunk?.className);
 });
+
+const BASH = 'echo "$HOME"\nls -la\n# note\n';
+
+test('bash, sh and shell highlight builtins, functions, variables and comments', () => {
+  for (const lang of ['bash', 'sh', 'shell'] as const) {
+    const view = render(<HighlightedText lang={lang} source={BASH} />);
+    expect(view.container.textContent).toBe(BASH);
+    const builtin = spanByText(view.container, 'echo');
+    const fn = spanByText(view.container, 'ls');
+    const variable = spanByText(view.container, '-la');
+    const comment = spanByText(view.container, '# note');
+    expect(builtin?.className).not.toBe('');
+    expect(fn?.className).not.toBe('');
+    expect(variable?.className).not.toBe('');
+    expect(comment?.className).not.toBe('');
+    expect(builtin?.className).not.toBe(fn?.className);
+    expect(variable?.className).toBe(fn?.className);
+    expect(comment?.className).not.toBe(builtin?.className);
+    cleanup();
+  }
+});
+
+const TS = 'export function greet(name: string): string {\n  return name;\n}\n';
+
+test('typescript and ts highlight functions, builtins and keywords', () => {
+  for (const lang of ['typescript', 'ts'] as const) {
+    const view = render(<HighlightedText lang={lang} source={TS} />);
+    expect(view.container.textContent).toBe(TS);
+    const keyword = spanByText(view.container, 'export');
+    const fn = spanByText(view.container, 'greet');
+    const builtin = spanByText(view.container, 'string');
+    expect(keyword?.className).toBeTruthy();
+    expect(fn?.className).toBeTruthy();
+    expect(builtin?.className).toBeTruthy();
+    expect(fn?.className).not.toBe(keyword?.className);
+    expect(builtin?.className).toBe(keyword?.className);
+    cleanup();
+  }
+});

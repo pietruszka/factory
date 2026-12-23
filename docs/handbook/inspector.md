@@ -39,7 +39,7 @@ flowchart LR
 
 Overview and Conversation both load the historical JSON, so the button can show the event count either way. The stream opens only on the Conversation tab, and only while the step is running. The file is only read.
 
-A plan step shows the plan file under Outputs, read-only, as the rendered text or the source. An approved plan also lists the other two approval appearances under the approval line. The page says when the file is missing or no longer matches the approval. Details: [factory inspect](/reference/inspect).
+A plan step shows the plan file under Outputs, read-only, as the rendered text or the source. In the rendered view, fenced `json`, `yaml`, `yml`, `diff`, `bash`, `sh`, `shell`, `typescript` and `ts` blocks are coloured. Inline code, unlabeled fences, `js`, and other languages stay plain. An approved plan also lists the other two approval appearances under the approval line. The page says when the file is missing or no longer matches the approval. Details: [factory inspect](/reference/inspect).
 
 ```mermaid
 flowchart LR

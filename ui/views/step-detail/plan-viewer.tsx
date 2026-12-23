@@ -79,6 +79,29 @@ function PlanImage({ alt }: { alt?: string }) {
   return <span>{alt}</span>;
 }
 
+const FENCE_LANGS = new Set(['json', 'yaml', 'yml', 'diff', 'bash', 'sh', 'shell', 'typescript', 'ts']);
+
+function fenceSource(children: ReactNode): string {
+  const text = Array.isArray(children)
+    ? children.map((child) => (typeof child === 'string' || typeof child === 'number' ? String(child) : '')).join('')
+    : typeof children === 'string' || typeof children === 'number'
+      ? String(children)
+      : '';
+  return text.endsWith('\n') ? text.slice(0, -1) : text;
+}
+
+function PlanCode({ className, children }: { className?: string; children?: ReactNode }) {
+  const lang = className?.startsWith('language-') === true ? className.slice('language-'.length) : undefined;
+  if (lang !== undefined && FENCE_LANGS.has(lang)) {
+    return (
+      <code className={className}>
+        <HighlightedText lang={lang} source={fenceSource(children)} />
+      </code>
+    );
+  }
+  return <code className={className}>{children}</code>;
+}
+
 function metaLine(plan: PlanMd, outputs: PlanOutputs | null): string {
   const source = outputs?.approval === 'changed' ? 'Rendered from plan.md on disk' : 'Rendered from plan.md';
   const count = plan.lines === 1 ? '1 line' : `${String(plan.lines ?? 0)} lines`;
@@ -123,7 +146,7 @@ function Rendered({ plan }: { plan: PlanMd }) {
         </>
       )}
       <div className={planProse} data-testid="step-detail.plan-viewer.body">
-        <Markdown remarkPlugins={[remarkGfm]} components={{ a: PlanLink, img: PlanImage }}>
+        <Markdown remarkPlugins={[remarkGfm]} components={{ a: PlanLink, img: PlanImage, code: PlanCode }}>
           {plan.body ?? ''}
         </Markdown>
       </div>
