@@ -4,12 +4,10 @@ import { join, relative } from 'node:path';
 import { FactoryError } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import { ARTIFACT_AGE_MS } from '../run-folder/step-artifacts.js';
 import { realPathInside } from './confine.js';
 import type { ApplyRetentionOptions, RetentionArtifacts } from './clean.js';
 import { isActiveRun, isOlderThan, type RetentionRun } from './worktrees.js';
-
-/** Large artifacts go more than this long after the run ended (ADR-014). */
-const ARTIFACT_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** What goes from a run folder: the ticket snapshot, the prompts, the conversation logs and the evidence. */
 const ARTIFACTS = ['ticket.json', 'prompts', 'conversations', 'evidence'] as const;

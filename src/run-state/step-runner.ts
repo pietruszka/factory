@@ -5,8 +5,9 @@ import type { Budget } from '../cost/budget.js';
 import { readPayload } from '../event-log/payloads.js';
 import { jsonText } from '../platform/json.js';
 import { openConversation } from '../run-folder/conversation.js';
-import { promptStem, savePrompt } from '../run-folder/prompts.js';
+import { savePrompt } from '../run-folder/prompts.js';
 import { openScreenshots, type ScreenshotTap } from '../run-folder/screenshots.js';
+import { openStepArtifacts } from '../run-folder/step-artifacts.js';
 import type { StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { Run } from '../session/run.js';
@@ -158,7 +159,11 @@ async function startAttempt(
       if (prompt !== '' || captures) {
         const { repo, ticket } = run;
         // Attempt 1 is prompts/<step>.md; a later attempt is prompts/<step>-<n>.md so the earlier file stays.
-        const step = promptStem(spec.stepId, attempt);
+        const step = openStepArtifacts(
+          { env: run.context.env, repo, ticket, runId },
+          spec.stepId,
+          attempt,
+        ).stem;
         if (captures && spec.stepId === 'build') {
           shots = openScreenshots({ env: run.context.env, repo, ticket, step, deps: run.context.deps });
           // The inbox is outside the worktree, so chrome-devtools can write it and write-scope does not see it.

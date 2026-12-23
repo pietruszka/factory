@@ -4,18 +4,20 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload } from '../event-log/payloads.js';
 import { isWithinOrSamePath } from '../platform/path-helpers.js';
 import { isSlug, runFolderPath } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
-import { screenshotDir } from '../run-folder/screenshots.js';
+import {
+  cleanedScreenshotHit,
+  inspectorAgedOut,
+  openStepArtifacts,
+  parseAttempt,
+  PNG_SIGNATURE,
+  retentionState,
+  screenshotDir,
+  SHOT_FILE,
+} from '../run-folder/step-artifacts.js';
 import { textCell } from './sql-cells.js';
-
-const ATTEMPT = /^[1-9]\d*$/;
-const SHOT_FILE = /^\d{2,}\.png$/;
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-/** Inclusive, matching `promptGap` in `src/inspect/step.ts`. `factory clean` deletes only after a strict 30 days. */
-const PROMPT_EXPIRE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const indexLine = z.object({
   n: z.string().regex(/^\d{2,}$/),
@@ -70,10 +72,6 @@ function completeLines(text: string): string[] {
   return parts.filter((line) => line !== '');
 }
 
-function covers(path: string, prefix: string): boolean {
-  return path === prefix || path.startsWith(`${prefix}/`);
-}
-
 function insideDir(dirReal: string, name: string): string | undefined {
   if (!SHOT_FILE.test(name)) return undefined;
   const lexical = join(dirReal, name);
@@ -123,37 +121,6 @@ function pngSize(path: string): { width: number; height: number } | undefined {
   } finally {
     closeSync(fd);
   }
-}
-
-interface Cleaned {
-  at: string | null;
-  files: number;
-  hit: boolean;
-}
-
-function retentionOf(reader: EventLogReadOnly, runId: string, prefixes: readonly string[]): Cleaned {
-  const rows = reader.query(
-    `SELECT payload_json, started_at FROM events WHERE run_id = ? AND type = 'retention_cleaned' ORDER BY id`,
-    runId,
-  );
-  let at: string | null = null;
-  let files = 0;
-  let hit = false;
-  for (const row of rows) {
-    let paths: string[];
-    try {
-      paths = [...readPayload(row, 'retention_cleaned').paths];
-    } catch {
-      continue;
-    }
-    const matched = paths.filter((path) => prefixes.some((prefix) => covers(path, prefix)));
-    if (matched.length === 0) continue;
-    hit = true;
-    const started = textCell(row.started_at);
-    if (started !== null) at = started;
-    files += matched.filter((path) => path.endsWith('.png')).length;
-  }
-  return { at, files, hit };
 }
 
 function shotsIn(dirReal: string, runId: string, step: string, attempt: string): ScreenshotShot[] {
@@ -226,16 +193,19 @@ interface Loaded {
 
 function pageFor(options: ReadScreenshotsOptions): Loaded {
   const { reader, env, runId, step, attempt, nowMs } = options;
-  const attemptNumber = Number(attempt);
-  if (!isSlug(step) || !ATTEMPT.test(attempt) || !Number.isSafeInteger(attemptNumber)) {
+  const attemptNumber = parseAttempt(attempt);
+  if (!isSlug(step) || attemptNumber === undefined) {
     return { page: { schema_version: 1, screenshots: null }, dirReal: undefined };
   }
   const run = reader.query('SELECT repo, ticket, ended_at FROM runs WHERE run_id = ?', runId)[0];
   if (run === undefined) return { page: { schema_version: 1, screenshots: null }, dirReal: undefined };
-  const stem = promptStem(step, attemptNumber);
   const repo = textCell(run.repo);
   const ticket = textCell(run.ticket);
-  const location = repo !== null && ticket !== null ? screenshotDir(env, { repo, ticket, runId, stem }) : undefined;
+  const artifacts = repo !== null && ticket !== null
+    ? openStepArtifacts({ env, repo, ticket, runId }, step, attemptNumber)
+    : undefined;
+  const stem = artifacts?.stem ?? promptStem(step, attemptNumber);
+  const location = artifacts?.screenshots ?? (repo !== null && ticket !== null ? screenshotDir(env, { repo, ticket, runId, stem }) : undefined);
   const relative = location?.relative ?? `evidence/screenshots/${stem}`;
   let dirReal: string | undefined;
   if (repo !== null && ticket !== null && isSlug(repo) && isSlug(ticket) && location !== undefined) {
@@ -256,10 +226,11 @@ function pageFor(options: ReadScreenshotsOptions): Loaded {
   )[0];
   const running = stepRow !== undefined && String(stepRow.status) === 'running';
   const prefixes = [`evidence/screenshots/${stem}`, `runs/${runId}/evidence/screenshots/${stem}`];
-  const cleaned = shots.length === 0 ? retentionOf(reader, runId, prefixes) : { at: null, files: 0, hit: false };
+  const cleaned = shots.length === 0
+    ? cleanedScreenshotHit(retentionState(reader, runId, nowMs), prefixes)
+    : { at: null, files: 0, hit: false };
   const endedAt = textCell(run.ended_at);
-  const age = endedAt === null ? Number.NaN : nowMs - Date.parse(endedAt);
-  const expired = shots.length === 0 && (cleaned.hit || (Number.isFinite(age) && age >= PROMPT_EXPIRE_MS));
+  const expired = shots.length === 0 && (cleaned.hit || inspectorAgedOut(endedAt, nowMs));
   let state: ScreenshotsBody['state'];
   if (shots.length > 0) state = running ? 'running' : 'ok';
   else if (expired) state = 'expired';

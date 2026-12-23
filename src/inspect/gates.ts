@@ -5,8 +5,7 @@ import { z } from 'zod';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
-import { FactoryError } from '../platform/errors.js';
-import { openRunFolder } from '../run-folder/folder.js';
+import { folderOf } from '../run-folder/step-artifacts.js';
 import { readPlanApproval } from '../run-state/approval.js';
 import { planOf } from './step.js';
 import { textCell, wholeNumber } from './sql-cells.js';
@@ -90,16 +89,6 @@ function checksByEvent(reader: EventLogReadOnly, runId: string): Map<number, Che
     else list.push(check);
   }
   return grouped;
-}
-
-function folderOf(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | null): string | undefined {
-  if (repo === null || ticket === null) return undefined;
-  try {
-    return openRunFolder(env, { repo, ticket }).path;
-  } catch (error) {
-    if (error instanceof FactoryError) return undefined;
-    throw error;
-  }
 }
 
 function reachedVerifying(status: string | null, reader: EventLogReadOnly, runId: string): boolean {
