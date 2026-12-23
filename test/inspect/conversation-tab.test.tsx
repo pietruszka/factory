@@ -237,3 +237,70 @@ test('thirteen rows offer 5 more events and the click shows the hidden row', asy
   expect(screen.queryByTestId('step-detail.conversation.more')).toBeNull();
   expect(screen.getByText('row-6').textContent).toBe('row-6');
 });
+
+const PATCH = [
+  '--- a/src/list.ts',
+  '+++ b/src/list.ts',
+  '@@ -12,7 +12,14 @@ export function useFilterParam()',
+  ' keep',
+  '-old',
+  '+new',
+  '+also',
+  ' tail',
+  '',
+].join('\n');
+
+function spanByText(container: HTMLElement, value: string): HTMLSpanElement | undefined {
+  return Array.from(container.querySelectorAll('span')).find((node) => node.textContent === value);
+}
+
+test('an expanded DIFF tool result keeps the patch text and colours added, removed and hunk lines', async () => {
+  const edit = {
+    kind: 'stdout',
+    line: JSON.stringify({
+      type: 'tool_call',
+      subtype: 'completed',
+      call_id: 'c3',
+      tool_call: {
+        editToolCall: {
+          args: { path: 'src/list.ts' },
+          result: { success: { diff: PATCH } },
+        },
+      },
+    }),
+    at: '2026-12-18T00:00:00.000Z',
+  };
+  stub(conversationBody([edit]));
+  openAt('/runs/run_0001/steps/build/1?tab=conversation');
+
+  expect(await see('step-detail.conversation.tool.editToolCall')).toBe('editToolCall');
+  click('step-detail.conversation.expand');
+
+  const result = screen.getByTestId('step-detail.conversation.tool.editToolCall.result');
+  expect(result.textContent).toBe(PATCH);
+  const removed = spanByText(result, '-old\n');
+  const added = spanByText(result, '+new\n+also\n');
+  const hunk = spanByText(result, '@@ -12,7 +12,14 @@ export function useFilterParam()');
+  expect(removed?.className).not.toBe(added?.className);
+  expect(removed?.className).not.toBe(hunk?.className);
+  expect(added?.className).not.toBe(hunk?.className);
+});
+
+test('generic tool content and unparsed error lines stay plain text', async () => {
+  const raw = { kind: 'stdout', line: 'not-json <raw>', at: '2026-12-18T00:00:00.000Z' };
+  stub(conversationBody([TOOL, raw]));
+  openAt('/runs/run_0001/steps/build/1?tab=conversation');
+
+  expect(await see('step-detail.conversation.tool.readToolCall')).toBe('readToolCall');
+  click('step-detail.conversation.expand');
+
+  const result = screen.getByTestId('step-detail.conversation.tool.readToolCall.result');
+  expect(result.textContent).toBe('file');
+  expect(result.querySelector('span')).toBeNull();
+
+  click('step-detail.conversation.filters.errors');
+
+  const error = screen.getByText('not-json <raw>');
+  expect(error.textContent).toBe('not-json <raw>');
+  expect(error.querySelector('span')).toBeNull();
+});

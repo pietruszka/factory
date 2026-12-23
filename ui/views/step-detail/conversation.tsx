@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { emptyMark, emptyPanel, emptyTitle, emptyWhy, errorLine } from '../../components/empty-state.css';
 import { FilterChip } from '../../components/filter-chip';
+import { HighlightedText } from '../../components/highlighted-text';
 import { Panel } from '../../components/panel';
 import { TextButton } from '../../components/text-button';
 import { localClock } from './clock';
@@ -475,7 +476,7 @@ export function ConversationView(props: {
             {shown && expandable && row.resultText !== null ? (
               <div className={toolBody}>
                 {diff ? <span className={labelMuted}>DIFF</span> : null}
-                <pre className={codeWell} data-testid={`step-detail.conversation.tool.${row.name}.result`}>{diff ? row.resultText.slice(5) : row.resultText}</pre>
+                <pre className={codeWell} data-testid={`step-detail.conversation.tool.${row.name}.result`}>{diff ? <HighlightedText lang="diff" source={row.resultText.slice(5)} /> : row.resultText}</pre>
               </div>
             ) : null}
           </div>

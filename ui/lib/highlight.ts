@@ -1,4 +1,5 @@
 import { refractor } from 'refractor/core';
+import diff from 'refractor/diff';
 import json from 'refractor/json';
 import yaml from 'refractor/yaml';
 
@@ -28,6 +29,19 @@ export type HastRoot = { type: 'root'; children: readonly HastChild[] };
 
 refractor.register(json);
 refractor.register(yaml);
+refractor.register(diff);
+
+const stockDiff = refractor.languages.diff;
+if (stockDiff !== undefined) {
+  // Git hunk headers append function context after the closing @@.
+  Object.assign(stockDiff, {
+    coord: [
+      /^(?:\*{3}|-{3}|\+{3}).*$/m,
+      /^@@.*@@.*$/m,
+      /^\d.*$/m,
+    ],
+  });
+}
 
 const stockYaml = refractor.languages.yaml;
 if (stockYaml !== undefined) {

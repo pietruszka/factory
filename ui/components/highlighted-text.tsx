@@ -20,6 +20,9 @@ const KIND: Record<string, keyof typeof token> = {
   punctuation: 'punctuation',
   operator: 'punctuation',
   fence: 'fence',
+  inserted: 'inserted',
+  deleted: 'deleted',
+  coord: 'coord',
 };
 
 function tokenClass(className: readonly string[] | undefined): string | undefined {

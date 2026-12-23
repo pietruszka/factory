@@ -9,4 +9,7 @@ export const token = styleVariants({
   comment: { color: vars.color.synComment },
   punctuation: { color: vars.color.codeText },
   fence: { color: vars.color.muted },
+  inserted: { color: vars.color.ok },
+  deleted: { color: vars.color.err },
+  coord: { color: vars.color.muted },
 });
