@@ -4,10 +4,12 @@ import { cell as cellVar, DataTable, head as headVar } from '../../components/da
 import { FilterChip } from '../../components/filter-chip';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
+import { TextButton } from '../../components/text-button';
 import { compactTokens, DASH } from '../../format';
 import {
-  logApproval, logCheck, logDetail, logFilters, logFollow,
-  logId, logLabel, logSelect, logTable, stepsCard, stepsNote,
+  logApproval, logCheck, logDetail, logEmpty, logExpand, logFilters, logFollow,
+  logId, logJson, logLabel, logMalformed, logOpen, logPanel, logRawHead, logRawNote,
+  logRawTitle, logSelect, logTable, logTimes, stepsCard, stepsNote,
 } from './run-detail.css';
 
 const cell = cellVar.run;
@@ -21,11 +23,13 @@ interface LogEvent {
   step: string | null;
   role: string | null;
   started_at: string | null;
+  ended_at?: string | null;
   status: string | null;
   input_tokens: number | null;
   output_tokens: number | null;
   cost: string;
   payload?: unknown;
+  payload_raw?: string;
 }
 
 interface LogApproval {
@@ -235,6 +239,29 @@ function cellText(value: string | null): string {
   return value === null ? DASH : value;
 }
 
+function payloadGap(id: number): string {
+  return `events.${String(id)}.payload`;
+}
+
+function canExpand(event: LogEvent): boolean {
+  if (event.type === 'usage' || event.id === null) return false;
+  if (typeof event.payload_raw === 'string') return true;
+  return event.payload !== undefined && event.payload !== null;
+}
+
+function isMalformed(event: LogEvent, gaps: readonly string[]): boolean {
+  if (event.id === null || event.type === 'usage') return false;
+  return typeof event.payload_raw === 'string' || gaps.includes(payloadGap(event.id));
+}
+
+function stamp(iso: string | null | undefined): string {
+  return iso === undefined || iso === null || iso.length === 0 ? DASH : iso;
+}
+
+function rawBytes(raw: string): number {
+  return new TextEncoder().encode(raw).length;
+}
+
 export function EventLog({
   events,
   gaps,
@@ -249,16 +276,33 @@ export function EventLog({
   const [typeName, setTypeName] = useState('all');
   const [follow, setFollow] = useState(true);
   const [anchor, setAnchor] = useState<number | null>(null);
+  const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set());
   const shown = shownEvents(events, role, step, typeName, follow, anchor);
   const open = role === 'all' && step === 'all' && typeName === 'all';
   const rows = rowsOf(shown, approvals, open);
   const first = shown[0]?.id ?? null;
   const steps = choices(events, 'step');
   const types = choices(events, 'type');
+  const filterEmpty = shown.length === 0 && !open;
 
   function onFollow(on: boolean): void {
     setAnchor(on ? null : first);
     setFollow(on);
+  }
+
+  function toggle(id: number): void {
+    setOpened((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function clearFilters(): void {
+    setRole('all');
+    setStep('all');
+    setTypeName('all');
   }
 
   return (
@@ -287,40 +331,122 @@ export function EventLog({
           follow newest
         </label>
       </div>
-      <DataTable density="run" tableClassName={logTable}>
-          <thead>
-            <tr>
-              {['#', 'Time', 'Step', 'Role', 'Type', 'Status', 'Tokens in / out', 'Cost', 'Detail'].map((name) => (
-                <th key={name} className={`${cell} ${head}`}>{name}</th>
+      {filterEmpty ? (
+        <div className={logEmpty}>
+          <p data-testid="run-detail.log.empty">No events match these filters.</p>
+          <TextButton testId="run-detail.log.clear" onClick={clearFilters}>clear filters</TextButton>
+        </div>
+      ) : (
+        <DataTable density="run" tableClassName={logTable}>
+            <thead>
+              <tr>
+                {['#', 'Time', 'Step', 'Role', 'Type', 'Status', 'Tokens in / out', 'Cost', 'Detail'].map((name) => (
+                  <th key={name} className={`${cell} ${head}`}>{name}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => row.kind === 'event' ? (
+                <EventRow
+                  key={`event-${String(row.event.id)}`}
+                  event={row.event}
+                  gaps={gaps}
+                  open={row.event.id !== null && opened.has(row.event.id)}
+                  onToggle={toggle}
+                />
+              ) : (
+                <ApprovalRow key={`approval-${row.approval.plan_hash ?? 'none'}`} approval={row.approval} />
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => row.kind === 'event' ? <EventRow key={`event-${String(row.event.id)}`} event={row.event} gaps={gaps} /> : (
-              <ApprovalRow key={`approval-${row.approval.plan_hash ?? 'none'}`} approval={row.approval} />
-            ))}
-          </tbody>
-      </DataTable>
+            </tbody>
+        </DataTable>
+      )}
     </section>
   );
 }
 
-function EventRow({ event, gaps }: { event: LogEvent; gaps: readonly string[] }) {
+function EventRow({
+  event,
+  gaps,
+  open,
+  onToggle,
+}: {
+  event: LogEvent;
+  gaps: readonly string[];
+  open: boolean;
+  onToggle: (id: number) => void;
+}) {
   const prefix = `run-detail.log.row.${String(event.id)}`;
+  const expandable = canExpand(event);
+  const malformed = isMalformed(event, gaps);
+  const raw = typeof event.payload_raw === 'string' ? event.payload_raw : null;
+
+  function toggle(): void {
+    if (event.id === null || !expandable) return;
+    onToggle(event.id);
+  }
+
   return (
-    <tr data-testid={prefix}>
-      <td className={`${cell} ${logId}`} data-testid={`${prefix}.id`}>{cellText(event.id === null ? null : String(event.id))}</td>
-      <td className={cell} data-testid={`${prefix}.time`}>{clock(event.started_at)}</td>
-      <td className={cell} data-testid={`${prefix}.step`}>{cellText(event.step)}</td>
-      <td className={cell} data-testid={`${prefix}.role`}>{cellText(event.role)}</td>
-      <td className={cell} data-testid={`${prefix}.type`}>{cellText(event.type)}</td>
-      <td className={cell} data-testid={`${prefix}.status`}>
-        {event.status === null ? DASH : <StatusBadge tone={tone(event.status)} size="log" dot>{event.status}</StatusBadge>}
-      </td>
-      <td className={cell} data-testid={`${prefix}.tokens`}>{tokens(event.input_tokens, event.output_tokens)}</td>
-      <td className={cell} data-testid={`${prefix}.cost`}>{event.cost}</td>
-      <td className={`${cell} ${logDetail}`} data-testid={`${prefix}.detail`}>{eventDetail(event, gaps)}</td>
-    </tr>
+    <>
+      <tr data-testid={prefix} className={expandable ? logOpen : undefined} onClick={expandable ? toggle : undefined}>
+        <td className={`${cell} ${logId}`}>
+          {expandable ? (
+            <button
+              type="button"
+              className={logExpand}
+              data-testid={`${prefix}.expand`}
+              aria-expanded={open}
+              onClick={(click) => {
+                click.stopPropagation();
+                toggle();
+              }}
+            >
+              {open ? '\u25be' : '\u25b8'}
+            </button>
+          ) : null}
+          <span data-testid={`${prefix}.id`}>{cellText(event.id === null ? null : String(event.id))}</span>
+        </td>
+        <td className={cell} data-testid={`${prefix}.time`}>{clock(event.started_at)}</td>
+        <td className={cell} data-testid={`${prefix}.step`}>{cellText(event.step)}</td>
+        <td className={cell} data-testid={`${prefix}.role`}>{cellText(event.role)}</td>
+        <td className={cell} data-testid={`${prefix}.type`}>{cellText(event.type)}</td>
+        <td className={cell} data-testid={`${prefix}.status`}>
+          {event.status === null ? DASH : <StatusBadge tone={tone(event.status)} size="log" dot>{event.status}</StatusBadge>}
+        </td>
+        <td className={cell} data-testid={`${prefix}.tokens`}>{tokens(event.input_tokens, event.output_tokens)}</td>
+        <td className={cell} data-testid={`${prefix}.cost`}>{event.cost}</td>
+        <td className={`${cell} ${logDetail}`}>
+          <span className={malformed ? logMalformed : undefined}>
+            {malformed ? <StatusBadge tone="attention" size="log" dot testId={`${prefix}.malformed`}>malformed</StatusBadge> : null}
+            <span data-testid={`${prefix}.detail`}>{eventDetail(event, gaps)}</span>
+          </span>
+        </td>
+      </tr>
+      {open && expandable ? (
+        <tr>
+          <td className={`${cell} ${logPanel}`} colSpan={9}>
+            {raw !== null ? (
+              <div data-testid={`${prefix}.raw`}>
+                <p className={logRawTitle}>{`${payloadGap(event.id ?? 0)} (raw)`}</p>
+                <p className={logRawHead}>
+                  <span data-testid={`${prefix}.raw.bytes`}>{`payload_json \u00b7 ${String(rawBytes(raw))} bytes`}</span>
+                  <span data-testid={`${prefix}.raw.invalid`}>invalid JSON</span>
+                </p>
+                <pre className={logJson} data-testid={`${prefix}.raw.text`}>{raw}</pre>
+                <p className={logRawNote} data-testid={`${prefix}.raw.note`}>shown as text, not parsed</p>
+              </div>
+            ) : (
+              <div>
+                <p className={logTimes}>
+                  <span data-testid={`${prefix}.started`}>{stamp(event.started_at)}</span>
+                  <span data-testid={`${prefix}.ended`}>{stamp(event.ended_at)}</span>
+                </p>
+                <pre className={logJson} data-testid={`${prefix}.payload`}>{JSON.stringify(event.payload, null, 2)}</pre>
+              </div>
+            )}
+          </td>
+        </tr>
+      ) : null}
+    </>
   );
 }
 
