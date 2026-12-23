@@ -77,10 +77,16 @@ function eventRowIds(): string[] {
   });
 }
 
-test('clicking a payload row shows stored key order JSON and a second click hides it', () => {
+test('clicking the chevron shows stored key order JSON and a second click hides it', () => {
   render(<EventLog events={[ROW4]} gaps={[]} approvals={[]} />);
+  fireEvent.click(screen.getByTestId('run-detail.log.row.4'));
+  expect(screen.queryByTestId('run-detail.log.row.4.payload')).toBeNull();
   click('run-detail.log.row.4.expand');
   expect(text('run-detail.log.row.4.payload')).toBe(JSON.stringify(ROW4.payload, null, 2));
+  const painted = screen.getByTestId('run-detail.log.row.4.payload');
+  const key = Array.from(painted.querySelectorAll('span')).find((node) => node.textContent === '"next"');
+  const value = Array.from(painted.querySelectorAll('span')).find((node) => node.textContent === '"factory resume FE-123"');
+  expect(key?.className).not.toBe(value?.className);
   expect(text('run-detail.log.row.4.started')).toBe('2026-03-01T10:04:00.000Z');
   expect(text('run-detail.log.row.4.ended')).toBe('2026-03-01T10:04:02.000Z');
   click('run-detail.log.row.4.expand');
@@ -108,7 +114,7 @@ test('a malformed payload shows the tag and the stored raw text', () => {
   expect(text('run-detail.log.row.7.malformed')).toBe('malformed');
   expect(text('run-detail.log.row.7.detail')).toBe('events.7.payload');
   click('run-detail.log.row.7.expand');
-  expect(text('run-detail.log.row.7.raw.bytes')).toBe('payload_json \u00b7 1 bytes');
+  expect(text('run-detail.log.row.7.raw.bytes')).toBe('events.7.payload (raw) \u00b7 payload_json \u00b7 1 bytes');
   expect(text('run-detail.log.row.7.raw.invalid')).toBe('invalid JSON');
   expect(text('run-detail.log.row.7.raw.text')).toBe('{');
   expect(text('run-detail.log.row.7.raw.note')).toBe('shown as text, not parsed');

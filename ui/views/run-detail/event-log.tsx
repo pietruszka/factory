@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
 import { FilterChip } from '../../components/filter-chip';
@@ -7,9 +7,10 @@ import { StatusBadge } from '../../components/status-badge';
 import { TextButton } from '../../components/text-button';
 import { compactTokens, DASH } from '../../format';
 import {
-  logApproval, logCheck, logDetail, logEmpty, logExpand, logFilters, logFollow,
-  logId, logJson, logLabel, logMalformed, logOpen, logPanel, logRawHead, logRawNote,
-  logRawTitle, logSelect, logTable, logTimes, stepsCard, stepsNote,
+  logApproval, logCheck, logColCost, logColDetail, logColId, logColRole, logColStatus, logColStep,
+  logColTime, logColTokens, logColType, logDetail, logDetailBody, logEmpty, logExpand, logExpandOpen,
+  logFilters, logFollow, logId, logJson, logJsonAtom, logJsonKey, logJsonString, logLabel, logMalformed,
+  logNoRule, logOpen, logPanel, logPayload, logRawHead, logRawNote, logSelect, logTable, logTimes, logTimesTitle, stepsCard, stepsNote,
 } from './run-detail.css';
 
 const cell = cellVar.run;
@@ -262,6 +263,33 @@ function rawBytes(raw: string): number {
   return new TextEncoder().encode(raw).length;
 }
 
+function paintJson(source: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const token = /("(?:\\.|[^"\\])*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  let last = 0;
+  let match = token.exec(source);
+  let key = 0;
+  while (match !== null) {
+    if (match.index > last) nodes.push(source.slice(last, match.index));
+    const text = match[0];
+    if (match[2] !== undefined) {
+      nodes.push(<span key={key} className={logJsonKey}>{match[1]}</span>);
+      nodes.push(match[2]);
+      key += 1;
+    } else if (text.startsWith('"')) {
+      nodes.push(<span key={key} className={logJsonString}>{text}</span>);
+      key += 1;
+    } else {
+      nodes.push(<span key={key} className={logJsonAtom}>{text}</span>);
+      key += 1;
+    }
+    last = match.index + text.length;
+    match = token.exec(source);
+  }
+  if (last < source.length) nodes.push(source.slice(last));
+  return nodes;
+}
+
 export function EventLog({
   events,
   gaps,
@@ -338,6 +366,17 @@ export function EventLog({
         </div>
       ) : (
         <DataTable density="run" tableClassName={logTable}>
+            <colgroup>
+              <col className={logColId} />
+              <col className={logColTime} />
+              <col className={logColStep} />
+              <col className={logColRole} />
+              <col className={logColType} />
+              <col className={logColStatus} />
+              <col className={logColTokens} />
+              <col className={logColCost} />
+              <col className={logColDetail} />
+            </colgroup>
             <thead>
               <tr>
                 {['#', 'Time', 'Step', 'Role', 'Type', 'Status', 'Tokens in / out', 'Cost', 'Detail'].map((name) => (
@@ -346,16 +385,21 @@ export function EventLog({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => row.kind === 'event' ? (
+              {rows.map((row, index) => row.kind === 'event' ? (
                 <EventRow
                   key={`event-${String(row.event.id)}`}
                   event={row.event}
                   gaps={gaps}
                   open={row.event.id !== null && opened.has(row.event.id)}
+                  last={index === rows.length - 1}
                   onToggle={toggle}
                 />
               ) : (
-                <ApprovalRow key={`approval-${row.approval.plan_hash ?? 'none'}`} approval={row.approval} />
+                <ApprovalRow
+                  key={`approval-${row.approval.plan_hash ?? 'none'}`}
+                  approval={row.approval}
+                  last={index === rows.length - 1}
+                />
               ))}
             </tbody>
         </DataTable>
@@ -368,17 +412,21 @@ function EventRow({
   event,
   gaps,
   open,
+  last,
   onToggle,
 }: {
   event: LogEvent;
   gaps: readonly string[];
   open: boolean;
+  last: boolean;
   onToggle: (id: number) => void;
 }) {
   const prefix = `run-detail.log.row.${String(event.id)}`;
   const expandable = canExpand(event);
   const malformed = isMalformed(event, gaps);
   const raw = typeof event.payload_raw === 'string' ? event.payload_raw : null;
+  const expanded = open && expandable;
+  const rowCell = expanded || (last && !expanded) ? `${cell} ${logNoRule}` : cell;
 
   function toggle(): void {
     if (event.id === null || !expandable) return;
@@ -387,60 +435,61 @@ function EventRow({
 
   return (
     <>
-      <tr data-testid={prefix} className={expandable ? logOpen : undefined} onClick={expandable ? toggle : undefined}>
-        <td className={`${cell} ${logId}`}>
+      <tr data-testid={prefix} className={open && expandable ? logOpen : undefined}>
+        <td className={`${rowCell} ${logId}`}>
+          <span data-testid={`${prefix}.id`}>{cellText(event.id === null ? null : String(event.id))}</span>
+        </td>
+        <td className={rowCell} data-testid={`${prefix}.time`}>{clock(event.started_at)}</td>
+        <td className={rowCell} data-testid={`${prefix}.step`}>{cellText(event.step)}</td>
+        <td className={rowCell} data-testid={`${prefix}.role`}>{cellText(event.role)}</td>
+        <td className={rowCell} data-testid={`${prefix}.type`}>{cellText(event.type)}</td>
+        <td className={rowCell} data-testid={`${prefix}.status`}>
+          {event.status === null ? DASH : <StatusBadge tone={tone(event.status)} size="log" dot>{event.status}</StatusBadge>}
+        </td>
+        <td className={rowCell} data-testid={`${prefix}.tokens`}>{tokens(event.input_tokens, event.output_tokens)}</td>
+        <td className={rowCell} data-testid={`${prefix}.cost`}>{event.cost}</td>
+        <td className={`${rowCell} ${logDetail}`}>
+          <span className={malformed ? `${logDetailBody} ${logMalformed}` : logDetailBody}>
+            {malformed ? <StatusBadge tone="attention" size="log" dot testId={`${prefix}.malformed`}>malformed</StatusBadge> : null}
+            <span data-testid={`${prefix}.detail`}>{eventDetail(event, gaps)}</span>
+          </span>
           {expandable ? (
             <button
               type="button"
-              className={logExpand}
+              className={open ? `${logExpand} ${logExpandOpen}` : logExpand}
               data-testid={`${prefix}.expand`}
               aria-expanded={open}
-              onClick={(click) => {
-                click.stopPropagation();
-                toggle();
-              }}
+              aria-label={open ? 'Hide payload' : 'Show payload'}
+              onClick={toggle}
             >
               {open ? '\u25be' : '\u25b8'}
             </button>
           ) : null}
-          <span data-testid={`${prefix}.id`}>{cellText(event.id === null ? null : String(event.id))}</span>
-        </td>
-        <td className={cell} data-testid={`${prefix}.time`}>{clock(event.started_at)}</td>
-        <td className={cell} data-testid={`${prefix}.step`}>{cellText(event.step)}</td>
-        <td className={cell} data-testid={`${prefix}.role`}>{cellText(event.role)}</td>
-        <td className={cell} data-testid={`${prefix}.type`}>{cellText(event.type)}</td>
-        <td className={cell} data-testid={`${prefix}.status`}>
-          {event.status === null ? DASH : <StatusBadge tone={tone(event.status)} size="log" dot>{event.status}</StatusBadge>}
-        </td>
-        <td className={cell} data-testid={`${prefix}.tokens`}>{tokens(event.input_tokens, event.output_tokens)}</td>
-        <td className={cell} data-testid={`${prefix}.cost`}>{event.cost}</td>
-        <td className={`${cell} ${logDetail}`}>
-          <span className={malformed ? logMalformed : undefined}>
-            {malformed ? <StatusBadge tone="attention" size="log" dot testId={`${prefix}.malformed`}>malformed</StatusBadge> : null}
-            <span data-testid={`${prefix}.detail`}>{eventDetail(event, gaps)}</span>
-          </span>
         </td>
       </tr>
-      {open && expandable ? (
+      {expanded ? (
         <tr>
-          <td className={`${cell} ${logPanel}`} colSpan={9}>
+          <td className={last ? `${cell} ${logPanel} ${logNoRule}` : `${cell} ${logPanel}`} colSpan={9}>
             {raw !== null ? (
-              <div data-testid={`${prefix}.raw`}>
-                <p className={logRawTitle}>{`${payloadGap(event.id ?? 0)} (raw)`}</p>
+              <div className={logPayload} data-testid={`${prefix}.raw`}>
                 <p className={logRawHead}>
-                  <span data-testid={`${prefix}.raw.bytes`}>{`payload_json \u00b7 ${String(rawBytes(raw))} bytes`}</span>
+                  <span data-testid={`${prefix}.raw.bytes`}>{`${payloadGap(event.id ?? 0)} (raw) \u00b7 payload_json \u00b7 ${String(rawBytes(raw))} bytes`}</span>
                   <span data-testid={`${prefix}.raw.invalid`}>invalid JSON</span>
                 </p>
                 <pre className={logJson} data-testid={`${prefix}.raw.text`}>{raw}</pre>
                 <p className={logRawNote} data-testid={`${prefix}.raw.note`}>shown as text, not parsed</p>
               </div>
             ) : (
-              <div>
+              <div className={logPayload}>
                 <p className={logTimes}>
-                  <span data-testid={`${prefix}.started`}>{stamp(event.started_at)}</span>
-                  <span data-testid={`${prefix}.ended`}>{stamp(event.ended_at)}</span>
+                  <span className={logTimesTitle}>{`events.${String(event.id)} \u00b7 payload_json`}</span>
+                  <span>
+                    started_at <span data-testid={`${prefix}.started`}>{stamp(event.started_at)}</span>
+                    {' \u00b7 ended_at '}
+                    <span data-testid={`${prefix}.ended`}>{stamp(event.ended_at)}</span>
+                  </span>
                 </p>
-                <pre className={logJson} data-testid={`${prefix}.payload`}>{JSON.stringify(event.payload, null, 2)}</pre>
+                <pre className={logJson} data-testid={`${prefix}.payload`}>{paintJson(JSON.stringify(event.payload, null, 2))}</pre>
               </div>
             )}
           </td>
@@ -450,19 +499,20 @@ function EventRow({
   );
 }
 
-function ApprovalRow({ approval }: { approval: LogApproval }) {
+function ApprovalRow({ approval, last }: { approval: LogApproval; last: boolean }) {
   const prefix = `run-detail.log.row.approval.${approval.plan_hash ?? 'none'}`;
+  const rowCell = last ? `${cell} ${logNoRule}` : cell;
   return (
     <tr data-testid={prefix}>
-      <td className={`${cell} ${logId}`}>{DASH}</td>
-      <td className={cell}>{clock(approval.approved_at)}</td>
-      <td className={cell}>{DASH}</td>
-      <td className={cell}>{DASH}</td>
-      <td className={cell} data-testid={`${prefix}.type`}>{DASH}</td>
-      <td className={cell}>{DASH}</td>
-      <td className={cell}>{DASH}</td>
-      <td className={cell}>{DASH}</td>
-      <td className={`${cell} ${logDetail} ${logApproval}`} data-testid={`${prefix}.detail`}>{approvalDetail(approval)}</td>
+      <td className={`${rowCell} ${logId}`}>{DASH}</td>
+      <td className={rowCell}>{clock(approval.approved_at)}</td>
+      <td className={rowCell}>{DASH}</td>
+      <td className={rowCell}>{DASH}</td>
+      <td className={rowCell} data-testid={`${prefix}.type`}>{DASH}</td>
+      <td className={rowCell}>{DASH}</td>
+      <td className={rowCell}>{DASH}</td>
+      <td className={rowCell}>{DASH}</td>
+      <td className={`${rowCell} ${logDetail} ${logApproval}`} data-testid={`${prefix}.detail`}>{approvalDetail(approval)}</td>
     </tr>
   );
 }

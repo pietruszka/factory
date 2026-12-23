@@ -103,79 +103,129 @@ export const logApproval = style({
 });
 
 export const logTable = style({
+  tableLayout: 'fixed',
   fontSize: vars.fontSize.mono,
 });
+
+export const logColId = style({ width: '5.087%' });
+export const logColTime = style({ width: '6.977%' });
+export const logColStep = style({ width: '10.029%' });
+export const logColRole = style({ width: '6.977%' });
+export const logColType = style({ width: '9.012%' });
+export const logColStatus = style({ width: '8.430%' });
+export const logColTokens = style({ width: '10.901%' });
+export const logColCost = style({ width: '9.884%' });
+export const logColDetail = style({ width: '32.703%' });
 
 export const logId = style({
   color: vars.color.muted,
 });
 
 export const logDetail = style({
-  fontFamily: vars.font.text,
-  fontSize: '13px',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: vars.space.sm,
+  minWidth: 0,
+});
+
+export const logDetailBody = style({
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
 });
 
 export const logExpand = style({
-  margin: 0,
+  flexShrink: 0,
+  width: '32px',
+  height: '36px',
+  margin: '-8px -8px -8px 0',
   padding: 0,
   border: 'none',
   background: 'none',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
+  fontSize: vars.fontSize.sm,
+  lineHeight: '36px',
+  textAlign: 'center',
   cursor: 'pointer',
+});
+
+export const logExpandOpen = style({
+  color: vars.color.text,
 });
 
 export const logOpen = style({
-  cursor: 'pointer',
+  background: vars.color.panel2,
 });
 
 export const logPanel = style({
-  padding: vars.space.md,
+  padding: '4px 14px 12px',
   whiteSpace: 'normal',
+});
+
+export const logNoRule = style({
+  borderBottom: 'none',
+});
+
+export const logPayload = style({
+  overflow: 'hidden',
+  borderRadius: vars.radius.table,
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.codeBg,
 });
 
 export const logTimes = style({
   display: 'flex',
   flexWrap: 'wrap',
-  gap: vars.space.md,
-  margin: `0 0 ${vars.space.sm}`,
+  alignItems: 'center',
+  justifyContent: 'flex-start',
+  gap: vars.space.lg,
+  minHeight: '37px',
+  margin: 0,
+  padding: '0 14px',
+  borderBottom: `1px solid ${vars.color.border}`,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
+  fontSize: vars.fontSize.sm,
+});
+
+export const logTimesTitle = style({
+  minWidth: '300px',
 });
 
 export const logJson = style({
   margin: 0,
-  padding: vars.space.md,
+  padding: '12px 18px 14px',
   overflow: 'auto',
-  borderRadius: vars.radius.table,
-  background: vars.color.codeBg,
   color: vars.color.codeText,
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.mono,
   whiteSpace: 'pre-wrap',
 });
 
+export const logJsonKey = style({ color: vars.color.violetText });
+export const logJsonString = style({ color: vars.color.synString });
+export const logJsonAtom = style({ color: vars.color.accentText });
+
 export const logRawHead = style({
   display: 'flex',
   flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
   gap: vars.space.sm,
-  margin: `0 0 ${vars.space.sm}`,
+  minHeight: '37px',
+  margin: 0,
+  padding: '0 14px',
+  borderBottom: `1px solid ${vars.color.border}`,
   color: vars.color.muted,
   fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
-});
-
-export const logRawTitle = style({
-  margin: `0 0 ${vars.space.sm}`,
-  color: vars.color.err,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
+  fontSize: vars.fontSize.sm,
 });
 
 export const logRawNote = style({
-  margin: `${vars.space.sm} 0 0`,
+  margin: 0,
+  padding: '0 18px 14px',
   color: vars.color.muted,
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.sm,
