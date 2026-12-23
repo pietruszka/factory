@@ -9,9 +9,9 @@ import { promptStem, savePrompt } from '../run-folder/prompts.js';
 import { openScreenshots, type ScreenshotTap } from '../run-folder/screenshots.js';
 import type { StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { openWriteScope } from '../write-scope/guard.js';
+import type { Run } from '../session/run.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
-import { isoNow, readRun, type RunStateContext, type RunStatus } from './context.js';
-import { transition } from './transition.js';
+import { isoNow, type RunStateContext, type RunStatus } from './context.js';
 
 export interface StepSpec {
   stepId: string;
@@ -26,9 +26,9 @@ export interface StepSpec {
   resumeSessionId?: string;
 }
 
-export interface RunStepsOptions extends RunStateContext {
+export interface RunStepsOptions {
+  run: Run;
   runtime: WorkerRuntime;
-  runId: string;
   /** The phase the steps belong to; the run is moved into it first. */
   phase: RunStatus;
   /** The run's worktree. */
@@ -110,7 +110,7 @@ function withUsage(options: RunStepsOptions, spec: StepSpec, attempt: number, re
   if (options.budget === undefined) {
     return result;
   }
-  const step = { runId: options.runId, stepId: spec.stepId, attempt, role: spec.role, model: spec.model };
+  const step = { runId: options.run.runId, stepId: spec.stepId, attempt, role: spec.role, model: spec.model };
   return options.budget.record(step, result) ? { ...result, exitReason: 'cost_missing' } : result;
 }
 
@@ -122,7 +122,9 @@ async function startAttempt(
   prompt: string,
   resumeSessionId: string | undefined,
 ): Promise<AttemptResult> {
-  const { log, runId, runtime, cwd } = options;
+  const { run, runtime, cwd } = options;
+  const { log } = run.context;
+  const runId = run.runId;
   const base = { run_id: runId, step: spec.stepId, attempt };
   log.upsertStep({
     ...base,
@@ -130,7 +132,7 @@ async function startAttempt(
     model: spec.model,
     status: 'running',
     input_hash: inputHash(spec, prompt),
-    started_at: isoNow(options),
+    started_at: isoNow(run.context),
   });
   const optionalRequest: Partial<Pick<StepRequest, 'resumeSessionId' | 'outputSchema'>> = {};
   if (resumeSessionId !== undefined) optionalRequest.resumeSessionId = resumeSessionId;
@@ -154,20 +156,20 @@ async function startAttempt(
     let started: { result: StepResult; breach: boolean };
     try {
       if (prompt !== '' || captures) {
-        const { repo, ticket } = readRun(options, runId);
+        const { repo, ticket } = run;
         // Attempt 1 is prompts/<step>.md; a later attempt is prompts/<step>-<n>.md so the earlier file stays.
         const step = promptStem(spec.stepId, attempt);
         if (captures && spec.stepId === 'build') {
-          shots = openScreenshots({ env: options.env, repo, ticket, step, deps: options.deps });
+          shots = openScreenshots({ env: run.context.env, repo, ticket, step, deps: run.context.deps });
           // The inbox is outside the worktree, so chrome-devtools can write it and write-scope does not see it.
           if (runtime.id === 'cursor-agent') {
             request.prompt = `${prompt}\nBrowser screenshots: call chrome-devtools take_screenshot with format png and an absolute filePath ending in .png inside ${shots.dir} (FACTORY_SCREENSHOTS_DIR). Factory copies those PNGs itself and leaves them in that directory until the step ends. Do not write screenshots in the worktree.`;
             request.env = { FACTORY_SCREENSHOTS_DIR: shots.dir };
           }
         }
-        if (prompt !== '') savePrompt({ env: options.env, repo, ticket, step, prompt: request.prompt });
+        if (prompt !== '') savePrompt({ env: run.context.env, repo, ticket, step, prompt: request.prompt });
         if (captures) {
-          const conversation = openConversation({ env: options.env, repo, ticket, step, deps: options.deps });
+          const conversation = openConversation({ env: run.context.env, repo, ticket, step, deps: run.context.deps });
           if (prompt !== '') conversation.appendPrompt(request.prompt, `prompts/${step}.md`);
           request.tap = {
             onChunk(stream, text) {
@@ -192,7 +194,7 @@ async function startAttempt(
       started =
         options.writeScope === undefined
           ? { result: await runtime.start(request).result, breach: false }
-          : await openWriteScope({ context: options, runId }, options.writeScope).guard(
+          : await openWriteScope({ context: run.context, runId }, options.writeScope).guard(
               { role: spec.role, stepId: spec.stepId, attempt, cwd },
               () => runtime.start(request).result,
             );
@@ -207,7 +209,7 @@ async function startAttempt(
     const checked: AttemptResult = started.breach ? { ...started.result, exitReason: 'breach' } : started.result;
     return withUsage(options, spec, attempt, checked);
   } catch (error) {
-    log.upsertStep({ ...base, status: 'failed', exit_reason: 'error', ended_at: isoNow(options) });
+    log.upsertStep({ ...base, status: 'failed', exit_reason: 'error', ended_at: isoNow(run.context) });
     throw error;
   }
 }
@@ -217,14 +219,14 @@ function checkpoint(options: RunStepsOptions, stepId: string, attempt: number, r
   type SessionColumn = { cli_session_id: string };
   const session: Partial<SessionColumn> = {};
   if (result.sessionId !== undefined) session.cli_session_id = result.sessionId;
-  options.log.upsertStep({
-    run_id: options.runId,
+  options.run.context.log.upsertStep({
+    run_id: options.run.runId,
     step: stepId,
     attempt,
     status: exitReason === 'ok' ? 'done' : 'failed',
     exit_reason: exitReason,
     ...session,
-    ended_at: isoNow(options),
+    ended_at: isoNow(options.run.context),
   });
 }
 
@@ -233,8 +235,8 @@ function recordRefusal(options: RunStepsOptions, spec: StepSpec, attempt: number
   const line = permissionRefusal(result.rawText, '');
   if (line === undefined) return;
   const { tool, path, reason } = refusalParts(line);
-  options.log.appendEvent({
-    run_id: options.runId,
+  options.run.context.log.appendEvent({
+    run_id: options.run.runId,
     step: spec.stepId,
     attempt,
     type: 'step_refusal',
@@ -267,7 +269,7 @@ interface StepEnd {
 
 /** Runs one step, with exactly one retry on malformed output. Returns the stop, or undefined when the step is done. */
 async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<StepEnd | undefined> {
-  const first = lastAttempt(options, options.runId, spec.stepId) + 1;
+  const first = lastAttempt(options.run.context, options.run.runId, spec.stepId) + 1;
   const firstResult = await startAttempt(options, spec, first, spec.prompt, spec.resumeSessionId);
   recordRefusal(options, spec, first, firstResult);
   if (firstResult.exitReason !== 'malformed') {
@@ -304,19 +306,19 @@ async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<StepEn
  * path the step's role may not change is restored, and the step ends as `breach` (see `src/write-scope`).
  */
 export async function runSteps(options: RunStepsOptions): Promise<RunStepsOutcome> {
-  const { runId, phase, steps } = options;
-  transition(options, runId, phase);
+  const { run, phase, steps } = options;
+  run.transition(phase);
   const ran: string[] = [];
   const skipped: string[] = [];
   for (const spec of steps) {
-    if (isStepDone(options, runId, spec.stepId) && !options.rerun?.includes(spec.stepId)) {
+    if (isStepDone(run.context, run.runId, spec.stepId) && !options.rerun?.includes(spec.stepId)) {
       skipped.push(spec.stepId);
       continue;
     }
     // A run that is already at a cap does not start another step.
     const capped = options.budget === undefined ? undefined : options.budget.enforce();
     if (capped !== undefined) {
-      transition(options, runId, capped);
+      run.transition(capped);
       break;
     }
     ran.push(spec.stepId);
@@ -324,7 +326,7 @@ export async function runSteps(options: RunStepsOptions): Promise<RunStepsOutcom
     try {
       ended = await runStep(options, spec);
     } catch (error) {
-      transition(options, runId, 'needs_human');
+      run.transition('needs_human');
       throw error;
     }
     let stop = ended?.status;
@@ -332,12 +334,12 @@ export async function runSteps(options: RunStepsOptions): Promise<RunStepsOutcom
       stop = options.budget.enforce(stop) ?? stop;
     }
     if (stop !== undefined) {
-      transition(options, runId, stop);
+      run.transition(stop);
       const detail = ended !== undefined && ended.status === stop
         ? { stop: { stepId: spec.stepId, model: spec.model, rawText: ended.rawText } }
         : {};
-      return { status: readRun(options, runId).status, ran, skipped, ...detail };
+      return { status: run.status(), ran, skipped, ...detail };
     }
   }
-  return { status: readRun(options, runId).status, ran, skipped };
+  return { status: run.status(), ran, skipped };
 }

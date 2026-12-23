@@ -109,9 +109,8 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
   const { phase, steps, output, stopAt } = FLOW_A_PLANNING;
   const attempt = (prompt: string, rerun?: readonly string[]) => {
     const stepOptions: RunStepsOptions = {
-      ...context,
+      run,
       runtime,
-      runId,
       phase,
       cwd: worktree,
       writeScope,

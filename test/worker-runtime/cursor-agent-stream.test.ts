@@ -170,9 +170,8 @@ describe('cursor-agent stream-json', () => {
       deps: cursor.context.deps,
     });
     await runSteps({
-      ...cursor.context,
+      run: cursor.run,
       runtime: cursorRuntime,
-      runId: 'run-1',
       phase: 'building',
       cwd: cursor.worktree,
       steps: [stepSpec('build', { prompt: 'Do the build step.' })],
@@ -187,9 +186,8 @@ describe('cursor-agent stream-json', () => {
     fake.arrange('building');
     const worker = fake.scenarioRuntime('session-id');
     await runSteps({
-      ...fake.context,
+      run: fake.run,
       runtime: worker.runtime,
-      runId: 'run-1',
       phase: 'building',
       cwd: fake.worktree,
       steps: [stepSpec('build')],

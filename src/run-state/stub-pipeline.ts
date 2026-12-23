@@ -6,6 +6,7 @@ import { assertApprovalCurrent } from './approval.js';
 import { writeEvidenceDiff } from '../run-folder/evidence.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { writeReport } from '../run-folder/report.js';
+import { runById } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import { readRun, type RunStateContext, type RunStatus } from './context.js';
 import { runSteps, type StepSpec } from './step-runner.js';
@@ -47,7 +48,7 @@ const PHASES_AFTER_BUILD = ['gating', 'verifying', 'reviewing', 'opening_pr'] as
 export async function runStubPlan(options: StubPipelineOptions): Promise<RunStatus> {
   const { runId, worktree, runtime, ...context } = options;
   transition(context, runId, 'routing');
-  const outcome = await runSteps({ ...context, runtime, runId, phase: 'planning', cwd: worktree, steps: [PLAN_STEP] });
+  const outcome = await runSteps({ run: runById(context, runId), runtime, phase: 'planning', cwd: worktree, steps: [PLAN_STEP] });
   if (outcome.status !== 'planning') {
     return outcome.status;
   }
@@ -66,7 +67,7 @@ export async function runStubBuild(options: StubPipelineOptions): Promise<RunSta
   const { runId, worktree, runtime, ...context } = options;
   const run = readRun(context, runId);
   assertApprovalCurrent({ env: context.env, reader: context.reader, repo: run.repo, ticket: run.ticket, runId });
-  const outcome = await runSteps({ ...context, runtime, runId, phase: 'building', cwd: worktree, steps: [STUB_BUILD_STEP] });
+  const outcome = await runSteps({ run: runById(context, runId), runtime, phase: 'building', cwd: worktree, steps: [STUB_BUILD_STEP] });
   if (outcome.status !== 'building') {
     return outcome.status;
   }

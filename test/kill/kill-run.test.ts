@@ -46,7 +46,7 @@ describe('killRun on a run whose process row is a recycled pid', () => {
     processTable.plantRecycledPid(child.pid, 'some-other-program');
 
     try {
-      await withClock(killRun({ ...state.context, runId: 'run-1', spawner, processTable, graceMs: GRACE_MS }), state.fx.deps);
+      await withClock(killRun({ run: state.run, spawner, processTable, graceMs: GRACE_MS }), state.fx.deps);
 
       expect(isAlive(child.pid)).toBe(true);
       expect(state.status()).toBe('killed');
@@ -68,7 +68,7 @@ describe('killRun on a worker that ignores SIGTERM', () => {
     const { spawner, calls } = recordingSpawner(createPosixSpawner({ processTable, deps: state.fx.deps }));
     const before = state.fx.deps.now();
 
-    await withClock(killRun({ ...state.context, runId: 'run-1', spawner, processTable, graceMs: GRACE_MS }), state.fx.deps);
+    await withClock(killRun({ run: state.run, spawner, processTable, graceMs: GRACE_MS }), state.fx.deps);
 
     expect(calls).toEqual([
       { op: 'term', pid: worker.pid, command: worker.command, result: 'killed' },
@@ -91,8 +91,7 @@ describe('a killed run is left resumable', () => {
 
     await withClock(
       killRun({
-        ...state.context,
-        runId: 'run-1',
+        run: state.run,
         spawner: goneSpawner,
         processTable: createFakeProcessTable(),
         graceMs: GRACE_MS,
@@ -125,7 +124,7 @@ describe('killRun goes through ProcessTable and Spawner', () => {
     });
     const signal = vi.spyOn(process, 'kill').mockImplementation(() => true);
 
-    await withClock(killRun({ ...state.context, runId: 'run-1', spawner, processTable, graceMs: GRACE_MS }), state.fx.deps);
+    await withClock(killRun({ run: state.run, spawner, processTable, graceMs: GRACE_MS }), state.fx.deps);
 
     expect(calls).toEqual([
       { op: 'term', pid: 4242, command, result: 'killed' },
@@ -167,8 +166,7 @@ test('killRun marks the open running step failed with exit_reason killed and lea
 
   await withClock(
     killRun({
-      ...state.context,
-      runId: 'run-1',
+      run: state.run,
       spawner: goneSpawner,
       processTable: createFakeProcessTable(),
       graceMs: GRACE_MS,

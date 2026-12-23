@@ -128,7 +128,7 @@ describe('a descendant that ignored SIGTERM and was reparented', () => {
     const { spawner, processTable, root, orphan, sawOutsideTree } = await startOrphan(state);
     const before = state.fx.deps.now();
 
-    await withClock(killRun({ ...state.context, runId: 'run-1', spawner, processTable, graceMs: GRACE_MS }), state.fx.deps);
+    await withClock(killRun({ run: state.run, spawner, processTable, graceMs: GRACE_MS }), state.fx.deps);
 
     expect(sawOutsideTree()).toBe(true);
     await allGone([root.pid, orphan.pid]);
@@ -157,6 +157,7 @@ describe('a descendant that ignored SIGTERM and was reparented', () => {
     expect(sawOutsideTree()).toBe(true);
     expect(stopped.processes).toEqual([{ pid: root.pid, term: 'killed', kill: null }]);
     expect(state.status()).toBe('building');
+    expect(state.rows('SELECT ended_at FROM processes').map((row) => row.ended_at)).toEqual([expect.any(String)]);
     await allGone([root.pid, orphan.pid]);
     expect(state.fx.deps.now() - before).toBeLessThanOrEqual(GRACE_MS + 100);
   }, 20_000);

@@ -39,7 +39,7 @@ A run ends when it is `passed` or in a stop status. It is never left in a phase 
 
 ## Steps and checkpoints
 
-`runSteps({ ...context, runtime, runId, phase, cwd, steps })` moves the run into `phase`, then starts each step through `WorkerRuntime.start`.
+`runSteps({ run, runtime, phase, cwd, steps })` moves the run into `phase`, then starts each step through `WorkerRuntime.start`.
 
 - Before a step starts, a `steps` row is written as `running` with its `input_hash` (SHA-256 of role, model, prompt, read-only flag and output schema).
 - Before `WorkerRuntime.start`, a non-empty prompt is written with `savePrompt` (redaction stays in that function), using `repo` and `ticket` from the run row. Attempt 1 is `prompts/<step>.md`. Attempt 2 and later, including the malformed retry, are `prompts/<step>-<attempt>.md`. A skipped step and an empty prompt write nothing. Gate commands and verifier checks do not go through `runSteps`.

@@ -357,9 +357,8 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     // A done attempt is not a verdict until record() writes the review event. The cap can stop the run between the two.
     const rerun = isStepDone(run.context, run.runId, stepId) && reviewEvents < doneReviews(stepId) ? [stepId] : undefined;
     const outcome = await runSteps({
-      ...run.context,
+      run,
       runtime: readingRuntime(input.runtime, stored),
-      runId: run.runId,
       phase: 'reviewing',
       cwd: tree.path,
       writeScope,
@@ -404,9 +403,8 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     const session = latestBuilderSession(run.context.reader, run.runId);
     if (session !== undefined) step.resumeSessionId = session;
     const outcome = await runSteps({
-      ...run.context,
+      run,
       runtime: input.runtime,
-      runId: run.runId,
       phase: 'reviewing',
       cwd: tree.path,
       writeScope,

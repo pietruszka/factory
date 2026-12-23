@@ -133,9 +133,8 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixe
     const session = latestBuilderSession(run.context.reader, run.runId);
     if (session !== undefined) step.resumeSessionId = session;
     const outcome = await runSteps({
-      ...run.context,
+      run,
       runtime: input.runtime,
-      runId: run.runId,
       phase: 'gating',
       cwd: worktree,
       writeScope: input.writeScope,

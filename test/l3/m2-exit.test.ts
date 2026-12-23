@@ -24,6 +24,7 @@ import type { RunStateContext } from '../../src/run-state/context.js';
 import { runSteps } from '../../src/run-state/step-runner.js';
 import { startRun } from '../../src/run-state/start.js';
 import { transition } from '../../src/run-state/transition.js';
+import { runById } from '../../src/session/run.js';
 import type { WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { installWorktree } from '../../src/worktree/install.js';
@@ -154,9 +155,8 @@ describe('orchestrator overhead from a fake-worker run', () => {
     });
     createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
     await runSteps({
-      ...context,
+      run: runById(context, 'run-1'),
       runtime: wrapped.runtime,
-      runId: 'run-1',
       phase: 'planning',
       cwd: created.path,
       steps: [{ stepId: 'plan', role: 'planner', model: 'gpt-5.3-codex-high', prompt: 'Write the plan.' }],

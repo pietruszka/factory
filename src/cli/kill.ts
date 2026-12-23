@@ -38,7 +38,7 @@ export const killCommand: CommandDef = {
         const { runId } = run;
         const processTable = createPosixProcessTable();
         const spawner = createPosixSpawner({ processTable, deps });
-        const result = await killRun({ env, deps, log, reader, runId, spawner, processTable });
+        const result = await killRun({ run, spawner, processTable });
 
         const worktree = openRecordedWorktree({ env, deps, log, reader }, runId)?.path;
         const runFolder = openRunFolder(env, { repo, ticket }).path;

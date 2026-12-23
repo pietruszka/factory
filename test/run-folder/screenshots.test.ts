@@ -95,9 +95,8 @@ function startBuild(state: RunStateFixture, runtime: WorkerRuntime, timeoutMs?: 
   const spec = stepSpec('build', { prompt: 'Do the build step.' });
   if (timeoutMs !== undefined) spec.timeoutMs = timeoutMs;
   const pending = runSteps({
-    ...state.context,
+    run: state.run,
     runtime: recorded.runtime,
-    runId: 'run-1',
     phase: 'building',
     cwd: state.worktree,
     steps: [spec],
@@ -168,9 +167,8 @@ describe('build step screenshots', () => {
     const first = readFileSync(join(shotDir(state, 'build'), '01.png'));
 
     await runSteps({
-      ...state.context,
+      run: state.run,
       runtime,
-      runId: 'run-1',
       phase: 'building',
       cwd: state.worktree,
       rerun: ['build'],
@@ -241,9 +239,8 @@ describe('build step screenshots', () => {
       },
     };
     const pending = runSteps({
-      ...state.context,
+      run: state.run,
       runtime,
-      runId: 'run-1',
       phase: 'building',
       cwd: state.worktree,
       steps: [stepSpec('build', { prompt: 'Do the build step.' })],
@@ -411,9 +408,8 @@ describe('build step screenshots', () => {
     const recorded = instrument(cursorRuntime(state, spawner));
 
     await runSteps({
-      ...state.context,
+      run: state.run,
       runtime: recorded.runtime,
-      runId: 'run-1',
       phase: 'building',
       cwd: state.worktree,
       steps: [stepSpec('build', { prompt: 'Do the build step.', role: 'builder' })],
