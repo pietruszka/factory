@@ -16,7 +16,7 @@ export const radius = styleVariants({
 });
 
 export const padding = styleVariants({
-  listTile: { padding: '12px 14px' },
+  listTile: { padding: '14px 16px' },
   listCard: { padding: '12px 20px' },
   runTile: { padding: '14px 16px' },
   timeline: { padding: '18px 20px 8px' },

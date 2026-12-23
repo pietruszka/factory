@@ -12,7 +12,8 @@ const listBase = {
   border: `1px solid ${vars.color.border}`,
   background: vars.color.panel,
   color: vars.color.text2,
-  fontSize: '13px',
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.mono,
   cursor: 'pointer',
 } as const;
 
@@ -62,12 +63,12 @@ export const chipOn = styleVariants({
     ...listBase,
     background: vars.color.accentSoft,
     borderColor: vars.color.accentBorder,
-    color: vars.color.text,
+    color: vars.color.accentText,
   },
   conversation: {
     ...conversationBase,
     background: vars.color.accentSoft,
     borderColor: vars.color.accentBorder,
-    color: vars.color.text,
+    color: vars.color.accentText,
   },
 });

@@ -23,9 +23,9 @@ export const tabButton = style({
 const label = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '8px',
+  gap: vars.space.sm,
   height: '40px',
-  fontSize: '14px',
+  fontSize: vars.fontSize.body,
 } as const;
 
 export const tab = style({

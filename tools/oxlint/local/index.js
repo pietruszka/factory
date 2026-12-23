@@ -109,6 +109,32 @@ const noUnknownParameters = {
   },
 };
 
+const VIEW_IMPORT = /^\.\.\/([^./][^/]*)\//;
+
+const noCrossViewImport = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const filename = (context.filename ?? context.getFilename()).replaceAll('\\', '/');
+    const match = filename.match(/\/ui\/views\/([^/]+)\//);
+    if (match === null) return {};
+    const view = match[1];
+    const allowGate = view === 'run-detail' && filename.endsWith('/ui/views/run-detail/run-detail.tsx');
+    const check = (node) => {
+      const spec = node.source?.value;
+      if (typeof spec !== 'string') return;
+      const hit = VIEW_IMPORT.exec(spec);
+      if (hit === null || hit[1] === view) return;
+      if (allowGate && spec === '../gate-evidence/gate-evidence') return;
+      context.report({ node, message: 'a view must not import another view; share the piece from ui/components/' });
+    };
+    return {
+      ImportDeclaration: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+    };
+  },
+};
+
 export default {
   meta: { name: 'local' },
   rules: {
@@ -118,5 +144,6 @@ export default {
     'require-safety-comment': requireSafetyComment,
     'no-runtime-typeof': noRuntimeTypeof,
     'no-unknown-parameters': noUnknownParameters,
+    'no-cross-view-import': noCrossViewImport,
   },
 };

@@ -3,6 +3,11 @@ import { style, styleVariants } from '@vanilla-extract/css';
 import { vars } from '../theme.css';
 import { microLabel } from './section-header.css';
 
+const headCorners = {
+  '&:first-child': { borderTopLeftRadius: '11px' },
+  '&:last-child': { borderTopRightRadius: '11px' },
+};
+
 export const wrap = style({
   overflow: 'auto',
   background: vars.color.panel,
@@ -27,7 +32,7 @@ export const table = styleVariants({
 
 export const cell = styleVariants({
   run: {
-    padding: '10px 12px',
+    padding: '10px 14px',
     borderBottom: `1px solid ${vars.color.border}`,
     textAlign: 'left',
     fontFamily: vars.font.mono,
@@ -51,13 +56,18 @@ export const cell = styleVariants({
 });
 
 export const head = styleVariants({
-  run: [microLabel, { fontFamily: vars.font.text }],
+  run: [microLabel, {
+    background: vars.color.panel2,
+    fontFamily: vars.font.mono,
+    selectors: headCorners,
+  }],
   gate: [microLabel, {
     minHeight: '36px',
     height: '36px',
     padding: '7px 14px',
     background: vars.color.panel2,
-    fontFamily: vars.font.text,
+    fontFamily: vars.font.mono,
     lineHeight: '22px',
+    selectors: headCorners,
   }],
 });

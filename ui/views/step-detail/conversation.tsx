@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 
+import { emptyMark, emptyPanel, emptyTitle, emptyWhy, errorLine } from '../../components/empty-state.css';
 import { FilterChip } from '../../components/filter-chip';
 import { Panel } from '../../components/panel';
 import { TextButton } from '../../components/text-button';
@@ -31,12 +32,7 @@ import {
   dotText,
   dotViolet,
   dotWarn,
-  emptyMark,
-  emptyPanel,
   emptyPrompt,
-  emptyTitle,
-  emptyWhy,
-  errorLine,
   expandLink,
   filterRow,
   foldButton,

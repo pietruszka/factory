@@ -78,7 +78,7 @@ function RunCard({ run }: { run: ListRun }) {
         </ul>
       </div>
       <div className={statusBlock}>
-        <StatusBadge as="p" tone={kind} size="list" border="list" dot testId={`${id}.status`}>{run.status}</StatusBadge>
+        <StatusBadge as="p" tone={kind} size="list" dot testId={`${id}.status`}>{run.status}</StatusBadge>
         {line !== null ? <p className={subline} data-testid={`${id}.subline`}>{line}</p> : null}
       </div>
       <div>

@@ -124,6 +124,7 @@ export default defineConfig({
         'local/no-unknown-parameters': 'error',
       },
     },
+    { files: ['ui/views/**/*.{ts,tsx}'], rules: { 'local/no-cross-view-import': 'error' } },
     { files: ['test/**/*.ts'], rules: { 'quality/no-chained-type-assertions': 'off' } },
     { files: ['src/platform/deps.ts'], rules: { 'local/use-deps': 'off' } },
     { files: ['src/platform/paths.ts'], rules: { 'local/no-home-paths': 'off' } },

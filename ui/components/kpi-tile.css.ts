@@ -29,8 +29,9 @@ export const figure = style({
 
 export const listSub = style({
   margin: '2px 0 0',
-  fontSize: vars.fontSize.sm,
   color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
   whiteSpace: 'nowrap',
 });
 

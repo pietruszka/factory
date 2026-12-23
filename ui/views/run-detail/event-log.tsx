@@ -7,7 +7,7 @@ import { StatusBadge } from '../../components/status-badge';
 import { compactTokens, DASH } from '../../format';
 import {
   logApproval, logCheck, logDetail, logFilters, logFollow,
-  logHead, logId, logLabel, logSelect, logTable, stepsCard, stepsNote,
+  logId, logLabel, logSelect, logTable, stepsCard, stepsNote,
 } from './run-detail.css';
 
 const cell = cellVar.run;
@@ -291,7 +291,7 @@ export function EventLog({
           <thead>
             <tr>
               {['#', 'Time', 'Step', 'Role', 'Type', 'Status', 'Tokens in / out', 'Cost', 'Detail'].map((name) => (
-                <th key={name} className={`${cell} ${head} ${logHead}`}>{name}</th>
+                <th key={name} className={`${cell} ${head}`}>{name}</th>
               ))}
             </tr>
           </thead>
@@ -315,7 +315,7 @@ function EventRow({ event, gaps }: { event: LogEvent; gaps: readonly string[] })
       <td className={cell} data-testid={`${prefix}.role`}>{cellText(event.role)}</td>
       <td className={cell} data-testid={`${prefix}.type`}>{cellText(event.type)}</td>
       <td className={cell} data-testid={`${prefix}.status`}>
-        {event.status === null ? DASH : <StatusBadge tone={tone(event.status)} size="log" border="none" dot>{event.status}</StatusBadge>}
+        {event.status === null ? DASH : <StatusBadge tone={tone(event.status)} size="log" dot>{event.status}</StatusBadge>}
       </td>
       <td className={cell} data-testid={`${prefix}.tokens`}>{tokens(event.input_tokens, event.output_tokens)}</td>
       <td className={cell} data-testid={`${prefix}.cost`}>{event.cost}</td>

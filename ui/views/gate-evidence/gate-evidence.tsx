@@ -19,7 +19,7 @@ function stateOf(checks: readonly { ok: boolean }[], status: string | null): Sho
 
 export function GateEvidence({ runId, status }: { runId: string; status: string | null }) {
   const gateEvidence = useGateEvidence(runId, status);
-  if (gateEvidence.isError && gateEvidence.data === undefined) return <QueryState testId="gate-evidence.error">could not load gates</QueryState>;
+  if (gateEvidence.isError && gateEvidence.data === undefined) return <QueryState error testId="gate-evidence.error">could not load gates</QueryState>;
   if (gateEvidence.data === undefined) return <QueryState>Loading</QueryState>;
   const page = gateEvidence.data;
   return (

@@ -106,14 +106,6 @@ export const logTable = style({
   fontSize: vars.fontSize.mono,
 });
 
-export const logHead = style({
-  background: vars.color.panel2,
-  selectors: {
-    '&:first-child': { borderTopLeftRadius: '11px' },
-    '&:last-child': { borderTopRightRadius: '11px' },
-  },
-});
-
 export const logId = style({
   color: vars.color.muted,
 });

@@ -59,12 +59,12 @@ function approvalNode(outputs: PlanOutputs) {
   if (outputs.approval === 'approved') {
     return (
       <>
-        <StatusBadge tone="ok" size="step" border="step" dot={false}>approved</StatusBadge>{` · next: factory run ${outputs.ticket ?? ''}`}
+        <StatusBadge tone="ok" size="step" dot>approved</StatusBadge>{` · next: factory run ${outputs.ticket ?? ''}`}
       </>
     );
   }
   const word = outputs.approval === 'awaiting' ? 'awaiting approval' : 'plan changed since approval';
-  return <StatusBadge tone="amber" size="step" border="step" dot={false}>{word}</StatusBadge>;
+  return <StatusBadge tone="amber" size="step" dot>{word}</StatusBadge>;
 }
 
 function approvalMeta(outputs: PlanOutputs): string {
@@ -118,11 +118,11 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
           <div className={planStates}>
             <span className={kickerInline}>Other states</span>
             <div className={planStateRow}>
-              <StatusBadge tone="human" size="step" border="step" dot={false}>awaiting approval</StatusBadge>
+              <StatusBadge tone="human" size="step" dot>awaiting approval</StatusBadge>
               <span className={planStateAside} data-testid="step-detail.outputs.other.awaiting">{approvalMeta({ ...outputs, approval: 'awaiting' })}</span>
             </div>
             <div className={planStateRow}>
-              <StatusBadge tone="amber" size="step" border="step" dot={false}>plan changed since approval</StatusBadge>
+              <StatusBadge tone="amber" size="step" dot>plan changed since approval</StatusBadge>
               <span className={planStateAside} data-testid="step-detail.outputs.other.changed">{approvalMeta({ ...outputs, approval: 'changed' })}</span>
             </div>
           </div>
@@ -165,7 +165,7 @@ function StoppedOutputs({ outputs }: { outputs: Outputs }) {
       <p className={stoppedTitle} data-testid="step-detail.outputs.stopped">{'STOPPED \u00b7 NO OUTPUTS'}</p>
       <div className={labelRow}>
         <span className={kickerInline}>Stop reason</span>
-        <StatusBadge tone={chipKind(outputs.run_status)} size="step" border="step" dot={false} testId="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</StatusBadge>
+        <StatusBadge tone={chipKind(outputs.run_status)} size="step" dot testId="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</StatusBadge>
         <span className={rowValue} data-testid="step-detail.outputs.exit-reason">{outputs.exit_reason ?? DASH}</span>
       </div>
       <div className={labelRow}>

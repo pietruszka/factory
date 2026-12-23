@@ -59,7 +59,7 @@ export function Verifiers({ verifiers }: { verifiers: Array<GateResponse['verifi
                     )}
                   </td>
                   <td className={cell}>
-                    <StatusBadge tone={verifier.shown.data} size="gate" border="gate" dot stateAttr="state" testId={`gate-evidence.verifier.${id}.state`}>{verifier.shown.text}</StatusBadge>
+                    <StatusBadge tone={verifier.shown.data} size="gate" dot stateAttr="state" testId={`gate-evidence.verifier.${id}.state`}>{verifier.shown.text}</StatusBadge>
                   </td>
                 </tr>
               );

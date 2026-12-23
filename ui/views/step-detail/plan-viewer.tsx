@@ -2,15 +2,12 @@ import { useState, type ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { emptyMark, emptyPanel, emptyTitle, emptyWhy } from '../../components/empty-state.css';
 import { TextButton } from '../../components/text-button';
 import type { StepResponse } from '../../hooks/use-run-step';
 import {
   code,
-  emptyMark,
-  emptyPanel,
   emptyPrompt,
-  emptyTitle,
-  emptyWhy,
   kickerInline,
   labelRow,
   pendingWord,

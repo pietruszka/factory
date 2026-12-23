@@ -19,7 +19,7 @@ export function RunDetail() {
   const { runId = '' } = useParams();
   const id = runId === '' ? null : runId;
   const runDetail = useRunDetail(id);
-  if (runDetail.isError && runDetail.data === undefined) return <QueryState testId="run-detail.error">could not load run</QueryState>;
+  if (runDetail.isError && runDetail.data === undefined) return <QueryState error testId="run-detail.error">could not load run</QueryState>;
   if (runDetail.data === undefined) return <QueryState>Loading</QueryState>;
   const run = runDetail.data.run;
   if (run == null) return <p data-testid="run-detail.empty">run not found</p>;
@@ -52,7 +52,7 @@ export function RunEvents() {
   const { runId = '' } = useParams();
   const id = runId === '' ? null : runId;
   const runEvents = useRunEvents(id, run.status);
-  if (runEvents.isError && runEvents.data === undefined) return <QueryState testId="run-detail.events.error">could not load events</QueryState>;
+  if (runEvents.isError && runEvents.data === undefined) return <QueryState error testId="run-detail.events.error">could not load events</QueryState>;
   if (runEvents.data === undefined) return <QueryState>Loading</QueryState>;
   return <EventLog events={runEvents.data.events} gaps={run.gaps} approvals={run.approvals} />;
 }

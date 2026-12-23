@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 
 import { RUN_STATUSES, type RunStatus } from '../../../src/event-log/schema';
+import { emptyMark, emptyPanel, emptyTitle, emptyWhy, errorLine } from '../../components/empty-state.css';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
@@ -14,13 +15,8 @@ import {
   bannerGrid,
   bannerKey,
   bannerTitle,
-  emptyMark,
-  emptyPanel,
   emptyPath,
   emptyPrompt,
-  emptyTitle,
-  emptyWhy,
-  errorLine,
   liveDot,
   liveLine,
   liveRest,
@@ -257,7 +253,7 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
             <div className={bannerGrid}>
               <span className={bannerKey}>STOP REASON</span>
               <span>
-                <StatusBadge tone={pillTone} size="step" border="step" dot={false}>{exitReason ?? runStatus ?? '\u2013'}</StatusBadge>
+                <StatusBadge tone={pillTone} size="step" dot>{exitReason ?? runStatus ?? '\u2013'}</StatusBadge>
                 {exitReason === null ? null : ` exit_reason ${exitReason}`}
               </span>
               <span className={bannerKey}>SCREENSHOTS</span>

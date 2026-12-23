@@ -82,7 +82,7 @@ export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number
                     <span className={gate.log_path === null ? undefined : evidence} data-testid={`gate-evidence.gate.${id}.log`}>{gate.log_path ?? DASH}</span>
                   </td>
                   <td className={cell}>
-                    <StatusBadge tone={gate.shown.data} size="gate" border="gate" dot stateAttr="state" testId={`gate-evidence.gate.${id}.state`}>{gate.shown.text}</StatusBadge>
+                    <StatusBadge tone={gate.shown.data} size="gate" dot stateAttr="state" testId={`gate-evidence.gate.${id}.state`}>{gate.shown.text}</StatusBadge>
                   </td>
                 </tr>
               );
