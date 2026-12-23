@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
@@ -8,7 +7,7 @@ import { readPayload } from '../event-log/payloads.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
 import { FactoryError } from '../platform/errors.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { approvalHash } from '../run-folder/progress.js';
+import { readPlanApproval } from '../run-state/approval.js';
 import { planOf } from './step.js';
 import { textCell, wholeNumber } from './sql-cells.js';
 
@@ -137,12 +136,6 @@ function judge(ac: number, manual: boolean, reached: boolean, checks: readonly C
   return { result: 'fail', note: check.note };
 }
 
-function hashMatches(reader: EventLogReadOnly, runId: string, markdown: string): boolean {
-  const hash = approvalHash(markdown);
-  return reader.query('SELECT plan_hash FROM approvals WHERE run_id = ?', runId)
-    .some((row) => z.string().safeParse(row.plan_hash).data === hash);
-}
-
 function pairedItem(
   row: { ac: number; text: string; check: string },
   entry: AcCheck | undefined,
@@ -180,7 +173,7 @@ function acMapOf(
   }
   const slice = planOf(env, repo, ticket);
   if (slice.gap) return { ac_map: [], gaps: slice.gaps };
-  const paired = hashMatches(reader, runId, readFileSync(openRunFolder(env, { repo, ticket }).plan.path, 'utf8'));
+  const paired = readPlanApproval({ env, reader, repo, ticket, runId }).hashMatches();
   return {
     ac_map: slice.rows.map((row, index) => pairedItem(row, slice.entries[index], paired, reached, checks)),
     gaps: paired ? [] : ['hash mismatch'],

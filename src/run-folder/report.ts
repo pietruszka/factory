@@ -12,7 +12,7 @@ import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-help
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { stoppedMs } from '../run-state/stopped-ms.js';
 import { writeSecureFile } from './files.js';
-import { openRunFolder } from './folder.js';
+import { openRunFolder, PLAN_APPROVED_FILE } from './folder.js';
 import { runFolderInvalid } from './path.js';
 
 export interface WriteReportOptions {
@@ -24,7 +24,7 @@ export interface WriteReportOptions {
 }
 
 const REPORT_FILE = 'report.md';
-const PLANNED_FLOW_ARTIFACTS: readonly string[] = ['plan.md', 'plan.approved', 'evidence/diff.patch', REPORT_FILE];
+const PLANNED_FLOW_ARTIFACTS: readonly string[] = ['plan.md', PLAN_APPROVED_FILE, 'evidence/diff.patch', REPORT_FILE];
 
 /** Paths a run must have before it can end as passed, per flow (NFR-23). Other flows are not defined. */
 const REQUIRED_ARTIFACTS: ReadonlyMap<string, readonly string[]> = new Map<string, readonly string[]>([
@@ -35,7 +35,7 @@ const REQUIRED_ARTIFACTS: ReadonlyMap<string, readonly string[]> = new Map<strin
 ]);
 
 /** Known files that are listed when present and not required. */
-const OPTIONAL_FILES = ['ticket.json', 'decisions.md', 'plan.md', 'plan.approved', 'evidence/diff.patch', 'review.md'];
+const OPTIONAL_FILES = ['ticket.json', 'decisions.md', 'plan.md', PLAN_APPROVED_FILE, 'evidence/diff.patch', 'review.md'];
 /** Optional directories listed when present, even if empty. */
 const OPTIONAL_DIRECTORIES = ['context', 'evidence/gates', 'verify'];
 /** Folders whose files are all listed when present. */

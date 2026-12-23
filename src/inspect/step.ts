@@ -14,7 +14,7 @@ import { openRunFolder } from '../run-folder/folder.js';
 import { isSlug } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
 import { approvalHash } from '../run-folder/progress.js';
-import { approvalCurrencyOf, readApprovalFacts, type ApprovalFacts } from '../run-state/approval.js';
+import { approvalCurrencyOf, readPlanApproval, type ApprovalFacts, type ApprovalRow } from '../run-state/approval.js';
 import { textCell } from './sql-cells.js';
 
 const ATTEMPT = /^[1-9]\d*$/;
@@ -50,13 +50,6 @@ interface PlanOutputs {
   approved_at: string | null;
   /** The run ticket, so the card can name `factory run <ticket>` without a second request. */
   ticket: string | null;
-}
-
-interface ApprovalRow {
-  hash: string;
-  approver: string | null;
-  client: string | null;
-  approved_at: string | null;
 }
 
 interface StepOutputs {
@@ -235,18 +228,6 @@ function perTestOf(folder: string | undefined): 'on' | 'off' {
   }
 }
 
-function approvalRows(reader: EventLogReadOnly, runId: string): ApprovalRow[] {
-  return reader.query(
-    `SELECT plan_hash, approver, client, approved_at FROM approvals WHERE run_id = ? ORDER BY id`,
-    runId,
-  ).map((row) => ({
-    hash: textCell(row.plan_hash) ?? '',
-    approver: textCell(row.approver),
-    client: textCell(row.client),
-    approved_at: textCell(row.approved_at),
-  }));
-}
-
 function rowMatching(rows: readonly ApprovalRow[], hash: string | null): ApprovalRow | null {
   if (hash === null) return null;
   for (let index = rows.length - 1; index >= 0; index -= 1) {
@@ -263,9 +244,11 @@ const CARD_APPROVAL = {
 } as const;
 
 function planOutputs(input: {
+  env: NodeJS.ProcessEnv;
   reader: EventLogReadOnly;
   runId: string;
   folder: string | undefined;
+  repo: string | null;
   ticket: string | null;
   slice: PlanSlice | undefined;
   /** The same `plan.md` string `plan_md` shows. Ignored when the slice is a gap. */
@@ -275,10 +258,15 @@ function planOutputs(input: {
   const entries = gap ? [] : input.slice?.entries ?? [];
   const hashed = gap ? undefined : input.markdown;
   const planHash = hashed === undefined ? null : approvalHash(hashed);
-  const file: ApprovalFacts | null = input.folder === undefined
-    ? null
-    : readApprovalFacts(join(input.folder, 'plan.approved'));
-  const rows = approvalRows(input.reader, input.runId);
+  const approval = readPlanApproval({
+    env: input.env,
+    reader: input.reader,
+    repo: input.repo ?? '',
+    ticket: input.ticket ?? '',
+    runId: input.runId,
+  });
+  const file: ApprovalFacts | null = input.folder === undefined ? null : approval.file;
+  const rows = approval.rows;
   const currency = approvalCurrencyOf({ planHash: gap ? null : planHash, file, rows });
   const latest = rows.length === 0 ? null : rows[rows.length - 1] ?? null;
   const identity = currency === 'current' ? rowMatching(rows, planHash) : null;
@@ -809,9 +797,11 @@ export function readStep(options: {
       plan_md: planMd,
       plan_outputs: step === 'plan'
         ? planOutputs({
+          env,
           reader,
           runId,
           folder: hidePlan ? undefined : folder,
+          repo,
           ticket,
           slice,
           markdown: planMarkdown,

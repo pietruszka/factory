@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { prependUpgradeWarnings } from '../event-log/open.js';
@@ -7,7 +7,7 @@ import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { recordApproval } from '../run-state/approval.js';
+import { openPlanApproval } from '../run-state/approval.js';
 import { withRun } from '../session/session.js';
 import { refused } from '../platform/errors.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
@@ -85,17 +85,7 @@ export const devApproveCommand: CommandDef = {
         }
 
         // Also writes the run folder's plan.approved, which a flow-A run needs before it can pass.
-        const planHash = recordApproval({
-          env,
-          deps,
-          log,
-          repo,
-          ticket,
-          runId,
-          markdown: readFileSync(planPath, 'utf8'),
-          approver: APPROVER,
-          client: CLIENT,
-        }).planHash;
+        const planHash = openPlanApproval(run).record({ approver: APPROVER, client: CLIENT }).planHash;
         return {
           message: prependUpgradeWarnings(
             log.upgradeWarnings,

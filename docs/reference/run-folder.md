@@ -56,7 +56,7 @@ A `cursor-agent` build step also gets one prompt line and `FACTORY_SCREENSHOTS_D
 
 The pack holds the ticket, the numbered criteria, the gates, and the glob lists, and it holds no secrets. See [Plan contract](/reference/plan-contract).
 
-`decisions.md` is not written by product code yet. `review.md` is written by the review step. The report still lists `review.md` when the file is present. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory dev-approve`. The writers need the folder to exist; call `createRunFolder` first.
+`decisions.md` is not written by product code yet. `review.md` is written by the review step. The report still lists `review.md` when the file is present. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory approve` and `factory dev-approve` through `RunFolder.planApproved`. The writers need the folder to exist; call `createRunFolder` first.
 
 `intakeTicket` fetches the ticket through a `TicketSource` and writes `ticket.json` (mode 0600) as `{ "ticket": <full Ticket>, "hash": { "algorithm": "sha256", "digest": "<64 hex chars>" } }`. The hash covers only `summary`, `description`, `acceptanceCriteria` and `status`: a canonical JSON object of those four keys (keys sorted, no insignificant whitespace, strings kept as they are), hashed as UTF-8. `key`, `labels` and `links` are stored but not counted. `assertTicketUnchanged(snapshot, ticket)` hashes the current ticket's counted fields the same way and compares the result with `snapshot.hash.digest`. It reads and writes no files and fetches nothing. A match returns. A mismatch is refused (`ticket_changed`, exit 2, `where` `ticket.json`) and the next action is `factory plan <key>`. A change only to `key`, `labels` or `links` does not count.
 
@@ -106,10 +106,30 @@ The progress section is not part of what a person approves. `approvedContent(mar
 
 ## Approval integrity
 
-- `factory approve` appends an `approvals` row and writes `plan.approved` (`hash`, `approver`, `client`, `approved_at`). The approver is `user` and the client `cli`, or the name given with `--client`. It does not build. The next command is `factory run <ticket>`.
+`openPlanApproval(run)` is the write handle. `readPlanApproval({ env, reader, repo, ticket, runId })` is the read-only handle: it takes `EventLogReadOnly` and never writes or unlinks. Both resolve `plan.approved` through `RunFolder.planApproved.path`.
+
+```mermaid
+flowchart TD
+  approve["factory approve / dev-approve"] --> open["openPlanApproval(run)"]
+  revise["factory revise"] --> open
+  runCmd["factory run / resume / stub build"] --> open
+  inspect["inspect read.ts / step.ts / gates.ts"] --> readH["readPlanApproval"]
+  open --> record["record: approvals row, then plan.approved"]
+  open --> voidH["void: unlink plan.approved"]
+  open --> assertH["assertCurrent"]
+  readH --> folder["RunFolder.planApproved"]
+  record --> folder
+  voidH --> folder
+  readH --> rows["approvals rows"]
+  assertH --> rows
+```
+
+CLI writes and pipeline checks go through the run handle. The inspector uses the read-only handle. `read.ts` and `gates.ts` still pair on the row hash of the current `plan.md`; the file is not required for those two lookups.
+
+- `factory approve` calls `PlanApproval.record`, which appends an `approvals` row and writes `plan.approved` (`hash`, `approver`, `client`, `approved_at`). The approver is `user` and the client `cli`, or the name given with `--client`. It does not build. The next command is `factory run <ticket>`.
 - An approval is current when the `hash` in `plan.approved` equals `approvalHash` of `plan.md` and an `approvals` row of the run has that hash. A progress-section edit stays current. Any other edit, or a missing file, does not.
-- `factory revise` removes `plan.approved` and leaves the row. A revise that writes identical bytes still needs a new `factory approve`.
-- `resume` and the stub build call `assertApprovalCurrent` before building. No approval is `approval_missing`; a plan that does not match is `plan_changed_since_approval`.
+- `factory revise` calls `PlanApproval.void`, which removes `plan.approved` and leaves the row. A revise that writes identical bytes still needs a new `factory approve`.
+- `factory run`, `resume` and the stub build call `assertCurrent` before building. No approval is `approval_missing`; a plan that does not match is `plan_changed_since_approval`.
 
 ## Permissions
 

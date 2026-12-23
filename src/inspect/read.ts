@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
@@ -11,7 +11,7 @@ import { FactoryError } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { approvalHash } from '../run-folder/progress.js';
+import { readPlanApproval } from '../run-state/approval.js';
 import { laneOf, type Lane } from './lanes.js';
 import { countFixLoops } from './fix-loops.js';
 import { textCell, wholeNumber } from './sql-cells.js';
@@ -284,22 +284,15 @@ function durationOf(
 /** The latest approval whose hash is the current plan.md, or none when the file or a match is missing. */
 function matchingApproval(
   env: NodeJS.ProcessEnv,
+  reader: EventLogReadOnly,
+  runId: string,
   repo: string | null,
   ticket: string | null,
-  approvals: readonly ApprovalJson[],
 ) {
   if (repo === null || ticket === null) return { line: null, endedAt: null };
-  let markdown: string;
-  try {
-    markdown = readFileSync(openRunFolder(env, { repo, ticket }).plan.path, 'utf8');
-  } catch {
-    return { line: null, endedAt: null };
-  }
-  const hash = approvalHash(markdown);
-  const matched = approvals.filter((row) => row.plan_hash === hash && row.approved_at !== null);
-  const latest = matched[matched.length - 1];
-  if (latest?.approved_at == null) return { line: null, endedAt: null };
-  return { line: `approved \u00b7 next: factory run ${ticket}`, endedAt: latest.approved_at };
+  const matched = readPlanApproval({ env, reader, repo, ticket, runId }).matchingRow();
+  if (matched?.approved_at == null) return { line: null, endedAt: null };
+  return { line: `approved \u00b7 next: factory run ${ticket}`, endedAt: matched.approved_at };
 }
 
 function approvalWait(from: string | null, approvedAt: string | null): string | null {
@@ -503,12 +496,24 @@ function readProcesses(rows: readonly SqlRow[]): ProcessJson[] {
   }));
 }
 
-function readApprovals(rows: readonly SqlRow[]): ApprovalJson[] {
-  return rows.map((row) => ({
-    plan_hash: nullableCell(row.plan_hash),
-    approver: nullableCell(row.approver),
-    client: nullableCell(row.client),
-    approved_at: nullableCell(row.approved_at),
+function readApprovals(
+  env: NodeJS.ProcessEnv,
+  reader: EventLogReadOnly,
+  runId: string,
+  repo: string | null,
+  ticket: string | null,
+): ApprovalJson[] {
+  return readPlanApproval({
+    env,
+    reader,
+    repo: repo ?? '',
+    ticket: ticket ?? '',
+    runId,
+  }).rows.map((row) => ({
+    plan_hash: row.plan_hash,
+    approver: row.approver,
+    client: row.client,
+    approved_at: row.approved_at,
   }));
 }
 
@@ -622,11 +627,8 @@ export async function readRun(options: {
   const known = new Set(steps.map((step) => stepKey(step.step, step.attempt)));
   const gaps: string[] = [];
   const lanes: LaneRow[] = [];
-  const approvals = readApprovals(reader.query(
-    'SELECT plan_hash, approver, client, approved_at FROM approvals WHERE run_id = ? ORDER BY id',
-    runId,
-  ));
-  const matched = matchingApproval(env, summary.repo, summary.ticket, approvals);
+  const approvals = readApprovals(env, reader, runId, summary.repo, summary.ticket);
+  const matched = matchingApproval(env, reader, runId, summary.repo, summary.ticket);
   const approvedAt = matched.endedAt;
   const approvedMs = approvedAt === null ? Number.NaN : Date.parse(approvedAt);
   let waitFrom: string | null = null;
