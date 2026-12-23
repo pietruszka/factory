@@ -15,7 +15,7 @@ The repository holds the TypeScript `factory` CLI (M1 foundation), its tests, ag
 
 ```text
 .
-├── .agents/skills/               # project agent skills (factory-change, factory-test, factory-docs, factory-ui, align-mockup)
+├── .agents/skills/               # project agent skills (factory-change, factory-test, factory-docs, factory-ui, align-mockup, figcraft-mockup-overlap-check)
 ├── .github/
 │   ├── pull_request_template.md  # AC table, shared-helpers checkbox, gates
 │   └── workflows/

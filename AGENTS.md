@@ -87,6 +87,7 @@ Use the project skills under `.agents/skills/` when they match the task:
 - `factory-docs` — VitePress sync
 - `factory-ui` — inspector page under `ui/`
 - `align-mockup` — match an inspector screen to its Figcraft frame
+- `figcraft-mockup-overlap-check` — stop fixed-coordinate overlaps when editing FigCraft mockups
 
 ## Ponytail
 
