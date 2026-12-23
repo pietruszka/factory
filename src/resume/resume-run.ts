@@ -11,7 +11,7 @@ import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import { assertApprovalCurrent } from '../run-state/approval.js';
 import { isStepDone, refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, phaseToResume } from '../run-state/transition.js';
-import type { Run } from '../session/run.js';
+import { advanceRunTo, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 
@@ -162,14 +162,6 @@ function unknownReal(from: string): FactoryError {
   });
 }
 
-/** Moves the run forward through the phases without work, up to and including `target`. */
-function advanceTo(run: Run, target: RunStatus): void {
-  const current = run.status();
-  for (const phase of PHASES.slice(phaseIndex(current) + 1, phaseIndex(target) + 1)) {
-    run.transition(phase);
-  }
-}
-
 /**
  * The stored CLI session id to resume: the latest one of this step, else the latest one of any step of the
  * same role (the role's last attempt).
@@ -274,7 +266,6 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
 
   // Everything is checked. First stop what the crashed or killed attempt left running.
   const stopped = await stopRunProcesses({ ...context, runId, spawner, processTable });
-  for (const row of stopped.rows) context.log.endProcess(row.id);
   run.transition(startPhase);
   context.log.updateRunBaseCommit(runId, head);
   if (newCap !== undefined) context.log.updateRunCap(runId, newCap);
@@ -316,13 +307,12 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
   const skipped: string[] = [];
   const outcome = (status: RunStatus): ResumeRunOutcome => ({ runId, previousStatus, status, ran, skipped });
   for (const stage of stages.filter((each) => phaseIndex(each.phase) >= phaseIndex(startPhase))) {
-    advanceTo(run, stage.phase);
+    advanceRunTo(run, stage.phase);
     for (const spec of stage.steps) {
       const resumeSessionId = latestSessionId(context, runId, spec);
       const stepOutcome = await runSteps({
-        ...context,
+        run,
         runtime,
-        runId,
         phase: stage.phase,
         cwd: tree.path,
         steps: [resumeSessionId === undefined || !runtime.capabilities().resume ? spec : { ...spec, resumeSessionId }],

@@ -2,11 +2,12 @@ import { z } from 'zod';
 
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
-import { isoNow, readRun, type RunStateContext, type RunStatus } from '../run-state/context.js';
-import { PHASES, transition } from '../run-state/transition.js';
+import { isoNow, type RunStateContext, type RunStatus } from '../run-state/context.js';
+import { PHASES } from '../run-state/transition.js';
+import type { Run } from '../session/run.js';
 
-export interface KillRunOptions extends RunStateContext {
-  runId: string;
+export interface KillRunOptions {
+  run: Run;
   spawner: Spawner;
   processTable: ProcessTable;
   /** Wait after the polite stop before SIGKILL, in ms. Defaults to 10 000. */
@@ -80,7 +81,7 @@ export interface StopProcessesOptions extends RunStateContext {
 }
 
 export interface StoppedProcesses {
-  /** The process rows that were open; the caller ends them. */
+  /** The process rows that were open and are now ended. */
   rows: readonly OpenProcess[];
   processes: KilledProcess[];
 }
@@ -88,7 +89,7 @@ export interface StoppedProcesses {
 /**
  * Gives every open process row of a run a polite stop (`termTree`), then `killTree` to the trees that still
  * run after the grace. `killTree` also runs for a `killed` term whose pid has already exited, which reaps that
- * pid's process group. Changes neither the run status nor the process rows: the caller ends the rows.
+ * pid's process group. Ends each stopped process row. Does not change the run status.
  */
 export async function stopRunProcesses(options: StopProcessesOptions): Promise<StoppedProcesses> {
   const { runId, spawner, processTable, graceMs = DEFAULT_GRACE_MS, ...context } = options;
@@ -111,30 +112,32 @@ export async function stopRunProcesses(options: StopProcessesOptions): Promise<S
     term: term.get(row.id) ?? 'gone',
     kill: kill.get(row.id) ?? null,
   }));
+  for (const row of rows) context.log.endProcess(row.id);
   return { rows, processes };
 }
 
 /**
  * Stops the process trees of a run and moves it to `killed`. Each recorded process gets a polite stop
  * (`termTree`); trees that still run after the grace get `killTree`, and so does a `killed` term whose pid has
- * already exited, which reaps its process group. Then the run goes to `killed`
- * through `transition`, a `killed` event is appended and the process rows are ended. The worktree is
- * never touched. A run that is already `killed` is not changed again: it only stops what is still alive.
+ * already exited, which reaps its process group. `stopRunProcesses` ends the process rows. Then the run goes
+ * to `killed` through `transition` and a `killed` event is appended. The worktree is never touched. A run
+ * that is already `killed` is not changed again: it only stops what is still alive.
  * A run that is neither in a phase nor `killed` is refused as `illegal_transition` before anything is signalled.
  */
 export async function killRun(options: KillRunOptions): Promise<KillRunResult> {
-  const { runId, ...rest } = options;
-  const { spawner, processTable, graceMs, ...context } = rest;
-  const run = readRun(context, runId);
+  const { run, spawner, processTable, graceMs } = options;
+  const context = run.context;
+  const runId = run.runId;
+  const previousStatus = run.status();
   // SAFETY: PHASES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
-  const inPhase = (PHASES as readonly RunStatus[]).includes(run.status);
-  if (run.status !== 'killed' && !inPhase) {
-    transition(context, runId, 'killed'); // throws illegal_transition; nothing has been signalled yet
+  const inPhase = (PHASES as readonly RunStatus[]).includes(previousStatus);
+  if (previousStatus !== 'killed' && !inPhase) {
+    run.transition('killed'); // throws illegal_transition; nothing has been signalled yet
   }
 
   const { rows, processes } = await stopRunProcesses({ ...context, runId, spawner, processTable, graceMs });
-  transition(context, runId, 'killed');
-  if (run.status !== 'killed' || rows.length > 0) {
+  run.transition('killed');
+  if (previousStatus !== 'killed' || rows.length > 0) {
     const open = context.reader.query(
       `SELECT step, attempt FROM steps WHERE run_id = ? AND status = 'running'`,
       runId,
@@ -158,6 +161,5 @@ export async function killRun(options: KillRunOptions): Promise<KillRunResult> {
     // shortcut: the step update and the killed event are two writes; wrap them when the log exposes a transaction.
     context.log.appendEvent({ run_id: runId, type: 'killed', status: 'killed', payload: { processes } });
   }
-  for (const row of rows) context.log.endProcess(row.id);
-  return { runId, previousStatus: run.status, processes };
+  return { runId, previousStatus, processes };
 }

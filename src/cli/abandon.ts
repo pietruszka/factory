@@ -60,7 +60,7 @@ export const abandonCommand: CommandDef = {
         const { runId } = run;
         const processTable = createPosixProcessTable();
         const spawner = createPosixSpawner({ processTable, deps });
-        const result = await abandonRun({ env, deps, log, reader, runId, spawner, processTable, reason, note });
+        const result = await abandonRun({ run, spawner, processTable, reason, note });
 
         const worktree = openRecordedWorktree({ env, deps, log, reader }, runId)?.path;
         const runFolder = openRunFolder(env, { repo, ticket }).path;

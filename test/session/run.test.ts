@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 
+import { advanceRunTo } from '../../src/session/run.js';
 import { errorFields, thrownBy } from '../support/event-log.js';
 import { cleanupRunStateTest, runStateFixture } from '../support/run-state.js';
 
@@ -55,6 +56,30 @@ test('a third fix loop is refused, the run becomes needs_human, and no third loo
     { payload_json: '{"kind":"fix"}' },
     { payload_json: '{"kind":"fix"}' },
   ]);
+});
+
+test('advanceRunTo from building to verifying walks gating then verifying', () => {
+  const state = runStateFixture();
+  state.arrange('building');
+
+  advanceRunTo(state.run, 'verifying');
+
+  expect(state.run.status()).toBe('verifying');
+  expect(state.rows("SELECT status, payload_json FROM events WHERE run_id = 'run-1' AND type = 'run_status' ORDER BY id")).toEqual([
+    { status: 'gating', payload_json: '{"from":"building","to":"gating"}' },
+    { status: 'verifying', payload_json: '{"from":"gating","to":"verifying"}' },
+  ]);
+});
+
+test('advanceRunTo with an earlier or current phase writes nothing', () => {
+  const state = runStateFixture();
+  state.arrange('verifying');
+
+  advanceRunTo(state.run, 'building');
+  advanceRunTo(state.run, 'verifying');
+
+  expect(state.run.status()).toBe('verifying');
+  expect(state.rows("SELECT type FROM events WHERE run_id = 'run-1' AND type = 'run_status'")).toEqual([]);
 });
 
 test('baseCommit returns the base_commit abc123 stored on the row', () => {

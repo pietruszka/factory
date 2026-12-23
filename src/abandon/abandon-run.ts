@@ -1,6 +1,4 @@
 import type { OutcomeInput } from '../event-log/schema.js';
-import { readRun } from '../run-state/context.js';
-import { transition } from '../run-state/transition.js';
 import { stopRunProcesses, type KillRunOptions, type KillRunResult } from '../kill/kill-run.js';
 
 export interface AbandonRunOptions extends KillRunOptions {
@@ -16,14 +14,19 @@ export interface AbandonRunOptions extends KillRunOptions {
  * allowed, including stops that are not a phase.
  */
 export async function abandonRun(options: AbandonRunOptions): Promise<KillRunResult> {
-  const { runId, reason, note, spawner, processTable, graceMs, ...context } = options;
-  const run = readRun(context, runId);
-  const { rows, processes } = await stopRunProcesses({ ...context, runId, spawner, processTable, graceMs });
-  transition(context, runId, 'abandoned');
-  context.log.appendEvent({ run_id: runId, type: 'abandoned', status: 'abandoned', payload: { processes } });
-  for (const row of rows) context.log.endProcess(row.id);
-  const outcome: OutcomeInput = { run_id: runId, outcome: 'abandoned', reason };
+  const { run, reason, note, spawner, processTable, graceMs } = options;
+  const previousStatus = run.status();
+  const { processes } = await stopRunProcesses({
+    ...run.context,
+    runId: run.runId,
+    spawner,
+    processTable,
+    graceMs,
+  });
+  run.transition('abandoned');
+  run.context.log.appendEvent({ run_id: run.runId, type: 'abandoned', status: 'abandoned', payload: { processes } });
+  const outcome: OutcomeInput = { run_id: run.runId, outcome: 'abandoned', reason };
   if (note !== undefined) outcome.note = note;
-  context.log.appendOutcome(outcome);
-  return { runId, previousStatus: run.status, processes };
+  run.context.log.appendOutcome(outcome);
+  return { runId: run.runId, previousStatus, processes };
 }
