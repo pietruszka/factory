@@ -9,17 +9,20 @@ import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import { isPhase } from '../event-log/schema.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { acCheckText, splitPlanFrontMatter, validatePlan, type AcCheck } from '../plan/contract.js';
-import { FactoryError } from '../platform/errors.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { isSlug } from '../run-folder/path.js';
-import { promptStem } from '../run-folder/prompts.js';
 import { approvalHash } from '../run-folder/progress.js';
+import {
+  cleanedHasPath,
+  folderOf,
+  inspectorAgedOut,
+  openStepArtifacts,
+  parseAttempt,
+  retentionState,
+  type RetentionState,
+} from '../run-folder/step-artifacts.js';
 import { approvalCurrencyOf, readPlanApproval, type ApprovalFacts, type ApprovalRow } from '../run-state/approval.js';
 import { textCell } from './sql-cells.js';
-
-const ATTEMPT = /^[1-9]\d*$/;
-/** Inclusive: the ticket says 30 days or more. `factory clean` deletes only after a strict 30 days. */
-const PROMPT_EXPIRE_MS = 30 * 24 * 60 * 60 * 1000;
 
 interface PlanRow {
   ac: number;
@@ -143,27 +146,9 @@ interface StepPage {
   step: StepFiles | null;
 }
 
-function cleanedPaths(reader: EventLogReadOnly, runId: string): string[] {
-  const rows = reader.query(
-    `SELECT payload_json FROM events WHERE run_id = ? AND type = 'retention_cleaned' ORDER BY id`,
-    runId,
-  );
-  const paths: string[] = [];
-  for (const row of rows) {
-    try {
-      for (const path of readPayload(row, 'retention_cleaned').paths) paths.push(path);
-    } catch {
-      // readRun already names a payload readPayload rejects.
-    }
-  }
-  return paths;
-}
-
-function promptGap(endedAt: string | null, nowMs: number, paths: readonly string[], stem: string): 'expired' | 'missing' {
-  if (paths.includes(`prompts/${stem}.md`)) return 'expired';
-  if (endedAt === null) return 'missing';
-  const age = nowMs - Date.parse(endedAt);
-  if (Number.isFinite(age) && age >= PROMPT_EXPIRE_MS) return 'expired';
+function promptGap(endedAt: string | null, nowMs: number, cleaned: RetentionState, stem: string): 'expired' | 'missing' {
+  if (cleanedHasPath(cleaned, `prompts/${stem}.md`)) return 'expired';
+  if (inspectorAgedOut(endedAt, nowMs)) return 'expired';
   return 'missing';
 }
 
@@ -172,16 +157,6 @@ function readText(path: string): string | undefined {
     return readFileSync(path, 'utf8');
   } catch {
     return undefined;
-  }
-}
-
-function folderOf(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | null): string | undefined {
-  if (repo === null || ticket === null) return undefined;
-  try {
-    return openRunFolder(env, { repo, ticket }).path;
-  } catch (error) {
-    if (error instanceof FactoryError) return undefined;
-    throw error;
   }
 }
 
@@ -681,11 +656,9 @@ function lineCount(text: string): number {
 }
 
 /** Same clock as `promptGap`, but the artifact path is `plan.md`. Clean does not delete that file. */
-function planExpired(endedAt: string | null, nowMs: number, paths: readonly string[]): boolean {
-  if (paths.includes('plan.md')) return true;
-  if (endedAt === null) return false;
-  const age = nowMs - Date.parse(endedAt);
-  return Number.isFinite(age) && age >= PROMPT_EXPIRE_MS;
+function planExpired(endedAt: string | null, nowMs: number, cleaned: RetentionState): boolean {
+  if (cleanedHasPath(cleaned, 'plan.md')) return true;
+  return inspectorAgedOut(endedAt, nowMs);
 }
 
 function blankPlan(state: PlanMd['state']): PlanMd {
@@ -729,8 +702,8 @@ export function readStep(options: {
   nowMs: number;
 }): StepPage {
   const { reader, env, runId, step, attempt, nowMs } = options;
-  const attemptNumber = Number(attempt);
-  if (!isSlug(step) || !ATTEMPT.test(attempt) || !Number.isSafeInteger(attemptNumber)) {
+  const attemptNumber = parseAttempt(attempt);
+  if (!isSlug(step) || attemptNumber === undefined) {
     return { schema_version: 1, step: null };
   }
   const row = reader.query('SELECT repo, ticket, ended_at, status FROM runs WHERE run_id = ?', runId)[0];
@@ -747,16 +720,17 @@ export function readStep(options: {
   let slice: PlanSlice | undefined;
   let planMarkdown: string | undefined;
   let loaded: PlanBytes = { kind: 'absent' };
-  let cleaned: readonly string[] | undefined;
-  const loadCleaned = (): readonly string[] => {
-    cleaned ??= cleanedPaths(reader, runId);
+  let cleaned: RetentionState | undefined;
+  const loadCleaned = (): RetentionState => {
+    cleaned ??= retentionState(reader, runId, nowMs);
     return cleaned;
   };
   // shortcut: shared run folder; a later successful run overwrites the bytes an earlier successful run still points at.
   const hidePlan = planHidden(reader, runId);
   if (folder !== undefined && repo !== null && ticket !== null) {
-    const stem = promptStem(step, attemptNumber);
-    const saved = readText(join(folder, 'prompts', `${stem}.md`));
+    const artifacts = openStepArtifacts({ env, repo, ticket, runId }, step, attemptNumber);
+    const stem = artifacts.stem;
+    const saved = readText(join(folder, artifacts.prompt));
     if (saved === undefined) gaps.push(promptGap(endedAt, nowMs, loadCleaned(), stem));
     else prompt = saved;
     if (builderStarted(reader, runId)) {

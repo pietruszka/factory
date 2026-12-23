@@ -4,17 +4,19 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload } from '../event-log/payloads.js';
-import { FactoryError } from '../platform/errors.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
-import { openRunFolder } from '../run-folder/folder.js';
 import { isSlug } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
+import {
+  cleanedHasPath,
+  folderOf,
+  inspectorAgedOut,
+  openStepArtifacts,
+  parseAttempt,
+  retentionState,
+  type RetentionState,
+} from '../run-folder/step-artifacts.js';
 import { textCell } from './sql-cells.js';
-
-const ATTEMPT = /^[1-9]\d*$/;
-/** Inclusive, matching `promptGap` in `src/inspect/step.ts`. `factory clean` deletes only after a strict 30 days. */
-const PROMPT_EXPIRE_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const CONVERSATION_POLL_MS = 200;
 
@@ -68,38 +70,10 @@ interface Loaded {
   ended: boolean;
 }
 
-function cleanedPaths(reader: EventLogReadOnly, runId: string): string[] {
-  const rows = reader.query(
-    `SELECT payload_json FROM events WHERE run_id = ? AND type = 'retention_cleaned' ORDER BY id`,
-    runId,
-  );
-  const paths: string[] = [];
-  for (const row of rows) {
-    try {
-      for (const path of readPayload(row, 'retention_cleaned').paths) paths.push(path);
-    } catch {
-      // A payload readPayload rejects is ignored, same as the step page.
-    }
-  }
-  return paths;
-}
-
 /** Same rule as `promptGap`: a cleaned prompt path, or 30 days or more after the run ended. */
-function promptExpired(endedAt: string | null, nowMs: number, paths: readonly string[], stem: string): boolean {
-  if (paths.includes(`prompts/${stem}.md`)) return true;
-  if (endedAt === null) return false;
-  const age = nowMs - Date.parse(endedAt);
-  return Number.isFinite(age) && age >= PROMPT_EXPIRE_MS;
-}
-
-function folderOf(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | null): string | undefined {
-  if (repo === null || ticket === null) return undefined;
-  try {
-    return openRunFolder(env, { repo, ticket }).path;
-  } catch (error) {
-    if (error instanceof FactoryError) return undefined;
-    throw error;
-  }
+function promptExpired(endedAt: string | null, nowMs: number, cleaned: RetentionState, stem: string): boolean {
+  if (cleanedHasPath(cleaned, `prompts/${stem}.md`)) return true;
+  return inspectorAgedOut(endedAt, nowMs);
 }
 
 interface CompleteLines {
@@ -140,17 +114,23 @@ function recordsOf(text: string, secrets: readonly string[]): ConversationRecord
 
 function load(options: ReadConversationOptions): Loaded {
   const { reader, env, runId, step, attempt, nowMs } = options;
-  const attemptNumber = Number(attempt);
-  if (!isSlug(step) || !ATTEMPT.test(attempt) || !Number.isSafeInteger(attemptNumber)) {
+  const attemptNumber = parseAttempt(attempt);
+  if (!isSlug(step) || attemptNumber === undefined) {
     return { page: { schema_version: 1, conversation: null }, fileMissing: true, partial: false, running: false, ended: false };
   }
   const run = reader.query('SELECT repo, ticket, ended_at FROM runs WHERE run_id = ?', runId)[0];
   if (run === undefined) {
     return { page: { schema_version: 1, conversation: null }, fileMissing: true, partial: false, running: false, ended: false };
   }
-  const stem = promptStem(step, attemptNumber);
-  const promptPath = `prompts/${stem}.md`;
-  const folder = folderOf(env, textCell(run.repo), textCell(run.ticket));
+  const repo = textCell(run.repo);
+  const ticket = textCell(run.ticket);
+  const artifacts = repo !== null && ticket !== null
+    ? openStepArtifacts({ env, repo, ticket, runId }, step, attemptNumber)
+    : undefined;
+  const stem = artifacts?.stem ?? promptStem(step, attemptNumber);
+  const promptPath = artifacts?.prompt ?? `prompts/${stem}.md`;
+  const conversationFile = artifacts?.conversation ?? `conversations/${stem}.ndjson`;
+  const folder = folderOf(env, repo, ticket);
   const stepRow = reader.query(
     'SELECT status, ended_at FROM steps WHERE run_id = ? AND step = ? AND attempt = ?',
     runId,
@@ -162,7 +142,7 @@ function load(options: ReadConversationOptions): Loaded {
   let raw: string | undefined;
   if (folder !== undefined) {
     try {
-      raw = readFileSync(join(folder, 'conversations', `${stem}.ndjson`), 'utf8');
+      raw = readFileSync(join(folder, conversationFile), 'utf8');
     } catch {
       raw = undefined;
     }
@@ -170,7 +150,7 @@ function load(options: ReadConversationOptions): Loaded {
   const secrets = collectSecretValues(env);
   const redacted = raw === undefined ? '' : redactText(raw, secrets);
   const secretCount = redacted === '' ? 0 : redacted.split('[REDACTED]').length - 1;
-  const expired = raw === undefined && promptExpired(textCell(run.ended_at), nowMs, cleanedPaths(reader, runId), stem);
+  const expired = raw === undefined && promptExpired(textCell(run.ended_at), nowMs, retentionState(reader, runId, nowMs), stem);
   let promptBytes: number | null = null;
   if (folder !== undefined) {
     try {

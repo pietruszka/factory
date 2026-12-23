@@ -40,13 +40,31 @@ The writers add these files:
 | `savePrompt({ env, repo, ticket, step, prompt, extraSecrets? })` | `prompts/<step>.md` |
 | `openConversation({ env, repo, ticket, step, deps })` | `conversations/<step>.ndjson` |
 | `openScreenshots({ env, repo, ticket, step, deps })` | `evidence/screenshots/<step>/<nn>.png` and `index.ndjson`, from an inline PNG or a temp inbox |
-| `screenshotDir({ env, repo, ticket, runId, stem })` | reads, and does not write. `runs/<runId>/evidence/screenshots/<stem>` when that directory exists and stays inside the run folder, otherwise `evidence/screenshots/<stem>` |
+| `openStepArtifacts({ env, repo, ticket, runId }, stepId, attempt)` | reads, and does not write. Stem, `prompts/<stem>.md`, `conversations/<stem>.ndjson`, and the screenshot directory for that attempt |
+| `screenshotDir({ env, repo, ticket, runId, stem })` | reads, and does not write. Lives in `src/run-folder/step-artifacts.ts`. `runs/<runId>/evidence/screenshots/<stem>` when that directory exists and stays inside the run folder, otherwise `evidence/screenshots/<stem>` |
 | `writeEvidenceDiff({ env, repo, ticket, diff })` | `evidence/diff.patch` |
 | `writeReport({ env, log, runId, worktreePath })` | `report.md` |
 | `intakeTicket({ env, repo, ticket, source })` | `ticket.json` |
 | `writeContextPack({ env, repo, ticket, fetched, ... })` | `context/pack.json` |
 
-`runSteps` is the production caller of `savePrompt`. It passes the step id on attempt 1 and `<step>-<attempt>` on a later attempt, so the files are `prompts/build.md`, `prompts/build-2.md`, `prompts/fix-1.md` and `prompts/review-1.md`. The earlier file is left as it was. An empty prompt writes nothing. `repo` and `ticket` come from the run row. See [Run state](/reference/run-state). `factory inspect` reads `prompts/<step>.md` for attempt 1 and `prompts/<step>-<attempt>.md` for a later attempt. It does not write those files.
+`openStepArtifacts` in `src/run-folder/step-artifacts.ts` is the owner of the attempt stem and those relative paths. `runSteps` asks it for the stem, then calls the leaf writers `savePrompt`, `openConversation` and `openScreenshots`. Attempt 1 keeps the step id; a later attempt is `<step>-<attempt>`, so the files are `prompts/build.md`, `prompts/build-2.md`, `prompts/fix-1.md` and `prompts/review-1.md`. The earlier file is left as it was. An empty prompt writes nothing. `repo` and `ticket` come from the run row. See [Run state](/reference/run-state). `factory inspect` reads `prompts/<step>.md` for attempt 1 and `prompts/<step>-<attempt>.md` for a later attempt. It does not write those files. `ARTIFACT_AGE_MS` is 30 days. [`factory clean`](/reference/clean) deletes only after a strict 30 days. The inspector expires a missing artifact at 30 days or more.
+
+```mermaid
+flowchart TD
+  runSteps["runSteps"] --> openA["openStepArtifacts"]
+  inspect["inspect step / conversation / screenshots"] --> openA
+  inspect --> rules["parseAttempt / inspectorAgedOut / retentionState"]
+  openA --> stem["promptStem"]
+  openA --> shots["screenshotDir"]
+  runSteps --> prompt["savePrompt"]
+  runSteps --> conv["openConversation"]
+  runSteps --> writer["openScreenshots"]
+  writer --> sig["PNG_SIGNATURE"]
+  clean["factory clean"] --> age["ARTIFACT_AGE_MS"]
+  rules --> age
+```
+
+`runSteps` still writes through the leaf modules. The inspector reads the same stem and screenshot lookup. Clean and the inspector share the 30-day length; only the comparison differs.
 
 For a `cursor-agent` or `opencode` step, `runSteps` also opens `conversations/<stem>.ndjson` with the same stem (`build`, `build-2`). The directory is created on the first append, mode `0700`, and is not one of `createRunFolder`'s directories. Each line is one JSON object ending in a newline, mode `0600`. A non-empty prompt is a `prompt` line (`path`, redacted `text`, `at`). Each complete stdout or stderr chunk is a `stdout` or `stderr` line. `onClose` flushes a tail that has no newline and writes an `exit` line (`code`, `signal`, `timed_out`, `stopped`, `at`). `at` is `deps.toIso(deps.now())`. Redaction is the same two layers as `savePrompt`, applied to each whole line. A secret split by a newline is not one match. The fake worker does not get a file. The inspector reads the file and does not rewrite it.
 
