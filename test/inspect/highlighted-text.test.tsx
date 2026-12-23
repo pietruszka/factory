@@ -60,3 +60,30 @@ test('an unknown language stays plain text', () => {
   expect(view.container.textContent).toBe(source);
   expect(view.container.querySelector('span')).toBeNull();
 });
+
+const DIFF = [
+  '--- a/src/list.ts',
+  '+++ b/src/list.ts',
+  '@@ -12,7 +12,14 @@ export function useFilterParam()',
+  ' keep',
+  '-old',
+  '+new',
+  '+also',
+  ' tail',
+  '',
+].join('\n');
+
+test('diff added, removed and hunk lines keep distinct classes', () => {
+  const view = render(<HighlightedText lang="diff" source={DIFF} />);
+  expect(view.container.textContent).toBe(DIFF);
+  const removed = spanByText(view.container, '-old\n');
+  const added = spanByText(view.container, '+new\n+also\n');
+  const hunk = spanByText(view.container, '@@ -12,7 +12,14 @@ export function useFilterParam()');
+  const oldFile = spanByText(view.container, '--- a/src/list.ts');
+  const newFile = spanByText(view.container, '+++ b/src/list.ts');
+  expect(removed?.className).not.toBe(added?.className);
+  expect(removed?.className).not.toBe(hunk?.className);
+  expect(added?.className).not.toBe(hunk?.className);
+  expect(oldFile?.className).toBe(hunk?.className);
+  expect(newFile?.className).toBe(hunk?.className);
+});
