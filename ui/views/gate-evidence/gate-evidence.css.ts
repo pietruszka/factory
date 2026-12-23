@@ -29,23 +29,23 @@ export const note = style({
   fontSize: vars.fontSize.sm,
 });
 
-export const gateCol = style({ width: '8.721%' });
-export const commandCol = style({ width: '22.529%' });
-export const exitCol = style({ width: '5.087%' });
-export const checkCol = style({ width: '18.169%' });
-export const durationCol = style({ width: '7.267%' });
-export const evidenceCol = style({ width: '23.983%' });
-export const resultCol = style({ width: '14.244%' });
+export const gateCol = style({ width: '9%' });
+export const commandCol = style({ width: '23%' });
+export const exitCol = style({ width: '5%' });
+export const checkCol = style({ width: '18%' });
+export const durationCol = style({ width: '7%' });
+export const evidenceCol = style({ width: '24%' });
+export const resultCol = style({ width: '14%' });
 
-export const verifierCol = style({ width: '22.590%' });
-export const rowsCol = style({ width: '9.036%' });
-export const lookedCol = style({ width: '39.458%' });
-export const verifierResultCol = style({ width: '28.916%' });
+export const verifierCol = style({ width: '23%' });
+export const rowsCol = style({ width: '9%' });
+export const lookedCol = style({ width: '39%' });
+export const verifierResultCol = style({ width: '29%' });
 
-export const acCol = style({ width: '10.174%' });
-export const criterionCol = style({ width: '34.302%' });
-export const testCol = style({ width: '41.279%' });
-export const mapResultCol = style({ width: '14.245%' });
+export const acCol = style({ width: '10%' });
+export const criterionCol = style({ width: '35%' });
+export const testCol = style({ width: '41%' });
+export const mapResultCol = style({ width: '14%' });
 
 export const command = style({
   color: vars.color.text2,

@@ -107,15 +107,15 @@ export const logTable = style({
   fontSize: vars.fontSize.mono,
 });
 
-export const logColId = style({ width: '5.087%' });
-export const logColTime = style({ width: '6.977%' });
-export const logColStep = style({ width: '10.029%' });
-export const logColRole = style({ width: '6.977%' });
-export const logColType = style({ width: '9.012%' });
-export const logColStatus = style({ width: '8.430%' });
-export const logColTokens = style({ width: '10.901%' });
-export const logColCost = style({ width: '9.884%' });
-export const logColDetail = style({ width: '32.703%' });
+export const logColId = style({ width: '5%' });
+export const logColTime = style({ width: '7%' });
+export const logColStep = style({ width: '10%' });
+export const logColRole = style({ width: '7%' });
+export const logColType = style({ width: '9%' });
+export const logColStatus = style({ width: '8%' });
+export const logColTokens = style({ width: '11%' });
+export const logColCost = style({ width: '10%' });
+export const logColDetail = style({ width: '33%' });
 
 export const logId = style({
   color: vars.color.muted,
