@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 
 import { FactoryError } from '../platform/errors.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { assertApprovalCurrent } from './approval.js';
+import { openPlanApproval } from './approval.js';
 import { writeEvidenceDiff } from '../run-folder/evidence.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { writeReport } from '../run-folder/report.js';
@@ -65,9 +65,9 @@ export async function runStubPlan(options: StubPipelineOptions): Promise<RunStat
  */
 export async function runStubBuild(options: StubPipelineOptions): Promise<RunStatus> {
   const { runId, worktree, runtime, ...context } = options;
-  const run = readRun(context, runId);
-  assertApprovalCurrent({ env: context.env, reader: context.reader, repo: run.repo, ticket: run.ticket, runId });
-  const outcome = await runSteps({ run: runById(context, runId), runtime, phase: 'building', cwd: worktree, steps: [STUB_BUILD_STEP] });
+  const run = runById(context, runId);
+  openPlanApproval(run).assertCurrent();
+  const outcome = await runSteps({ run, runtime, phase: 'building', cwd: worktree, steps: [STUB_BUILD_STEP] });
   if (outcome.status !== 'building') {
     return outcome.status;
   }

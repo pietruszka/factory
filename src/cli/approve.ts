@@ -9,7 +9,7 @@ import { validatePlan } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { approvalHash } from '../run-folder/progress.js';
-import { approvalIsCurrent, recordApproval } from '../run-state/approval.js';
+import { openPlanApproval } from '../run-state/approval.js';
 import { withRun, type Run } from '../session/session.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
@@ -140,7 +140,7 @@ export function runApprove({ ticket, cwd, packageVersion, client = 'cli', deps }
     });
   }
   return withTicketRun({ command: 'approve', ticket, cwd, packageVersion, deps }, (opened) => {
-    const { env, repo, runId, markdown, pack } = opened;
+    const { repo, runId, markdown, pack } = opened;
     const verdict = validatePlan({ markdown, criteria: pack.criteria, protectedGlobs: pack.protectedGlobs });
     if (!verdict.ok) {
       throw refused({
@@ -160,10 +160,9 @@ export function runApprove({ ticket, cwd, packageVersion, client = 'cli', deps }
         nextCommand: `factory revise ${ticket}`,
       });
     }
-    const already = approvalIsCurrent({ env, reader: opened.reader, repo, ticket, runId });
-    const planHash = already
-      ? approvalHash(markdown)
-      : recordApproval({ env, deps: opened.deps, log: opened.log, repo, ticket, runId, markdown, approver: APPROVER, client }).planHash;
+    const approval = openPlanApproval(opened.run);
+    const already = approval.isCurrent();
+    const planHash = already ? approvalHash(markdown) : approval.record({ approver: APPROVER, client }).planHash;
     return {
       message: prependUpgradeWarnings(
         opened.log.upgradeWarnings,

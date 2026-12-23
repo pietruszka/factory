@@ -23,7 +23,7 @@ import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
 import { assertTicketUnchanged, changedTicketFields, intakeTicket, readTicketSnapshot } from '../run-folder/intake.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { assertApprovalCurrent } from '../run-state/approval.js';
+import { openPlanApproval } from '../run-state/approval.js';
 import { runPlan } from '../run-state/plan.js';
 import { refusalSuffix } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
@@ -273,10 +273,10 @@ async function assertTicketCurrent(options: EnterTicketOptions, log: EventLog, r
 
 /** The approval, ticket and preflight gates of an `awaiting_approval` run, then one builder step. */
 async function buildApproved(options: EnterTicketOptions, run: Run) {
-  const { env, deps, checkout, repo, ticket } = options;
+  const { env, deps, checkout } = options;
   const { runId, context } = run;
-  const { log, reader } = context;
-  assertApprovalCurrent({ env, reader, repo, ticket, runId });
+  const { log } = context;
+  openPlanApproval(run).assertCurrent();
   await assertTicketCurrent(options, log, runId);
   // The run is not in `preflight`, so a failure is recorded and thrown but the status stays `awaiting_approval`.
   await preflight({

@@ -8,7 +8,7 @@ import type { Spawner } from '../ports/spawner.js';
 import { writeProgress } from '../run-folder/progress.js';
 import type { OpenedPullRequest } from '../run/opening-pr.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
-import { assertApprovalCurrent } from '../run-state/approval.js';
+import { openPlanApproval } from '../run-state/approval.js';
 import { isStepDone, refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, phaseToResume } from '../run-state/transition.js';
 import { advanceRunTo, type Run } from '../session/run.js';
@@ -251,7 +251,7 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
       nextCommand: `factory abandon ${ticket}`,
     });
   }
-  assertApprovalCurrent({ env: context.env, reader: context.reader, repo, ticket, runId });
+  openPlanApproval(run).assertCurrent();
   if (previousStatus === 'timeout' && input.minutesIncrement === undefined) {
     throw refused({
       code: 'minutes_required',

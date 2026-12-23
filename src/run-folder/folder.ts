@@ -21,6 +21,9 @@ export interface ContextPackInput {
   forbiddenGlobs: readonly string[];
 }
 
+/** Relative name of the approval file in a run folder. */
+export const PLAN_APPROVED_FILE = 'plan.approved';
+
 export interface RunFolder {
   /** `<runsRoot>/<repo>/<ticket>`. Pure. Does not check that the folder exists. */
   readonly path: string;
@@ -34,6 +37,11 @@ export interface RunFolder {
   readonly plan: {
     readonly path: string;
     /** UTF-8 text, or `undefined` when the read throws. Same as the local `readText` helpers. */
+    read(): string | undefined;
+  };
+  readonly planApproved: {
+    readonly path: string;
+    /** UTF-8 text, or `undefined` when the read throws. Same as `plan.read()`. */
     read(): string | undefined;
   };
   readonly pack: {
@@ -118,6 +126,7 @@ export function openRunFolder(env: NodeJS.ProcessEnv, ids: { repo: string; ticke
   const { repo, ticket } = ids;
   const path = runFolderPath(env, repo, ticket);
   const planPath = join(path, 'plan.md');
+  const planApprovedPath = join(path, PLAN_APPROVED_FILE);
   const packPath = join(path, 'context', 'pack.json');
   const diffPath = join(path, 'evidence', 'diff.patch');
   const frozenPath = join(path, 'frozen-tests.json');
@@ -133,6 +142,12 @@ export function openRunFolder(env: NodeJS.ProcessEnv, ids: { repo: string; ticke
       path: planPath,
       read() {
         return readText(planPath);
+      },
+    },
+    planApproved: {
+      path: planApprovedPath,
+      read() {
+        return readText(planApprovedPath);
       },
     },
     pack: {
