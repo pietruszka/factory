@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, expect, test } from 'vitest';
+
+import { HighlightedText } from '../../ui/components/highlighted-text';
+import { registerGrammar, type GrammarToken } from '../../ui/lib/highlight';
+
+afterEach(() => {
+  cleanup();
+});
+
+function spanByText(container: HTMLElement, value: string): HTMLSpanElement | undefined {
+  return Array.from(container.querySelectorAll('span')).find((node) => node.textContent === value);
+}
+
+test('JSON keys, strings and atoms keep distinct classes', () => {
+  const source = JSON.stringify({ path: 'src/list.ts', ok: true, n: 2, z: null }, null, 2);
+  const view = render(<HighlightedText lang="json" source={source} />);
+  expect(view.container.textContent).toBe(source);
+  const key = spanByText(view.container, '"path"');
+  const str = spanByText(view.container, '"src/list.ts"');
+  const yes = spanByText(view.container, 'true');
+  const num = spanByText(view.container, '2');
+  const nil = spanByText(view.container, 'null');
+  expect(key?.className).not.toBe(str?.className);
+  expect(yes?.className).toBe(num?.className);
+  expect(yes?.className).toBe(nil?.className);
+  expect(yes?.className).not.toBe(key?.className);
+});
+
+test('YAML keys, scalars, comments and fences keep their token classes', () => {
+  const source = '---\nallowed_paths:\n  - src/list.ts\nnote: "quoted"\nok: true\n# note\n---';
+  const view = render(<HighlightedText lang="yaml" source={source} />);
+  expect(view.container.textContent).toBe(source);
+  const key = spanByText(view.container, 'allowed_paths');
+  const quoted = spanByText(view.container, '"quoted"');
+  const plain = spanByText(view.container, 'src/list.ts');
+  const yes = spanByText(view.container, 'true');
+  const comment = spanByText(view.container, '# note');
+  const fence = spanByText(view.container, '---');
+  expect(key?.className).not.toBe(quoted?.className);
+  expect(plain?.className).toBe(quoted?.className);
+  expect(yes?.className).not.toBe(key?.className);
+  expect(comment?.className).not.toBe(quoted?.className);
+  expect(fence?.className).not.toBe(key?.className);
+});
+
+test('a custom grammar wraps its keyword and keeps the source text', () => {
+  const keyword: GrammarToken = { pattern: /\bTODO\b/ };
+  registerGrammar('flag', { keyword });
+  const source = 'TODO later';
+  const view = render(<HighlightedText lang="flag" source={source} />);
+  expect(view.container.textContent).toBe(source);
+  expect(spanByText(view.container, 'TODO')?.textContent).toBe('TODO');
+});
+
+test('an unknown language stays plain text', () => {
+  const source = '<b>raw</b>';
+  const view = render(<HighlightedText lang="plain" source={source} />);
+  expect(view.container.textContent).toBe(source);
+  expect(view.container.querySelector('span')).toBeNull();
+});

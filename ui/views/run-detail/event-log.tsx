@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
 import { FilterChip } from '../../components/filter-chip';
+import { HighlightedText } from '../../components/highlighted-text';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { TextButton } from '../../components/text-button';
@@ -9,7 +10,7 @@ import { compactTokens, DASH } from '../../format';
 import {
   logApproval, logCheck, logColCost, logColDetail, logColId, logColRole, logColStatus, logColStep,
   logColTime, logColTokens, logColType, logDetail, logDetailBody, logEmpty, logExpand, logExpandOpen,
-  logFilters, logFollow, logId, logJson, logJsonAtom, logJsonKey, logJsonString, logLabel, logMalformed,
+  logFilters, logFollow, logId, logJson, logLabel, logMalformed,
   logNoRule, logOpen, logPanel, logPayload, logRawHead, logRawNote, logSelect, logTable, logTimes, logTimesTitle, stepsCard, stepsNote,
 } from './run-detail.css';
 
@@ -263,33 +264,6 @@ function rawBytes(raw: string): number {
   return new TextEncoder().encode(raw).length;
 }
 
-function paintJson(source: string): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  const token = /("(?:\\.|[^"\\])*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
-  let last = 0;
-  let match = token.exec(source);
-  let key = 0;
-  while (match !== null) {
-    if (match.index > last) nodes.push(source.slice(last, match.index));
-    const text = match[0];
-    if (match[2] !== undefined) {
-      nodes.push(<span key={key} className={logJsonKey}>{match[1]}</span>);
-      nodes.push(match[2]);
-      key += 1;
-    } else if (text.startsWith('"')) {
-      nodes.push(<span key={key} className={logJsonString}>{text}</span>);
-      key += 1;
-    } else {
-      nodes.push(<span key={key} className={logJsonAtom}>{text}</span>);
-      key += 1;
-    }
-    last = match.index + text.length;
-    match = token.exec(source);
-  }
-  if (last < source.length) nodes.push(source.slice(last));
-  return nodes;
-}
-
 export function EventLog({
   events,
   gaps,
@@ -489,7 +463,7 @@ function EventRow({
                     <span data-testid={`${prefix}.ended`}>{stamp(event.ended_at)}</span>
                   </span>
                 </p>
-                <pre className={logJson} data-testid={`${prefix}.payload`}>{paintJson(JSON.stringify(event.payload, null, 2))}</pre>
+                <pre className={logJson} data-testid={`${prefix}.payload`}><HighlightedText lang="json" source={JSON.stringify(event.payload, null, 2)} /></pre>
               </div>
             )}
           </td>

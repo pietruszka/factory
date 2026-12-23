@@ -204,10 +204,6 @@ export const logJson = style({
   whiteSpace: 'pre-wrap',
 });
 
-export const logJsonKey = style({ color: vars.color.violetText });
-export const logJsonString = style({ color: vars.color.synString });
-export const logJsonAtom = style({ color: vars.color.accentText });
-
 export const logRawHead = style({
   display: 'flex',
   flexWrap: 'wrap',

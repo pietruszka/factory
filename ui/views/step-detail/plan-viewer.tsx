@@ -3,6 +3,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 import { emptyMark, emptyPanel, emptyTitle, emptyWhy } from '../../components/empty-state.css';
+import { HighlightedText } from '../../components/highlighted-text';
 import { TextButton } from '../../components/text-button';
 import type { StepResponse } from '../../hooks/use-run-step';
 import {
@@ -27,11 +28,8 @@ import {
   planToggleButton,
   planYaml,
   planYamlCode,
-  planYamlFence,
-  planYamlKey,
   planYamlLabel,
   planYamlLang,
-  planYamlString,
 } from './step-detail.css';
 
 type StepFiles = NonNullable<StepResponse['step']>;
@@ -112,43 +110,6 @@ function EmptyPlan({ state, promptPath }: { state: keyof typeof REASON; promptPa
   );
 }
 
-function yamlLine(line: string): ReactNode {
-  if (line.trim() === '---') return <span className={planYamlFence}>{line}</span>;
-  const keyed = /^( *)(?:(-) +)?([A-Za-z_][\w]*)(:)(.*)$/.exec(line);
-  if (keyed !== null) {
-    const indent = keyed[1] ?? '';
-    const dash = keyed[2];
-    const key = keyed[3] ?? '';
-    const rest = keyed[5] ?? '';
-    const trimmed = rest.trim();
-    const string = trimmed !== '' && trimmed !== '[]' && !/^-?\d+$/.test(trimmed);
-    return (
-      <>
-        {indent}
-        {dash === undefined ? null : `${dash} `}
-        <span className={planYamlKey}>{key}</span>
-        {':'}
-        {string ? <span className={planYamlString}>{rest}</span> : rest}
-      </>
-    );
-  }
-  const item = /^( *)(- +)(.*)$/.exec(line);
-  if (item !== null && item[3] !== '') {
-    return <>{item[1]}{item[2]}<span className={planYamlString}>{item[3]}</span></>;
-  }
-  return line;
-}
-
-function YamlText({ source }: { source: string }) {
-  const lines = source.split('\n');
-  return lines.map((line, index) => (
-    <span key={index}>
-      {yamlLine(line)}
-      {index < lines.length - 1 ? '\n' : null}
-    </span>
-  ));
-}
-
 function Rendered({ plan }: { plan: PlanMd }) {
   return (
     <>
@@ -157,7 +118,7 @@ function Rendered({ plan }: { plan: PlanMd }) {
           <p className={planYamlLabel}>Front matter · plan contract</p>
           <div className={planYaml}>
             <span className={planYamlLang}>yaml</span>
-            <pre className={planYamlCode} data-testid="step-detail.plan-viewer.front-matter"><YamlText source={`---\n${plan.front_matter}\n---`} /></pre>
+            <pre className={planYamlCode} data-testid="step-detail.plan-viewer.front-matter"><HighlightedText lang="yaml" source={`---\n${plan.front_matter}\n---`} /></pre>
           </div>
         </>
       )}

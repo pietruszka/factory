@@ -1614,12 +1614,6 @@ export const planYamlCode = style({
   lineHeight: '20px',
 });
 
-export const planYamlKey = style({ color: vars.color.violetText });
-
-export const planYamlString = style({ color: vars.color.synString });
-
-export const planYamlFence = style({ color: vars.color.muted });
-
 export const planYamlLabel = style({
   margin: '12px 16px 0',
   color: vars.color.text,
