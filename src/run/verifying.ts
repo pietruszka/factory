@@ -1,18 +1,14 @@
-import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
-import { EVENT_PAYLOAD_SCHEMAS } from '../event-log/payloads.js';
 import type { CheckRowInput } from '../event-log/schema.js';
 import { judgeGate, runGate, type GateName, type GateRunner } from '../gates/gate.js';
 import type { Deps } from '../platform/deps.js';
-import { FactoryError, internal, refused } from '../platform/errors.js';
-import { testFile, type AcCheck } from '../plan/contract.js';
-import { openRunFolder } from '../run-folder/folder.js';
+import { FactoryError, internal } from '../platform/errors.js';
+import type { AcCheck } from '../plan/contract.js';
 import type { RunStateContext } from '../run-state/context.js';
 import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
@@ -23,6 +19,7 @@ import { openWorktreeAt } from '../worktree/handle.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
+import { openFrozenTests, type HashedFile } from './frozen-tests-handle.js';
 
 /** What one pass of the gates and both verifiers needs. */
 interface VerifyBase {
@@ -74,11 +71,6 @@ interface RoundFailure {
   prompt: string;
 }
 
-interface HashedFile {
-  path: string;
-  sha256: string;
-}
-
 interface VerifierRow {
   item: string;
   ok: boolean;
@@ -108,7 +100,7 @@ interface VerifyShared {
   context: RunStateContext;
   gates: ConfiguredGate[];
   cwd: string;
-  frozenFiles: HashedFile[];
+  frozenFiles: readonly HashedFile[];
   baseCommit: string;
 }
 
@@ -140,50 +132,6 @@ function gatePrompt(item: string, note: string, output: string): string {
   return [`Gate ${item} failed.`, `Reason: ${note}.`, 'Output:', shown, FIX_LINE].join('\n');
 }
 
-function invalidRecord(ticket: string): never {
-  throw refused({
-    code: 'frozen_record_invalid',
-    message: `The frozen-tests record for ${ticket} cannot be read.`,
-    where: 'frozen-tests.json',
-    next: 'The record is not valid. Inspect the run folder.',
-    nextCommand: `factory status ${ticket}`,
-  });
-}
-
-/** The files `write_tests` froze. No record means a plan with no test check. */
-function readFrozenFiles(options: VerifyBase): HashedFile[] {
-  const opened = openRunFolder(options.env, { repo: options.repo, ticket: options.ticket });
-  opened.require();
-  const path = opened.frozenTests.path;
-  if (!existsSync(path)) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
-    return invalidRecord(options.ticket);
-  }
-  const result = EVENT_PAYLOAD_SCHEMAS.frozen_tests.safeParse(parsed);
-  if (!result.success) return invalidRecord(options.ticket);
-  return result.data.files;
-}
-
-/** The test files the plan names that are regular files in the worktree now, with their current hash. */
-function presentFiles(worktree: string, checks: readonly AcCheck[]): HashedFile[] {
-  const files: HashedFile[] = [];
-  for (const check of checks) {
-    const path = testFile(check);
-    if (path === undefined) continue;
-    try {
-      const full = join(worktree, path);
-      if (!lstatSync(full).isFile()) continue;
-      files.push({ path, sha256: createHash('sha256').update(readFileSync(full)).digest('hex') });
-    } catch {
-      continue;
-    }
-  }
-  return files;
-}
-
 function section(verified: Verified): string {
   const lines = verified.rows.length === 0 ? ['inspected_nothing'] : verified.rows.filter((row) => !row.ok).map((row) => `${row.item}: ${row.note ?? 'failed'}`);
   return [`Verifier ${verified.verifier} failed.`, ...lines].join('\n');
@@ -207,7 +155,7 @@ function sharedOf(run: Run, options: VerifyBase): VerifyShared {
     context: run.context,
     gates: configuredGates(options.config),
     cwd: join(options.worktree, options.config.gates_cwd),
-    frozenFiles: readFrozenFiles(options),
+    frozenFiles: openFrozenTests(run).hashes(),
     baseCommit: run.baseCommit(),
   };
 }
@@ -293,7 +241,7 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
       acCheck({
         checks: options.checks,
         frozenFiles,
-        presentFiles: presentFiles(worktree, options.checks),
+        presentFiles: openFrozenTests(shared.run).presentHashes(worktree, options.checks),
         testRows: latestTestRows(reader, runId),
       }),
       acStarted,

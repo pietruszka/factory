@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
@@ -6,7 +6,6 @@ import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import type { Config } from '../config/schema.js';
 import { openBudget, spentUsdOf, type Budget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
-import { EVENT_PAYLOAD_SCHEMAS } from '../event-log/payloads.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, refused } from '../platform/errors.js';
@@ -26,6 +25,7 @@ import { assertCanStart } from '../worktree/start.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
 import { saveEvidence } from './evidence.js';
+import { openFrozenTests } from './frozen-tests-handle.js';
 import { runFrozenTests } from './frozen-tests.js';
 import { runGating } from './gating.js';
 import type { OpenedPullRequest } from './opening-pr.js';
@@ -118,31 +118,6 @@ function alreadyInstalled(reader: EventLogReadOnly, runId: string, path: string)
       path,
     ).length > 0
   );
-}
-
-function frozenRecordInvalid(ticket: string): never {
-  throw refused({
-    code: 'frozen_record_invalid',
-    message: `The frozen-tests record for ${ticket} cannot be read.`,
-    where: 'frozen-tests.json',
-    next: 'The record is not valid. Inspect the run folder.',
-    nextCommand: `factory status ${ticket}`,
-  });
-}
-
-/** Paths already frozen. No file means the plan had no test check. A bad file is `frozen_record_invalid`. */
-function readFrozenPaths(env: NodeJS.ProcessEnv, repo: string, ticket: string): readonly string[] {
-  const path = openRunFolder(env, { repo, ticket }).frozenTests.path;
-  if (!existsSync(path)) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
-    return frozenRecordInvalid(ticket);
-  }
-  const result = EVENT_PAYLOAD_SCHEMAS.frozen_tests.safeParse(parsed);
-  if (!result.success) return frozenRecordInvalid(ticket);
-  return result.data.files.map((file) => file.path);
 }
 
 function phaseIndex(phase: RunStatus): number {
@@ -357,7 +332,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     writeScope: loaded.bindings.writeScope,
     budget: loaded.budget,
   });
-  const scope = scopeWith(loaded, frozen.paths);
+  const scope = scopeWith(loaded, openFrozenTests(run).paths());
   const session = loaded.bindings.runtime.capabilities().resume ? latestBuilderSession(reader, run.runId) : undefined;
   const step: StepSpec = {
     stepId: 'build',
@@ -400,7 +375,7 @@ export async function continueRun(run: Run, input: ContinueRunInput): Promise<Op
     return runBuild(run, input);
   }
   const loaded = loadApproved(run, input);
-  const scope = scopeWith(loaded, readFrozenPaths(run.context.env, run.repo, run.ticket));
+  const scope = scopeWith(loaded, openFrozenTests(run).paths());
   advanceTo(run, phase);
   if (phase === 'gating' || phase === 'verifying' || phase === 'reviewing' || phase === 'opening_pr') {
     return runTail(run, input, loaded, scope, phase);
