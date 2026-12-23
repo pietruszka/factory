@@ -38,7 +38,7 @@ Each pass, in this order. Read a tool's schema before calling it.
 
 1. **Browser** (`chrome-devtools`). `list_pages`, then open the screen. `resize_page` to the frame's CSS size. Chrome may clamp that size; trust the size you get. `take_snapshot` and update **Implemented** from it. Open the states the frame cares about (empty, error, the other tab). `take_screenshot` as PNG with `filePath` inside this workspace.
 2. **Figcraft** (`figcraft-app`). Frame names and sizes are in `design/inspector/README.md`. Open `design/inspector/inspector.figcraft` only when it is not already open. Leave a dirty document unsaved and unreloaded. `inspect_document` with `outline: true` to find the frame, then `screenshot` that frame. `compare_design` with `image` set to the PNG and `id` set to the frame. When it returns `viewport`, resize, capture again, and compare again before treating the diff as real. An empty layer list is not a pixel match. Fix position and colour. Leave font raster and antialiasing. An edge-case sketch under `design/inspector/edge-cases/` is a PNG, not a frame: compare by eye.
-3. **Build** the next **Possible** gap. One gap. The inspector stays read-only.
+3. **Build** the next **Possible** gap. One gap. The inspector stays read-only. Mockup-derived CSS lengths are whole pixels or whole percents. Round to the nearest integer. If a table's column percents no longer sum to 100, give the leftover 1 to the column with the largest remainder.
 
 If `compare_design` cannot read the PNG, write it somewhere both tools can read. Delete it when you stop. Do not commit it.
 
