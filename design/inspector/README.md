@@ -204,7 +204,7 @@ The stories FAC-185 to FAC-189 build on these frames. FAC-205 builds on frames 1
 
 ## Editing
 
-The mockups are edited in `inspector.figcraft` with FigCraft (the app or its MCP server). PNGs are exported from that file. `00-overview.png` is composed from the eight frame PNGs.
+The mockups are edited in `inspector.figcraft` with FigCraft (the app or its MCP server). PNGs are exported from that file. `00-overview.png` is composed from the eight frame PNGs. After a coordinate, type, or badge edit, follow [figcraft-mockup-overlap-check](../../.agents/skills/figcraft-mockup-overlap-check/SKILL.md) before re-exporting.
 
 `.figcraft` and `.fig` files are zip archives. To keep git from diffing them as text, add these lines to `.gitattributes`:
 
