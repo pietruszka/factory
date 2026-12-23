@@ -15,6 +15,7 @@ import { PHASES } from '../run-state/transition.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
 import { countFixLoops } from './fix-loops.js';
 import { laneOf, type Lane } from './lanes.js';
+import { textCell } from './sql-cells.js';
 
 const DASH = '\u2013';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -72,11 +73,6 @@ interface Mark {
   state: LaneState;
 }
 
-function asText(value: SQLOutputValue | undefined): string | null {
-  const parsed = z.string().min(1).safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
 function asNumber(value: SQLOutputValue | undefined): number | null {
   const parsed = z.number().finite().safeParse(value);
   if (parsed.success) return parsed.data;
@@ -85,7 +81,7 @@ function asNumber(value: SQLOutputValue | undefined): number | null {
 }
 
 function asStatus(value: SQLOutputValue | undefined): RunStatus | null {
-  const parsed = z.enum(RUN_STATUSES).safeParse(asText(value));
+  const parsed = z.enum(RUN_STATUSES).safeParse(textCell(value));
   return parsed.success ? parsed.data : null;
 }
 
@@ -141,7 +137,7 @@ function tokenText(row: SqlRow | undefined): string {
 function groupByRun(rows: readonly SqlRow[]): Map<string, SqlRow[]> {
   const groups = new Map<string, SqlRow[]>();
   for (const row of rows) {
-    const key = asText(row.run_id);
+    const key = textCell(row.run_id);
     if (key === null) continue;
     const list = groups.get(key);
     if (list === undefined) groups.set(key, [row]);
@@ -153,7 +149,7 @@ function groupByRun(rows: readonly SqlRow[]): Map<string, SqlRow[]> {
 function indexByRun(rows: readonly SqlRow[]): Map<string, SqlRow> {
   const index = new Map<string, SqlRow>();
   for (const row of rows) {
-    const key = asText(row.run_id);
+    const key = textCell(row.run_id);
     if (key !== null) index.set(key, row);
   }
   return index;
@@ -163,9 +159,9 @@ function indexByRun(rows: readonly SqlRow[]): Map<string, SqlRow> {
 function currentStep(stepRows: readonly SqlRow[]): { step: string; attempt: number } | null {
   const latest = new Map<string, { attempt: number; status: string }>();
   for (const row of stepRows) {
-    const step = asText(row.step);
+    const step = textCell(row.step);
     const attempt = asNumber(row.attempt);
-    const status = asText(row.status);
+    const status = textCell(row.status);
     if (step === null || attempt === null || status === null) continue;
     const seen = latest.get(step);
     if (seen === undefined || attempt > seen.attempt) latest.set(step, { attempt, status });
@@ -197,7 +193,7 @@ function spentOf(row: SqlRow | undefined): number | null {
 function latestOf(rows: readonly SqlRow[], type: string): SqlRow | undefined {
   let latest: SqlRow | undefined;
   for (const row of rows) {
-    if (asText(row.type) === type) latest = row;
+    if (textCell(row.type) === type) latest = row;
   }
   return latest;
 }
@@ -254,20 +250,20 @@ function lanesOf(events: readonly SqlRow[], steps: readonly SqlRow[]): Record<La
     if (seen === undefined || later(mark, seen)) marks.set(lane, mark);
   };
   for (const row of events) {
-    const type = asText(row.type);
+    const type = textCell(row.type);
     if (type === null || !LANE_EVENTS.has(type)) continue;
-    consider(laneOf({ type, role: asText(row.role), kind: loopKind(type, row.payload_json) }), {
-      at: asText(row.started_at) ?? '',
+    consider(laneOf({ type, role: textCell(row.role), kind: loopKind(type, row.payload_json) }), {
+      at: textCell(row.started_at) ?? '',
       step: false,
       seq: asNumber(row.id) ?? 0,
-      state: asText(row.status) === 'failed' ? 'failed' : 'done',
+      state: textCell(row.status) === 'failed' ? 'failed' : 'done',
     });
   }
   for (const row of steps) {
-    const status = asText(row.status);
+    const status = textCell(row.status);
     if (status !== 'pending' && status !== 'running' && status !== 'done' && status !== 'failed') continue;
-    consider(laneOf({ role: asText(row.role) }), {
-      at: asText(row.started_at) ?? '',
+    consider(laneOf({ role: textCell(row.role) }), {
+      at: textCell(row.started_at) ?? '',
       step: true,
       seq: asNumber(row.rowid) ?? 0,
       state: status,
@@ -341,26 +337,26 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
   const weekTotals: RunCostTotals[] = [];
   let weekCount = 0;
   for (const row of runs) {
-    const runId = asText(row.run_id) ?? '';
-    const ticket = asText(row.ticket);
-    const repo = asText(row.repo);
-    const flow = asText(row.flow);
+    const runId = textCell(row.run_id) ?? '';
+    const ticket = textCell(row.ticket);
+    const repo = textCell(row.repo);
+    const flow = textCell(row.flow);
     const status = asStatus(row.status);
-    const lastEventAt = asText(row.last_event_at);
+    const lastEventAt = textCell(row.last_event_at);
     const eventRows = events.get(runId) ?? [];
     const stepRows = steps.get(runId) ?? [];
     const current = currentStep(stepRows);
     let stop: SqlRow | undefined;
     if (status !== null) {
       for (const event of eventRows) {
-        if (asText(event.type) === 'run_stop' && asText(event.status) === status) stop = event;
+        if (textCell(event.type) === 'run_stop' && textCell(event.status) === status) stop = event;
       }
     }
     const snapshot = repo !== null && ticket !== null ? readTicketSnapshot({ env, repo, ticket }) : undefined;
     listed.push({
-      run_id: asText(row.run_id),
+      run_id: textCell(row.run_id),
       repo,
-      tier: asText(row.tier),
+      tier: textCell(row.tier),
       ticket,
       flow,
       status,
@@ -368,23 +364,23 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
       cost: costText(costs.get(runId)),
       duration: durationOf(
         status,
-        asText(row.started_at),
-        asText(row.ended_at),
+        textCell(row.started_at),
+        textCell(row.ended_at),
         nowIso,
-        eventRows.filter((event) => asText(event.type) === 'run_status'),
+        eventRows.filter((event) => textCell(event.type) === 'run_status'),
       ),
       tokens: tokenText(tokens.get(runId)),
       step: current?.step ?? null,
       attempt: current?.attempt ?? null,
       next: nextOf(stop),
       last_event_at: lastEventAt,
-      started_at: asText(row.started_at),
+      started_at: textCell(row.started_at),
       stale: await staleOf(processTable, status, processes.get(runId) ?? []),
       reason: reasonOf(eventRows),
       cap_usd_effective: asNumber(row.cap_usd_effective),
       spent_usd: spentOf(stop),
       pr: prOf(eventRows),
-      fix_loops: { count: countFixLoops(eventRows.filter((event) => asText(event.type) === 'loop')), cap: fixLoopCap(env, flow) },
+      fix_loops: { count: countFixLoops(eventRows.filter((event) => textCell(event.type) === 'loop')), cap: fixLoopCap(env, flow) },
       lanes: lanesOf(eventRows, stepRows),
     });
     if (status !== null && isPhase(status)) phase.push({ status, ticket, runId });

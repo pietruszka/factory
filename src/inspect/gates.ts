@@ -10,6 +10,7 @@ import { FactoryError } from '../platform/errors.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { planOf } from './step.js';
+import { textCell, wholeNumber } from './sql-cells.js';
 
 interface CheckJson {
   item: string;
@@ -58,13 +59,6 @@ const EMPTY: GatePage = { schema_version: 1, gates: [], verifiers: [], frozen_pa
 
 const REACHED = new Set(['verifying', 'reviewing', 'opening_pr', 'passed']);
 
-function wholeNumber(value: SQLOutputValue | undefined): number | null {
-  const parsed = z.number().safeParse(value);
-  if (parsed.success) return parsed.data;
-  const big = z.bigint().safeParse(value);
-  return big.success ? Number(big.data) : null;
-}
-
 function storedOk(value: SQLOutputValue | undefined): boolean {
   const parsed = z.number().safeParse(value);
   if (parsed.success) return parsed.data === 1;
@@ -97,11 +91,6 @@ function checksByEvent(reader: EventLogReadOnly, runId: string): Map<number, Che
     else list.push(check);
   }
   return grouped;
-}
-
-function textCell(value: SQLOutputValue | undefined): string | null {
-  const parsed = z.string().min(1).safeParse(value);
-  return parsed.success ? parsed.data : null;
 }
 
 function folderOf(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | null): string | undefined {

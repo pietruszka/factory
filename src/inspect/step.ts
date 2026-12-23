@@ -15,9 +15,9 @@ import { isSlug } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { approvalCurrencyOf, readApprovalFacts, type ApprovalFacts } from '../run-state/approval.js';
+import { textCell } from './sql-cells.js';
 
 const ATTEMPT = /^[1-9]\d*$/;
-const slugText = z.string().min(1);
 /** Inclusive: the ticket says 30 days or more. `factory clean` deletes only after a strict 30 days. */
 const PROMPT_EXPIRE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -148,16 +148,6 @@ const REVIEW = /^review-[1-9]\d*$/;
 interface StepPage {
   schema_version: 1;
   step: StepFiles | null;
-}
-
-function textCell(value: SQLOutputValue | undefined): string | null {
-  const parsed = slugText.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-function endedAtOf(value: SQLOutputValue | undefined): string | null {
-  const parsed = z.string().min(1).safeParse(value);
-  return parsed.success ? parsed.data : null;
 }
 
 function cleanedPaths(reader: EventLogReadOnly, runId: string): string[] {
@@ -759,7 +749,7 @@ export function readStep(options: {
   if (row === undefined) return { schema_version: 1, step: null };
   const repo = textCell(row.repo);
   const ticket = textCell(row.ticket);
-  const endedAt = endedAtOf(row.ended_at);
+  const endedAt = textCell(row.ended_at);
   const folder = folderOf(env, repo, ticket);
   const gaps: string[] = [];
   let prompt: string | null = null;

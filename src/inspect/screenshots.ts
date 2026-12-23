@@ -1,6 +1,5 @@
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
 
@@ -10,6 +9,7 @@ import { isWithinOrSamePath } from '../platform/path-helpers.js';
 import { isSlug, runFolderPath } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
 import { screenshotDir } from '../run-folder/screenshots.js';
+import { textCell } from './sql-cells.js';
 
 const ATTEMPT = /^[1-9]\d*$/;
 const SHOT_FILE = /^\d{2,}\.png$/;
@@ -61,11 +61,6 @@ interface Kept {
   at: string;
   fromIndex: boolean;
   order: number;
-}
-
-function cell(value: SQLOutputValue | undefined): string | null {
-  const parsed = z.string().min(1).safeParse(value);
-  return parsed.success ? parsed.data : null;
 }
 
 function completeLines(text: string): string[] {
@@ -154,7 +149,7 @@ function retentionOf(reader: EventLogReadOnly, runId: string, prefixes: readonly
     const matched = paths.filter((path) => prefixes.some((prefix) => covers(path, prefix)));
     if (matched.length === 0) continue;
     hit = true;
-    const started = cell(row.started_at);
+    const started = textCell(row.started_at);
     if (started !== null) at = started;
     files += matched.filter((path) => path.endsWith('.png')).length;
   }
@@ -238,8 +233,8 @@ function pageFor(options: ReadScreenshotsOptions): Loaded {
   const run = reader.query('SELECT repo, ticket, ended_at FROM runs WHERE run_id = ?', runId)[0];
   if (run === undefined) return { page: { schema_version: 1, screenshots: null }, dirReal: undefined };
   const stem = promptStem(step, attemptNumber);
-  const repo = cell(run.repo);
-  const ticket = cell(run.ticket);
+  const repo = textCell(run.repo);
+  const ticket = textCell(run.ticket);
   const location = repo !== null && ticket !== null ? screenshotDir(env, { repo, ticket, runId, stem }) : undefined;
   const relative = location?.relative ?? `evidence/screenshots/${stem}`;
   let dirReal: string | undefined;
@@ -262,7 +257,7 @@ function pageFor(options: ReadScreenshotsOptions): Loaded {
   const running = stepRow !== undefined && String(stepRow.status) === 'running';
   const prefixes = [`evidence/screenshots/${stem}`, `runs/${runId}/evidence/screenshots/${stem}`];
   const cleaned = shots.length === 0 ? retentionOf(reader, runId, prefixes) : { at: null, files: 0, hit: false };
-  const endedAt = cell(run.ended_at);
+  const endedAt = textCell(run.ended_at);
   const age = endedAt === null ? Number.NaN : nowMs - Date.parse(endedAt);
   const expired = shots.length === 0 && (cleaned.hit || (Number.isFinite(age) && age >= PROMPT_EXPIRE_MS));
   let state: ScreenshotsBody['state'];
