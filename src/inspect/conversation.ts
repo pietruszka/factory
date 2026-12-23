@@ -1,6 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
 
@@ -11,6 +10,7 @@ import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { isSlug } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
+import { textCell } from './sql-cells.js';
 
 const ATTEMPT = /^[1-9]\d*$/;
 /** Inclusive, matching `promptGap` in `src/inspect/step.ts`. `factory clean` deletes only after a strict 30 days. */
@@ -66,11 +66,6 @@ interface Loaded {
   partial: boolean;
   running: boolean;
   ended: boolean;
-}
-
-function cell(value: SQLOutputValue | undefined): string | null {
-  const parsed = z.string().min(1).safeParse(value);
-  return parsed.success ? parsed.data : null;
 }
 
 function cleanedPaths(reader: EventLogReadOnly, runId: string): string[] {
@@ -155,7 +150,7 @@ function load(options: ReadConversationOptions): Loaded {
   }
   const stem = promptStem(step, attemptNumber);
   const promptPath = `prompts/${stem}.md`;
-  const folder = folderOf(env, cell(run.repo), cell(run.ticket));
+  const folder = folderOf(env, textCell(run.repo), textCell(run.ticket));
   const stepRow = reader.query(
     'SELECT status, ended_at FROM steps WHERE run_id = ? AND step = ? AND attempt = ?',
     runId,
@@ -163,7 +158,7 @@ function load(options: ReadConversationOptions): Loaded {
     attemptNumber,
   )[0];
   const running = stepRow !== undefined && String(stepRow.status) === 'running';
-  const ended = stepRow !== undefined && cell(stepRow.ended_at) !== null;
+  const ended = stepRow !== undefined && textCell(stepRow.ended_at) !== null;
   let raw: string | undefined;
   if (folder !== undefined) {
     try {
@@ -175,7 +170,7 @@ function load(options: ReadConversationOptions): Loaded {
   const secrets = collectSecretValues(env);
   const redacted = raw === undefined ? '' : redactText(raw, secrets);
   const secretCount = redacted === '' ? 0 : redacted.split('[REDACTED]').length - 1;
-  const expired = raw === undefined && promptExpired(cell(run.ended_at), nowMs, cleanedPaths(reader, runId), stem);
+  const expired = raw === undefined && promptExpired(textCell(run.ended_at), nowMs, cleanedPaths(reader, runId), stem);
   let promptBytes: number | null = null;
   if (folder !== undefined) {
     try {

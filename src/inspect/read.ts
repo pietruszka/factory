@@ -14,6 +14,7 @@ import { openRunFolder } from '../run-folder/folder.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { laneOf, type Lane } from './lanes.js';
 import { countFixLoops } from './fix-loops.js';
+import { textCell, wholeNumber } from './sql-cells.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { stoppedMs } from '../run-state/stopped-ms.js';
 import { PHASES } from '../run-state/transition.js';
@@ -146,8 +147,8 @@ const LIST_SQL = `SELECT r.run_id, r.ticket, r.repo, r.flow, r.status,
        FROM runs r`;
 
 function cell(value: SQLOutputValue | undefined, gap: string, gaps: string[]): string | null {
-  const parsed = text.safeParse(value);
-  if (parsed.success) return parsed.data;
+  const parsed = textCell(value);
+  if (parsed !== null) return parsed;
   gaps.push(gap);
   return null;
 }
@@ -155,13 +156,6 @@ function cell(value: SQLOutputValue | undefined, gap: string, gaps: string[]): s
 function nullableCell(value: SQLOutputValue | undefined): string | null {
   const parsed = nullableText.safeParse(value);
   return parsed.success ? parsed.data : null;
-}
-
-function wholeNumber(value: SQLOutputValue | undefined): number | null {
-  const parsed = z.number().safeParse(value);
-  if (parsed.success) return parsed.data;
-  const big = z.bigint().safeParse(value);
-  return big.success ? Number(big.data) : null;
 }
 
 function isPhase(status: string): boolean {
