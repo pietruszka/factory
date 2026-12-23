@@ -283,7 +283,7 @@ describe('inspector lanes', () => {
         { id: 2, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:02:00.000Z', ended_at: null, payload: { kind: 'review' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
         { id: 3, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:03:00.000Z', ended_at: null, payload: { kind: 'fix' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
         { id: 4, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:04:00.000Z', ended_at: null, payload: { kind: 'verify_fail' }, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
-        { id: 5, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', ended_at: null, payload: null, status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
+        { id: 5, type: 'loop', step: null, role: null, started_at: '2026-03-01T10:05:00.000Z', ended_at: null, payload: null, payload_raw: '{"kind":"nope"}', status: null, input_tokens: null, output_tokens: null, cost: '\u2013' },
       ],
     });
   });

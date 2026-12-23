@@ -110,6 +110,7 @@ interface EventJson {
   output_tokens: number | null;
   cost: string;
   payload: JsonValue;
+  payload_raw?: string;
 }
 
 type LaneRow =
@@ -453,7 +454,9 @@ function eventCost(row: SqlRow): string {
 }
 
 function readEvent(row: SqlRow, gaps: string[]): EventJson {
-  return {
+  const gapCount = gaps.length;
+  const payload = eventPayload(row, gaps);
+  const event: EventJson = {
     id: wholeNumber(row.id),
     type: nullableCell(row.type),
     step: nullableCell(row.step),
@@ -464,8 +467,12 @@ function readEvent(row: SqlRow, gaps: string[]): EventJson {
     input_tokens: finiteNumber(row.input_tokens),
     output_tokens: finiteNumber(row.output_tokens),
     cost: eventCost(row),
-    payload: eventPayload(row, gaps),
+    payload,
   };
+  const raw = text.safeParse(row.payload_json);
+  // payload null can also be a parsed JSON null; only a new gap means the stored text was rejected.
+  if (gaps.length > gapCount && raw.success) event.payload_raw = raw.data;
+  return event;
 }
 
 function readSteps(rows: readonly SqlRow[], gaps: string[]): StepJson[] {

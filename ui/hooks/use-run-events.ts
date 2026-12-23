@@ -10,11 +10,13 @@ const eventSchema = z.object({
   step: z.string().nullable(),
   role: z.string().nullable(),
   started_at: z.string().nullable(),
+  ended_at: z.string().nullable().optional(),
   status: z.string().nullable(),
   input_tokens: z.number().nullable(),
   output_tokens: z.number().nullable(),
   cost: z.string(),
   payload: z.unknown(),
+  payload_raw: z.string().optional(),
 });
 
 const eventsSchema = z.object({
