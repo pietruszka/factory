@@ -77,7 +77,7 @@ function seed(): void {
     usage_source: 'estimated',
   });
   log.upsertStep({ run_id: 'run-101', step: 'implement', attempt: 1, status: 'running' });
-  const folder = runFolderPath(sb.env, 'example-frontend', 'FE-101');
+  const folder = join(runFolderPath(sb.env, 'example-frontend', 'FE-101'), 'runs', 'run-101');
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'ticket.json'), JSON.stringify({
     ticket: {

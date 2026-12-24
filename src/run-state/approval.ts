@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
-import { openRunFolder, type RunFolder } from '../run-folder/folder.js';
+import { openRunFolder, type RunScopedFolder } from '../run-folder/folder.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { approvalHash } from '../run-folder/progress.js';
 import type { Run } from '../session/run.js';
@@ -34,6 +34,7 @@ interface VoidApprovalOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
   ticket: string;
+  runId: string;
 }
 
 export interface ApprovalFacts {
@@ -121,9 +122,9 @@ export function approvalCurrencyOf(input: {
   return rows.some((row) => row.hash === file.hash) ? 'current' : 'stale';
 }
 
-function folderOf(env: NodeJS.ProcessEnv, repo: string, ticket: string): RunFolder | undefined {
+function folderOf(env: NodeJS.ProcessEnv, repo: string, ticket: string, runId: string): RunScopedFolder | undefined {
   try {
-    return openRunFolder(env, { repo, ticket });
+    return openRunFolder(env, { repo, ticket }).run(runId);
   } catch (error) {
     if (error instanceof FactoryError) return undefined;
     throw error;
@@ -156,7 +157,7 @@ interface Snapshot {
 }
 
 function snapshot(options: ApprovalCurrentOptions): Snapshot {
-  const folder = folderOf(options.env, options.repo, options.ticket);
+  const folder = folderOf(options.env, options.repo, options.ticket, options.runId);
   const markdown = folder?.plan.read();
   const planHash = markdown === undefined ? null : approvalHash(markdown);
   const file = folder === undefined ? null : readApprovalFacts(folder.planApproved.path);
@@ -216,12 +217,12 @@ function refuseIfNotCurrent(options: ApprovalCurrentOptions, currency: 'current'
 }
 
 function planHashOf(options: ApprovalCurrentOptions): string | null {
-  const markdown = folderOf(options.env, options.repo, options.ticket)?.plan.read();
+  const markdown = folderOf(options.env, options.repo, options.ticket, options.runId)?.plan.read();
   return markdown === undefined ? null : approvalHash(markdown);
 }
 
 function fileOf(options: ApprovalCurrentOptions): ApprovalFacts | null {
-  const folder = folderOf(options.env, options.repo, options.ticket);
+  const folder = folderOf(options.env, options.repo, options.ticket, options.runId);
   return folder === undefined ? null : readApprovalFacts(folder.planApproved.path);
 }
 
@@ -282,15 +283,15 @@ function writeRecord(options: RecordApprovalOptions) {
     approved_at: approvedAt,
   });
   writeSecureFile(
-    openRunFolder(options.env, { repo: options.repo, ticket: options.ticket }).planApproved.path,
+    openRunFolder(options.env, { repo: options.repo, ticket: options.ticket }).run(options.runId).planApproved.path,
     `hash: ${planHash}\napprover: ${options.approver}\nclient: ${options.client}\napproved_at: ${approvedAt}\n`,
   );
   return { planHash };
 }
 
-function removeApprovedFile(env: NodeJS.ProcessEnv, repo: string, ticket: string): void {
+function removeApprovedFile(env: NodeJS.ProcessEnv, repo: string, ticket: string, runId: string): void {
   try {
-    unlinkSync(openRunFolder(env, { repo, ticket }).planApproved.path);
+    unlinkSync(openRunFolder(env, { repo, ticket }).run(runId).planApproved.path);
   } catch (error) {
     if (!(error instanceof Error && isEnoent(error))) throw error;
   }
@@ -336,7 +337,7 @@ export function openPlanApproval(run: Run): PlanApproval {
     hashMatches: () => view.hashMatches(),
     matchingRow: () => view.matchingRow(),
     record({ approver, client }) {
-      const markdown = openRunFolder(options.env, { repo: options.repo, ticket: options.ticket }).plan.read() ?? '';
+      const markdown = openRunFolder(options.env, { repo: options.repo, ticket: options.ticket }).run(options.runId).plan.read() ?? '';
       return recordApproval({
         env: options.env,
         deps: run.context.deps,
@@ -350,7 +351,7 @@ export function openPlanApproval(run: Run): PlanApproval {
       });
     },
     void() {
-      voidApproval({ env: options.env, repo: options.repo, ticket: options.ticket });
+      voidApproval({ env: options.env, repo: options.repo, ticket: options.ticket, runId: options.runId });
     },
   };
 }
@@ -374,6 +375,6 @@ export function assertApprovalCurrent(options: ApprovalCurrentOptions): void {
 }
 
 /** Removes `plan.approved`. The `approvals` row stays; a missing file is fine. */
-export function voidApproval({ env, repo, ticket }: VoidApprovalOptions): void {
-  removeApprovedFile(env, repo, ticket);
+export function voidApproval({ env, repo, ticket, runId }: VoidApprovalOptions): void {
+  removeApprovedFile(env, repo, ticket, runId);
 }

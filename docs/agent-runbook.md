@@ -54,13 +54,15 @@ Pass `--json` when you need one document on stdout. A successful command leaves 
 
 ### Run-folder files
 
-The run folder for a ticket holds:
+Each run keeps its files under `runs/<repo>/<ticket>/runs/<runId>/`:
 
 - `report.md`, including the next action
 - `plan.md` and `plan.approved`
+- `ticket.json`
 - `evidence/` (diff, gate logs and other large artifacts)
+- `prompts/` and `conversations/`
 
-`ticket.json` and `prompts/` are also run-folder files. Retention deletes those, plus `evidence/`, only after the run has ended and aged out. `report.md`, `plan.md` and `plan.approved` stay.
+The ticket folder still holds `verify/`. A leftover ticket-root `plan.md`, `ticket.json` or `evidence/` is ignored. `factory clean` is unchanged and still talks to the old ticket-level names (FAC-233).
 
 ### Dev harness
 

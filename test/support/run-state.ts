@@ -5,6 +5,7 @@ import type { RunInput } from '../../src/event-log/open.js';
 import { createPosixProcessTable } from '../../src/ports/process-table.js';
 import { createPosixSpawner } from '../../src/ports/spawner.js';
 import { createRunFolder } from '../../src/run-folder/create.js';
+import { openRunFolder } from '../../src/run-folder/folder.js';
 import { writeSecureFile } from '../../src/run-folder/files.js';
 import { approvalHash } from '../../src/run-folder/progress.js';
 import { writeReport } from '../../src/run-folder/report.js';
@@ -114,6 +115,7 @@ export interface RunStateFixture {
 export function runStateFixture(opts: { run?: Partial<RunInput> } = {}): RunStateFixture {
   const fx = worktreeFixture(opts);
   const runFolder = createRunFolder({ env: fx.sb.env, repo: 'example-frontend', ticket: 'FE-123' });
+  openRunFolder(fx.sb.env, { repo: 'example-frontend', ticket: 'FE-123' }).run('run-1').create();
   const worktree = fx.expectedPath();
   const context: RunStateContext = { env: fx.sb.env, deps: fx.deps, log: fx.log, reader: fx.reader };
   const session = sessionOf(context);
@@ -164,18 +166,20 @@ export function putFile(folder: string, relative: string, content = 'placeholder
 
 /** Writes the required artifacts of flow A and a report that lists them, so `canPassFromReport` is true. */
 export function makePassable(state: RunStateFixture): void {
-  putFile(state.runFolder, 'plan.md');
-  putFile(state.runFolder, 'plan.approved');
-  putFile(state.runFolder, 'evidence/diff.patch');
+  const folder = join(state.runFolder, 'runs', 'run-1');
+  putFile(folder, 'plan.md');
+  putFile(folder, 'plan.approved');
+  putFile(folder, 'evidence/diff.patch');
   writeReport({ env: state.fx.sb.env, log: state.fx.reader, runId: 'run-1', worktreePath: state.worktree });
 }
 
 /** The approval a test injects in place of `factory approve`: the real hash of the run folder's `plan.md`. */
 export function injectApproval(state: RunStateFixture): void {
-  const planHash = approvalHash(readFileSync(join(state.runFolder, 'plan.md'), 'utf8'));
+  const folder = join(state.runFolder, 'runs', 'run-1');
+  const planHash = approvalHash(readFileSync(join(folder, 'plan.md'), 'utf8'));
   const approvedAt = state.fx.deps.toIso(state.fx.deps.now());
   writeSecureFile(
-    join(state.runFolder, 'plan.approved'),
+    join(folder, 'plan.approved'),
     `hash: ${planHash}\napprover: example-approver\nclient: test\napproved_at: ${approvedAt}\n`,
   );
   state.fx.log.appendApproval({

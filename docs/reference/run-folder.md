@@ -25,18 +25,25 @@ The run state machine that decides when a run may end as `passed` is described i
 
 ```text
 runs/<repo>/<ticket>/
-  context/
-    pack.json
-  evidence/
-    gates/
   verify/
   runs/<runId>/
+    plan.md
+    plan.approved
+    ticket.json
+    report.md
+    review.md
+    frozen-tests.json
+    context/
+      pack.json
+    evidence/
+      diff.patch
+      gates/
+      screenshots/
     prompts/
     conversations/
-    evidence/screenshots/
 ```
 
-`openRunFolder(env, { repo, ticket }).run(runId)` returns `{ runId, path }` for `<ticket>/runs/<runId>`. It creates nothing. `runId` is a slug.
+`createRunFolder` creates the ticket folder and `verify/`. `openRunFolder(env, { repo, ticket }).run(runId)` returns the per-run handle. `.create()` makes `runs/<runId>/` with `context/` and `evidence/gates/`. `runId` is a slug. A leftover ticket-root `plan.md`, `plan.approved`, `ticket.json`, `context/`, `evidence/`, `review.md`, `report.md` or `frozen-tests.json` is ignored.
 
 The writers add these files:
 
@@ -47,10 +54,10 @@ The writers add these files:
 | `openScreenshots({ env, repo, ticket, runId, step, deps })` | `runs/<runId>/evidence/screenshots/<step>/<nn>.png` and `index.ndjson`, from an inline PNG or a temp inbox |
 | `openStepArtifacts({ env, repo, ticket, runId }, stepId, attempt)` | reads, and does not write. Stem, `runs/<runId>/prompts/<stem>.md`, `runs/<runId>/conversations/<stem>.ndjson`, and the screenshot directory for that attempt |
 | `screenshotDir({ env, repo, ticket, runId, stem })` | reads, and does not write. Lives in `src/run-folder/step-artifacts.ts`. Always `runs/<runId>/evidence/screenshots/<stem>` |
-| `writeEvidenceDiff({ env, repo, ticket, diff })` | `evidence/diff.patch` |
-| `writeReport({ env, log, runId, worktreePath })` | `report.md` |
-| `intakeTicket({ env, repo, ticket, source })` | `ticket.json` |
-| `writeContextPack({ env, repo, ticket, fetched, ... })` | `context/pack.json` |
+| `writeEvidenceDiff({ env, repo, ticket, runId, diff })` | `runs/<runId>/evidence/diff.patch` |
+| `writeReport({ env, log, runId, worktreePath })` | `runs/<runId>/report.md` |
+| `intakeTicket({ env, repo, ticket, runId, source })` | `runs/<runId>/ticket.json` |
+| `writeContextPack({ env, repo, ticket, runId, fetched, ... })` | `runs/<runId>/context/pack.json` |
 
 `openStepArtifacts` in `src/run-folder/step-artifacts.ts` is the owner of the attempt stem and those relative paths. `runSteps` asks it for the stem, then calls the leaf writers `savePrompt`, `openConversation` and `openScreenshots` with `run.runId`. Attempt 1 keeps the step id; a later attempt is `<step>-<attempt>`, so the files are `runs/<runId>/prompts/build.md`, `runs/<runId>/prompts/build-2.md`, `runs/<runId>/prompts/fix-1.md` and `runs/<runId>/prompts/review-1.md`. The earlier file is left as it was. An empty prompt writes nothing. `repo` and `ticket` come from the run row. See [Run state](/reference/run-state). `factory inspect` reads `runs/<runId>/prompts/<step>.md` for attempt 1 and `runs/<runId>/prompts/<step>-<attempt>.md` for a later attempt. It does not write those files. A leftover ticket-level `prompts/`, `conversations/` or `evidence/screenshots/` file is ignored. `ARTIFACT_AGE_MS` is 30 days. [`factory clean`](/reference/clean) deletes only after a strict 30 days. The inspector expires a missing artifact at 30 days or more.
 
@@ -75,7 +82,7 @@ A `cursor-agent` build step also gets one prompt line and `FACTORY_SCREENSHOTS_D
 
 The pack holds the ticket, the numbered criteria, the gates, and the glob lists, and it holds no secrets. See [Plan contract](/reference/plan-contract).
 
-`decisions.md` is not written by product code yet. `review.md` is written by the review step. The report still lists `review.md` when the file is present. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory approve` and `factory dev-approve` through `RunFolder.planApproved`. The writers need the folder to exist; call `createRunFolder` first.
+`decisions.md` is not written by product code yet. `review.md` is written by the review step into `runs/<runId>/`. The report still lists `review.md` when the file is present. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory approve` and `factory dev-approve` through `RunFolder.run(runId).planApproved`. The writers need the per-run folder to exist; call `createRunFolder`, then `.run(runId).create()`.
 
 `intakeTicket` fetches the ticket through a `TicketSource` and writes `ticket.json` (mode 0600) as `{ "ticket": <full Ticket>, "hash": { "algorithm": "sha256", "digest": "<64 hex chars>" } }`. The hash covers only `summary`, `description`, `acceptanceCriteria` and `status`: a canonical JSON object of those four keys (keys sorted, no insignificant whitespace, strings kept as they are), hashed as UTF-8. `key`, `labels` and `links` are stored but not counted. `assertTicketUnchanged(snapshot, ticket)` hashes the current ticket's counted fields the same way and compares the result with `snapshot.hash.digest`. It reads and writes no files and fetches nothing. A match returns. A mismatch is refused (`ticket_changed`, exit 2, `where` `ticket.json`) and the next action is `factory plan <key>`. A change only to `key`, `labels` or `links` does not count.
 
@@ -107,9 +114,9 @@ The worktree path must be absolute and strictly inside the cache root, symlinks 
 | A, E, H | `plan.md`, `plan.approved`, `evidence/diff.patch`, `report.md` |
 | F | `review.md`, `report.md` |
 
-Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, the `context/`, `evidence/gates/` and `verify/` directories (even when empty), files under those folders and `runs/<runId>/prompts/`, and the other flow's files. A later run that has not logged `frozen_tests` ignores a leftover `frozen-tests.json`. When that run freezes, it replaces the file and logs its own event. Resume of a run that has logged `frozen_tests` leaves the file.
+Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, the `context/`, `evidence/gates/` and `verify/` directories (even when empty), files under those folders and `prompts/`, and the other flow's files. Paths are relative to `runs/<runId>/`. A later run that has not logged `frozen_tests` reads its own `frozen-tests.json` and does not see an earlier run's file. Resume of a run that has logged `frozen_tests` leaves that run's file.
 
-`canPassFromReport(runFolder)` takes only the run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false. The function still sees only files. For flow A, `transition` also requires an approving `review` event and a `draft_pr` event.
+`canPassFromReport(runFolder)` takes the per-run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false. The function still sees only files. For flow A, `transition` also requires an approving `review` event and a `draft_pr` event.
 
 ## Redaction
 
@@ -125,7 +132,7 @@ The progress section is not part of what a person approves. `approvedContent(mar
 
 ## Approval integrity
 
-`openPlanApproval(run)` is the write handle. `readPlanApproval({ env, reader, repo, ticket, runId })` is the read-only handle: it takes `EventLogReadOnly` and never writes or unlinks. Both resolve `plan.approved` through `RunFolder.planApproved.path`.
+`openPlanApproval(run)` is the write handle. `readPlanApproval({ env, reader, repo, ticket, runId })` is the read-only handle: it takes `EventLogReadOnly` and never writes or unlinks. Both resolve `plan.approved` through `RunFolder.run(runId).planApproved.path`.
 
 ```mermaid
 flowchart TD
@@ -136,7 +143,7 @@ flowchart TD
   open --> record["record: approvals row, then plan.approved"]
   open --> voidH["void: unlink plan.approved"]
   open --> assertH["assertCurrent"]
-  readH --> folder["RunFolder.planApproved"]
+  readH --> folder["run(runId).planApproved"]
   record --> folder
   voidH --> folder
   readH --> rows["approvals rows"]

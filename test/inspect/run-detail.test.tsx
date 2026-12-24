@@ -145,8 +145,8 @@ test('fix loops text is 1 / 2', async () => {
 
 const PLAN = '# Plan\n\nExample plan.\n';
 
-function writePlan(sb: EventLogSandbox, ticket: string): string {
-  const folder = runFolderPath(sb.env, 'example-frontend', ticket);
+function writePlan(sb: EventLogSandbox, ticket: string, runId: string): string {
+  const folder = join(runFolderPath(sb.env, 'example-frontend', ticket), 'runs', runId);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'plan.md'), PLAN);
   return approvalHash(PLAN);
@@ -187,7 +187,7 @@ test('a matching approval shows approved and the next command factory run FE-123
   });
   log.appendApproval({
     run_id: 'run-approved',
-    plan_hash: writePlan(sb, 'FE-123'),
+    plan_hash: writePlan(sb, 'FE-123', 'run-approved'),
     approver: 'operator',
     client: 'cli',
     approved_at: '2026-12-01T00:05:12.000Z',
@@ -285,7 +285,7 @@ test('duration is 18m 40s with a 4m 12s approval wait', async () => {
     status: 'awaiting_approval',
     payload: { from: 'planning', to: 'awaiting_approval' },
   });
-  log.appendApproval({ run_id: 'run-clock', plan_hash: writePlan(sb, 'FE-208'), approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
+  log.appendApproval({ run_id: 'run-clock', plan_hash: writePlan(sb, 'FE-208', 'run-clock'), approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
   log.close();
   const port = await start(createFakeProcessTable());
   await show('/runs/run-clock', port);
@@ -716,7 +716,7 @@ test('an approved wait shows the duration and axis compressed', async () => {
     status: 'awaiting_approval',
     payload: { from: 'planning', to: 'awaiting_approval' },
   });
-  log.appendApproval({ run_id: 'run-band', plan_hash: writePlan(sb, 'FE-407'), approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
+  log.appendApproval({ run_id: 'run-band', plan_hash: writePlan(sb, 'FE-407', 'run-band'), approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
   log.close();
   const port = await start(createFakeProcessTable());
   await show('/runs/run-band', port);

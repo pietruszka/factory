@@ -137,7 +137,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
       });
     }
     openPlanApproval(opened.run).void();
-    const revised = readFileSync(openRunFolder(env, { repo, ticket }).plan.path, 'utf8');
+    const revised = readFileSync(openRunFolder(env, { repo, ticket }).run(runId).plan.path, 'utf8');
     const questions = outcome.questions ?? [];
     const commandResult = {
       message: prependUpgradeWarnings(opened.log.upgradeWarnings, [

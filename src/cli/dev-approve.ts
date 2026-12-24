@@ -74,7 +74,7 @@ export const devApproveCommand: CommandDef = {
           });
         }
 
-        const planPath = openRunFolder(env, { repo, ticket }).plan.path;
+        const planPath = openRunFolder(env, { repo, ticket }).run(runId).plan.path;
         if (!existsSync(planPath)) {
           throw refused({
             code: 'plan_missing',

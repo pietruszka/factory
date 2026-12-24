@@ -40,12 +40,12 @@ describe('openRunFolder', () => {
   test('create tightens an existing run folder to 0700 and 0600 and removes nothing', () => {
     const sb = eventLogSandbox();
     const folder = join(sb.home, 'runs', 'example-frontend', 'FE-123');
-    const evidence = join(folder, 'evidence');
+    const verify = join(folder, 'verify');
     const plan = join(folder, 'plan.md');
     const kept = join(folder, 'kept.txt');
-    mkdirSync(evidence, { recursive: true });
+    mkdirSync(verify, { recursive: true });
     chmodSync(folder, 0o755);
-    chmodSync(evidence, 0o755);
+    chmodSync(verify, 0o755);
     writeFileSync(plan, 'keep\n');
     writeFileSync(kept, 'still here\n');
     chmodSync(plan, 0o644);
@@ -53,13 +53,7 @@ describe('openRunFolder', () => {
 
     openRunFolder(sb.env, { repo: 'example-frontend', ticket: 'FE-123' }).create();
 
-    expect([
-      modeOf(folder),
-      modeOf(evidence),
-      modeOf(join(folder, 'context')),
-      modeOf(join(folder, 'evidence', 'gates')),
-      modeOf(join(folder, 'verify')),
-    ]).toEqual([0o700, 0o700, 0o700, 0o700, 0o700]);
+    expect([modeOf(folder), modeOf(verify)]).toEqual([0o700, 0o700]);
     expect([modeOf(plan), modeOf(kept)]).toEqual([0o600, 0o600]);
     expect(readFileSync(plan, 'utf8')).toBe('keep\n');
     expect(readFileSync(kept, 'utf8')).toBe('still here\n');
@@ -69,8 +63,10 @@ describe('openRunFolder', () => {
     const sb = eventLogSandbox();
     const folder = openRunFolder(sb.env, { repo: 'example-frontend', ticket: 'FE-123' });
     folder.create();
+    const scoped = folder.run('run-1');
+    scoped.create();
 
-    folder.pack.write({
+    scoped.pack.write({
       fetched: {
         key: 'FE-123',
         summary: 'Example',
@@ -87,8 +83,8 @@ describe('openRunFolder', () => {
       forbiddenGlobs: [],
     });
 
-    expect(folder.pack.read()).toEqual({
-      path: join(folder.path, 'context', 'pack.json'),
+    expect(scoped.pack.read()).toEqual({
+      path: join(scoped.path, 'context', 'pack.json'),
       criteria: [
         { ac: 1, text: 'First criterion' },
         { ac: 2, text: 'Second criterion' },

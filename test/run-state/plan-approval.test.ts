@@ -32,7 +32,7 @@ function lookup(state: ReturnType<typeof runStateFixture>) {
 
 test('a plan with no approval is missing and not current', () => {
   const state = runStateFixture();
-  writeFileSync(join(state.runFolder, 'plan.md'), PLAN);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN);
 
   const write = openPlanApproval(state.run);
   const read = readPlanApproval(lookup(state));
@@ -45,7 +45,7 @@ test('a plan with no approval is missing and not current', () => {
 
 test('record writes a current approval that the read handle also sees', () => {
   const state = runStateFixture();
-  writeFileSync(join(state.runFolder, 'plan.md'), PLAN);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN);
   const hash = approvalHash(PLAN);
 
   const write = openPlanApproval(state.run);
@@ -66,10 +66,10 @@ test('record writes a current approval that the read handle also sees', () => {
 
 test('editing plan.md after record makes the approval stale', () => {
   const state = runStateFixture();
-  writeFileSync(join(state.runFolder, 'plan.md'), PLAN);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN);
   const write = openPlanApproval(state.run);
   write.record({ approver: APPROVER, client: CLIENT });
-  writeFileSync(join(state.runFolder, 'plan.md'), EDITED);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), EDITED);
 
   expect(write.currency()).toBe('stale');
   expect(write.isCurrent()).toBe(false);
@@ -85,13 +85,13 @@ test('editing plan.md after record makes the approval stale', () => {
 
 test('void removes plan.approved and leaves the approvals row', () => {
   const state = runStateFixture();
-  writeFileSync(join(state.runFolder, 'plan.md'), PLAN);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN);
   const write = openPlanApproval(state.run);
   write.record({ approver: APPROVER, client: CLIENT });
 
   write.void();
 
-  expect(existsSync(join(state.runFolder, 'plan.approved'))).toBe(false);
+  expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.approved'))).toBe(false);
   expect(state.rows('SELECT plan_hash, approver, client FROM approvals WHERE run_id = ?', 'run-1')).toEqual([
     { plan_hash: approvalHash(PLAN), approver: APPROVER, client: CLIENT },
   ]);
@@ -102,7 +102,7 @@ test('void removes plan.approved and leaves the approvals row', () => {
 
 test('bag wrappers still record facts and void the approval file', () => {
   const state = runStateFixture();
-  writeFileSync(join(state.runFolder, 'plan.md'), PLAN);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN);
   const recorded = recordApproval({
     env: state.context.env,
     deps: state.fx.deps,
@@ -116,13 +116,13 @@ test('bag wrappers still record facts and void the approval file', () => {
   });
 
   expect(recorded.planHash).toBe(approvalHash(PLAN));
-  expect(readApprovalFacts(join(state.runFolder, 'plan.approved'))).toMatchObject({
+  expect(readApprovalFacts(join(state.runFolder, 'runs', 'run-1', 'plan.approved'))).toMatchObject({
     hash: recorded.planHash,
     approver: APPROVER,
     client: CLIENT,
   });
   expect(readPlanApproval(lookup(state)).isCurrent()).toBe(true);
 
-  voidApproval({ env: state.context.env, repo: 'example-frontend', ticket: 'FE-123' });
-  expect(existsSync(join(state.runFolder, 'plan.approved'))).toBe(false);
+  voidApproval({ env: state.context.env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1' });
+  expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.approved'))).toBe(false);
 });

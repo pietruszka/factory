@@ -6,6 +6,7 @@ import { openEventLog, openEventLogReadOnly, type EventLog, type EventLogReadOnl
 import type { RunInput } from '../../src/event-log/schema.js';
 import { createRunFolder } from '../../src/run-folder/create.js';
 import { writeEvidenceDiff } from '../../src/run-folder/evidence.js';
+import { openRunFolder } from '../../src/run-folder/folder.js';
 import { savePrompt } from '../../src/run-folder/prompts.js';
 import { canPassFromReport, writeReport } from '../../src/run-folder/report.js';
 import { createFakeDeps } from '../support/fake-deps.js';
@@ -43,7 +44,8 @@ function fixture(run: Partial<RunInput> = {}): Fixture {
   const writer = track(openEventLog({ env: sb.env, deps: createFakeDeps() }));
   writer.insertRun(runInput({ ...FINISHED, ...run }));
   const reader = track(openEventLogReadOnly({ env: sb.env }));
-  const folder = join(sb.home, 'runs', 'example-frontend', 'FE-123');
+  const ticketFolder = join(sb.home, 'runs', 'example-frontend', 'FE-123');
+  const folder = join(ticketFolder, 'runs', String(runInput({ ...FINISHED, ...run }).run_id));
   mkdirSync(folder, { recursive: true });
   return { sb, writer, reader, folder, worktree: join(sb.home, 'cache', 'worktrees', 'example-frontend', 'FE-123') };
 }
@@ -226,11 +228,11 @@ describe('run report', () => {
     put(fx.folder, 'plan.approved');
     put(fx.folder, 'evidence/diff.patch');
     put(fx.folder, 'ticket.json', '{}\n');
-    put(fx.folder, 'runs/run-1/prompts/builder.md');
+    put(fx.folder, 'prompts/builder.md');
 
     const text = report(fx);
 
-    for (const path of ['plan.md', 'plan.approved', 'evidence/diff.patch', 'report.md', 'ticket.json', 'runs/run-1/prompts/builder.md']) {
+    for (const path of ['plan.md', 'plan.approved', 'evidence/diff.patch', 'report.md', 'ticket.json', 'prompts/builder.md']) {
       expect([path, artifactLine(text, path) !== undefined]).toEqual([path, true]);
     }
     for (const path of ['plan.md', 'plan.approved', 'evidence/diff.patch', 'report.md']) {
@@ -240,14 +242,16 @@ describe('run report', () => {
 
   test('empty present optional directories such as context/, evidence/gates/ and verify/ are listed in the Artifacts section', () => {
     const fx = fixture({ flow: 'A' });
-    const folder = createRunFolder({ env: fx.sb.env, repo: 'example-frontend', ticket: 'FE-123' });
-    put(folder, 'plan.md');
-    put(folder, 'plan.approved');
-    put(folder, 'evidence/diff.patch');
+    createRunFolder({ env: fx.sb.env, repo: 'example-frontend', ticket: 'FE-123' });
+    mkdirSync(join(fx.folder, 'context'), { recursive: true });
+    mkdirSync(join(fx.folder, 'evidence', 'gates'), { recursive: true });
+    put(fx.folder, 'plan.md');
+    put(fx.folder, 'plan.approved');
+    put(fx.folder, 'evidence/diff.patch');
 
-    const text = report({ ...fx, folder });
+    const text = report(fx);
 
-    for (const path of ['context/', 'evidence/gates/', 'verify/']) {
+    for (const path of ['context/', 'evidence/gates/']) {
       expect(artifactLine(text, path)).toBe(`- \`${path}\` (optional): present`);
     }
     expect(artifactLine(text, 'prompts/')).toBeUndefined();
@@ -375,12 +379,17 @@ describe('run folder holds no checkout', () => {
     writeFileSync(join(worktree, 'src', 'app.ts'), 'export const value = 1;\n');
 
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
+    openRunFolder(sb.env, { repo: 'example-frontend', ticket: 'FE-123' }).run('run-1').create();
     savePrompt({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1', step: 'builder', prompt: 'text' });
-    writeEvidenceDiff({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123', diff: 'diff text\n' });
+    writeEvidenceDiff({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1', diff: 'diff text\n' });
     writeReport({ env: sb.env, log: reader, runId: 'run-1', worktreePath: worktree });
 
     const tree = listTree(folder);
-    expect(tree.filter((entry) => !entry.endsWith('/'))).toEqual(['evidence/diff.patch', 'report.md', 'runs/run-1/prompts/builder.md']);
+    expect(tree.filter((entry) => !entry.endsWith('/'))).toEqual([
+      'runs/run-1/evidence/diff.patch',
+      'runs/run-1/prompts/builder.md',
+      'runs/run-1/report.md',
+    ]);
     expect(tree.some((entry) => entry.split('/').includes('.git'))).toBe(false);
     expect(tree.some((entry) => entry.split('/').includes('src'))).toBe(false);
   });

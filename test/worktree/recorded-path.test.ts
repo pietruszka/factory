@@ -62,7 +62,7 @@ describe('commands use the recorded worktree path', () => {
     const state = setup();
     const path = legacyPath(state);
     leaveBuilding(state, path);
-    writeFileSync(join(state.runFolder, 'plan.md'), '# Plan\n');
+    writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), '# Plan\n');
     injectApproval(state);
     const worker = state.scenarioRuntime('session-id');
 
@@ -87,9 +87,9 @@ describe('commands use the recorded worktree path', () => {
     const revisedPath = legacyPath(revising);
     createWorktree(revising.fx.options({ path: revisedPath }));
     revising.arrange('awaiting_approval');
-    writeFileSync(join(revising.runFolder, 'plan.md'), PLAN);
-    mkdirSync(join(revising.runFolder, 'context'), { recursive: true });
-    writeFileSync(join(revising.runFolder, 'context', 'pack.json'), PACK);
+    writeFileSync(join(revising.runFolder, 'runs', 'run-1', 'plan.md'), PLAN);
+    mkdirSync(join(revising.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+    writeFileSync(join(revising.runFolder, 'runs', 'run-1', 'context', 'pack.json'), PACK);
     const planner = revising.scenarioRuntime('plan-revise');
     const tempDir = join(revising.fx.sb.tmp, 'scratch');
     mkdirSync(tempDir, { recursive: true });
@@ -118,15 +118,15 @@ describe('commands use the recorded worktree path', () => {
       commands: { outcome: createOutcomeCommand({ deps: reporting.fx.deps }) },
     });
     expect(recorded.exitCode, recorded.stderr).toBe(0);
-    expect(readFileSync(join(reporting.runFolder, 'report.md'), 'utf8')).toContain(reportedPath);
-    expect(readFileSync(join(reporting.runFolder, 'report.md'), 'utf8')).not.toContain('/FE-123/run-1');
+    expect(readFileSync(join(reporting.runFolder, 'runs', 'run-1', 'report.md'), 'utf8')).toContain(reportedPath);
+    expect(readFileSync(join(reporting.runFolder, 'runs', 'run-1', 'report.md'), 'utf8')).not.toContain('/FE-123/run-1');
 
     const building = setup();
     const builtPath = legacyPath(building);
     createWorktree(building.fx.options({ path: builtPath }));
     building.arrange('awaiting_approval');
-    writeSecureFile(join(building.runFolder, 'plan.md'), PLAN);
-    writeSecureFile(join(building.runFolder, 'context', 'pack.json'), PACK);
+    writeSecureFile(join(building.runFolder, 'runs', 'run-1', 'plan.md'), PLAN);
+    writeSecureFile(join(building.runFolder, 'runs', 'run-1', 'context', 'pack.json'), PACK);
     let cwd = '';
     await runBuild(building.run, {
       checkout: building.fx.repo.path,

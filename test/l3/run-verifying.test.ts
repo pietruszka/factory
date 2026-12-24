@@ -167,11 +167,11 @@ function arrange(opts: ArrangeOptions): RunStateFixture {
   const state = runStateFixture();
   pointEnvAt(state);
   readyRepo(state);
-  writeFileSync(join(state.runFolder, 'plan.md'), opts.plan);
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), opts.pack ?? PACK);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), opts.plan);
+  mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), opts.pack ?? PACK);
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
   injectApproval(state);
@@ -419,7 +419,7 @@ describe('factory run verifiers', () => {
     });
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'plan_conformance', next });
     expect(state.status()).toBe('needs_human');
-    expect(readFileSync(join(state.runFolder, 'report.md'), 'utf8')).toContain(`## Next action\n\n${next}\n`);
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8')).toContain(`## Next action\n\n${next}\n`);
     expect(state.rows("SELECT payload_json FROM events WHERE type = 'loop' ORDER BY id").map((event) => event.payload_json)).toEqual([
       '{"kind":"verify_fail"}',
       '{"kind":"verify_fail"}',
@@ -448,7 +448,7 @@ describe('factory run verifiers', () => {
     expectOpened(result);
     expect(stepIds(requests)).toEqual(['build', 'verify-fix-1', 'review-1']);
     expect(calls.map((call) => call.command)).toEqual([...DEFAULT_COMMANDS, ...DEFAULT_COMMANDS]);
-    const diff = readFileSync(join(state.runFolder, 'evidence', 'diff.patch'), 'utf8');
+    const diff = readFileSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch'), 'utf8');
     expect(diff).toContain('src/app.ts');
     expect(diff).not.toContain('src/new-file.ts');
   });

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { parseTicketKey } from '../../src/platform/ticket-key.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { createRunFolder } from '../../src/run-folder/create.js';
+import { openRunFolder } from '../../src/run-folder/folder.js';
 import { intakeTicket } from '../../src/run-folder/intake.js';
 import { cleanupTempHomes, makeTempHome } from '../support/temp-home.js';
 import { envFor, markedHome } from '../support/todo-sandbox.js';
@@ -33,12 +34,13 @@ function sandbox(): Sandbox {
   const home = markedHome(tmp);
   const env = envFor(tmp, home);
   const folder = createRunFolder({ env, repo: 'example-frontend', ticket: 'FE-123' });
-  return { env, folder };
+  openRunFolder(env, { repo: 'example-frontend', ticket: 'FE-123' }).run('run-1').create();
+  return { env, folder: join(folder, 'runs', 'run-1') };
 }
 
 async function intake(env: NodeJS.ProcessEnv, ticket: typeof FIXTURE) {
   const source = createRecordingTicketSource({ tickets: { 'FE-123': ticket } });
-  await intakeTicket({ env, repo: 'example-frontend', ticket: parseTicketKey('FE-123', 'factory plan FE-123'), source });
+  await intakeTicket({ env, repo: 'example-frontend', ticket: parseTicketKey('FE-123', 'factory plan FE-123'), runId: 'run-1', source });
   return source;
 }
 

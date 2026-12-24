@@ -98,7 +98,15 @@ function recordOf(factoryHome: string, repo: string): RunRecord {
         .map((row) => scrub(JSON.parse(String(row.payload_json)))),
       checks: reader.query('SELECT gate, item, ok, note FROM check_rows ORDER BY id').map(clean),
       schema: reader.query('SELECT name, sql FROM sqlite_master ORDER BY name').map(clean),
-      planMd: readFileSync(join(runFolderPath(process.env, repo, 'FE-123'), 'plan.md'), 'utf8'),
+      planMd: readFileSync(
+        join(
+          runFolderPath(process.env, repo, 'FE-123'),
+          'runs',
+          String(reader.query('SELECT run_id FROM runs ORDER BY rowid DESC LIMIT 1')[0]?.run_id),
+          'plan.md',
+        ),
+        'utf8',
+      ),
     };
   } finally {
     reader.close();

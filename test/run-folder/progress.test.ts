@@ -11,8 +11,8 @@ const PLAN = '# Plan\n\n## Steps\n\n1. Add a heading to the example page.\n2. Ad
 
 /** `run-1` with a plan.md in its run folder; returns the file text. */
 function withPlan(state: RunStateFixture): string {
-  putFile(state.runFolder, 'plan.md', PLAN);
-  return readFileSync(join(state.runFolder, 'plan.md'), 'utf8');
+  putFile(join(state.runFolder, 'runs', 'run-1'), 'plan.md', PLAN);
+  return readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8');
 }
 
 const progress = (state: RunStateFixture, current: string, done: string[], last: string) =>
@@ -20,6 +20,7 @@ const progress = (state: RunStateFixture, current: string, done: string[], last:
     env: state.fx.sb.env,
     repo: 'example-frontend',
     ticket: 'FE-123',
+    runId: 'run-1',
     progress: { currentStep: current, doneSteps: done, lastResult: last },
   });
 
@@ -30,9 +31,9 @@ describe('the plan approval hash', () => {
     const hashBefore = approvalHash(before);
 
     progress(state, 'implement', ['prepare'], 'ok');
-    const first = readFileSync(join(state.runFolder, 'plan.md'), 'utf8');
+    const first = readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8');
     progress(state, 'verify', ['prepare', 'implement'], 'exit_nonzero');
-    const second = readFileSync(join(state.runFolder, 'plan.md'), 'utf8');
+    const second = readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8');
 
     // The file did change, and it names the progress that was written ...
     expect(first).not.toBe(before);
@@ -50,7 +51,7 @@ describe('the plan approval hash', () => {
     const state = runStateFixture();
     const before = withPlan(state);
     progress(state, 'implement', ['prepare'], 'ok');
-    const withProgress = readFileSync(join(state.runFolder, 'plan.md'), 'utf8');
+    const withProgress = readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8');
 
     const editedStep = withProgress.replace('Add a test for it.', 'Add two tests for it.');
     const editedTitle = withProgress.replace('# Plan', '# Plan v2');
@@ -66,7 +67,7 @@ describe('the plan approval hash', () => {
 
     progress(state, 'prepare', [], 'none yet');
 
-    const text = readFileSync(join(state.runFolder, 'plan.md'), 'utf8');
+    const text = readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8');
     expect(text).toContain('prepare');
     expect(approvalHash(text)).toBe(approvalHash(''));
   });

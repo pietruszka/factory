@@ -2,7 +2,7 @@
 import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, render, screen } from '@testing-library/react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
@@ -107,8 +107,10 @@ function packJson(criteria: ReadonlyArray<{ ac: number; text: string }>): string
 
 function writeRunFiles(sb: EventLogSandbox, files: { plan?: string; pack?: string }): void {
   const folder = createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
-  if (files.plan !== undefined) writeFileSync(join(folder, 'plan.md'), files.plan);
-  if (files.pack !== undefined) writeFileSync(join(folder, 'context', 'pack.json'), files.pack);
+  const scoped = join(folder, 'runs', RUN);
+  mkdirSync(join(scoped, 'context'), { recursive: true });
+  if (files.plan !== undefined) writeFileSync(join(scoped, 'plan.md'), files.plan);
+  if (files.pack !== undefined) writeFileSync(join(scoped, 'context', 'pack.json'), files.pack);
 }
 
 function approvePlan(log: EventLog, markdown: string): void {

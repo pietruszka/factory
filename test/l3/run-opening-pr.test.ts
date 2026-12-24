@@ -184,11 +184,11 @@ function arrange(opts: ArrangeOptions): RunStateFixture {
   pointEnvAt(state);
   readyRepo(state);
   if (opts.repoAppend !== undefined) appendFileSync(repoYaml(state), opts.repoAppend);
-  writeFileSync(join(state.runFolder, 'plan.md'), opts.plan);
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), PACK);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), opts.plan);
+  mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), PACK);
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
   injectApproval(state);
@@ -298,7 +298,7 @@ const payloads = (state: RunStateFixture, type: string): unknown[] =>
   state.rows('SELECT payload_json FROM events WHERE type = ? ORDER BY id', type).map((event) => JSON.parse(String(event.payload_json)));
 const payloadStrings = (state: RunStateFixture, type: string): unknown[] =>
   state.rows('SELECT payload_json FROM events WHERE type = ? ORDER BY id', type).map((event) => event.payload_json);
-const runReport = (state: RunStateFixture): string => readFileSync(join(state.runFolder, 'report.md'), 'utf8');
+const runReport = (state: RunStateFixture): string => readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8');
 
 describe('factory run opens a draft pull request', () => {
   test('a green run pushes once and opens one draft', async () => {
@@ -476,7 +476,7 @@ describe('factory run opens a draft pull request', () => {
       ...host,
       push: async (input) => {
         await host.push(input);
-        rmSync(join(state.runFolder, 'plan.md'));
+        rmSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'));
       },
     };
 
@@ -508,9 +508,24 @@ describe('factory run opens a draft pull request', () => {
       status: 'awaiting_approval',
       base_commit: state.fx.repo.baseCommit,
     });
+    const plan = readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8');
+    mkdirSync(join(state.runFolder, 'runs', 'run-22222222', 'context'), { recursive: true });
+    writeFileSync(join(state.runFolder, 'runs', 'run-22222222', 'plan.md'), plan);
+    writeFileSync(
+      join(state.runFolder, 'runs', 'run-22222222', 'context', 'pack.json'),
+      readFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json')),
+    );
+    writeFileSync(
+      join(state.runFolder, 'runs', 'run-22222222', 'ticket.json'),
+      readFileSync(join(state.runFolder, 'runs', 'run-1', 'ticket.json')),
+    );
+    writeFileSync(
+      join(state.runFolder, 'runs', 'run-22222222', 'plan.approved'),
+      readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.approved')),
+    );
     state.fx.log.appendApproval({
       run_id: 'run-22222222',
-      plan_hash: approvalHash(readFileSync(join(state.runFolder, 'plan.md'), 'utf8')),
+      plan_hash: approvalHash(plan),
       approver: 'example-approver',
       client: 'test',
       approved_at: state.fx.deps.toIso(state.fx.deps.now()),

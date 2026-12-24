@@ -352,7 +352,7 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
         if (textCell(event.type) === 'run_stop' && textCell(event.status) === status) stop = event;
       }
     }
-    const snapshot = repo !== null && ticket !== null ? readTicketSnapshot({ env, repo, ticket }) : undefined;
+    const snapshot = repo !== null && ticket !== null ? readTicketSnapshot({ env, repo, ticket, runId }) : undefined;
     listed.push({
       run_id: textCell(row.run_id),
       repo,

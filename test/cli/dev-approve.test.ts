@@ -90,7 +90,7 @@ async function expectApproved(run: DevRun): Promise<void> {
     client: 'dev-harness',
   });
   const approvedAt = String(approvals[0]?.approved_at);
-  expect(readFileSync(join(run.runFolder, 'plan.approved'), 'utf8')).toBe(
+  expect(readFileSync(join(run.runFolder, 'runs', 'run-1', 'plan.approved'), 'utf8')).toBe(
     `hash: ${PLAN_HASH}\napprover: agent-debug\nclient: dev-harness\napproved_at: ${approvedAt}\n`,
   );
 }
@@ -177,7 +177,7 @@ describe('factory dev-approve refuses outside a throwaway home and the sandbox',
 describe('factory dev-approve records an approval in a throwaway home', () => {
   test('records an approval for a sandbox run in a throwaway home', async () => {
     const run = await awaiting();
-    const planPath = join(run.runFolder, 'plan.md');
+    const planPath = join(run.runFolder, 'runs', 'run-1', 'plan.md');
     expect(readFileSync(planPath, 'utf8')).toBe(STUB_PLAN);
 
     const result = await run.devApprove();
@@ -209,7 +209,7 @@ describe('factory dev-approve records an approval in a throwaway home', () => {
 
   test('a later edit to plan.md does not match the stored hash, but a progress-section change does', async () => {
     const run = await awaiting();
-    const planPath = join(run.runFolder, 'plan.md');
+    const planPath = join(run.runFolder, 'runs', 'run-1', 'plan.md');
     expect((await run.devApprove()).exitCode).toBe(0);
     const stored = String(run.approvals()[0]?.plan_hash);
 
@@ -218,6 +218,7 @@ describe('factory dev-approve records an approval in a throwaway home', () => {
       env: run.context.env,
       repo: run.repoName,
       ticket: 'FE-123',
+      runId: 'run-1',
       progress: { currentStep: 'implement', doneSteps: ['plan'], lastResult: 'ok' },
     });
     expect(approvalHash(readFileSync(planPath, 'utf8'))).toBe(stored);

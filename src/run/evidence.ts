@@ -20,6 +20,7 @@ export function saveEvidence(run: Run, writeScope: WriteScopeOptions): void {
       env: run.context.env,
       repo: run.repo,
       ticket: run.ticket,
+      runId: run.runId,
       diff: requireWorktree(run.context, run.runId, run.ticket).diff({
         baseCommit,
         indexPath,

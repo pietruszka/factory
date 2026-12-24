@@ -15,6 +15,7 @@ export interface WriteProgressOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
   ticket: string;
+  runId: string;
   progress: PlanProgress;
 }
 
@@ -54,8 +55,8 @@ export function approvalHash(markdown: string): string {
  * Writes or replaces the progress section of the run folder's `plan.md` (mode 0600) and leaves the rest of
  * the file as it was. A missing `plan.md` is created holding only the section.
  */
-export function writeProgress({ env, repo, ticket, progress }: WriteProgressOptions): void {
-  const path = openRunFolder(env, { repo, ticket }).plan.path;
+export function writeProgress({ env, repo, ticket, runId, progress }: WriteProgressOptions): void {
+  const path = openRunFolder(env, { repo, ticket }).run(runId).plan.path;
   const plan = approvedContent(existsSync(path) ? readFileSync(path, 'utf8') : '');
   const section = renderSection(progress);
   writeSecureFile(path, plan === '' ? section : `${plan}\n${section}`);

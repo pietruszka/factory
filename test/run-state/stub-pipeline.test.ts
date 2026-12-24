@@ -20,7 +20,7 @@ describe('a fake-worker stub pipeline reaches awaiting_approval, then a terminal
     expect(status).toBe('awaiting_approval');
     expect(state.status()).toBe('awaiting_approval');
     expect(plan.requests).toHaveLength(1);
-    expect(existsSync(join(state.runFolder, 'plan.md'))).toBe(true);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'))).toBe(true);
   });
 
   test('after a test-injected approval and stub build steps the run is passed when the required artifacts are present, or a stop status when a limit is hit', async () => {
@@ -33,7 +33,7 @@ describe('a fake-worker stub pipeline reaches awaiting_approval, then a terminal
     expect(passed.planned).toBe('awaiting_approval');
     expect(passed.final).toBe('passed');
     expect(passing.status()).toBe('passed');
-    expect(canPassFromReport(passing.runFolder)).toBe(true);
+    expect(canPassFromReport(join(passing.runFolder, 'runs', 'run-1'))).toBe(true);
     expect(STOP_STATUSES).toContain(stopped.final);
     expect(stopping.status()).toBe(stopped.final);
   });

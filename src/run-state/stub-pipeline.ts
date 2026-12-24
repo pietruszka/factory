@@ -53,7 +53,7 @@ export async function runStubPlan(options: StubPipelineOptions): Promise<RunStat
     return outcome.status;
   }
   const run = readRun(context, runId);
-  writeSecureFile(openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).plan.path, '# Plan\n\nA stub plan.\n');
+  writeSecureFile(openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).run(runId).plan.path, '# Plan\n\nA stub plan.\n');
   transition(context, runId, 'awaiting_approval');
   return 'awaiting_approval';
 }
@@ -83,9 +83,9 @@ export async function runStubBuild(options: StubPipelineOptions): Promise<RunSta
  */
 function finishStubRun(context: RunStateContext, runId: string, worktree: string): RunStatus {
   const run = readRun(context, runId);
-  const diffPath = openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).diff.path;
+  const diffPath = openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).run(runId).diff.path;
   if (!existsSync(diffPath)) {
-    writeEvidenceDiff({ env: context.env, repo: run.repo, ticket: run.ticket, diff: '# stub diff\n' });
+    writeEvidenceDiff({ env: context.env, repo: run.repo, ticket: run.ticket, runId, diff: '# stub diff\n' });
   }
   writeReport({ env: context.env, log: context.reader, runId, worktreePath: worktree });
   // shortcut: stand-in review and draft_pr, the stub never runs those phases; delete them if the stub should stop at needs_human.

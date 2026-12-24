@@ -102,12 +102,14 @@ export async function runGate(options: RunGateOptions): Promise<GateResult> {
       `gates.${gate}`,
     )[0]?.n ?? 0,
   );
-  const logPath = `evidence/gates/${gate}-${prior + 1}.log`;
-  const folder = openRunFolder(env, { repo, ticket }).require();
-  writeSecureFile(join(folder, logPath), output);
+  const logName = `${gate}-${prior + 1}.log`;
+  const logPath = `runs/${runId}/evidence/gates/${logName}`;
+  const scoped = openRunFolder(env, { repo, ticket }).run(runId);
+  scoped.require();
+  writeSecureFile(join(scoped.gates.dir, logName), output);
   const reportPath = options.reportPath ?? '';
   const extra = gate === 'test' && reportPath !== ''
-    ? reportRows(options.cwd, reportPath, join(folder, `evidence/gates/${gate}-${prior + 1}.xml`))
+    ? reportRows(options.cwd, reportPath, join(scoped.gates.dir, `${gate}-${prior + 1}.xml`))
     : [];
   const { id } = log.appendEvent({
     run_id: runId,

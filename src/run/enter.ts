@@ -128,12 +128,14 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
       run: { context, runId },
     });
     createRunFolder({ env, repo, ticket, workRepoPath: checkout });
+    openRunFolder(env, { repo, ticket }).run(runId).create();
     // Intake fetches again; this returns the ticket already read, so the source is read once.
-    await intakeTicket({ env, repo, ticket, source: { fetchTicket: () => Promise.resolve(fetched) } });
+    await intakeTicket({ env, repo, ticket, runId, source: { fetchTicket: () => Promise.resolve(fetched) } });
     pack = writeContextPack({
       env,
       repo,
       ticket,
+      runId,
       fetched,
       flow: result.flow,
       tier: result.tier,
@@ -240,7 +242,7 @@ function draftPrText(reader: EventLogReadOnly, runId: string): string {
 /** Re-reads the ticket and compares it with `ticket.json`. A change is named by field and recorded as `ticket_check`. */
 async function assertTicketCurrent(options: EnterTicketOptions, log: EventLog, runId: string): Promise<void> {
   const { env, repo, ticket } = options;
-  const snapshot = readTicketSnapshot({ env, repo, ticket });
+  const snapshot = readTicketSnapshot({ env, repo, ticket, runId });
   if (snapshot === undefined) {
     throw new FactoryError({
       code: 'ticket_snapshot_missing',

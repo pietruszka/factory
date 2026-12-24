@@ -118,7 +118,7 @@ test('a gate event records the clock before the command and the clock after it',
     command: 'npm test',
     exit_code: 0,
     timed_out: false,
-    log_path: 'evidence/gates/test-1.log',
+    log_path: 'runs/run-1/evidence/gates/test-1.log',
   });
 });
 

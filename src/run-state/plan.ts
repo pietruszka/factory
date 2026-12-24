@@ -176,7 +176,7 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
       stop(run, 'needs_human', { next: verdict.error });
       return { status: 'needs_human', error: verdict.error };
     }
-    writeSecureFile(openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).plan.path, markdown);
+    writeSecureFile(openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId).plan.path, markdown);
     run.transition(stopAt);
     // The shadow verdict only records what a person would be told; it never blocks and never approves.
     const shadow = evaluateShadowVerdict({

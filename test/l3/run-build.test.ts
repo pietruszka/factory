@@ -73,11 +73,11 @@ function arrange(opts: { run?: Partial<RunInput>; repoAppend?: string } = {}): R
   pointEnvAt(state);
   readyRepo(state);
   if (opts.repoAppend !== undefined) appendFileSync(repoYaml(state), opts.repoAppend);
-  writeFileSync(join(state.runFolder, 'plan.md'), PLAN_BODY);
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), PACK);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN_BODY);
+  mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), PACK);
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
   injectApproval(state);
@@ -147,7 +147,7 @@ function expectOpened(result: CliRun): void {
   expect(envelope.next_command).toBeNull();
 }
 
-const diffPath = (state: RunStateFixture): string => join(state.runFolder, 'evidence', 'diff.patch');
+const diffPath = (state: RunStateFixture): string => join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch');
 
 function expectEvidenceFailure(result: CliRun): void {
   expect(result.exitCode, result.stderr).toBe(1);
@@ -337,7 +337,7 @@ describe('factory run build stage', () => {
     const last = changes[changes.length - 1];
     expect(JSON.parse(String(last?.payload_json))).toEqual({ from: 'building', to: 'breach' });
     expect(Number(last?.id)).toBeLessThan(Number(stops[0]?.id));
-    expect(existsSync(join(state.runFolder, 'report.md'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'report.md'))).toBe(false);
   });
 
   test('a builder over the dollar cap keeps the single cap run_stop', async () => {

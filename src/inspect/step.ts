@@ -179,8 +179,8 @@ function planSlice(markdown: string | undefined, pack: ReturnType<typeof readCon
   };
 }
 
-export function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string): PlanSlice {
-  return planSlice(openRunFolder(env, { repo, ticket }).plan.read(), readContextPack({ env, repo, ticket }));
+export function planOf(env: NodeJS.ProcessEnv, repo: string, ticket: string, runId: string): PlanSlice {
+  return planSlice(openRunFolder(env, { repo, ticket }).run(runId).plan.read(), readContextPack({ env, repo, ticket, runId }));
 }
 
 const packReport = z.object({
@@ -189,9 +189,9 @@ const packReport = z.object({
   }).optional(),
 });
 
-function perTestOf(folder: string | undefined): 'on' | 'off' {
-  if (folder === undefined) return 'off';
-  const text = readText(join(folder, 'context', 'pack.json'));
+function perTestOf(packPath: string | undefined): 'on' | 'off' {
+  if (packPath === undefined) return 'off';
+  const text = readText(packPath);
   if (text === undefined) return 'off';
   try {
     const parsed = packReport.safeParse(JSON.parse(text));
@@ -222,7 +222,7 @@ function planOutputs(input: {
   env: NodeJS.ProcessEnv;
   reader: EventLogReadOnly;
   runId: string;
-  folder: string | undefined;
+  packPath: string | undefined;
   repo: string | null;
   ticket: string | null;
   slice: PlanSlice | undefined;
@@ -240,7 +240,7 @@ function planOutputs(input: {
     ticket: input.ticket ?? '',
     runId: input.runId,
   });
-  const file: ApprovalFacts | null = input.folder === undefined ? null : approval.file;
+  const file: ApprovalFacts | null = input.packPath === undefined ? null : approval.file;
   const rows = approval.rows;
   const currency = approvalCurrencyOf({ planHash: gap ? null : planHash, file, rows });
   const latest = rows.length === 0 ? null : rows[rows.length - 1] ?? null;
@@ -251,7 +251,7 @@ function planOutputs(input: {
     test_count: entries.filter((entry) => entry.test !== undefined).length,
     manual_count: entries.filter((entry) => entry.manual !== undefined).length,
     plan_hash: gap ? null : planHash,
-    per_test: perTestOf(input.folder),
+    per_test: perTestOf(input.packPath),
     approval: CARD_APPROVAL[currency],
     approved_hash: file?.hash ?? (latest === null || latest.hash === '' ? null : latest.hash),
     approver: identity?.approver ?? null,
@@ -682,12 +682,6 @@ function planDocument(loaded: PlanBytes, running: boolean, expired: boolean): Pl
   return blankPlan(expired ? 'expired' : 'missing');
 }
 
-/** True when this run started a plan and never finished one. The shared folder may still hold an older plan.md. */
-function planHidden(reader: EventLogReadOnly, runId: string): boolean {
-  const rows = reader.query("SELECT status FROM steps WHERE run_id = ? AND step = 'plan'", runId);
-  return rows.length > 0 && rows.every((row) => String(row.status) !== 'done');
-}
-
 function builderStarted(reader: EventLogReadOnly, runId: string): boolean {
   return reader.query("SELECT rowid FROM steps WHERE run_id = ? AND role = 'builder' LIMIT 1", runId).length > 0;
 }
@@ -725,31 +719,26 @@ export function readStep(options: {
     cleaned ??= retentionState(reader, runId, nowMs);
     return cleaned;
   };
-  // shortcut: shared run folder; a later successful run overwrites the bytes an earlier successful run still points at.
-  const hidePlan = planHidden(reader, runId);
   if (folder !== undefined && repo !== null && ticket !== null) {
+    const scoped = openRunFolder(env, { repo, ticket }).run(runId);
     const artifacts = openStepArtifacts({ env, repo, ticket, runId }, step, attemptNumber);
     const stem = artifacts.stem;
     const saved = readText(join(folder, artifacts.prompt));
     if (saved === undefined) gaps.push(promptGap(endedAt, nowMs, loadCleaned(), stem));
     else prompt = saved;
     if (builderStarted(reader, runId)) {
-      patch = readText(openRunFolder(env, { repo, ticket }).diff.path);
+      patch = readText(scoped.diff.path);
       const line = patch?.split('\n')[0];
       diff = line === undefined || line === '' ? null : line;
     }
-    if (hidePlan) {
-      slice = { rows: [], gap: true, gaps: ['plan.md'], entries: [] };
-      plan = [];
-      gaps.push('plan.md');
-    } else if (step === 'plan') {
-      loaded = readPlanBytes(openRunFolder(env, { repo, ticket }).plan.path);
+    if (step === 'plan') {
+      loaded = readPlanBytes(scoped.plan.path);
       planMarkdown = loaded.kind === 'text' ? loaded.text : undefined;
-      slice = planSlice(planMarkdown, readContextPack({ env, repo, ticket }));
+      slice = planSlice(planMarkdown, readContextPack({ env, repo, ticket, runId }));
       plan = slice.rows;
       if (slice.gap) gaps.push('plan.md');
     } else {
-      slice = planOf(env, repo, ticket);
+      slice = planOf(env, repo, ticket, runId);
       plan = slice.rows;
       if (slice.gap) gaps.push('plan.md');
     }
@@ -758,8 +747,11 @@ export function readStep(options: {
   }
   const outputs = outputsOf(reader, runId, step, attemptNumber, textCell(row.status));
   const planMd = step === 'plan'
-    ? planDocument(hidePlan ? { kind: 'absent' } : loaded, outputs.state === 'running', planExpired(endedAt, nowMs, loadCleaned()))
+    ? planDocument(loaded, outputs.state === 'running', planExpired(endedAt, nowMs, loadCleaned()))
     : null;
+  const packPath = repo !== null && ticket !== null
+    ? openRunFolder(env, { repo, ticket }).run(runId).pack.path
+    : undefined;
   return {
     schema_version: 1,
     step: {
@@ -774,7 +766,7 @@ export function readStep(options: {
           env,
           reader,
           runId,
-          folder: hidePlan ? undefined : folder,
+          packPath,
           repo,
           ticket,
           slice,

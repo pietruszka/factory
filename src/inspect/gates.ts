@@ -160,7 +160,7 @@ function acMapOf(
   if (repo === null || ticket === null || folder === undefined) {
     return { ac_map: [], gaps: ['plan.md missing', 'pack.json missing'] };
   }
-  const slice = planOf(env, repo, ticket);
+  const slice = planOf(env, repo, ticket, runId);
   if (slice.gap) return { ac_map: [], gaps: slice.gaps };
   const paired = readPlanApproval({ env, reader, repo, ticket, runId }).hashMatches();
   return {

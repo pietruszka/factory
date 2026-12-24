@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { createRunFolder } from '../../src/run-folder/create.js';
 import { writeEvidenceDiff } from '../../src/run-folder/evidence.js';
+import { openRunFolder } from '../../src/run-folder/folder.js';
 import { errorFields, thrownBy } from '../support/event-log.js';
 import { cleanupTempHomes, makeTempHome } from '../support/temp-home.js';
 
@@ -127,12 +128,28 @@ describe('createRunFolder location', () => {
 });
 
 describe('run folder layout', () => {
-  test('createRunFolder creates context, evidence, evidence/gates and verify and writes no ticket, plan or review file', () => {
+  test('createRunFolder creates verify and writes no ticket, plan or review file', () => {
     const sb = sandbox();
 
     createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
 
-    expect(listTree(sb.folder)).toEqual(['context/', 'evidence/', 'evidence/gates/', 'verify/']);
+    expect(listTree(sb.folder)).toEqual(['verify/']);
+  });
+
+  test('run(runId).create creates context and evidence/gates under runs/run-1', () => {
+    const sb = sandbox();
+    createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
+
+    openRunFolder(sb.env, { repo: 'example-frontend', ticket: 'FE-123' }).run('run-1').create();
+
+    expect(listTree(sb.folder)).toEqual([
+      'runs/',
+      'runs/run-1/',
+      'runs/run-1/context/',
+      'runs/run-1/evidence/',
+      'runs/run-1/evidence/gates/',
+      'verify/',
+    ]);
   });
 
   test('createRunFolder refuses if the destination already contains a .git directory', () => {
@@ -151,16 +168,17 @@ describe('evidence diff', () => {
   test('writeEvidenceDiff writes evidence/diff.patch and does not copy a worktree tree', () => {
     const sb = sandbox();
     createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
+    openRunFolder(sb.env, { repo: 'example-frontend', ticket: 'FE-123' }).run('run-1').create();
     const worktree = join(sb.home, 'cache', 'worktrees', 'example-frontend', 'FE-123');
     mkdirSync(join(worktree, 'src'), { recursive: true });
     mkdirSync(join(worktree, '.git'));
     writeFileSync(join(worktree, 'src', 'app.ts'), 'export const value = 1;\n');
     const diff = 'diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1 +1 @@\n-export const value = 0;\n+export const value = 1;\n';
 
-    const path = writeEvidenceDiff({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123', diff });
+    const path = writeEvidenceDiff({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1', diff });
 
-    expect(path).toBe(join(sb.folder, 'evidence', 'diff.patch'));
-    expect(listTree(sb.folder).filter((entry) => !entry.endsWith('/'))).toEqual(['evidence/diff.patch']);
+    expect(path).toBe(join(sb.folder, 'runs', 'run-1', 'evidence', 'diff.patch'));
+    expect(listTree(sb.folder).filter((entry) => !entry.endsWith('/'))).toEqual(['runs/run-1/evidence/diff.patch']);
     expect(listTree(sb.folder)).not.toContain('src/');
     expect(listTree(sb.folder)).not.toContain('.git/');
   });

@@ -89,7 +89,7 @@ function openLog(sb: EventLogSandbox): EventLog {
 }
 
 function writeTicket(env: NodeJS.ProcessEnv): void {
-  const folder = runFolderPath(env, 'example-frontend', 'FE-101');
+  const folder = join(runFolderPath(env, 'example-frontend', 'FE-101'), 'runs', 'run-101');
   mkdirSync(folder, { recursive: true });
   writeFileSync(
     join(folder, 'ticket.json'),

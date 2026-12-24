@@ -11,7 +11,7 @@ After the verifiers pass, `factory run` runs a second model on the diff. The pur
 
 The reviewer runs in phase `reviewing`, on `models.reviewer`, as step `review-1`. The step is read-only: role `reviewer` may change nothing, and a changed file is `review_breach` (exit 3). See [Write scope](/reference/write-scope).
 
-The prompt names the approved plan, `evidence/diff.patch`, and each acceptance criterion with its check. The reply is JSON: a verdict (`approve` or `changes_requested`), one status (`met` or `unmet`) per criterion, and findings. A finding has a severity (`blocking` or `minor`), a file, a line and a text.
+The prompt names the approved plan, `runs/<runId>/evidence/diff.patch`, and each acceptance criterion with its check. The reply is JSON: a verdict (`approve` or `changes_requested`), one status (`met` or `unmet`) per criterion, and findings. A finding has a severity (`blocking` or `minor`), a file, a line and a text.
 
 A reply that is one JSON verdict, a verdict after leading prose, or a verdict inside one `` ```json `` fence, is a verdict. A reply with no JSON object, or JSON that is not a verdict, is malformed. The step is retried once; a second failure stops the run `needs_human` as `review_stopped`.
 
@@ -27,13 +27,13 @@ A criterion in the reply that the plan does not have is ignored.
 
 ## What is stored
 
-`review.md` in the run folder is rewritten each round (mode 0600). It holds the verdict the model returned, the outcome after the check, each overridden problem, a status per criterion, and the findings.
+`runs/<runId>/review.md` is rewritten each round (mode 0600). It holds the verdict the model returned, the outcome after the check, each overridden problem, a status per criterion, and the findings.
 
 One `review` event per round stores `verdict`, `outcome`, `problems` and `findings`, in that order, and also stores `step` (`review-<n>`) and `attempt`. An older row omits `findings` and leaves both columns null. `review.md` is still overwritten each round. The inspector does not read `review.md`. Findings on the Outputs card come from the event. A review event with no `findings` key shows `findings not recorded`. One check row per plan criterion has gate `review` and item `ac-<n>`. See [Event log](/reference/event-log).
 
 ## Changes requested
 
-A changes-requested outcome goes back to the builder as `review-fix-1`, then `review-fix-2`, in `reviewing`. The loop kind is `review`. A fix that changed the tree writes `evidence/diff.patch` again. Every configured gate and both verifiers then run again, in the same phase, and a failure there is the next return to the builder. A passing recheck starts the next review round.
+A changes-requested outcome goes back to the builder as `review-fix-1`, then `review-fix-2`, in `reviewing`. The loop kind is `review`. A fix that changed the tree writes `runs/<runId>/evidence/diff.patch` again. Every configured gate and both verifiers then run again, in the same phase, and a failure there is the next return to the builder. A passing recheck starts the next review round.
 
 The third return is `review_failed` (exit 1). The run is `needs_human`, and the report names the blocking findings or the first problem. A fix step that stops is `review_fix_breach` (exit 3) or `review_fix_stopped` (exit 1).
 

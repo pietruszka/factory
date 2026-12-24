@@ -134,7 +134,7 @@ export function transition(context: RunStateContext, runId: string, to: RunStatu
     throw illegal(runId, run.status, to, targets);
   }
   if (to === 'passed') {
-    const folder = openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).path;
+    const folder = openRunFolder(context.env, { repo: run.repo, ticket: run.ticket }).run(runId).path;
     if (!canPassFromReport(folder)) {
       throw cannotPass(runId, folder);
     }

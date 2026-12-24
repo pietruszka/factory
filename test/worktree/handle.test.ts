@@ -104,8 +104,9 @@ describe('runOpeningPr', () => {
     writeFileSync(join(created.path, 'src', 'extra.ts'), 'export const extra = 1;\n');
     const folder = openRunFolder(fx.sb.env, { repo: 'example-frontend', ticket: 'FE-123' });
     folder.create();
+    folder.run('run-1').create();
     writeFileSync(
-      join(folder.path, 'ticket.json'),
+      join(folder.path, 'runs', 'run-1', 'ticket.json'),
       `${JSON.stringify({
         ticket: {
           key: 'FE-123',
@@ -117,7 +118,7 @@ describe('runOpeningPr', () => {
         hash: { digest: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' },
       })}\n`,
     );
-    writeFileSync(join(folder.path, 'plan.md'), '# Plan\n');
+    writeFileSync(join(folder.path, 'runs', 'run-1', 'plan.md'), '# Plan\n');
     fx.log.updateRunStatus('run-1', 'opening_pr');
     const codeHost = createRecordingCodeHost({});
 
