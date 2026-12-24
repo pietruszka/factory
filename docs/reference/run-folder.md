@@ -106,7 +106,7 @@ The worktree path must be absolute and strictly inside the cache root, symlinks 
 | A, E, H | `plan.md`, `plan.approved`, `evidence/diff.patch`, `report.md` |
 | F | `review.md`, `report.md` |
 
-Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, the `context/`, `evidence/gates/` and `verify/` directories (even when empty), files under those folders and `prompts/`, and the other flow's files. A new run replaces `frozen-tests.json` when that run has not yet logged `frozen_tests`. Resume of a run that has logged it leaves the file.
+Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, the `context/`, `evidence/gates/` and `verify/` directories (even when empty), files under those folders and `prompts/`, and the other flow's files. A later run that has not logged `frozen_tests` ignores a leftover `frozen-tests.json`. When that run freezes, it replaces the file and logs its own event. Resume of a run that has logged `frozen_tests` leaves the file.
 
 `canPassFromReport(runFolder)` takes only the run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false. The function still sees only files. For flow A, `transition` also requires an approving `review` event and a `draft_pr` event.
 
