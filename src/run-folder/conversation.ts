@@ -12,6 +12,7 @@ export interface OpenConversationOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
   ticket: string;
+  runId: string;
   /** Already `promptStem(stepId, attempt)`. */
   step: string;
   deps: Deps;
@@ -42,13 +43,15 @@ type LogRecord =
     };
 
 /**
- * Append-only `conversations/<step>.ndjson` (mode 0600). The directory is created on the first append.
+ * Append-only `runs/<runId>/conversations/<step>.ndjson` (mode 0600). The directory is created on the first append.
  * Lines are redacted before they are written. The file is not rewritten later.
  */
 export function openConversation(options: OpenConversationOptions): ConversationLog {
-  const { env, repo, ticket, step, deps } = options;
+  const { env, repo, ticket, runId, step, deps } = options;
   assertSlug('step', step);
-  const path = join(openRunFolder(env, { repo, ticket }).require(), 'conversations', `${step}.ndjson`);
+  const folder = openRunFolder(env, { repo, ticket });
+  folder.require();
+  const path = join(folder.run(runId).path, 'conversations', `${step}.ndjson`);
   const secrets = collectSecretValues(env);
   const pending = { stdout: '', stderr: '' };
 

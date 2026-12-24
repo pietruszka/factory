@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { notifyManager } from '@tanstack/react-query';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { http as mockHttp, HttpResponse } from 'msw';
@@ -122,7 +122,9 @@ function insertRun(log: EventLog, fields: Partial<RunInput> = {}): void {
 }
 
 function writeRunFile(sb: EventLogSandbox, name: string, body: string): void {
-  writeFileSync(join(runFolderPath(sb.env, REPO, TICKET), name), body);
+  const path = join(runFolderPath(sb.env, REPO, TICKET), name);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, body);
 }
 
 async function openBuild(options: {
@@ -194,7 +196,7 @@ async function openBuild(options: {
 }
 
 test('the build step shows the saved prompt', async () => {
-  await openBuild({ files: { 'prompts/build.md': 'Write the list view.' } });
+  await openBuild({ files: { 'runs/run-1/prompts/build.md': 'Write the list view.' } });
   expect(await see('step-detail.prompt.body')).toBe('Write the list view.');
   expect(text('step-detail.request.role')).toBe('builder');
   expect(text('step-detail.review.gap')).toBe('none');
@@ -325,8 +327,8 @@ test('attempt 2 shows the later prompt file', async () => {
   await openBuild({
     attempt: 2,
     files: {
-      'prompts/build.md': 'Write the list view.',
-      'prompts/build-2.md': 'Write the list again.',
+      'runs/run-1/prompts/build.md': 'Write the list view.',
+      'runs/run-1/prompts/build-2.md': 'Write the list again.',
     },
   });
   expect(await see('step-detail.prompt.body')).toBe('Write the list again.');
@@ -393,7 +395,7 @@ async function openPlan(options: {
   createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
   if (options.plan !== false) writeRunFile(sb, 'plan.md', PLAN);
   writeRunFile(sb, 'context/pack.json', packBody(report));
-  writeRunFile(sb, 'prompts/plan.md', 'Write the plan.');
+  writeRunFile(sb, 'runs/run-1/prompts/plan.md', 'Write the plan.');
   writeRunFile(sb, 'evidence/diff.patch', 'diff --git a/src/app.ts b/src/app.ts\n');
   const hash = approvalHash(PLAN);
   const log = openLog(sb);
@@ -506,8 +508,8 @@ test('a plan step with no plan.md shows plan.md in place of the counts', async (
 async function showBuildAt(path: string, attempts: readonly number[]): Promise<void> {
   const sb = home();
   createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
-  writeRunFile(sb, 'prompts/build.md', 'Write the list view.');
-  writeRunFile(sb, 'prompts/build-2.md', 'Write the list again.');
+  writeRunFile(sb, 'runs/run-1/prompts/build.md', 'Write the list view.');
+  writeRunFile(sb, 'runs/run-1/prompts/build-2.md', 'Write the list again.');
   const log = openLog(sb);
   insertRun(log);
   for (const attempt of attempts) {
@@ -752,7 +754,7 @@ test('a running build shows outputs pending and hides the diff', async () => {
     runStatus: 'building',
     stepStatus: 'running',
     startedAt: START,
-    files: { 'prompts/build.md': 'Write the list view.', ...DIFF_FILE },
+    files: { 'runs/run-1/prompts/build.md': 'Write the list view.', ...DIFF_FILE },
     review: 'The list is empty.',
   });
   const stepBody = outputsOf(await httpGet(port, `/api/runs/${RUN}/steps/build/1`));

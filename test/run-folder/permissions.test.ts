@@ -12,7 +12,7 @@ import { cleanupEventLogTest, eventLogSandbox, runInput, track } from '../suppor
 
 afterEach(cleanupEventLogTest);
 
-const SUBDIRECTORIES = ['context', 'evidence', 'evidence/gates', 'prompts', 'verify'];
+const SUBDIRECTORIES = ['context', 'evidence', 'evidence/gates', 'verify'];
 
 function modeOf(path: string): number {
   return statSync(path).mode & 0o777;
@@ -25,7 +25,7 @@ describe('run folder permissions', () => {
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
 
     const modes = [folder, ...SUBDIRECTORIES.map((sub) => join(folder, sub))].map(modeOf);
-    expect(modes).toEqual([0o700, 0o700, 0o700, 0o700, 0o700, 0o700]);
+    expect(modes).toEqual([0o700, 0o700, 0o700, 0o700, 0o700]);
   });
 
   test('report.md, a prompt file and evidence/diff.patch are mode 0600 after they are written', () => {
@@ -35,7 +35,7 @@ describe('run folder permissions', () => {
     const reader = track(openEventLogReadOnly({ env: sb.env }));
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
 
-    const promptPath = savePrompt({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123', step: 'builder', prompt: 'text' });
+    const promptPath = savePrompt({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1', step: 'builder', prompt: 'text' });
     const diffPath = writeEvidenceDiff({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123', diff: 'diff text\n' });
     const reportPath = writeReport({
       env: sb.env,

@@ -206,7 +206,7 @@ function pageFor(options: ReadScreenshotsOptions): Loaded {
     : undefined;
   const stem = artifacts?.stem ?? promptStem(step, attemptNumber);
   const location = artifacts?.screenshots ?? (repo !== null && ticket !== null ? screenshotDir(env, { repo, ticket, runId, stem }) : undefined);
-  const relative = location?.relative ?? `evidence/screenshots/${stem}`;
+  const relative = location?.relative ?? `runs/${runId}/evidence/screenshots/${stem}`;
   let dirReal: string | undefined;
   if (repo !== null && ticket !== null && isSlug(repo) && isSlug(ticket) && location !== undefined) {
     try {

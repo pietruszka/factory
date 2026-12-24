@@ -14,6 +14,7 @@ export interface OpenScreenshotsOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
   ticket: string;
+  runId: string;
   /** Already `promptStem(stepId, attempt)`. */
   step: string;
   deps: Deps;
@@ -106,17 +107,19 @@ function pngsInLine(line: string): Buffer[] {
 }
 
 /**
- * Incremental `evidence/screenshots/<step>/<nn>.png` for one build attempt.
+ * Incremental `runs/<runId>/evidence/screenshots/<step>/<nn>.png` for one build attempt.
  * The directory is created on the first PNG. A step with none leaves it absent.
  * The inbox is under the OS temp dir so a browser MCP `filePath` can write it without touching the worktree.
  */
 export function openScreenshots(options: OpenScreenshotsOptions): ScreenshotTap {
-  const { env, repo, ticket, step, deps } = options;
+  const { env, repo, ticket, runId, step, deps } = options;
   assertSlug('step', step);
-  const runFolder = openRunFolder(env, { repo, ticket }).require();
+  const ticketFolder = openRunFolder(env, { repo, ticket });
+  ticketFolder.require();
+  const runFolder = ticketFolder.run(runId).path;
   const root = join(runFolder, 'evidence', 'screenshots');
   const folder = join(root, step);
-  const digest = createHash('sha256').update(`${runFolder}\0${step}`).digest('hex').slice(0, 24);
+  const digest = createHash('sha256').update(`${ticketFolder.path}\0${runId}\0${step}`).digest('hex').slice(0, 24);
   const inbox = join(tmpdir(), 'factory-shots', digest);
   mkdirSync(inbox, { recursive: true, mode: DIR_MODE });
   chmodSync(inbox, DIR_MODE);

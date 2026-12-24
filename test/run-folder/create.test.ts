@@ -127,12 +127,12 @@ describe('createRunFolder location', () => {
 });
 
 describe('run folder layout', () => {
-  test('createRunFolder creates context, evidence, evidence/gates, prompts and verify and writes no ticket, plan or review file', () => {
+  test('createRunFolder creates context, evidence, evidence/gates and verify and writes no ticket, plan or review file', () => {
     const sb = sandbox();
 
     createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
 
-    expect(listTree(sb.folder)).toEqual(['context/', 'evidence/', 'evidence/gates/', 'prompts/', 'verify/']);
+    expect(listTree(sb.folder)).toEqual(['context/', 'evidence/', 'evidence/gates/', 'verify/']);
   });
 
   test('createRunFolder refuses if the destination already contains a .git directory', () => {

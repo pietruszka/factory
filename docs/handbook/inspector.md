@@ -33,7 +33,7 @@ flowchart LR
   tab["Conversation tab"] --> sse["GET /conversation/stream"]
   hist --> read["readConversation"]
   sse --> poll["pollConversation"]
-  read --> file["conversations/stem.ndjson"]
+  read --> file["runs/runId/conversations/stem.ndjson"]
   poll --> file
 ```
 

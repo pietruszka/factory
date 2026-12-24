@@ -14,6 +14,7 @@ export interface SavePromptOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
   ticket: string;
+  runId: string;
   step: string;
   prompt: string;
   /** Extra exact values to redact besides the secret-named environment values. */
@@ -22,12 +23,14 @@ export interface SavePromptOptions {
 
 /**
  * Redacts the prompt (exact secret values, then token patterns) and only then writes it to
- * `prompts/<step>.md` (mode 0600). Returns the path.
+ * `runs/<runId>/prompts/<step>.md` (mode 0600). Returns the path.
  */
 export function savePrompt(options: SavePromptOptions): string {
-  const { env, repo, ticket, step, prompt, extraSecrets } = options;
+  const { env, repo, ticket, runId, step, prompt, extraSecrets } = options;
   assertSlug('step', step);
-  const path = join(openRunFolder(env, { repo, ticket }).require(), 'prompts', `${step}.md`);
+  const folder = openRunFolder(env, { repo, ticket });
+  folder.require();
+  const path = join(folder.run(runId).path, 'prompts', `${step}.md`);
   writeSecureFile(path, redactText(prompt, collectSecretValues(env, extraSecrets)));
   return path;
 }

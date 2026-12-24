@@ -120,7 +120,7 @@ export function StepDetail() {
       : shotCount === null || shotBody === null ? 'no screenshots' : `${shotBody.dir}/ \u00b7 ${shotCount} PNGs \u00b7 ${shotSize(shotBytes)} \u00b7 full-res`
     : tabName !== 'conversation' || loaded === null
       ? null
-      : loaded.empty_reason !== null ? 'no conversation log' : `conversations/${loaded.stem}.ndjson`;
+      : loaded.empty_reason !== null ? 'no conversation log' : `runs/${runId}/conversations/${loaded.stem}.ndjson`;
   const showStrip = build && shotBody !== null && shotCount !== null;
   const shotParam = params.get('shot');
   const openFile = build && tabName === 'screenshots' && shotParam !== null && SHOT_NAME.test(shotParam) ? shotParam : null;

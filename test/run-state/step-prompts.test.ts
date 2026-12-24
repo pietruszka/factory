@@ -41,12 +41,12 @@ function building(scenario: string, onStart?: (state: RunStateFixture, request: 
 }
 
 function promptFile(state: RunStateFixture, name: string): string {
-  return join(state.runFolder, 'prompts', name);
+  return join(state.runFolder, 'runs', 'run-1', 'prompts', name);
 }
 
 function expectPromptFile(state: RunStateFixture, name: string, body: string): void {
   const path = promptFile(state, name);
-  expect(path.endsWith(join('runs', 'example-frontend', 'FE-123', 'prompts', name))).toBe(true);
+  expect(path.endsWith(join('runs', 'example-frontend', 'FE-123', 'runs', 'run-1', 'prompts', name))).toBe(true);
   expect(statSync(path).mode & 0o777).toBe(0o600);
   expect(readFileSync(path, 'utf8')).toBe(body);
   expect(readFileSync(path, 'utf8')).not.toContain(ENV_SECRET);
@@ -54,11 +54,11 @@ function expectPromptFile(state: RunStateFixture, name: string, body: string): v
 }
 
 describe('runSteps saves the prompt it sends', () => {
-  test('a step started by runSteps writes prompts/build.md mode 0600 with the redacted prompt before the worker starts', async () => {
+  test('a step started by runSteps writes runs/run-1/prompts/build.md mode 0600 with the redacted prompt before the worker starts', async () => {
     const seen: string[] = [];
     const { state, options } = building('session-id', (current) => {
       const path = promptFile(current, 'build.md');
-      expect(path.endsWith(join('runs', 'example-frontend', 'FE-123', 'prompts', 'build.md'))).toBe(true);
+      expect(path.endsWith(join('runs', 'example-frontend', 'FE-123', 'runs', 'run-1', 'prompts', 'build.md'))).toBe(true);
       expect(statSync(path).mode & 0o777).toBe(0o600);
       seen.push(readFileSync(path, 'utf8'));
     });
@@ -69,7 +69,7 @@ describe('runSteps saves the prompt it sends', () => {
     expectPromptFile(state, 'build.md', REDACTED);
   });
 
-  test('a second attempt writes prompts/build-2.md and leaves prompts/build.md unchanged', async () => {
+  test('a second attempt writes runs/run-1/prompts/build-2.md and leaves build.md unchanged', async () => {
     const { state, worker, options } = building('malformed-twice');
 
     await runSteps(options([stepSpec('build', { prompt: PROMPT, outputSchema: { type: 'object' } })]));
@@ -82,7 +82,7 @@ describe('runSteps saves the prompt it sends', () => {
 
   test('an empty prompt and a gate command write no prompt file', async () => {
     const { state, worker, options } = building('session-id');
-    const prompts = join(state.runFolder, 'prompts');
+    const prompts = join(state.runFolder, 'runs', 'run-1', 'prompts');
 
     await runGate({
       env: state.context.env,
@@ -100,12 +100,12 @@ describe('runSteps saves the prompt it sends', () => {
     });
 
     expect(readFileSync(join(state.runFolder, 'evidence', 'gates', 'lint-1.log'), 'utf8')).toBe('ok\n');
-    expect(readdirSync(prompts)).toEqual([]);
+    expect(existsSync(prompts)).toBe(false);
 
     await runSteps(options([stepSpec('write_tests', { prompt: '' })]));
 
     expect(worker.requests[0]?.prompt).toBe('');
-    expect(readdirSync(prompts)).toEqual([]);
+    expect(existsSync(prompts)).toBe(false);
 
     await runSteps(options([stepSpec('review-1', { prompt: PROMPT })]));
     await runSteps(options([stepSpec('review-1', { prompt: 'A different review prompt.' })]));
@@ -115,7 +115,7 @@ describe('runSteps saves the prompt it sends', () => {
     expect(existsSync(promptFile(state, 'review-1-2.md'))).toBe(false);
   });
 
-  test('a prompt file written by runSteps is deleted once the run ended more than 30 days ago', async () => {
+  test('a prompt file written by runSteps stays after factory clean of a run that ended more than 30 days ago', async () => {
     const { state, options } = building('session-id');
     const path = promptFile(state, 'build.md');
 
@@ -123,7 +123,7 @@ describe('runSteps saves the prompt it sends', () => {
 
     expectPromptFile(state, 'build.md', REDACTED);
     state.fx.log.updateRunStatus('run-1', 'passed', '2025-11-01T00:00:00.000Z');
-    const result = await applyRetention({
+    await applyRetention({
       env: state.context.env,
       deps: state.fx.deps,
       log: state.fx.log,
@@ -131,9 +131,7 @@ describe('runSteps saves the prompt it sends', () => {
       codeHost: createRecordingCodeHost({}),
     });
 
-    expect(existsSync(path)).toBe(false);
-    expect(result.artifacts_deleted).toHaveLength(1);
-    expect(result.artifacts_deleted[0]?.run_id).toBe('run-1');
-    expect(result.artifacts_deleted[0]?.paths).toContain('prompts/build.md');
+    expect(existsSync(path)).toBe(true);
+    expect(readFileSync(path, 'utf8')).toBe(REDACTED);
   });
 });

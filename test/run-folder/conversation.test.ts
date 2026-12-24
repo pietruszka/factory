@@ -28,7 +28,7 @@ function home() {
 describe('conversation log', () => {
   test('a secret split across chunks is one redacted stdout line, mode 0600', () => {
     const { env, deps } = home();
-    const log = openConversation({ env, repo: 'example-frontend', ticket: 'FE-123', step: 'build', deps });
+    const log = openConversation({ env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1', step: 'build', deps });
 
     log.tap.onChunk('stdout', `{"type":"assistant","text":"superse`);
     log.tap.onChunk('stdout', `cretvalue ${TOKEN}"}\n`);
@@ -44,16 +44,16 @@ describe('conversation log', () => {
     ]);
   });
 
-  test('attempt 2 writes conversations/build-2.ndjson and leaves conversations/build.ndjson unchanged', () => {
+  test('attempt 2 writes runs/run-1/conversations/build-2.ndjson and leaves build.ndjson unchanged', () => {
     const { env, deps } = home();
-    const first = openConversation({ env, repo: 'example-frontend', ticket: 'FE-123', step: 'build', deps });
+    const first = openConversation({ env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1', step: 'build', deps });
     first.tap.onChunk('stdout', 'one\n');
     const before = readFileSync(first.path);
 
-    const second = openConversation({ env, repo: 'example-frontend', ticket: 'FE-123', step: 'build-2', deps });
+    const second = openConversation({ env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1', step: 'build-2', deps });
     second.tap.onChunk('stdout', 'two\n');
 
-    expect(second.path.endsWith(join('conversations', 'build-2.ndjson'))).toBe(true);
+    expect(second.path.endsWith(join('runs', 'run-1', 'conversations', 'build-2.ndjson'))).toBe(true);
     expect(readFileSync(first.path)).toEqual(before);
     expect(readFileSync(second.path, 'utf8')).toContain('two');
     expect(readFileSync(second.path, 'utf8')).not.toContain('"line":"one"');
@@ -61,7 +61,7 @@ describe('conversation log', () => {
 
   test('onClose flushes a tail with no newline and then the exit record', () => {
     const { env, deps } = home();
-    const log = openConversation({ env, repo: 'example-frontend', ticket: 'FE-123', step: 'build', deps });
+    const log = openConversation({ env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1', step: 'build', deps });
 
     log.tap.onChunk('stdout', 'tail-without-newline');
     log.tap.onClose({ code: null, signal: 'SIGKILL', timedOut: false, stopped: 'killed' });

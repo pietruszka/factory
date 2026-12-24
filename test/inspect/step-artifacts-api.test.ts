@@ -128,10 +128,10 @@ describe('shared step artifact rules', () => {
     const conversation = await httpGet(port, '/api/runs/run_0001/steps/build/1/conversation');
     const screenshots = await httpGet(port, '/api/runs/run_0001/steps/build/1/screenshots');
     expect(step.body).toMatchObject({ step: { gaps: expect.arrayContaining(['expired']) } });
-    expect(conversation.body).toMatchObject({ conversation: { empty_reason: 'expired', prompt_path: 'prompts/build.md' } });
+    expect(conversation.body).toMatchObject({ conversation: { empty_reason: 'expired', prompt_path: 'runs/run_0001/prompts/build.md' } });
     expect(screenshots.body).toMatchObject({ screenshots: { state: 'expired', removed_files: 1 } });
 
-    const dir = join(folder, 'evidence', 'screenshots', 'build');
+    const dir = join(folder, 'runs', 'run_0001', 'evidence', 'screenshots', 'build');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, '01.png'), PNG);
     const kept = await httpGet(port, '/api/runs/run_0001/steps/build/1/screenshots');
@@ -172,8 +172,8 @@ describe('shared step artifact rules', () => {
       2,
     );
     expect(artifacts.stem).toBe('build-2');
-    expect(artifacts.prompt).toBe('prompts/build-2.md');
-    expect(artifacts.conversation).toBe('conversations/build-2.ndjson');
+    expect(artifacts.prompt).toBe('runs/run_0001/prompts/build-2.md');
+    expect(artifacts.conversation).toBe('runs/run_0001/conversations/build-2.ndjson');
     expect(SHOT_FILE.test('01.png')).toBe(true);
     expect(SHOT_FILE.test('1.png')).toBe(false);
     expect(PNG.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)).toBe(true);
