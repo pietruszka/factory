@@ -62,7 +62,7 @@ export interface RunFolder {
   run(runId: string): RunScopedFolder;
 }
 
-export interface RunScopedFolder {
+interface RunScopedFolder {
   readonly runId: string;
   /** Absolute `<runsRoot>/<repo>/<ticket>/runs/<runId>`. Pure. Creates nothing. */
   readonly path: string;
