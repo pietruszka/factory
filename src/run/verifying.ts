@@ -1,11 +1,10 @@
-import { join } from 'node:path';
-
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { CheckRowInput } from '../event-log/schema.js';
-import { judgeGate, runGate, type GateName, type GateRunner } from '../gates/gate.js';
+import { judgeGate, type GateRunner } from '../gates/gate.js';
+import { openGateSuite, type FailedGate, type GateSuite } from '../gates/suite.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal } from '../platform/errors.js';
 import type { AcCheck } from '../plan/contract.js';
@@ -13,7 +12,7 @@ import type { RunStateContext } from '../run-state/context.js';
 import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
-import { acCheck, planConformance, type StoredTest } from '../verify/verifier.js';
+import { acCheck, planConformance } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import { openWorktreeAt } from '../worktree/handle.js';
 import { openWriteScope } from '../write-scope/guard.js';
@@ -83,54 +82,17 @@ interface Verified {
   ok: boolean;
 }
 
-interface GateSlot {
-  name: GateName;
-  command: string | null | undefined;
-}
-
-interface ConfiguredGate {
-  name: GateName;
-  command: string;
-}
-
 /** What the round helpers share: the caller's options and what was read once from the run. */
 interface VerifyShared {
   run: Run;
   options: VerifyBase;
   context: RunStateContext;
-  gates: ConfiguredGate[];
-  cwd: string;
+  suite: GateSuite;
   frozenFiles: readonly HashedFile[];
   baseCommit: string;
 }
 
-/** Ceiling for one gate command, before the run's remaining wall-clock. */
-const GATE_TIMEOUT_MS = 600_000;
-const FIX_OUTPUT_CAP = 8000;
-const CUT_MARKER = '[earlier output cut; last 8000 characters follow]';
 const FIX_LINE = 'Fix the failure. Change only allowed paths. Do not edit a frozen test.';
-
-function configuredGates(config: Config): ConfiguredGate[] {
-  const ordered: readonly GateSlot[] = [
-    { name: 'lint', command: config.gates.lint },
-    { name: 'typecheck', command: config.gates.typecheck },
-    { name: 'test', command: config.gates.test },
-    { name: 'build', command: config.gates.build },
-    { name: 'e2e', command: config.gates.e2e },
-  ];
-  const gates: ConfiguredGate[] = [];
-  for (const slot of ordered) {
-    if (slot.command === undefined || slot.command === null || slot.command === '') continue;
-    gates.push({ name: slot.name, command: slot.command });
-  }
-  return gates;
-}
-
-/** The same sentences the gate fix step uses, for a gate that fails after a verify fix. */
-function gatePrompt(item: string, note: string, output: string): string {
-  const shown = output.length <= FIX_OUTPUT_CAP ? output : `${CUT_MARKER}\n${output.slice(output.length - FIX_OUTPUT_CAP)}`;
-  return [`Gate ${item} failed.`, `Reason: ${note}.`, 'Output:', shown, FIX_LINE].join('\n');
-}
 
 function section(verified: Verified): string {
   const lines = verified.rows.length === 0 ? ['inspected_nothing'] : verified.rows.filter((row) => !row.ok).map((row) => `${row.item}: ${row.note ?? 'failed'}`);
@@ -148,13 +110,22 @@ function failureOf(failed: readonly Verified[]): RoundFailure | undefined {
   };
 }
 
+function roundOf(suite: GateSuite, failed: FailedGate | undefined): RoundFailure | undefined {
+  if (failed === undefined) return undefined;
+  return { name: `gates.${failed.name}`, reason: failed.note, prompt: suite.fixPrompt(failed) };
+}
+
 function sharedOf(run: Run, options: VerifyBase): VerifyShared {
   return {
     run,
     options,
     context: run.context,
-    gates: configuredGates(options.config),
-    cwd: join(options.worktree, options.config.gates_cwd),
+    suite: openGateSuite(run, {
+      config: options.config,
+      worktree: options.worktree,
+      budget: options.budget,
+      gateRun: options.gateRun,
+    }),
     frozenFiles: openFrozenTests(run).hashes(),
     baseCommit: run.baseCommit(),
   };
@@ -189,34 +160,6 @@ function store(
   return { verifier, rows, ok: judgement.ok };
 }
 
-/** Rows on the latest test-gate event, or undefined when that gate has not run. */
-function latestTestRows(reader: EventLogReadOnly, runId: string): StoredTest[] | undefined {
-  const rows = reader.query(
-    `SELECT c.item AS item, c.ok AS ok, c.note AS note
-       FROM check_rows c
-       JOIN events e ON e.id = c.event_id
-      WHERE e.run_id = ?
-        AND e.type = 'gate'
-        AND c.event_id = (
-          SELECT c2.event_id
-            FROM check_rows c2
-            JOIN events e2 ON e2.id = c2.event_id
-           WHERE e2.run_id = ? AND e2.type = 'gate' AND c2.item = 'gates.test'
-           ORDER BY c2.id DESC
-           LIMIT 1
-        )
-      ORDER BY c.id`,
-    runId,
-    runId,
-  );
-  if (rows.length === 0) return undefined;
-  return rows.map((row) => ({
-    item: String(row.item),
-    ok: Number(row.ok) === 1,
-    note: row.note === null || row.note === undefined ? null : String(row.note),
-  }));
-}
-
 /** One pass of both verifiers under role `verifier`, which may change nothing. */
 function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefined {
   const { options, context, frozenFiles, baseCommit } = shared;
@@ -242,7 +185,7 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
         checks: options.checks,
         frozenFiles,
         presentFiles: openFrozenTests(shared.run).presentHashes(worktree, options.checks),
-        testRows: latestTestRows(reader, runId),
+        testRows: shared.suite.latestTestRows(),
       }),
       acStarted,
     );
@@ -260,34 +203,6 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
     });
   }
   return failureOf([outcome.result.conformance, outcome.result.criteria].filter((verified) => !verified.ok));
-}
-
-/** Every configured gate again, from lint, without moving the phase. The first failure is the round's failure. */
-async function rerunGates({ run, options, gates, cwd }: VerifyShared): Promise<RoundFailure | undefined> {
-  for (const gate of gates) {
-    const result = await runGate({
-      ...run.context,
-      repo: run.repo,
-      ticket: run.ticket,
-      runId: run.runId,
-      gate: gate.name,
-      command: gate.command,
-      cwd,
-      timeoutMs: Math.min(GATE_TIMEOUT_MS, options.budget.remainingMs()),
-      run: options.gateRun,
-      reportPath: gate.name === 'test' ? (options.config.gates.test_report ?? undefined) : undefined,
-    });
-    if (!result.ok) {
-      const name = `gates.${gate.name}`;
-      return { name, reason: result.note, prompt: gatePrompt(name, result.note, result.output) };
-    }
-  }
-  return undefined;
-}
-
-/** A test criterion cannot be checked when the merged config has no report path. */
-function reportMissing(config: Config, checks: readonly AcCheck[]): boolean {
-  return (config.gates.test_report === undefined || config.gates.test_report === null) && checks.some((check) => check.test !== undefined);
 }
 
 /**
@@ -331,7 +246,7 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     });
   }
 
-  if (reportMissing(options.config, options.checks)) stopUnconfigured();
+  if (shared.suite.isTestReportMissing(options.checks)) stopUnconfigured();
 
   function stopFailed(failure: RoundFailure): never {
     const next = `Check ${failure.name} failed (${failure.reason}). The run is needs_human. Review and PR are not built yet.`;
@@ -384,10 +299,10 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
   if (first === undefined) return { fixed };
   await oneFix(first);
   fixed = true;
-  const second = (await rerunGates(shared)) ?? oneRound(shared, 'verify-2');
+  const second = roundOf(shared.suite, await shared.suite.runAll()) ?? oneRound(shared, 'verify-2');
   if (second === undefined) return { fixed };
   await oneFix(second);
-  const third = (await rerunGates(shared)) ?? oneRound(shared, 'verify-3');
+  const third = roundOf(shared.suite, await shared.suite.runAll()) ?? oneRound(shared, 'verify-3');
   if (third === undefined) return { fixed };
   await oneFix(third);
   throw internal({
@@ -405,5 +320,5 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
 export async function recheckAfterFix(options: RecheckOptions): Promise<RoundFailure | undefined> {
   const run = sessionOf(options).getRun(options.runId);
   const shared = sharedOf(run, options);
-  return (await rerunGates(shared)) ?? oneRound(shared, `review-verify-${options.round}`);
+  return roundOf(shared.suite, await shared.suite.runAll()) ?? oneRound(shared, `review-verify-${options.round}`);
 }

@@ -5,7 +5,17 @@ description: The repo's own lint, typecheck, test, build and e2e commands run in
 
 # Code gates (FAC-75)
 
-After the builder step and a saved `evidence/diff.patch`, `factory run` runs the repo's own check commands. The code is `src/gates/gate.ts` (one command) and `src/run/gating.ts` (the round and the fix loop). There is no new `factory` command.
+After the builder step and a saved `evidence/diff.patch`, `factory run` runs the repo's own check commands. The code is `src/gates/gate.ts` (one command), `src/gates/suite.ts` (the round and the timeout cap) and `src/run/gating.ts` (the fix loop). There is no new `factory` command.
+
+```mermaid
+flowchart LR
+  runGating["src/run/gating.ts runGating"] --> openGateSuite["src/gates/suite.ts openGateSuite"]
+  openGateSuite --> runAll["GateSuite.runAll"]
+  runAll --> runGate["src/gates/gate.ts runGate"]
+  runGating --> fixPrompt["GateSuite.fixPrompt"]
+```
+
+`runGating` opens a `GateSuite` and asks it for each round. The suite runs one command through `runGate` and builds the fix prompt. The fix loop stays in `src/run/gating.ts`.
 
 ## Which commands run
 
@@ -13,7 +23,7 @@ The commands come from `gates` in the repo config and run in the worktree at `ga
 
 ## Judgement
 
-The exit code decides. Exit 0 passes. Any other exit fails. A command still running after its timeout is killed and fails the check; its note is `timeout after <ms> ms`. Each command gets at most 600000 ms, and never more than the wall-clock left in the run.
+The exit code decides. Exit 0 passes. Any other exit fails. A command still running after its timeout is killed and fails the check; its note is `timeout after <ms> ms`. Each command gets at most 600000 ms, and never more than the wall-clock left in the run. `GateSuite.runAll` re-reads that remaining time before each gate.
 
 `judgeGate` takes the check rows of a gate. No rows is `inspected_nothing` and not ok; otherwise the gate passes only when every row is ok. The runner judges the command row only (`gates.<name>`), so a command cannot produce zero rows and a report row cannot change the exit.
 

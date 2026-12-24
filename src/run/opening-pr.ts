@@ -5,6 +5,7 @@ import { normaliseOrigin } from '../config/origin.js';
 import type { Config } from '../config/schema.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
+import { GATE_ORDER } from '../gates/suite.js';
 import { FactoryError } from '../platform/errors.js';
 import { acCheckText, type AcCheck } from '../plan/contract.js';
 import type { CodeHost, PullRequest } from '../ports/code-host.js';
@@ -44,8 +45,6 @@ interface StoredCheck {
   ok: boolean;
   note: string | undefined;
 }
-
-const GATE_NAMES: readonly string[] = ['lint', 'typecheck', 'test', 'build', 'e2e'];
 
 /** The draft branch for one run. The whole run id, so two runs of one ticket do not share a ref. */
 export function draftBranch(ticket: string, runId: string): string {
@@ -100,7 +99,7 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
   const criteria = checks.map(
     (check) => `| ${check.ac} | ${acCheckText(check)} | ${cellOf(latest('ac_check', `ac-${check.ac}`))} | ${cellOf(latest('review', `ac-${check.ac}`))} |`,
   );
-  const gates = GATE_NAMES.flatMap((name) => {
+  const gates = GATE_ORDER.flatMap((name) => {
     const row = rows.filter((candidate) => candidate.gate === name && candidate.item === `gates.${name}`).at(-1);
     return row === undefined ? [] : [`| ${row.gate} | ${row.item} | ${row.ok} | ${row.note ?? ''} |`];
   });
