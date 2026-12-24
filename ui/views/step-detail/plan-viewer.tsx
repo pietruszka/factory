@@ -3,6 +3,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 import { emptyMark, emptyPanel, emptyTitle, emptyWhy } from '../../components/empty-state.css';
+import { HighlightedText } from '../../components/highlighted-text';
 import { TextButton } from '../../components/text-button';
 import type { StepResponse } from '../../hooks/use-run-step';
 import {
@@ -27,11 +28,8 @@ import {
   planToggleButton,
   planYaml,
   planYamlCode,
-  planYamlFence,
-  planYamlKey,
   planYamlLabel,
   planYamlLang,
-  planYamlString,
 } from './step-detail.css';
 
 type StepFiles = NonNullable<StepResponse['step']>;
@@ -81,6 +79,29 @@ function PlanImage({ alt }: { alt?: string }) {
   return <span>{alt}</span>;
 }
 
+const FENCE_LANGS = new Set(['json', 'yaml', 'yml', 'diff', 'bash', 'sh', 'shell', 'typescript', 'ts']);
+
+function fenceSource(children: ReactNode): string {
+  const text = Array.isArray(children)
+    ? children.map((child) => (typeof child === 'string' || typeof child === 'number' ? String(child) : '')).join('')
+    : typeof children === 'string' || typeof children === 'number'
+      ? String(children)
+      : '';
+  return text.endsWith('\n') ? text.slice(0, -1) : text;
+}
+
+function PlanCode({ className, children }: { className?: string; children?: ReactNode }) {
+  const lang = className?.startsWith('language-') === true ? className.slice('language-'.length) : undefined;
+  if (lang !== undefined && FENCE_LANGS.has(lang)) {
+    return (
+      <code className={className}>
+        <HighlightedText lang={lang} source={fenceSource(children)} />
+      </code>
+    );
+  }
+  return <code className={className}>{children}</code>;
+}
+
 function metaLine(plan: PlanMd, outputs: PlanOutputs | null): string {
   const source = outputs?.approval === 'changed' ? 'Rendered from plan.md on disk' : 'Rendered from plan.md';
   const count = plan.lines === 1 ? '1 line' : `${String(plan.lines ?? 0)} lines`;
@@ -112,43 +133,6 @@ function EmptyPlan({ state, promptPath }: { state: keyof typeof REASON; promptPa
   );
 }
 
-function yamlLine(line: string): ReactNode {
-  if (line.trim() === '---') return <span className={planYamlFence}>{line}</span>;
-  const keyed = /^( *)(?:(-) +)?([A-Za-z_][\w]*)(:)(.*)$/.exec(line);
-  if (keyed !== null) {
-    const indent = keyed[1] ?? '';
-    const dash = keyed[2];
-    const key = keyed[3] ?? '';
-    const rest = keyed[5] ?? '';
-    const trimmed = rest.trim();
-    const string = trimmed !== '' && trimmed !== '[]' && !/^-?\d+$/.test(trimmed);
-    return (
-      <>
-        {indent}
-        {dash === undefined ? null : `${dash} `}
-        <span className={planYamlKey}>{key}</span>
-        {':'}
-        {string ? <span className={planYamlString}>{rest}</span> : rest}
-      </>
-    );
-  }
-  const item = /^( *)(- +)(.*)$/.exec(line);
-  if (item !== null && item[3] !== '') {
-    return <>{item[1]}{item[2]}<span className={planYamlString}>{item[3]}</span></>;
-  }
-  return line;
-}
-
-function YamlText({ source }: { source: string }) {
-  const lines = source.split('\n');
-  return lines.map((line, index) => (
-    <span key={index}>
-      {yamlLine(line)}
-      {index < lines.length - 1 ? '\n' : null}
-    </span>
-  ));
-}
-
 function Rendered({ plan }: { plan: PlanMd }) {
   return (
     <>
@@ -157,12 +141,12 @@ function Rendered({ plan }: { plan: PlanMd }) {
           <p className={planYamlLabel}>Front matter · plan contract</p>
           <div className={planYaml}>
             <span className={planYamlLang}>yaml</span>
-            <pre className={planYamlCode} data-testid="step-detail.plan-viewer.front-matter"><YamlText source={`---\n${plan.front_matter}\n---`} /></pre>
+            <pre className={planYamlCode} data-testid="step-detail.plan-viewer.front-matter"><HighlightedText lang="yaml" source={`---\n${plan.front_matter}\n---`} /></pre>
           </div>
         </>
       )}
       <div className={planProse} data-testid="step-detail.plan-viewer.body">
-        <Markdown remarkPlugins={[remarkGfm]} components={{ a: PlanLink, img: PlanImage }}>
+        <Markdown remarkPlugins={[remarkGfm]} components={{ a: PlanLink, img: PlanImage, code: PlanCode }}>
           {plan.body ?? ''}
         </Markdown>
       </div>

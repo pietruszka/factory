@@ -283,6 +283,7 @@ describe('inspect read model', () => {
           started_at: '2026-03-01T12:00:00.000Z',
           ended_at: null,
           payload: null,
+          payload_raw: '{',
           status: null,
           input_tokens: null,
           output_tokens: null,

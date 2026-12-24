@@ -5,7 +5,7 @@ description: What factory kill does - the polite stop, the escalation, recycled 
 
 # factory kill
 
-`factory kill <ticket>` stops the run of a ticket in the current checkout. The code is `killRun` in `src/kill/kill-run.ts` and the command in `src/cli/kill.ts`. The command is a thin wrapper: it finds the run and calls `killRun`. See [The factory command](/reference/cli#factory-kill-ticket) for the arguments, output and error codes.
+`factory kill <ticket>` stops the run of a ticket in the current checkout. The code is `killRun` in `src/kill/kill-run.ts` and the command in `src/cli/kill.ts`. The command is a thin wrapper: it finds the run and calls `killRun` with that `Run`. See [The factory command](/reference/cli#factory-kill-ticket) for the arguments, output and error codes.
 
 ## What `killRun` does
 
@@ -13,9 +13,22 @@ description: What factory kill does - the polite stop, the escalation, recycled 
 2. Calls `Spawner.termTree(pid, command)` on each. This sends `SIGTERM`, children first, and only when [`ProcessTable.stillMatches`](/reference/ports) says the pid still runs the recorded command.
 3. Waits up to the grace for those trees to exit. The grace is 10 seconds by default (the FR-31 estimate, not a minimum). It looks again every 50 ms with `Deps.sleep`, so a tree that is already gone ends the wait at once. The dead pid is not signalled again. Step 4 still runs for that row.
 4. Calls `Spawner.killTree(pid, command)` (`SIGKILL`) on every row whose `termTree` returned `killed`. A recorded pid that still matches its command is signalled children first, then the parent, and so is any other process still in that pid's process group. A recorded pid that is already gone stays null in the `killed` event's `kill` field. `killTree` still SIGKILLs processes whose process group is that pid, which reaps a descendant reparented during the polite stop.
-5. Moves the run to `killed` with `transition`. When it is about to append a `killed` event, it first sets every `steps` row of this run whose status is `running` to `failed`, `exit_reason` `killed`, and `ended_at` now. A `done`, `failed`, or `pending` row is left as it is. Then it appends the `killed` event whose payload lists each pid with the `termTree` and `killTree` results, and sets `ended_at` on the process rows. The step update and the event are two writes, not one transaction.
+5. `stopRunProcesses` sets `ended_at` on those process rows. Then `killRun` moves the run to `killed` with `transition`. When it is about to append a `killed` event, it first sets every `steps` row of this run whose status is `running` to `failed`, `exit_reason` `killed`, and `ended_at` now. A `done`, `failed`, or `pending` row is left as it is. Then it appends the `killed` event whose payload lists each pid with the `termTree` and `killTree` results. The step update and the event are two writes, not one transaction.
 
-`killRun` takes an optional `graceMs`, so tests use a short wait on a fake clock instead of 10 seconds. It never calls `process.kill`; the spawner does.
+```mermaid
+flowchart TD
+  Cli["cli/kill.ts"] --> Kill["killRun"]
+  Kill --> Stop["stopRunProcesses"]
+  Stop --> Term["Spawner.termTree"]
+  Term --> Tree["Spawner.killTree"]
+  Tree --> End["endProcess"]
+  End --> Tr["transition to killed"]
+  Tr --> Ev["killed event"]
+```
+
+The diagram shows `killRun` taking the `Run` from the command, reaping through `stopRunProcesses`, ending the process rows, then moving the run to `killed` and writing the event.
+
+`killRun` takes a `Run` and an optional `graceMs`, so tests use a short wait on a fake clock instead of 10 seconds. It never calls `process.kill`; the spawner does.
 
 ## Recycled pids
 

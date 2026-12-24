@@ -359,9 +359,8 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     const session = latestBuilderSession(run.context.reader, run.runId);
     if (session !== undefined) step.resumeSessionId = session;
     const outcome = await runSteps({
-      ...run.context,
+      run,
       runtime: options.runtime,
-      runId: run.runId,
       phase: 'verifying',
       cwd: worktree,
       writeScope,

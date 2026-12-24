@@ -5,7 +5,7 @@ description: The run state machine and step runner - statuses, legal transitions
 
 # Run state (FAC-20)
 
-A run is always in exactly one status. This page covers the code that moves it between statuses and runs worker steps with checkpoints. The code is `src/run-state/`. It is a library; [`factory run`](/reference/cli#factory-run-ticket) is the command that plans a ticket, or builds it once the plan is approved. On an `awaiting_approval` run, `factory run` calls `assertApprovalCurrent`, then `assertTicketUnchanged`, then `preflight`, and does not change the status when one of them refuses. Its build step has the step id `build` and the role `builder`, and a clean step stops the run at `needs_human`. [`factory status`](/reference/status) only reads runs and shows a run whose process is gone as stale without changing its status. [`factory kill`](/reference/kill) moves a run to `killed` through `transition`, and [`factory resume`](/reference/resume) continues a stopped run from its checkpoints.
+A run is always in exactly one status. This page covers the code that moves it between statuses and runs worker steps with checkpoints. The code is `src/run-state/`. It is a library; [`factory run`](/reference/cli#factory-run-ticket) is the command that plans a ticket, or builds it once the plan is approved. On an `awaiting_approval` run, `factory run` calls `openPlanApproval(run).assertCurrent()`, then `assertTicketUnchanged`, then `preflight`, and does not change the status when one of them refuses. Its build step has the step id `build` and the role `builder`, and a clean step stops the run at `needs_human`. [`factory status`](/reference/status) only reads runs and shows a run whose process is gone as stale without changing its status. [`factory kill`](/reference/kill) moves a run to `killed` through `transition`, and [`factory resume`](/reference/resume) continues a stopped run from its checkpoints.
 
 `transition` is the only production writer of `runs.status`. It calls the storage helper `updateRunStatus` from the [event log](/reference/event-log) after it has checked that the move is legal. The storage helper itself still accepts any known status; tests may use it to arrange a state, production code must not.
 
@@ -39,7 +39,7 @@ A run ends when it is `passed` or in a stop status. It is never left in a phase 
 
 ## Steps and checkpoints
 
-`runSteps({ ...context, runtime, runId, phase, cwd, steps })` moves the run into `phase`, then starts each step through `WorkerRuntime.start`.
+`runSteps({ run, runtime, phase, cwd, steps })` moves the run into `phase`, then starts each step through `WorkerRuntime.start`.
 
 - Before a step starts, a `steps` row is written as `running` with its `input_hash` (SHA-256 of role, model, prompt, read-only flag and output schema).
 - Before `WorkerRuntime.start`, a non-empty prompt is written with `savePrompt` (redaction stays in that function), using `repo` and `ticket` from the run row. Attempt 1 is `prompts/<step>.md`. Attempt 2 and later, including the malformed retry, are `prompts/<step>-<attempt>.md`. A skipped step and an empty prompt write nothing. Gate commands and verifier checks do not go through `runSteps`.
@@ -76,7 +76,7 @@ The `preflight` library in [Preflight](/reference/preflight) checks a run in `pr
 
 ## Stub pipeline
 
-`runStubPlan` and `runStubBuild` in `src/run-state/stub-pipeline.ts` exist for tests. They drive one run with a fake worker: `preflight` to `routing` to `planning` with a stub plan step, then `awaiting_approval`. After an approval was recorded by the test (`runStubBuild` calls `assertApprovalCurrent`: `approval_missing` without one, `plan_changed_since_approval` when `plan.md` changed after it), one stub build step runs, the later phases are entered without work, a stub diff and the report are written, and the run becomes `passed` when `canPassFromReport` allows it. The helper writes a stand-in approving `review` and a stand-in `draft_pr` (number 1) so the flow A guard can succeed. It becomes `needs_human` when the required artifacts are missing. A build step that fails or times out ends the run in the matching stop status.
+`runStubPlan` and `runStubBuild` in `src/run-state/stub-pipeline.ts` exist for tests. They drive one run with a fake worker: `preflight` to `routing` to `planning` with a stub plan step, then `awaiting_approval`. After an approval was recorded by the test (`runStubBuild` binds the run with `runById` and calls `openPlanApproval(run).assertCurrent()`: `approval_missing` without one, `plan_changed_since_approval` when `plan.md` changed after it), one stub build step runs, the later phases are entered without work, a stub diff and the report are written, and the run becomes `passed` when `canPassFromReport` allows it. The helper writes a stand-in approving `review` and a stand-in `draft_pr` (number 1) so the flow A guard can succeed. It becomes `needs_human` when the required artifacts are missing. A build step that fails or times out ends the run in the matching stop status.
 
 ## Plan step
 

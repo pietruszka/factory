@@ -8,7 +8,7 @@ import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { voidApproval } from '../run-state/approval.js';
+import { openPlanApproval } from '../run-state/approval.js';
 import { runPlan } from '../run-state/plan.js';
 import { refusalSuffix } from '../run-state/step-runner.js';
 import { requireWorktree } from '../worktree/handle.js';
@@ -136,7 +136,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
         exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
       });
     }
-    voidApproval({ env, repo, ticket });
+    openPlanApproval(opened.run).void();
     const revised = readFileSync(openRunFolder(env, { repo, ticket }).plan.path, 'utf8');
     const questions = outcome.questions ?? [];
     const commandResult = {

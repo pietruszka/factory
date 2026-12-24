@@ -95,9 +95,8 @@ export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Prom
     role_write_globs: { ...input.writeScope.config.role_write_globs, builder: groups.map((group) => group.path) },
   };
   const outcome = await runSteps({
-    ...run.context,
+    run,
     runtime: input.runtime,
-    runId: run.runId,
     phase: 'building',
     cwd: input.cwd,
     writeScope: { ...input.writeScope, config },

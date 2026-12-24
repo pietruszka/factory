@@ -31,9 +31,8 @@ function building(scenario: string, onStart?: (state: RunStateFixture, request: 
   state.arrange('building');
   const worker: InstrumentedRuntime = state.scenarioRuntime(scenario, (request) => onStart?.(state, request));
   const options = (steps: RunStepsOptions['steps']): RunStepsOptions => ({
-    ...state.context,
+    run: state.run,
     runtime: worker.runtime,
-    runId: 'run-1',
     phase: 'building',
     cwd: state.worktree,
     steps,

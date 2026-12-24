@@ -32,9 +32,8 @@ export function cappedBuilding(
   state.arrange('building');
   const worker = state.scenarioRuntime(scenario, (request) => opts.onStart?.(state, request));
   const options = (steps: RunStepsOptions['steps']): RunStepsOptions => ({
-    ...state.context,
+    run: state.run,
     runtime: worker.runtime,
-    runId: 'run-1',
     phase: 'building',
     cwd: state.worktree,
     steps,

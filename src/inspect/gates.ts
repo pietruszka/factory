@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
@@ -6,10 +5,10 @@ import { z } from 'zod';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
-import { FactoryError } from '../platform/errors.js';
-import { openRunFolder } from '../run-folder/folder.js';
-import { approvalHash } from '../run-folder/progress.js';
+import { folderOf } from '../run-folder/step-artifacts.js';
+import { readPlanApproval } from '../run-state/approval.js';
 import { planOf } from './step.js';
+import { textCell, wholeNumber } from './sql-cells.js';
 
 interface CheckJson {
   item: string;
@@ -58,13 +57,6 @@ const EMPTY: GatePage = { schema_version: 1, gates: [], verifiers: [], frozen_pa
 
 const REACHED = new Set(['verifying', 'reviewing', 'opening_pr', 'passed']);
 
-function wholeNumber(value: SQLOutputValue | undefined): number | null {
-  const parsed = z.number().safeParse(value);
-  if (parsed.success) return parsed.data;
-  const big = z.bigint().safeParse(value);
-  return big.success ? Number(big.data) : null;
-}
-
 function storedOk(value: SQLOutputValue | undefined): boolean {
   const parsed = z.number().safeParse(value);
   if (parsed.success) return parsed.data === 1;
@@ -99,21 +91,6 @@ function checksByEvent(reader: EventLogReadOnly, runId: string): Map<number, Che
   return grouped;
 }
 
-function textCell(value: SQLOutputValue | undefined): string | null {
-  const parsed = z.string().min(1).safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-function folderOf(env: NodeJS.ProcessEnv, repo: string | null, ticket: string | null): string | undefined {
-  if (repo === null || ticket === null) return undefined;
-  try {
-    return openRunFolder(env, { repo, ticket }).path;
-  } catch (error) {
-    if (error instanceof FactoryError) return undefined;
-    throw error;
-  }
-}
-
 function reachedVerifying(status: string | null, reader: EventLogReadOnly, runId: string): boolean {
   if (status !== null && REACHED.has(status)) return true;
   const rows = reader.query(
@@ -146,12 +123,6 @@ function judge(ac: number, manual: boolean, reached: boolean, checks: readonly C
   if (check.ok) return { result: 'pass', note: null };
   if (check.note === 'not verified per test: no test report') return { result: 'not verified per test', note: check.note };
   return { result: 'fail', note: check.note };
-}
-
-function hashMatches(reader: EventLogReadOnly, runId: string, markdown: string): boolean {
-  const hash = approvalHash(markdown);
-  return reader.query('SELECT plan_hash FROM approvals WHERE run_id = ?', runId)
-    .some((row) => z.string().safeParse(row.plan_hash).data === hash);
 }
 
 function pairedItem(
@@ -191,7 +162,7 @@ function acMapOf(
   }
   const slice = planOf(env, repo, ticket);
   if (slice.gap) return { ac_map: [], gaps: slice.gaps };
-  const paired = hashMatches(reader, runId, readFileSync(openRunFolder(env, { repo, ticket }).plan.path, 'utf8'));
+  const paired = readPlanApproval({ env, reader, repo, ticket, runId }).hashMatches();
   return {
     ac_map: slice.rows.map((row, index) => pairedItem(row, slice.entries[index], paired, reached, checks)),
     gaps: paired ? [] : ['hash mismatch'],

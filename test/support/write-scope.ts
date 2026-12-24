@@ -64,9 +64,8 @@ export function writeScopeFixture(): WriteScopeFixture {
       const worker = state.scenarioRuntime(scenario);
       expect(worker.runtime.id).toBe('fake-worker');
       return runSteps({
-        ...state.context,
+        run: state.run,
         runtime: worker.runtime,
-        runId: 'run-1',
         phase: 'building',
         cwd: worktree,
         steps: [stepSpec('step', { role })],

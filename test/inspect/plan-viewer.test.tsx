@@ -3,7 +3,7 @@ import { cleanup, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, expect, test } from 'vitest';
 
-import { planYamlFence, planYamlKey, planYamlString } from '../../ui/views/step-detail/step-detail.css';
+import { token } from '../../ui/components/highlighted-text.css';
 import { EMPTY_TOTALS, runDetailBody } from '../support/inspect-fixtures';
 import { server } from '../support/msw';
 import { openAt } from '../support/render-routes';
@@ -164,9 +164,9 @@ test('Rendered is the default and shows the front matter and the body', async ()
   expect(await see('step-detail.plan-viewer.meta')).toBe(`Rendered from plan.md ${DOT} read-only ${DOT} sha256 9f2c1a7e.. ${DOT} 12 lines ${DOT} 6.8 KB`);
   const matter = screen.getByTestId('step-detail.plan-viewer.front-matter');
   expect(text('step-detail.plan-viewer.front-matter')).toBe(`---\n${YAML}\n---`);
-  expect(matter.querySelector(`.${CSS.escape(planYamlKey)}`)?.textContent).toBe('allowed_paths');
-  expect(matter.querySelector(`.${CSS.escape(planYamlString)}`)?.textContent).toBe('src/list.ts');
-  expect(matter.querySelector(`.${CSS.escape(planYamlFence)}`)?.textContent).toBe('---');
+  expect(matter.querySelector(`.${CSS.escape(token.property)}`)?.textContent).toBe('allowed_paths');
+  expect(matter.querySelector(`.${CSS.escape(token.string)}`)?.textContent).toBe('src/list.ts');
+  expect(matter.querySelector(`.${CSS.escape(token.fence)}`)?.textContent).toBe('---');
   expect(text('step-detail.plan-viewer.body')).toContain('Goal');
   expect(screen.getByTestId('step-detail.plan-viewer.toggle').getAttribute('data-state')).toBe('rendered');
 });
@@ -255,6 +255,109 @@ test('a build step does not render the plan viewer', async () => {
   show({ step: 'build', omitPlanMd: true, outputs: null });
   expect(await see('step-detail.prompt.body')).toBe('Write the plan.');
   expect(screen.queryByTestId('step-detail.plan-viewer')).toBeNull();
+});
+
+function fenceByLang(body: HTMLElement, lang: string): HTMLElement {
+  const node = body.querySelector(`pre code.language-${lang}`);
+  if (!(node instanceof HTMLElement)) throw new Error(`missing fence ${lang}`);
+  return node;
+}
+
+test('supported plan fences highlight and other code stays plain', async () => {
+  const body = [
+    '```json',
+    '{"ok": true, "tag": "<b>raw</b>"}',
+    '```',
+    '',
+    '```yaml',
+    'path: src/list.ts',
+    '```',
+    '',
+    '```yml',
+    'ok: true',
+    '```',
+    '',
+    '```diff',
+    '--- a/src/list.ts',
+    '+++ b/src/list.ts',
+    '@@ -1 +1 @@',
+    '-old',
+    '+new',
+    '```',
+    '',
+    '```bash',
+    'echo hi',
+    '```',
+    '',
+    '```sh',
+    'ls',
+    '```',
+    '',
+    '```shell',
+    'pwd',
+    '```',
+    '',
+    '```typescript',
+    'export function greet(): string { return "ok"; }',
+    '```',
+    '',
+    '```ts',
+    'const n: number = 1;',
+    '```',
+    '',
+    '```js',
+    'const x = 1;',
+    '```',
+    '',
+    '```python',
+    'print(1)',
+    '```',
+    '',
+    '```',
+    'plain fence',
+    '```',
+    '',
+    '    indented block',
+    '',
+    'Use `inline`.',
+    '',
+    '| Col | Val |',
+    '| --- | --- |',
+    '| A | one |',
+  ].join('\n');
+  show({ plan: planMd({ text: body, front_matter: null, body, lines: 40 }) });
+  const view = await screen.findByTestId('step-detail.plan-viewer.body');
+  expect(within(view).getByRole('cell', { name: 'one' }).textContent).toBe('one');
+  expect(within(view).getByText('inline').tagName).toBe('CODE');
+  expect(within(view).getByText('inline').querySelector('span')).toBeNull();
+
+  const json = fenceByLang(view, 'json');
+  expect(json.textContent).toContain('"ok"');
+  expect(json.querySelector(`.${CSS.escape(token.property)}`)?.textContent).toBe('"ok"');
+  expect(json.querySelector(`.${CSS.escape(token.atom)}`)?.textContent).toBe('true');
+  expect(json.querySelector('b')).toBeNull();
+  expect(json.textContent).toContain('<b>raw</b>');
+
+  expect(fenceByLang(view, 'yaml').querySelector(`.${CSS.escape(token.property)}`)?.textContent).toBe('path');
+  expect(fenceByLang(view, 'yml').querySelector(`.${CSS.escape(token.property)}`)?.textContent).toBe('ok');
+  expect(fenceByLang(view, 'diff').querySelector(`.${CSS.escape(token.inserted)}`)?.textContent).toContain('+new');
+  expect(fenceByLang(view, 'bash').querySelector(`.${CSS.escape(token.atom)}`)?.textContent).toBe('echo');
+  expect(fenceByLang(view, 'sh').querySelector(`.${CSS.escape(token.property)}`)?.textContent).toBe('ls');
+  expect(fenceByLang(view, 'shell').querySelector(`.${CSS.escape(token.atom)}`)?.textContent).toBe('pwd');
+  expect(fenceByLang(view, 'typescript').querySelector(`.${CSS.escape(token.property)}`)?.textContent).toBe('greet');
+  expect(fenceByLang(view, 'ts').querySelector(`.${CSS.escape(token.atom)}`)?.textContent).toBe('const');
+
+  const js = fenceByLang(view, 'js');
+  expect(js.textContent).toContain('const x = 1;');
+  expect(js.querySelector('span')).toBeNull();
+  const python = fenceByLang(view, 'python');
+  expect(python.textContent).toContain('print(1)');
+  expect(python.querySelector('span')).toBeNull();
+
+  const unlabeled = Array.from(view.querySelectorAll('pre code')).find((node) => node.textContent?.includes('plain fence'));
+  expect(unlabeled?.querySelector('span')).toBeNull();
+  const indented = Array.from(view.querySelectorAll('pre code')).find((node) => node.textContent?.includes('indented block'));
+  expect(indented?.querySelector('span')).toBeNull();
 });
 
 test('raw HTML and javascript links stay inert', async () => {

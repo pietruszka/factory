@@ -17,8 +17,7 @@ import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
 import { isStepDone, refusalSuffix, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
-import { PHASES } from '../run-state/transition.js';
-import { stop, type Run } from '../session/run.js';
+import { advanceRunTo, stop, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
 import { type CommandRunner } from '../worktree/install.js';
 import { assertCanStart } from '../worktree/start.js';
@@ -120,19 +119,6 @@ function alreadyInstalled(reader: EventLogReadOnly, runId: string, path: string)
   );
 }
 
-function phaseIndex(phase: RunStatus): number {
-  // SAFETY: PHASES is a tuple of RunStatus values; widening it to readonly RunStatus[] only lets indexOf accept any RunStatus.
-  return (PHASES as readonly RunStatus[]).indexOf(phase);
-}
-
-/** Moves the run forward through the phases up to and including `target`. */
-function advanceTo(run: Run, target: RunStatus): void {
-  const from = phaseIndex(run.status());
-  const to = phaseIndex(target);
-  if (from < 0 || to < from) return;
-  for (const phase of PHASES.slice(from + 1, to + 1)) run.transition(phase);
-}
-
 function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
   const { env, deps, log, reader } = run.context;
   const { repo, ticket, runId, flow } = run;
@@ -210,9 +196,8 @@ async function rerunWriteTests(run: Run, input: RunBuildInput, loaded: LoadedPla
   const paths = [...new Set(tests.map((item) => item.path))];
   const { writeScope } = loaded.bindings;
   const outcome = await runSteps({
-    ...run.context,
+    run,
     runtime: loaded.bindings.runtime,
-    runId: run.runId,
     phase: 'building',
     cwd: loaded.worktree,
     writeScope: {
@@ -349,9 +334,8 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
   };
   if (session !== undefined) step.resumeSessionId = session;
   const outcome = await runSteps({
-    ...run.context,
+    run,
     runtime: loaded.bindings.runtime,
-    runId: run.runId,
     phase: 'building',
     cwd: loaded.worktree,
     writeScope: scope,
@@ -371,12 +355,12 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
 export async function continueRun(run: Run, input: ContinueRunInput): Promise<OpenedPullRequest> {
   const { phase } = input;
   if (phase === 'building' || phase === 'awaiting_approval' || EARLY_PHASES.includes(phase)) {
-    if (EARLY_PHASES.includes(phase)) advanceTo(run, 'awaiting_approval');
+    if (EARLY_PHASES.includes(phase)) advanceRunTo(run, 'awaiting_approval');
     return runBuild(run, input);
   }
   const loaded = loadApproved(run, input);
   const scope = scopeWith(loaded, openFrozenTests(run).paths());
-  advanceTo(run, phase);
+  advanceRunTo(run, phase);
   if (phase === 'gating' || phase === 'verifying' || phase === 'reviewing' || phase === 'opening_pr') {
     return runTail(run, input, loaded, scope, phase);
   }

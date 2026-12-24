@@ -19,6 +19,7 @@ import { refused } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { createPosixListenerLookup, type ListenerLookup } from '../ports/listener.js';
 import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
+import { SHOT_FILE } from '../run-folder/step-artifacts.js';
 import type { CommandDef } from './router.js';
 
 // SAFETY: createRequire loads the CJS express package, and this cast is the type @types/express gives that package.
@@ -69,8 +70,6 @@ function inspectorSettings() {
 function notFound(res: { status: (code: number) => { type: (value: string) => { send: (body: string) => void } } }): void {
   res.status(404).type('text/plain').send('Not found');
 }
-
-const SHOT_FILE = /^\d{2,}\.png$/;
 
 /** A screenshot file segment that is not `NN.png` is 400 before the route normalizes `..`. */
 function rejectShotName(rawUrl: string): boolean {
