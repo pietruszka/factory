@@ -28,7 +28,7 @@ A per-repo file replaces a flow's values for that repo only; other repos keep th
 A Budget's `enforce()` compares the run with its caps. `checkCaps` in `src/cost/budget.ts`, re-exported from `caps.ts`, returns `within`, `budget` or `timeout`.
 
 - **Cost** is the sum of `events.cost_usd` for the run, over every attempt. An event with no `cost_usd` adds nothing; an absent field is never counted as zero.
-- **Wall-clock** is active time: `Deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase. The cap is the flow's minutes plus the sum of `minutes_added` over the run's `resumed` events. A run with no stop interval and no `resumed` event is still `Deps.now()` minus `runs.started_at`, and a recorded `worktree_install` interval counts. Install time counts toward the time cap, not toward model cost. Time the machine is asleep counts, because the cap uses wall time minus stopped intervals only.
+- **Wall-clock** is cap time: `Deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase, minus every interval spent in `awaiting_approval`. The cap is the flow's minutes plus the sum of `minutes_added` over the run's `resumed` events. A run with no stop interval, no approval wait and no `resumed` event is still `Deps.now()` minus `runs.started_at`. A recorded `worktree_install` interval counts when it falls outside `awaiting_approval`. Install time counts toward the time cap, not toward model cost. Time the machine is asleep counts, because the cap uses wall time minus stopped intervals and approval waits only. The run report and the inspector still include approval wait in displayed duration.
 - A cap counts as reached when the value is equal to it.
 
 ## Reported and estimated cost
@@ -80,11 +80,25 @@ flowchart LR
 
 `Budget.enforce` records the stop, moves the run, then replaces `report.md`. The caller still throws.
 
+```mermaid
+flowchart TD
+  start["runs.started_at"] --> clock["budget.wallClock"]
+  events["run_status events"] --> stopped["stoppedMs"]
+  events --> wait["approvalWaitMs"]
+  stopped --> clock
+  wait --> clock
+  clock --> elapsed["elapsedMs without stops or awaiting_approval"]
+  elapsed --> cap{"elapsedMs at the minute cap"}
+  cap -->|yes| next["timeoutNext: --minutes +15"]
+```
+
+The cap clock pauses in `awaiting_approval`. A timeout next names `--minutes +15` and says dollars do not extend minutes.
+
 - **Budget:** the amount spent and the cap, and that resuming needs an explicit cap, for example `factory resume FE-123 --cap '+$2'`.
-- **Timeout:** the elapsed minutes, for example `30 min`, and that resuming needs an explicit wall-clock raise, for example `factory resume FE-123 --minutes +15`.
+- **Timeout:** the elapsed minutes, for example `30 min`, that dollars do not extend minutes, and that resuming needs an explicit wall-clock raise, for example `factory resume FE-123 --minutes +15`.
 - **cost_missing:** the step and the fields that were missing.
 
-[`factory resume`](/reference/resume) and its `--cap` flag take that next step. `--cap +$N` adds dollars only; `--minutes +N` adds minutes; time spent stopped does not count; a `timeout` resume without `--minutes` is refused.
+[`factory resume`](/reference/resume) and its `--cap` flag take that next step. `--cap +$N` adds dollars only; `--minutes +N` adds minutes; time spent stopped and time in `awaiting_approval` do not count toward the cap; a `timeout` resume without `--minutes` is refused.
 
 ## Deferred
 

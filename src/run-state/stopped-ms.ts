@@ -23,3 +23,23 @@ export function stoppedMs(
   }
   return stoppedAt === undefined ? total : total + now - stoppedAt;
 }
+
+/** Milliseconds spent in `awaiting_approval`: each wait until the next other status, or until `now` when still waiting. */
+export function approvalWaitMs(
+  rows: readonly { started_at?: SQLOutputValue; payload_json?: SQLOutputValue }[],
+  now: number,
+): number {
+  let total = 0;
+  let waitingAt: number | undefined;
+  for (const row of rows) {
+    const at = Date.parse(String(row.started_at));
+    if (!Number.isFinite(at)) continue;
+    const { to } = readPayload(row, 'run_status');
+    if (waitingAt !== undefined && to !== 'awaiting_approval') {
+      total += at - waitingAt;
+      waitingAt = undefined;
+    }
+    if (to === 'awaiting_approval') waitingAt ??= at;
+  }
+  return waitingAt === undefined ? total : total + now - waitingAt;
+}

@@ -4,7 +4,7 @@ import { FactoryError, refused } from '../platform/errors.js';
 import { isJsonValue, jsonNumber } from '../platform/json.js';
 import { writeReport } from '../run-folder/report.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
-import { stoppedMs } from '../run-state/stopped-ms.js';
+import { approvalWaitMs, stoppedMs } from '../run-state/stopped-ms.js';
 import type { Run } from '../session/run.js';
 import type { StepResult } from '../worker-runtime/types.js';
 import { worktreePath } from '../worktree/path.js';
@@ -47,7 +47,7 @@ interface WallClockInput extends Pick<RunStateContext, 'deps' | 'reader'> {
 }
 
 interface WallClock {
-  /** Milliseconds spent in a phase: since `runs.started_at`, without the time from a stop until the next phase. */
+  /** Cap time: since `runs.started_at`, without stop intervals and without `awaiting_approval`. */
   elapsedMs: number;
   /** Whole minutes summed from `resumed` payloads. */
   addedMinutes: number;
@@ -80,7 +80,7 @@ function budgetNext(ticket: string, spentUsd: number, capUsd: number): string {
 }
 
 function timeoutNext(ticket: string, elapsedMs: number, capMinutes: number): string {
-  return `The run used ${Math.floor(elapsedMs / MINUTE_MS)} min and reached its ${capMinutes} min wall-clock cap. The worktree is kept. To continue, raise the wall-clock cap explicitly: factory resume ${ticket} --minutes +15.`;
+  return `The run used ${Math.floor(elapsedMs / MINUTE_MS)} min and reached its ${capMinutes} min wall-clock cap. The worktree is kept. Dollars do not extend minutes. To continue, raise the wall-clock cap explicitly: factory resume ${ticket} --minutes +15.`;
 }
 
 /** The dollars spent by every attempt of the run: the sum of the events that carry a `cost_usd`. */
@@ -99,12 +99,8 @@ const runNotFound = (runId: string): FactoryError =>
     exitCode: 2,
   });
 
-/** Milliseconds from each `run_status` event whose `to` is not a phase until the next one whose `to` is. */
-function stoppedMsOf(reader: RunStateContext['reader'], runId: string, now: number): number {
-  return stoppedMs(
-    reader.query('SELECT started_at, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id', runId, 'run_status'),
-    now,
-  );
+function statusRows(reader: RunStateContext['reader'], runId: string) {
+  return reader.query('SELECT started_at, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id', runId, 'run_status');
 }
 
 /** The whole minutes granted by `resumed` events (`--minutes`). */
@@ -116,13 +112,14 @@ function addedMinutes(reader: RunStateContext['reader'], runId: string): number 
   return total;
 }
 
-/** A run that never stopped and was never resumed has `deps.now()` minus `runs.started_at`. */
+/** A run that never stopped, never waited, and was never resumed has `deps.now()` minus `runs.started_at`. */
 function wallClock({ deps, reader, runId }: WallClockInput): WallClock {
   const now = deps.now();
   const run = reader.query('SELECT started_at FROM runs WHERE run_id = ?', runId)[0];
   if (run === undefined) throw runNotFound(runId);
+  const rows = statusRows(reader, runId);
   return {
-    elapsedMs: now - Date.parse(String(run.started_at)) - stoppedMsOf(reader, runId, now),
+    elapsedMs: now - Date.parse(String(run.started_at)) - stoppedMs(rows, now) - approvalWaitMs(rows, now),
     addedMinutes: addedMinutes(reader, runId),
   };
 }
