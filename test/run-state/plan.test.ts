@@ -58,6 +58,8 @@ describe('runPlan writes the plan and stops for approval', () => {
     expect(readFileSync(join(state.worktree, 'src/app.ts'), 'utf8')).toBe(APP_TS);
     expect(worker.requests).toHaveLength(1);
     expect(worker.requests[0]).toMatchObject({ stepId: 'plan', role: 'planner', model: 'test-model' });
+    expect(worker.requests[0]?.timeoutMs).toBe(30 * 60_000);
+    expect(worker.requests[0]?.timeoutMs).not.toBe(15 * 60_000);
     expect(worker.requests[0]?.prompt).toContain('Read the context pack at context/pack.json.');
     expect(state.rows("SELECT payload_json FROM events WHERE type = 'plan_contract'").map((row) => JSON.parse(String(row.payload_json)))).toEqual([
       { valid: true, approvable: true, questions: [] },

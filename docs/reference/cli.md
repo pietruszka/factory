@@ -186,7 +186,7 @@ factory run FE-123
 | none, `refused`, `breach` or `abandoned` | Plans, as `factory plan` does, and stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. |
 | `awaiting_approval` | Checks the approval, re-reads the ticket, runs preflight, then builds once (below). Time spent in `awaiting_approval` does not count toward the flow minutes cap. |
 | `passed` | Refuses as `run_passed` (exit 2) and names the draft pull request number, and its url when the `draft_pr` row has one. It starts no worker and writes no run. |
-| any other open status | Refuses as `run_active` (exit 2); `next_command` is `factory resume <ticket>`. |
+| any other open status | Refuses as `run_active` (exit 2); `next_command` is `factory resume <ticket>`. A `timeout` with no run-folder `plan.md` names `factory resume <ticket> --minutes +15`. |
 
 `factory approve` only records the approval; `factory run` is what builds. On an `awaiting_approval` run the gates run in this order, and a refusal leaves the status at `awaiting_approval`:
 
@@ -206,7 +206,7 @@ factory resume FE-123 --cap '+$2'
 factory resume FE-123 --minutes +15
 ```
 
-`resume` finds the repo from the current folder the same way `kill` does, then takes the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. It rechecks the plan hash, then continues that run through the real pipeline at the phase it left: build, gates, verifiers, review and the draft pull request. It does not run stub stages and it does not write a fake passed result. A done review step with no stored verdict runs again, and a flow A run is not `passed` without an approving `review` event and a `draft_pr` event. A run that was `killed` or stopped for another reason goes back to the phase it left. `--from` may name a later phase. A clean resume exits 0 with the opened-pull-request message and `next_command` null. A `build` step that stops `needs_human` exits 1, names the step, the model and the agent text, and keeps `next_command` as `factory status <ticket>`.
+`resume` finds the repo from the current folder the same way `kill` does, then takes the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. It rechecks the plan hash, then continues that run through the real pipeline at the phase it left: build, gates, verifiers, review and the draft pull request. A planning `timeout` with no run-folder `plan.md` skips that hash check and re-runs the planner; a clean retry stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. It does not run stub stages and it does not write a fake passed result. A done review step with no stored verdict runs again, and a flow A run is not `passed` without an approving `review` event and a `draft_pr` event. A run that was `killed` or stopped for another reason goes back to the phase it left. `--from` may name a later phase. A clean resume exits 0 with the opened-pull-request message and `next_command` null. A `build` step that stops `needs_human` exits 1, names the step, the model and the agent text, and keeps `next_command` as `factory status <ticket>`.
 
 | Flag | Meaning |
 | --- | --- |

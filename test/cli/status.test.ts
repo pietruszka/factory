@@ -382,6 +382,20 @@ describe('factory status next action when the plan never finished', () => {
     expect(text.stdout).toContain('FE-123  awaiting_approval  rule: default:A+tier:T1\nNext: factory approve FE-123');
   });
 
+  test('factory status FE-123 on a timeout run with no plan.md does not offer factory approve', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-timeout', ticket: 'FE-123', status: 'timeout', lastEventAgoMs: HOUR });
+    fx.log.appendEvent({ run_id: 'run-timeout', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+
+    const text = await statusCli(fx, ['FE-123']);
+    const json = await statusCli(fx, ['FE-123', '--json']);
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(text.stdout).not.toContain('factory approve');
+    expect(json.exitCode, json.stderr).toBe(0);
+    expect(rowsOf(json)[0]?.next ?? '').not.toContain('factory approve');
+  });
+
   test('a stored needs_human run_stop is the next line, and a killed run with only a route has no approve hint', async () => {
     const stored = statusFixture();
     stored.addRun({ runId: 'run-stored', ticket: 'FE-123', status: 'needs_human', lastEventAgoMs: HOUR });

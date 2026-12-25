@@ -382,6 +382,20 @@ describe('factory run', () => {
     expect(requests).toHaveLength(0);
   });
 
+  test('factory run on a planning timeout with no plan.md points at resume --minutes +15', async () => {
+    const state = arrange('timeout');
+
+    const { result, requests } = await runFe123(state);
+
+    expectRefusal(result, {
+      code: 'run_active',
+      message: 'Run run-1 of FE-123 is timeout. Resume it with factory resume FE-123 --minutes +15.',
+      nextCommand: 'factory resume FE-123 --minutes +15',
+    });
+    expect(state.status()).toBe('timeout');
+    expect(requests).toHaveLength(0);
+  });
+
   test('factory plan and factory run write the same plan', async () => {
     const viaPlan = await planThrough('plan');
     const planRows = normalised(viaPlan.factoryHome);

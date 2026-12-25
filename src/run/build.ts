@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
@@ -16,6 +16,7 @@ import { testFile, validatePlan, type AcCheck, type PlanCriterion } from '../pla
 import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
+import { runPlan } from '../run-state/plan.js';
 import { isStepDone, refusalSuffix, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { advanceRunTo, stop, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
@@ -54,6 +55,23 @@ interface ContinueRunInput extends RunBuildInput {
   /** The phase to enter. The caller has already moved the run back to the phase it left. */
   phase: RunStatus;
 }
+
+/** A clean resume either opens the draft PR or, after a planning retry, stops at `awaiting_approval`. */
+export type ContinueOutcome =
+  | OpenedPullRequest
+  | {
+      message: string;
+      data: {
+        run_id: string;
+        ticket: string;
+        repo: string;
+        status: 'awaiting_approval';
+        run_folder: string;
+        approvable: boolean;
+        open_questions: readonly string[];
+      };
+      nextCommand?: string;
+    };
 
 interface LoadedPlan {
   planPath: string;
@@ -348,12 +366,90 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
   return runTail(run, input, loaded, scope, 'gating');
 }
 
+/** Re-runs the planner when a planning stop left no run-folder `plan.md`. */
+async function replan(run: Run, input: ContinueRunInput): Promise<ContinueOutcome> {
+  const { env } = run.context;
+  const { repo, ticket, runId, flow } = run;
+  const folder = openRunFolder(env, { repo, ticket }).run(runId);
+  const pack = readContextPack({ env, repo, ticket, runId });
+  if (pack === undefined) {
+    throw refused({
+      code: 'pack_missing',
+      message: `Run ${runId} has no readable context pack, so the plan cannot be checked.`,
+      where: folder.pack.path,
+      next: `Run \`factory plan ${ticket}\` again.`,
+      nextCommand: `factory plan ${ticket}`,
+    });
+  }
+  const bindings = plannerBindings({
+    env,
+    deps: run.context.deps,
+    config: input.config,
+    flow,
+    log: run.context.log,
+    runtime: input.runtime,
+    writeScope: input.writeScope,
+    cost: input.cost,
+  });
+  const outcome = await runPlan(run, {
+    runtime: bindings.runtime,
+    worktree: requireWorktree({ ...run.context, config: input.config }, runId, ticket).path,
+    model: plannerModel({ config: input.config, model: input.model }),
+    writeScope: bindings.writeScope,
+    packPath: pack.path,
+    criteria: pack.criteria,
+    protectedGlobs: input.config.protected_globs,
+    riskTiers: input.config.risk_tiers,
+    budget: openBudget(run, bindings.cost),
+  });
+  if (outcome.error !== undefined) {
+    throw new FactoryError({
+      code: 'plan_invalid',
+      message: outcome.error,
+      where: 'plan.md',
+      next: `Read the error, then run \`factory plan ${ticket}\` again.`,
+      exitCode: EXIT_CODES.needsAttention,
+    });
+  }
+  if (outcome.status !== 'awaiting_approval') {
+    throw new FactoryError({
+      code: outcome.status === 'breach' ? 'plan_breach' : 'plan_stopped',
+      message: `The plan step for ${ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, runId)}`,
+      where: 'plan',
+      next: `Check the run with \`factory status ${ticket}\`.`,
+      nextCommand: `factory status ${ticket}`,
+      exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
+    });
+  }
+  const questions = outcome.questions ?? [];
+  const result: ContinueOutcome = {
+    message: `Planned ${ticket} (run ${runId}); it is awaiting_approval${
+      questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`
+    }`,
+    data: {
+      run_id: runId,
+      ticket,
+      repo,
+      status: 'awaiting_approval',
+      run_folder: folder.path,
+      approvable: questions.length === 0,
+      open_questions: questions,
+    },
+  };
+  if (outcome.nextCommand !== undefined) return { ...result, nextCommand: outcome.nextCommand };
+  return result;
+}
+
 /**
  * Continues a run that `resumeRun` already put back in the phase it left.
  * `opening_pr` calls `runOpeningPr` on its own: `runReviewing` would move the run back to `reviewing`.
+ * A planning stop with no run-folder `plan.md` re-enters `runPlan` and does not build.
  */
-export async function continueRun(run: Run, input: ContinueRunInput): Promise<OpenedPullRequest> {
+export async function continueRun(run: Run, input: ContinueRunInput): Promise<ContinueOutcome> {
   const { phase } = input;
+  if (phase === 'planning' && !existsSync(openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId).plan.path)) {
+    return replan(run, input);
+  }
   if (phase === 'building' || phase === 'awaiting_approval' || EARLY_PHASES.includes(phase)) {
     if (EARLY_PHASES.includes(phase)) advanceRunTo(run, 'awaiting_approval');
     return runBuild(run, input);

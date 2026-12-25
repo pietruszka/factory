@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+
 import type { RepoName } from '../cli/checkout.js';
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
@@ -337,12 +339,14 @@ export async function enterTicket(options: EnterTicketOptions) {
       });
     }
     if (status !== 'awaiting_approval') {
+      const planMissing = !existsSync(openRunFolder(options.env, { repo, ticket }).run(runId).plan.path);
+      const resume = status === 'timeout' && planMissing ? `factory resume ${ticket} --minutes +15` : `factory resume ${ticket}`;
       throw refused({
         code: 'run_active',
-        message: `Run ${runId} of ${ticket} is ${status}. Resume it with factory resume ${ticket}.`,
+        message: `Run ${runId} of ${ticket} is ${status}. Resume it with ${resume}.`,
         where: `runs.status (${runId})`,
-        next: `Resume the run with \`factory resume ${ticket}\`.`,
-        nextCommand: `factory resume ${ticket}`,
+        next: `Resume the run with \`${resume}\`.`,
+        nextCommand: resume,
       });
     }
     const built = await buildApproved(options, found);
