@@ -30,12 +30,16 @@ function install(steps: ReturnType<typeof step>[]): void {
   server.use(
     http.get('/api/server', () => HttpResponse.json({ schema_version: 1, server: DEFAULT_SERVER })),
     http.get('/api/runs/:runId/events', () => HttpResponse.json({ schema_version: 1, events: [] })),
-    http.get('/api/runs/:runId', () => HttpResponse.json(runDetailBody({
-      run_id: 'run_0001',
-      ticket: 'FE-123',
-      repo: 'example-frontend',
-      steps,
-    }))),
+    http.get('/api/runs/:runId', () => HttpResponse.json({
+      schema_version: 1,
+      run: {
+        ...runDetailBody().run,
+        run_id: 'run_0001',
+        ticket: 'FE-123',
+        repo: 'example-frontend',
+        steps,
+      },
+    })),
   );
 }
 
