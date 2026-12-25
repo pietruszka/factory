@@ -23,7 +23,7 @@ The diagram is the choice after a stop. `passed` is not a new run. The other thr
 | --- | --- |
 | `needs_human` | Read `report.md`. Resume when a check failed and you want the same run to continue. Revise when the plan is what must change. |
 | `budget` | Read `report.md` for this run, then `factory resume <ticket> --cap '+$2'`. |
-| `timeout` | `factory resume <ticket> --minutes +15`. Without `--minutes` the command is refused. |
+| `timeout` | `factory resume <ticket> --minutes +15`. Without `--minutes` the command is refused. If planning died and `plan.md` is missing, that resume runs the planner again. |
 | `cost_missing` | Fix the model CLI's usage report or the `rate_table` entry, then resume. |
 | `config_drift` | Fix the named key, or restore the lockfile or script. If the run is still `awaiting_approval`, run `factory run <ticket>` again. If the status is `config_drift`, abandon it, then `factory plan <ticket>`. |
 | `killed`, `interrupted` | `factory resume <ticket>` |
@@ -32,7 +32,7 @@ The diagram is the choice after a stop. `passed` is not a new run. The other thr
 
 A refusal is exit 2 and the run often stays where it was.
 
-`approval_missing` means you have not approved this plan. The next step is `factory approve <ticket>`. `plan_changed_since_approval` means `plan.md` no longer matches the approval. Approve the current file. `run_active` means this ticket already has an open run that is not waiting for approval. The next command is `factory resume <ticket>`. `run_passed` means the draft pull request is already recorded. The message names the number. Do not start another run for that result.
+`approval_missing` means you have not approved this plan. The next step is `factory approve <ticket>`. `plan_changed_since_approval` means `plan.md` no longer matches the approval. Approve the current file. `run_active` means this ticket already has an open run that is not waiting for approval. The next command is `factory resume <ticket>`. A planning `timeout` with no `plan.md` names `factory resume <ticket> --minutes +15`. `run_passed` means the draft pull request is already recorded. The message names the number. Do not start another run for that result.
 
 `ticket_changed` means the summary, description, acceptance criteria or status no longer match `ticket.json`. The message names the fields and says to re-plan. The run is still `awaiting_approval`, so it still holds the slot and `factory plan` is refused as `run_already_active`. Abandon first, then plan. Resume would build the old snapshot. It does not re-read the ticket.
 
