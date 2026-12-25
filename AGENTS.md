@@ -89,6 +89,7 @@ Use the project skills under `.agents/skills/` when they match the task:
 - `factory-ui` — inspector page under `ui/`
 - `align-mockup` — match an inspector screen to its Figcraft frame
 - `figcraft-mockup-overlap-check` — stop fixed-coordinate overlaps when editing FigCraft mockups
+- `ui-ux-pro-max` — UI/UX design intelligence for interfaces
 
 ## Ponytail
 
