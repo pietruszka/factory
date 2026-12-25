@@ -12,12 +12,9 @@ import { PHASES } from '../run-state/transition.js';
 import { draftBranch } from '../run/opening-pr.js';
 import { openRecordedWorktree, openWorktreeAt } from '../worktree/handle.js';
 import { realPathInside } from './confine.js';
-import type { ApplyRetentionOptions, RetentionResult, RetentionSkip } from './clean.js';
+import type { ApplyCleanOptions, RetentionResult, RetentionSkip } from './clean.js';
 
-/** A worktree goes more than this long after the merge, the abandon, or the end of a breach or refused run (ADR-014). */
-const WORKTREE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-
-/** The run fields retention reads. */
+/** The run fields clean reads. */
 export interface RetentionRun {
   run_id: string;
   repo: string;
@@ -28,14 +25,11 @@ export interface RetentionRun {
 }
 
 /** True when `status` is a phase (`preflight` through `opening_pr`). Stopped statuses are not. */
-export const isActiveRun = (status: string): boolean => PHASES.some((phase) => phase === status);
+const isActiveRun = (status: string): boolean => PHASES.some((phase) => phase === status);
 
 type Outcome = Pick<RetentionResult, 'worktrees_removed' | 'worktrees_skipped'>;
 
 const none = (): Outcome => ({ worktrees_removed: [], worktrees_skipped: [] });
-
-/** True when `time` (ISO-8601) is strictly more than `limitMs` before `now`. Unparseable text is never old. */
-export const isOlderThan = (time: string, now: number, limitMs: number): boolean => now - Date.parse(time) > limitMs;
 
 /** True when `recorded` names the same folder as `path`, links followed. */
 const samePath = (recorded: string, path: string): boolean =>
@@ -56,34 +50,27 @@ function pullRequestNumber(reader: EventLogReadOnly, runId: string): number | un
 
 type Verdict = { due: true } | { due: false; skip?: { reason: string; next: string } };
 
-function recordedCtx(options: ApplyRetentionOptions) {
+function recordedCtx(options: ApplyCleanOptions) {
   return { env: options.env, deps: options.deps, log: options.log, reader: options.reader };
 }
 
 /** gh's `--repo` value from the worktree origin, or the bare repo name when that origin is not a host/path. */
-function codeHostRepo(options: ApplyRetentionOptions, runId: string, path: string, fallback: string): string {
+function codeHostRepo(options: ApplyCleanOptions, runId: string, path: string, fallback: string): string {
   const origin = openWorktreeAt({ ...recordedCtx(options), runId }, path).originUrl();
   if (origin === undefined) return fallback;
   return normaliseOrigin(origin) ?? fallback;
 }
 
 /**
- * Whether the run's worktree is past its limit: status is `breach` or `refused` and `ended_at` is more than
- * 7 days ago, the latest outcome is `abandoned` more than 7 days ago, or the pull request merged more than
- * 7 days ago. Only db and code-host timestamps count; no file time is read.
+ * Whether the run's worktree is eligible: status is `breach` or `refused` and `ended_at` is set, the latest
+ * outcome is `abandoned`, or the pull request has a parseable merge time. No file time is read.
  */
-async function worktreeDue(options: ApplyRetentionOptions, run: RetentionRun, path: string): Promise<Verdict> {
-  const { reader, deps, codeHost } = options;
-  const now = deps.now();
-  if (
-    (run.status === 'breach' || run.status === 'refused') &&
-    run.ended_at !== null &&
-    isOlderThan(run.ended_at, now, WORKTREE_AGE_MS)
-  ) {
+async function worktreeDue(options: ApplyCleanOptions, run: RetentionRun, path: string): Promise<Verdict> {
+  const { reader, codeHost } = options;
+  if ((run.status === 'breach' || run.status === 'refused') && run.ended_at !== null) {
     return { due: true };
   }
-  const abandoned = abandonedAt(reader, run.run_id);
-  if (abandoned !== undefined && isOlderThan(abandoned, now, WORKTREE_AGE_MS)) return { due: true };
+  if (abandonedAt(reader, run.run_id) !== undefined) return { due: true };
 
   const number = pullRequestNumber(reader, run.run_id);
   if (number === undefined) return { due: false };
@@ -92,7 +79,7 @@ async function worktreeDue(options: ApplyRetentionOptions, run: RetentionRun, pa
   try {
     const { mergedAt } = await codeHost.fetchPullRequest(repo, number);
     const merged = jsonText.safeParse(mergedAt);
-    return merged.success && isOlderThan(merged.data, now, WORKTREE_AGE_MS) ? { due: true } : { due: false };
+    return merged.success && Number.isFinite(Date.parse(merged.data)) ? { due: true } : { due: false };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const fallback = 'Check access to the code host, then run `factory clean` again. The worktree was left in place.';
@@ -107,7 +94,7 @@ async function worktreeDue(options: ApplyRetentionOptions, run: RetentionRun, pa
 }
 
 /** The work-repo checkout a worktree was made from, or a reason it cannot be found. */
-function checkoutOf(options: ApplyRetentionOptions, runId: string, path: string): { repoPath: string } | { missing: string } {
+function checkoutOf(options: ApplyCleanOptions, runId: string, path: string): { repoPath: string } | { missing: string } {
   const dotGit = join(path, '.git');
   if (statSync(dotGit).isDirectory()) {
     // A standalone clone: its origin is the work repo. `removeWorktree` checks that before it deletes anything.
@@ -125,7 +112,7 @@ function checkoutOf(options: ApplyRetentionOptions, runId: string, path: string)
  * True when another run's recorded path is strictly inside `path` and that child's `.git` is still there.
  * shortcut: a parent worktree stays while a recorded path inside it still has .git. The next clean removes the parent. Upgrade if one clean must remove both.
  */
-function containsRecordedChild(options: ApplyRetentionOptions, path: string, runId: string): boolean {
+function containsRecordedChild(options: ApplyCleanOptions, path: string, runId: string): boolean {
   const parent = resolveComparablePath(path);
   for (const row of options.reader.query('SELECT run_id FROM runs WHERE run_id <> ?', runId)) {
     const child = openRecordedWorktree(recordedCtx(options), String(row.run_id))?.path;
@@ -136,8 +123,8 @@ function containsRecordedChild(options: ApplyRetentionOptions, path: string, run
   return false;
 }
 
-/** True when a newer run still has this worktree path and still needs it (a phase, or not past 7 days). */
-async function newerNeedsWorktree(options: ApplyRetentionOptions, path: string, newer: readonly RetentionRun[]): Promise<boolean> {
+/** True when a newer run still has this worktree path and still needs it (a phase, or not yet eligible). */
+async function newerNeedsWorktree(options: ApplyCleanOptions, path: string, newer: readonly RetentionRun[]): Promise<boolean> {
   for (const other of newer) {
     const otherPath = openRecordedWorktree(recordedCtx(options), other.run_id)?.path;
     if (otherPath === undefined || !samePath(otherPath, path)) continue;
@@ -149,7 +136,7 @@ async function newerNeedsWorktree(options: ApplyRetentionOptions, path: string, 
 }
 
 /** Deletes this run's draft branch when the worktree origin is a code-host URL. No draft, or no such origin, does nothing. */
-async function deletePublishedBranch(options: ApplyRetentionOptions, run: RetentionRun, path: string): Promise<void> {
+async function deletePublishedBranch(options: ApplyCleanOptions, run: RetentionRun, path: string): Promise<void> {
   if (pullRequestNumber(options.reader, run.run_id) === undefined) return;
   const origin = openWorktreeAt({ ...recordedCtx(options), runId: run.run_id }, path).originUrl();
   if (origin === undefined) return;
@@ -164,12 +151,12 @@ async function deletePublishedBranch(options: ApplyRetentionOptions, run: Retent
 }
 
 /**
- * Removes the run's worktree when it is past its limit, through `removeWorktree`, and deletes that run's draft
+ * Removes the run's worktree when it is eligible, through `removeWorktree`, and deletes that run's draft
  * branch when the origin is a code-host URL. A failed delete is skipped and the worktree is still removed.
  * Never deletes by hand: a worktree that cannot be removed that way is reported as skipped, with what to do next.
  * A run in a phase, and a path a newer run still needs, are left with no skip line and no branch delete.
  */
-export async function retainWorktree(options: ApplyRetentionOptions, run: RetentionRun, newer: readonly RetentionRun[]): Promise<Outcome> {
+export async function retainWorktree(options: ApplyCleanOptions, run: RetentionRun, newer: readonly RetentionRun[]): Promise<Outcome> {
   const { env } = options;
   const path = openRecordedWorktree(recordedCtx(options), run.run_id)?.path;
   if (path === undefined || !existsSync(join(path, '.git'))) return none();
