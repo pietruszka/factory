@@ -17,7 +17,7 @@ import type { StepRequest } from '../../src/worker-runtime/types.js';
 import { resolveFactoryPaths } from '../../src/platform/paths.js';
 import { parseEnvelope, runCapture } from '../support/cli-harness.js';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
-import { createFakeWorkerRuntime, loadScenario } from '../support/fake-worker.js';
+import { createFakeWorkerRuntime, loadScenario, type WorkerScenario } from '../support/fake-worker.js';
 import { catalogSpy, probe } from '../support/preflight.js';
 import { waitFor } from '../support/worker-runtime.js';
 import { scopeConfig } from '../support/write-scope.js';
@@ -25,6 +25,8 @@ import { scopeConfig } from '../support/write-scope.js';
 const SCENARIOS = join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios');
 const MINUTE_MS = 60_000;
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] as const };
+/** Hang without `ready.txt`: the planner may write only `plan.md`. */
+const PLANNER_HANG: WorkerScenario = { hang: true };
 const TICKET = {
   key: 'FE-123',
   summary: 'Example summary',
@@ -68,7 +70,7 @@ async function arrangeSampleHome(): Promise<{ factoryHome: string; checkout: str
   return { factoryHome, checkout: join(factoryHome, 'cache', 'sandbox', 'todo-app'), deps: createFakeDeps() };
 }
 
-function recordingRuntime(deps: FakeDeps, scenario: string, requests: StepRequest[]) {
+function recordingRuntime(deps: FakeDeps, scenario: string | WorkerScenario, requests: StepRequest[]) {
   return ({
     log,
     spawner,
@@ -79,7 +81,7 @@ function recordingRuntime(deps: FakeDeps, scenario: string, requests: StepReques
     processTable: Parameters<typeof createFakeWorkerRuntime>[0]['processTable'];
   }) => {
     const fake = createFakeWorkerRuntime({
-      scenario: loadScenario(join(SCENARIOS, `${scenario}.json`)),
+      scenario: typeof scenario === 'string' ? loadScenario(join(SCENARIOS, `${scenario}.json`)) : scenario,
       spawner,
       processTable,
       deps,
@@ -108,7 +110,7 @@ describe('planner timeout uses remaining flow wall-clock', () => {
           codeHost: createRecordingCodeHost({}),
           deps,
           source: createRecordingTicketSource({ tickets: { 'FE-123': TICKET } }),
-          runtime: recordingRuntime(deps, 'hang', requests),
+          runtime: recordingRuntime(deps, PLANNER_HANG, requests),
           model: 'test-model',
           probe: probe(),
           loadCatalog: catalogSpy().loadCatalog,
