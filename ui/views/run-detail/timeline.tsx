@@ -5,7 +5,7 @@ import type { DetailRun } from '../../hooks/use-run-detail';
 import { DASH, purposeOf, span } from '../../format';
 import {
   axisRow, axisTrack, band, bar, caption, contextLine, contextTrack, endMark, endWord, gap, gridline, heading, lane, laneGutter, laneKind, laneName,
-  lanes, legend, legendAgent, legendCode, legendContext, legendFailed, legendHuman, marker, note, pill, pillFailed,
+  lanes, legend, legendAgent, legendCode, legendContext, legendFailed, legendHuman, marker, note, pill, pillCode, pillFailed,
   plot, tick, tickEnd, timeline, timelineHead, timelineMeta, timelineTitle, track,
 } from './run-detail.css';
 
@@ -172,6 +172,12 @@ function barState(status: string | null): 'done' | 'failed' | 'running' | null {
   return null;
 }
 
+function drawsCodeBar(mark: Mark): boolean {
+  return (mark.type === 'route' || mark.type === 'gate' || mark.type === 'verifier')
+    && mark.started_at !== null
+    && mark.ended_at !== null;
+}
+
 function barNode(step: Step, axis: Axis): ReactNode {
   const state = barState(step.status);
   const id = step.step;
@@ -209,6 +215,32 @@ function barNode(step: Step, axis: Axis): ReactNode {
       {cramped ? <span className={caption}>{name}</span> : null}
       <span className={caption} data-testid={`${prefix}.purpose`}>{purposeOf(id, step.purpose)}</span>
       {context === null ? null : <span className={caption} data-testid={`${prefix}.context`}>{context}</span>}
+    </div>
+  );
+}
+
+function codeBarNode(mark: Mark, axis: Axis, status: string | null): ReactNode {
+  const label = markerLabel(mark, status);
+  if (label === null || mark.id === null) return null;
+  const state = mark.status === 'failed' ? 'failed' : 'done';
+  const prefix = `run-detail.timeline.bar.${mark.id}`;
+  const duration = span(mark.started_at, mark.ended_at);
+  const placed = place(mark.started_at, mark.ended_at, axis);
+  const showDuration = duration !== DASH;
+  const cramped = Number.parseFloat(placed.width) < 18;
+  const name = (
+    <>
+      <span data-testid={`${prefix}.label`}>{label}</span>
+      {showDuration ? <span aria-hidden="true">{' · '}</span> : null}
+      {showDuration ? <span data-testid={`${prefix}.duration`}>{duration}</span> : null}
+    </>
+  );
+  return (
+    <div key={prefix} className={bar} data-testid={prefix} data-state={state} data-edge={Number.parseFloat(placed.left) > 72 ? 'end' : undefined} style={placed}>
+      <div className={state === 'failed' ? pillFailed : pillCode}>
+        {cramped ? null : name}
+      </div>
+      {cramped ? <span className={caption}>{name}</span> : null}
     </div>
   );
 }
@@ -252,9 +284,11 @@ export function Timeline({ run }: { run: DetailRun }) {
   const bandAt = axis.waitStart === null ? (1 - BAND) * axis.scale : visual(axis.waitStart, axis);
   const terminal = terminalAt(run, axis);
   const laneNodes = LANE_ROWS.map((row) => {
+    const laneMarks = run.marks.filter((mark) => markLane(mark.type) === row.id);
     const items = [
       ...run.steps.filter((step) => stepLane(step.role) === row.id).map((step) => barNode(step, axis)),
-      ...markerNodes(run.marks.filter((mark) => markLane(mark.type) === row.id), axis, run.status),
+      ...laneMarks.filter(drawsCodeBar).map((mark) => codeBarNode(mark, axis, run.status)),
+      ...markerNodes(laneMarks.filter((mark) => !drawsCodeBar(mark)), axis, run.status),
     ];
     const children = [
       <span key="name" className={laneName}>

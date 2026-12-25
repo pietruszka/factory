@@ -10,7 +10,8 @@ const eventSchema = z.object({
   step: z.string().nullable(),
   role: z.string().nullable(),
   started_at: z.string().nullable(),
-  ended_at: z.string().nullable().optional(),
+  // shortcut: MSW fixtures omit ended_at; default a missing key to null, drop the default when those fixtures store the field
+  ended_at: z.string().nullable().default(null),
   status: z.string().nullable(),
   input_tokens: z.number().nullable(),
   output_tokens: z.number().nullable(),

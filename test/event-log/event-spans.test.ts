@@ -18,6 +18,8 @@ import type { WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { eventLogSandbox, track } from '../support/event-log.js';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
+import { renderModelsSectionYaml } from '../../src/config/models.js';
+import { createFakeWorkerRuntime, loadScenario } from '../support/fake-worker.js';
 import { catalogSpy, preflightFixture, probe } from '../support/preflight.js';
 import { cleanupRunStateTest, runStateFixture } from '../support/run-state.js';
 import { makeWorkRepo } from '../support/work-repo.js';
@@ -303,6 +305,87 @@ test('an accepted route event ends before preflight starts', async () => {
     'next',
     'paths',
   ]);
+});
+
+test('an accepted plan writes routing after preflight', async () => {
+  const sb = eventLogSandbox();
+  const repo = makeWorkRepo(join(sb.tmp, 'work', 'example-frontend'));
+  mkdirSync(join(sb.home, 'repos'), { recursive: true });
+  writeFileSync(join(sb.home, 'config.yaml'), `version: 1\n${renderModelsSectionYaml()}\n`);
+  writeFileSync(
+    join(sb.home, 'repos', 'example-frontend.yaml'),
+    [
+      'match:',
+      `  path: ${repo.path}`,
+      'base_branch: main',
+      'package_manager: npm',
+      'install: npm ci',
+      'gates:',
+      '  lint: npm run lint',
+      '  typecheck: npm run typecheck',
+      '  test: npm test',
+      'risk_tiers:',
+      '  T0:',
+      '    - docs/**',
+      '  T1:',
+      '    - src/**',
+      '  T2:',
+      '    - package.json',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(join(repo.path, 'package.json'), `${JSON.stringify({
+    name: 'example-frontend',
+    private: true,
+    scripts: { lint: 'eslint .', typecheck: 'tsc --noEmit', test: 'vitest run' },
+  })}\n`);
+  writeFileSync(join(repo.path, 'package-lock.json'), '');
+  const loaded = loadConfig({ env: sb.env, repoPath: repo.path });
+  const scratch = join(sb.tmp, 'scratch');
+  mkdirSync(scratch, { recursive: true });
+  const scenario = loadScenario(join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios', 'plan-only.json'));
+
+  const planned = await enterTicket({
+    command: 'plan',
+    env: sb.env,
+    deps: createFakeDeps({ start: at(ROUTE_START) }),
+    checkout: repo.path,
+    repo: repoNameOf(sb.env, repo.path),
+    config: loaded.config,
+    configHash: loaded.hash.digest,
+    ticket: parseTicketKey('FE-123', 'factory plan FE-123'),
+    packageVersion: '0.0.0-test',
+    model: 'test-model',
+    probe: probe(),
+    loadCatalog: catalogSpy().loadCatalog,
+    writeScope: { config: scopeConfig(), tempDir: scratch },
+    runtime: ({ deps, log, spawner, processTable }) =>
+      createFakeWorkerRuntime({ scenario, spawner, processTable, deps, eventLog: log }),
+    codeHost: createRecordingCodeHost({}),
+    source: createRecordingTicketSource({
+      tickets: {
+        'FE-123': {
+          key: 'FE-123',
+          summary: 'Example summary',
+          description: 'src/app.ts',
+          acceptanceCriteria: 'Given an accepted plan, routing is written after preflight.',
+          status: 'To Do',
+        },
+      },
+    }),
+  });
+  expect(planned.data.status).toBe('awaiting_approval');
+
+  const reader = track(openEventLogReadOnly({ env: sb.env }));
+  const rows = reader.query('SELECT id, type, payload_json FROM events ORDER BY id');
+  const preflightId = Number(rows.find((row) => row.type === 'preflight')?.id);
+  const routingId = Number(rows.find((row) => {
+    if (row.type !== 'run_status') return false;
+    const payload = JSON.parse(String(row.payload_json)) as { to?: string };
+    return payload.to === 'routing';
+  })?.id);
+  expect(preflightId).toBeGreaterThan(0);
+  expect(routingId).toBeGreaterThan(preflightId);
 });
 
 test('a preflight event records the clock when preflight starts and the clock when its checks end', async () => {

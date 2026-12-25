@@ -673,23 +673,106 @@ test('gate, route and verifier events are point markers on their lanes', async (
   expect(screen.getByTestId('run-detail.timeline.lane.verifiers').contains(screen.getByTestId(`run-detail.timeline.marker.${verifier.id}`))).toBe(true);
 });
 
-test('a code marker shows no duration when the event has an end', async () => {
+test('a gate with both times is a bar labelled with its duration', async () => {
   const sb = home();
   const log = openLog(sb);
   insertRun(log, { run_id: 'run-point', ticket: 'FE-405' });
   const gate = log.appendEvent({
     run_id: 'run-point',
     type: 'gate',
+    started_at: '2026-12-01T00:00:00.000Z',
+    ended_at: '2026-12-01T00:00:53.000Z',
+    status: 'ok',
+    payload: { ...TYPECHECK, exit_code: 0 },
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-point', port);
+  expect(await see(`run-detail.timeline.bar.${gate.id}.label`)).toBe(`gate npm run typecheck ${MARK} ok`);
+  expect(await see(`run-detail.timeline.bar.${gate.id}.duration`)).toBe('53s');
+  expect(screen.getByTestId(`run-detail.timeline.bar.${gate.id}`).getAttribute('data-state')).toBe('done');
+  expect(screen.queryByTestId(`run-detail.timeline.marker.${gate.id}`)).toBeNull();
+  expect(screen.getByTestId('run-detail.timeline.lane.gates').contains(screen.getByTestId(`run-detail.timeline.bar.${gate.id}`))).toBe(true);
+});
+
+test('a route with both times is a router bar with duration 3s', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-route-bar', ticket: 'FE-418' });
+  const route = log.appendEvent({
+    run_id: 'run-route-bar',
+    type: 'route',
+    started_at: '2026-12-01T00:00:06.000Z',
+    ended_at: '2026-12-01T00:00:09.000Z',
+    payload: ROUTE,
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-route-bar', port);
+  expect(await see(`run-detail.timeline.bar.${route.id}.label`)).toBe(`route ${MARK} A ${MARK} T1`);
+  expect(await see(`run-detail.timeline.bar.${route.id}.duration`)).toBe('3s');
+  expect(screen.getByTestId(`run-detail.timeline.bar.${route.id}`).getAttribute('data-state')).toBe('done');
+  expect(screen.queryByTestId(`run-detail.timeline.marker.${route.id}`)).toBeNull();
+  expect(screen.getByTestId('run-detail.timeline.lane.router').contains(screen.getByTestId(`run-detail.timeline.bar.${route.id}`))).toBe(true);
+});
+
+test('a failing verifier bar has state failed', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-verify-fail', ticket: 'FE-419' });
+  const verifier = log.appendEvent({
+    run_id: 'run-verify-fail',
+    type: 'verifier',
+    started_at: '2026-12-01T00:16:00.000Z',
+    ended_at: '2026-12-01T00:16:38.000Z',
+    status: 'failed',
+    payload: { verifier: 'ac_check', status: 'fail' },
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-verify-fail', port);
+  expect(await see(`run-detail.timeline.bar.${verifier.id}.label`)).toBe(`verifier ac_check ${MARK} fail`);
+  expect(screen.getByTestId(`run-detail.timeline.bar.${verifier.id}`).getAttribute('data-state')).toBe('failed');
+  expect(screen.getByTestId('run-detail.timeline.lane.verifiers').contains(screen.getByTestId(`run-detail.timeline.bar.${verifier.id}`))).toBe(true);
+});
+
+test('a verifier that inspected nothing is a failed bar', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-verify-empty', ticket: 'FE-420' });
+  const verifier = log.appendEvent({
+    run_id: 'run-verify-empty',
+    type: 'verifier',
+    started_at: '2026-12-01T00:16:00.000Z',
+    ended_at: '2026-12-01T00:16:04.000Z',
+    status: 'failed',
+    payload: { verifier: 'plan_conformance', status: 'inspected_nothing' },
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-verify-empty', port);
+  expect(await see(`run-detail.timeline.bar.${verifier.id}.label`)).toBe(`verifier plan_conformance ${MARK} inspected_nothing`);
+  expect(screen.getByTestId(`run-detail.timeline.bar.${verifier.id}`).getAttribute('data-state')).toBe('failed');
+});
+
+test('an older gate with a null ended_at stays a point marker with no duration', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-old-gate', ticket: 'FE-421' });
+  const gate = log.appendEvent({
+    run_id: 'run-old-gate',
+    type: 'gate',
     started_at: '2026-12-01T00:12:00.000Z',
-    ended_at: '2026-12-01T00:12:53.000Z',
     status: 'failed',
     payload: TYPECHECK,
   });
   log.close();
   const port = await start(createFakeProcessTable());
-  await show('/runs/run-point', port);
+  await show('/runs/run-old-gate', port);
   expect(await see(`run-detail.timeline.marker.${gate.id}.label`)).toBe(`gate npm run typecheck ${MARK} failed`);
+  expect(screen.getByTestId(`run-detail.timeline.marker.${gate.id}`).getAttribute('data-state')).toBe('point');
   expect(screen.queryByTestId(`run-detail.timeline.marker.${gate.id}.duration`)).toBeNull();
+  expect(screen.queryByTestId(`run-detail.timeline.bar.${gate.id}`)).toBeNull();
 });
 
 test('a draft_pr number 212 is the router marker', async () => {
