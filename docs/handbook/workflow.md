@@ -22,7 +22,7 @@ The diagram is one ticket that you approve, run, and then record. `FE-123` in th
 
 `factory plan FE-123` reads the ticket, chooses the flow, and for flow A writes `plan.md`. When the plan has no blocking question the command exits 0 and the next command is `factory approve FE-123`. When a question is blocking, it still exits 0, prints the questions, and sets no next command. Do not approve that plan. Answer with `factory revise FE-123 --changes "..."`.
 
-Before you approve, read `plan.md` in `~/.factory/runs/<repo>/<ticket>/`. Check the paths it allows, the paths it denies, and the check on every acceptance criterion. A test check is `file::name`. A manual check is something you will confirm yourself, because code will not. `factory approve FE-123` records the hash of that file and does not build. The next command is `factory run FE-123`. `--client <name>` is optional and defaults to `cli`.
+Before you approve, read `plan.md` in `~/.factory/runs/<repo>/<ticket>/runs/<runId>/`. Check the paths it allows, the paths it denies, and the check on every acceptance criterion. A test check is `file::name`. A manual check is something you will confirm yourself, because code will not. `factory approve FE-123` records the hash of that file and does not build. The next command is `factory run FE-123`. `--client <name>` is optional and defaults to `cli`.
 
 A revise runs the planner again on the current plan, prints what changed, and voids the approval. You approve the new file before a run. Two revises are allowed. The third is refused as `revision_limit` and the run becomes `needs_human`.
 

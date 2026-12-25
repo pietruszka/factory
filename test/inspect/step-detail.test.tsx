@@ -122,7 +122,8 @@ function insertRun(log: EventLog, fields: Partial<RunInput> = {}): void {
 }
 
 function writeRunFile(sb: EventLogSandbox, name: string, body: string): void {
-  const path = join(runFolderPath(sb.env, REPO, TICKET), name);
+  const relative = name.startsWith('runs/') ? name : join('runs', RUN, name);
+  const path = join(runFolderPath(sb.env, REPO, TICKET), relative);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, body);
 }

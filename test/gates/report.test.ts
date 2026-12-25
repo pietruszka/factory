@@ -67,9 +67,9 @@ test('a test gate stores one row per report test and copies the xml', async () =
     command: 'npm test',
     exit_code: 0,
     timed_out: false,
-    log_path: 'evidence/gates/test-1.log',
+    log_path: 'runs/run-1/evidence/gates/test-1.log',
   });
-  const xmlPath = join(state.runFolder, 'evidence', 'gates', 'test-1.xml');
+  const xmlPath = join(state.runFolder, 'runs', 'run-1', 'evidence', 'gates', 'test-1.xml');
   expect(readFileSync(xmlPath, 'utf8')).toBe(XML);
   expect(statSync(xmlPath).mode & 0o777).toBe(0o600);
 });
@@ -80,7 +80,7 @@ test('a missing report stores only gates.test', async () => {
   await runTestGate(state, 'reports/junit.xml');
 
   expect(storedRows(state)).toEqual([{ item: 'gates.test', ok: true, note: 'exit 0' }]);
-  expect(existsSync(join(state.runFolder, 'evidence', 'gates', 'test-1.xml'))).toBe(false);
+  expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'gates', 'test-1.xml'))).toBe(false);
 });
 
 test('a second test gate still writes test-2.log', async () => {
@@ -95,6 +95,6 @@ test('a second test gate still writes test-2.log', async () => {
     const payload = JSON.parse(String(row.payload_json)) as { log_path: string };
     return payload.log_path;
   });
-  expect(logs).toEqual(['evidence/gates/test-1.log', 'evidence/gates/test-2.log']);
-  expect(existsSync(join(state.runFolder, 'evidence', 'gates', 'test-2.xml'))).toBe(true);
+  expect(logs).toEqual(['runs/run-1/evidence/gates/test-1.log', 'runs/run-1/evidence/gates/test-2.log']);
+  expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'gates', 'test-2.xml'))).toBe(true);
 });

@@ -197,20 +197,21 @@ describe('factory plan routes before planning', () => {
       paths: ['src/todos.ts'],
     });
     const folder = runFolderPath(process.env, 'todo-app', 'FE-123');
-    expect(existsSync(join(folder, 'report.md'))).toBe(false);
+    const runId = String(runRow('FE-123')?.run_id);
+    expect(existsSync(join(folder, 'runs', runId, 'report.md'))).toBe(false);
 
     const reader = openEventLogReadOnly({ env: process.env });
     try {
       writeReport({
         env: process.env,
         log: reader,
-        runId: String(runRow('FE-123')?.run_id),
-        worktreePath: worktreePath(process.env, 'todo-app', 'FE-123', String(runRow('FE-123')?.run_id)),
+        runId,
+        worktreePath: worktreePath(process.env, 'todo-app', 'FE-123', runId),
       });
     } finally {
       reader.close();
     }
-    const lines = readFileSync(join(folder, 'report.md'), 'utf8').split('\n');
+    const lines = readFileSync(join(folder, 'runs', runId, 'report.md'), 'utf8').split('\n');
     expect(lines).toContain('- **Flow:** A');
     expect(lines).toContain('- **Tier:** T1');
     expect(lines).toContain('- **Rule:** default:A+tier:T1');

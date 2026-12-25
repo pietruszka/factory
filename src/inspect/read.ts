@@ -687,7 +687,7 @@ export async function readRun(options: {
   );
   if (outcomeGap(summary.status, endedAt, nowMs, outcomeRows.length)) gaps.push('outcome missing');
   const snapshot = summary.repo !== null && summary.ticket !== null
-    ? readTicketSnapshot({ env, repo: summary.repo, ticket: summary.ticket })
+    ? readTicketSnapshot({ env, repo: summary.repo, ticket: summary.ticket, runId })
     : undefined;
   const processes = reader.query(
     'SELECT pid, command, step, started_at, ended_at FROM processes WHERE run_id = ? ORDER BY id',

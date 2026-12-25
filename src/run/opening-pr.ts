@@ -140,7 +140,7 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
   const { env, log, reader } = run.context;
   const { repo, ticket, runId } = run;
   const tree = requireWorktree(run.context, run.runId, run.ticket);
-  const planPath = openRunFolder(env, { repo, ticket }).plan.path;
+  const planPath = openRunFolder(env, { repo, ticket }).run(runId).plan.path;
   const branch = draftBranch(ticket, runId);
 
   function stop(code: string, message: string, where: string): never {
@@ -155,7 +155,7 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
     });
   }
 
-  const snapshot = readTicketSnapshot({ env, repo, ticket });
+  const snapshot = readTicketSnapshot({ env, repo, ticket, runId });
   if (snapshot === undefined) {
     stop('pr_commit_failed', `Run ${runId} has no ticket.json, so nothing was committed and branch ${branch} was not pushed.`, 'ticket.json');
   }

@@ -6,18 +6,20 @@ export interface ContextPackOptions extends ContextPackInput {
   repo: string;
   /** The ticket slug that names the run folder. */
   ticket: string;
+  runId: string;
 }
 
-/** Writes `<run folder>/context/pack.json` for the planner and returns its path and the numbered criteria. */
+/** Writes `runs/<runId>/context/pack.json` for the planner and returns its path and the numbered criteria. */
 export function writeContextPack(options: ContextPackOptions) {
-  const { env, repo, ticket, ...input } = options;
-  return openRunFolder(env, { repo, ticket }).pack.write(input);
+  const { env, repo, ticket, runId, ...input } = options;
+  return openRunFolder(env, { repo, ticket }).run(runId).pack.write(input);
 }
 
 interface ReadContextPackOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
   ticket: string;
+  runId: string;
 }
 
 /** The pack's path, criteria and protected globs, or undefined when the file is missing, unreadable or not a pack. */
@@ -25,6 +27,7 @@ export function readContextPack({
   env,
   repo,
   ticket,
+  runId,
 }: ReadContextPackOptions): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[] } | undefined {
-  return openRunFolder(env, { repo, ticket }).pack.read();
+  return openRunFolder(env, { repo, ticket }).run(runId).pack.read();
 }

@@ -120,11 +120,11 @@ function arrange(opts: ArrangeOptions = {}): RunStateFixture {
   const state = runStateFixture(opts.run === undefined ? {} : { run: opts.run });
   pointEnvAt(state);
   readyRepo(state);
-  writeFileSync(join(state.runFolder, 'plan.md'), opts.plan ?? PLAN_BODY);
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), opts.pack ?? PACK);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), opts.plan ?? PLAN_BODY);
+  mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), opts.pack ?? PACK);
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
   injectApproval(state);
@@ -211,7 +211,7 @@ function stopPayloads(state: RunStateFixture): unknown[] {
   );
 }
 
-const recordPath = (state: RunStateFixture): string => join(state.runFolder, 'frozen-tests.json');
+const recordPath = (state: RunStateFixture): string => join(state.runFolder, 'runs', 'run-1', 'frozen-tests.json');
 
 /** A parsed report for the two named tests, ignored by git so it is not a plan change. */
 function enableReport(state: RunStateFixture): void {
@@ -235,9 +235,9 @@ function frozenOptions(state: RunStateFixture, runtime: WorkerRuntime, acChecks:
   return {
     cwd: state.worktree,
     model: 'gpt-5.3-codex-high',
-    planPath: join(state.runFolder, 'plan.md'),
+    planPath: join(state.runFolder, 'runs', 'run-1', 'plan.md'),
     pack: {
-      path: join(state.runFolder, 'context', 'pack.json'),
+      path: join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'),
       criteria: [
         { ac: 1, text: 'First criterion' },
         { ac: 2, text: 'Second criterion' },

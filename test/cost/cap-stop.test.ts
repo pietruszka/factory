@@ -15,7 +15,7 @@ afterEach(cleanupRunStateTest);
 
 function reportOf(state: RunStateFixture): string {
   const path = writeReport({ env: state.fx.sb.env, log: state.fx.reader, runId: 'run-1', worktreePath: state.worktree });
-  expect(path).toBe(join(state.runFolder, 'report.md'));
+  expect(path).toBe(join(state.runFolder, 'runs', 'run-1', 'report.md'));
   return readFileSync(path, 'utf8');
 }
 

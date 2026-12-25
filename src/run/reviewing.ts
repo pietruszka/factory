@@ -1,5 +1,3 @@
-import { join } from 'node:path';
-
 import { z } from 'zod';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
@@ -230,7 +228,7 @@ function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]): Worker
  */
 export async function runReviewing(run: Run, input: RunReviewingInput): Promise<OpenedPullRequest> {
   const { writeScope, budget } = input;
-  const folder = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket });
+  const folder = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId);
   folder.require();
   const diffPath = folder.diff.path;
   const tree = requireWorktree(run.context, run.runId, run.ticket);
@@ -328,7 +326,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
         }),
       );
     }
-    writeSecureFile(join(folder.path, 'review.md'), reviewMarkdown(verdict, check, shown));
+    writeSecureFile(folder.review.path, reviewMarkdown(verdict, check, shown));
   }
 
   /** Done `review-1` .. `stepId` attempts. A later review step is not counted. */

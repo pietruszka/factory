@@ -90,7 +90,7 @@ export function withTicketRun<T>(
           nextCommand: `factory status ${ticket}`,
         });
       }
-      const folder = openRunFolder(env, { repo, ticket });
+      const folder = openRunFolder(env, { repo, ticket }).run(runId);
       const planPath = folder.plan.path;
       if (!existsSync(planPath)) {
         throw refused({
@@ -101,7 +101,7 @@ export function withTicketRun<T>(
           nextCommand: `factory plan ${ticket}`,
         });
       }
-      const pack = readContextPack({ env, repo, ticket });
+      const pack = readContextPack({ env, repo, ticket, runId });
       if (pack === undefined) {
         throw refused({
           code: 'pack_missing',

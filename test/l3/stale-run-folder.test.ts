@@ -18,6 +18,7 @@ import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.j
 import { catalogSpy, probe } from '../support/preflight.js';
 import { pointEnvAt } from '../support/resume.js';
 import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { openRunFolder } from '../../src/run-folder/folder.js';
 import { git, gitSucceeds } from '../support/work-repo.js';
 import { scopeConfig } from '../support/write-scope.js';
 
@@ -83,13 +84,15 @@ function readyRepo(state: RunStateFixture): void {
   appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
 }
 
-/** An approved plan and an unchanged ticket in the shared run folder. */
-function writePlan(state: RunStateFixture): void {
-  writeFileSync(join(state.runFolder, 'plan.md'), PLAN_BODY);
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), PACK);
+/** An approved plan and an unchanged ticket in this run's folder. */
+function writePlan(state: RunStateFixture, runId = 'run-1'): void {
+  const folder = openRunFolder(state.fx.sb.env, { repo: 'example-frontend', ticket: 'FE-123' }).run(runId);
+  folder.create();
+  writeFileSync(join(folder.path, 'plan.md'), PLAN_BODY);
+  mkdirSync(join(folder.path, 'context'), { recursive: true });
+  writeFileSync(join(folder.path, 'context', 'pack.json'), PACK);
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(folder.path, 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
 }
@@ -106,12 +109,13 @@ function laterRun(): { state: RunStateFixture; run: Run; worktree: string } {
   return { state, run: state.session.getRun('run_0001'), worktree };
 }
 
-/** Approves `run_0001` for the plan already in the shared folder. */
+/** Approves `run_0001` for the plan already in that run's folder. */
 function approveLaterRun(state: RunStateFixture): void {
-  const planHash = approvalHash(readFileSync(join(state.runFolder, 'plan.md'), 'utf8'));
+  const folder = join(state.runFolder, 'runs', 'run_0001');
+  const planHash = approvalHash(readFileSync(join(folder, 'plan.md'), 'utf8'));
   const approvedAt = state.fx.deps.toIso(state.fx.deps.now());
   writeSecureFile(
-    join(state.runFolder, 'plan.approved'),
+    join(folder, 'plan.approved'),
     `hash: ${planHash}\napprover: example-approver\nclient: test\napproved_at: ${approvedAt}\n`,
   );
   state.fx.log.appendApproval({
@@ -142,7 +146,7 @@ function plantStaleFreeze(state: RunStateFixture): void {
     { path: 'test/a.test.ts', sha256: STALE_SHA },
     { path: 'test/b.test.ts', sha256: STALE_SHA },
   ];
-  writeFileSync(join(state.runFolder, 'frozen-tests.json'), `${JSON.stringify({ files }, null, 2)}\n`);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'frozen-tests.json'), `${JSON.stringify({ files }, null, 2)}\n`);
   state.fx.log.appendEvent({ run_id: 'run-1', type: 'frozen_tests', status: 'ok', payload: { files } });
 }
 
@@ -200,7 +204,7 @@ async function runTicket(
 describe('a later run of the same ticket', () => {
   test('hashes its own write_tests output and ac_check passes', async () => {
     const { state, worktree } = laterRun();
-    writePlan(state);
+    writePlan(state, 'run_0001');
     approveLaterRun(state);
     plantStaleFreeze(state);
     enableReport(worktree);
@@ -210,7 +214,7 @@ describe('a later run of the same ticket', () => {
     expect(result.exitCode, result.stderr).toBe(0);
     expect(parseEnvelope(result).message).toContain('run run_0001');
     expect(String(state.rows("SELECT status FROM runs WHERE run_id = 'run_0001'")[0]?.status)).toBe('passed');
-    const record = JSON.parse(readFileSync(join(state.runFolder, 'frozen-tests.json'), 'utf8')) as {
+    const record = JSON.parse(readFileSync(join(state.runFolder, 'runs', 'run_0001', 'frozen-tests.json'), 'utf8')) as {
       files: Array<{ path: string; sha256: string }>;
     };
     expect(record.files).toEqual([
@@ -230,14 +234,15 @@ describe('a later run of the same ticket', () => {
 
   test('a second freeze of the same run keeps the record after a test file changes', async () => {
     const { state, run, worktree } = laterRun();
+    writePlan(state, 'run_0001');
     const worker = state.scenarioRuntime('tests-both');
     const tempDir = join(state.fx.sb.tmp, 'scratch');
     mkdirSync(tempDir, { recursive: true });
     const options = {
       cwd: worktree,
       model: 'gpt-5.3-codex-high',
-      planPath: join(state.runFolder, 'plan.md'),
-      pack: { path: join(state.runFolder, 'context', 'pack.json'), criteria: [], protectedGlobs: [] },
+      planPath: join(state.runFolder, 'runs', 'run_0001', 'plan.md'),
+      pack: { path: join(state.runFolder, 'runs', 'run_0001', 'context', 'pack.json'), criteria: [], protectedGlobs: [] },
       acChecks: AC_CHECKS,
       runtime: worker.runtime,
       writeScope: { config: scopeConfig(), tempDir },
@@ -248,7 +253,7 @@ describe('a later run of the same ticket', () => {
     appendFileSync(join(worktree, 'test', 'a.test.ts'), '// edited after freeze\n');
     const second = await runFrozenTests(run, options);
 
-    const record = JSON.parse(readFileSync(join(state.runFolder, 'frozen-tests.json'), 'utf8')) as {
+    const record = JSON.parse(readFileSync(join(state.runFolder, 'runs', 'run_0001', 'frozen-tests.json'), 'utf8')) as {
       files: Array<{ sha256: string }>;
     };
     expect(record.files[0]?.sha256).toBe(sha256(FIRST_BODY));
@@ -263,10 +268,10 @@ describe('a later run of the same ticket', () => {
     pointEnvAt(state);
     readyRepo(state);
     writePlan(state);
-    const planHash = approvalHash(readFileSync(join(state.runFolder, 'plan.md'), 'utf8'));
+    const planHash = approvalHash(readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8'));
     const approvedAt = state.fx.deps.toIso(state.fx.deps.now());
     writeSecureFile(
-      join(state.runFolder, 'plan.approved'),
+      join(state.runFolder, 'runs', 'run-1', 'plan.approved'),
       `hash: ${planHash}\napprover: example-approver\nclient: test\napproved_at: ${approvedAt}\n`,
     );
     state.fx.log.appendApproval({
@@ -279,12 +284,14 @@ describe('a later run of the same ticket', () => {
     createWorktree(state.fx.options());
     state.arrange('awaiting_approval');
     writeFileSync(join(state.runFolder, 'report.md'), '# Run report: FE-123\n\n- **Run id:** run_0000\n');
+    writeFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), '# Run report: FE-123\n\n- **Run id:** run_0000\n');
 
     const { result } = await runTicket(state, { write_tests: 'tests-both', build: 'build-edit' });
 
     expect(result.exitCode, result.stderr).toBe(1);
     expect(state.status()).toBe('budget');
-    const report = readFileSync(join(state.runFolder, 'report.md'), 'utf8');
+    const report = readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8');
+    expect(readFileSync(join(state.runFolder, 'report.md'), 'utf8')).toContain('run_0000');
     expect(report).toContain('- **Run id:** run-1');
     expect(report).toContain('factory resume FE-123');
     expect(report).toContain('--cap');

@@ -11,7 +11,7 @@ A **run** is one pass over a ticket, from the first check until `passed` or a st
 
 A **flow** is the kind of work. A is a small story and the only flow that runs. E would be a bug, F a read-only review, H a small chore. A **tier** is how risky the paths look. T0 and T1 may proceed. T2 is refused. The lists are `risk_tiers` in the repo config.
 
-A **cap** is the dollar limit and the time limit on one run. Hitting either stops the run. A **worktree** is the git checkout the run edits, under the cache, from a pinned commit. Your own checkout stays as it was. A **run folder** is the folder under the factory home that holds the plan, the ticket snapshot, the prompts, the evidence and the report for one repo and ticket.
+A **cap** is the dollar limit and the time limit on one run. Hitting either stops the run. A **worktree** is the git checkout the run edits, under the cache, from a pinned commit. Your own checkout stays as it was. A **run folder** is the ticket folder under the factory home. Each run keeps its plan, ticket snapshot, prompts, evidence and report under `runs/<runId>/`.
 
 **Write scope** is the set of worktree paths a role may change. A **breach** is a step that wrote outside that set. The stray edit is put back, the run stops, it cannot be resumed, and the process exits 3.
 
@@ -29,7 +29,7 @@ The edit happens in the worktree, which is a detached checkout under `~/.cache/f
 
 ## Where is the plan?
 
-After a valid plan, `plan.md` is in the run folder: `~/.factory/runs/<repo>/<ticket>/plan.md`. The copy the planner wrote in the worktree is removed. The approval is a hash of the run-folder file, recorded in `plan.approved` and in the event log. `factory status <ticket>` names the run. `factory inspect` opens the same run and, on a plan step, shows the checks and whether the approval still matches.
+After a valid plan, `plan.md` is in that run's folder: `~/.factory/runs/<repo>/<ticket>/runs/<runId>/plan.md`. The copy the planner wrote in the worktree is removed. The approval is a hash of the run-folder file, recorded in `plan.approved` and in the event log. `factory status <ticket>` names the run. `factory inspect` opens the same run and, on a plan step, shows the checks and whether the approval still matches.
 
 ## Why was my ticket refused?
 

@@ -186,11 +186,11 @@ function arrange(opts: ArrangeOptions): RunStateFixture {
   pointEnvAt(state);
   readyRepo(state, opts.models);
   if (opts.repoAppend !== undefined) appendFileSync(repoYaml(state), opts.repoAppend);
-  writeFileSync(join(state.runFolder, 'plan.md'), opts.plan);
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), opts.pack ?? PACK);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), opts.plan);
+  mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), opts.pack ?? PACK);
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
   injectApproval(state);
@@ -299,7 +299,7 @@ const payloads = (state: RunStateFixture, type: string): unknown[] =>
   state.rows('SELECT payload_json FROM events WHERE type = ? ORDER BY id', type).map((event) => JSON.parse(String(event.payload_json)));
 const payloadStrings = (state: RunStateFixture, type: string): unknown[] =>
   state.rows('SELECT payload_json FROM events WHERE type = ? ORDER BY id', type).map((event) => event.payload_json);
-const reviewMd = (state: RunStateFixture): string => readFileSync(join(state.runFolder, 'review.md'), 'utf8');
+const reviewMd = (state: RunStateFixture): string => readFileSync(join(state.runFolder, 'runs', 'run-1', 'review.md'), 'utf8');
 const attempts = (state: RunStateFixture, step: string): unknown[] =>
   state.rows('SELECT attempt, exit_reason FROM steps WHERE step = ? ORDER BY attempt', step);
 
@@ -318,7 +318,7 @@ describe('factory run review', () => {
     ]);
     expect(payloads(state, 'run_stop')).toEqual([]);
     expect(stepIds(requests)).toEqual(['build', 'review-1']);
-    expect(existsSync(join(state.runFolder, 'report.md'))).toBe(true);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'report.md'))).toBe(true);
   });
 
   test('an approve with a blocking finding is overridden and the report names it', async () => {
@@ -382,7 +382,7 @@ describe('factory run review', () => {
     expect(
       state.rows("SELECT step, attempt, role, status, payload_json FROM events WHERE type = 'write_scope' AND step = 'review-verify-1'"),
     ).toEqual([{ step: 'review-verify-1', attempt: 1, role: 'verifier', status: 'ok', payload_json: '{"changes":[],"restored":[]}' }]);
-    expect(readFileSync(join(state.runFolder, 'evidence', 'diff.patch'), 'utf8')).toContain('export const app = 3');
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch'), 'utf8')).toContain('export const app = 3');
     expect(payloads(state, 'loop')).toEqual([{ kind: 'review' }]);
   });
 
@@ -405,7 +405,7 @@ describe('factory run review', () => {
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'review-3', next: REVIEW_FAILED_NEXT });
     expect(state.status()).toBe('needs_human');
     expect(payloads(state, 'run_stop')).toEqual([{ next: REVIEW_FAILED_NEXT }]);
-    const report = readFileSync(join(state.runFolder, 'report.md'), 'utf8');
+    const report = readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8');
     expect(report).toContain(`## Next action\n\n${REVIEW_FAILED_NEXT}\n`);
     expect(report).toContain('`review.md` (optional): present');
     expect(payloadStrings(state, 'loop')).toEqual(['{"kind":"review"}', '{"kind":"review"}']);
@@ -448,8 +448,8 @@ describe('factory run review', () => {
     expect(request?.outputSchema).toEqual(REVIEW_OUTPUT_SCHEMA);
     expect(request?.prompt).toContain('Review only. Change no file.');
     expect(request?.prompt).toContain('ac-1: Example criteria Check: checked by hand');
-    expect(request?.prompt).toContain(join(state.runFolder, 'plan.md'));
-    expect(request?.prompt).toContain(join(state.runFolder, 'evidence', 'diff.patch'));
+    expect(request?.prompt).toContain(join(state.runFolder, 'runs', 'run-1', 'plan.md'));
+    expect(request?.prompt).toContain(join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch'));
   });
 
   test('a reviewer model in the builder family starts review', async () => {
@@ -497,7 +497,7 @@ describe('factory run review', () => {
     await run(state, { build: 'build-edit' });
 
     expect(reviewMd(state)).toBe('# Review\n\nVerdict: approve\nOutcome: approve\n\n## Criteria\n\n- ac-1: met\n\n## Findings\n\n');
-    expect(statSync(join(state.runFolder, 'review.md')).mode & 0o777).toBe(0o600);
+    expect(statSync(join(state.runFolder, 'runs', 'run-1', 'review.md')).mode & 0o777).toBe(0o600);
   });
 
   test('a review reply that is JSON but not a verdict stops needs_human', async () => {

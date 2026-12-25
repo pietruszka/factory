@@ -99,6 +99,11 @@ async function capture(
   return { exitCode, stdout, stderr };
 }
 
+function artifacts(runFolder: string, runId?: string): string {
+  const id = runId ?? String(query(process.env, 'SELECT run_id FROM runs ORDER BY rowid DESC LIMIT 1')[0]?.run_id);
+  return join(runFolder, 'runs', id);
+}
+
 function query(env: NodeJS.ProcessEnv, sql: string, ...params: Array<string | number | null>): Array<Record<string, unknown>> {
   const reader = openEventLogReadOnly({ env });
   try {
@@ -261,16 +266,16 @@ describe('factory plan at L3', () => {
     const env = process.env;
     const runFolder = runFolderPath(env, 'todo-app', 'FE-123');
     const worktree = worktreePath(env, 'todo-app', 'FE-123', runId);
-    const snapshot = JSON.parse(readFileSync(join(runFolder, 'ticket.json'), 'utf8')) as {
+    const snapshot = JSON.parse(readFileSync(join(artifacts(runFolder, runId), 'ticket.json'), 'utf8')) as {
       ticket: { key: string };
       hash: { algorithm: string; digest: string };
     };
     expect(snapshot.ticket.key).toBe('FE-123');
     expect(snapshot.hash.algorithm).toBe('sha256');
     expect(snapshot.hash.digest).toMatch(SHA256);
-    expect(readFileSync(join(runFolder, 'plan.md'), 'utf8')).toBe(PLAN_BODY);
+    expect(readFileSync(join(artifacts(runFolder, runId), 'plan.md'), 'utf8')).toBe(PLAN_BODY);
     expect(existsSync(join(worktree, 'plan.md'))).toBe(false);
-    expect(existsSync(join(runFolder, 'report.md'))).toBe(false);
+    expect(existsSync(join(artifacts(runFolder, runId), 'report.md'))).toBe(false);
     expect(existsSync(join(worktree, 'node_modules'))).toBe(false);
     expect(query(env, 'SELECT step, status, exit_reason FROM steps WHERE run_id = ? AND step = ?', runId, 'plan')).toEqual([
       { step: 'plan', status: 'done', exit_reason: 'ok' },
@@ -284,7 +289,7 @@ describe('factory plan at L3', () => {
     expect(planned.exitCode, planned.stderr).toBe(0);
 
     const snapshot = JSON.parse(
-      readFileSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'ticket.json'), 'utf8'),
+      readFileSync(join(artifacts(runFolderPath(process.env, 'todo-app', 'FE-123')), 'ticket.json'), 'utf8'),
     ) as { hash: { digest: string } };
 
     expect(() => assertTicketUnchanged(snapshot, ticket)).not.toThrow();
@@ -347,7 +352,7 @@ describe('factory plan at L3', () => {
     ]);
 
     const snapshot = JSON.parse(
-      readFileSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'ticket.json'), 'utf8'),
+      readFileSync(join(artifacts(runFolderPath(process.env, 'todo-app', 'FE-123')), 'ticket.json'), 'utf8'),
     ) as { ticket: Record<string, unknown>; hash: { digest: string } };
     expect(snapshot.ticket).toEqual({
       key: 'FE-123',
@@ -440,7 +445,7 @@ describe('factory plan content', () => {
     const run = await planWith({ scenario: writes(planBody()) });
 
     expect(run.planned.exitCode, run.planned.stderr).toBe(0);
-    const packPath = join(run.runFolder, 'context', 'pack.json');
+    const packPath = join(artifacts(run.runFolder), 'context', 'pack.json');
     const text = readFileSync(packPath, 'utf8');
     const pack = JSON.parse(text) as Record<string, unknown>;
     expect(pack).toEqual({
@@ -485,7 +490,7 @@ describe('factory plan content', () => {
       { attempt: 1, status: 'done', exit_reason: 'ok' },
       { attempt: 2, status: 'done', exit_reason: 'ok' },
     ]);
-    expect(existsSync(join(run.runFolder, 'plan.md'))).toBe(false);
+    expect(existsSync(join(artifacts(run.runFolder), 'plan.md'))).toBe(false);
     expect(existsSync(join(run.worktree, 'plan.md'))).toBe(false);
     expect(planEvents()).toEqual([
       { valid: false, approvable: false, error: missing, questions: [] },
@@ -571,9 +576,9 @@ describe('factory plan content', () => {
       code: 'plan_invalid',
       message: 'plan.md allowed_paths includes src/secret.ts, which matches a protected glob.',
     });
-    const pack = JSON.parse(readFileSync(join(run.runFolder, 'context', 'pack.json'), 'utf8')) as { protected_globs: string[] };
+    const pack = JSON.parse(readFileSync(join(artifacts(run.runFolder), 'context', 'pack.json'), 'utf8')) as { protected_globs: string[] };
     expect(pack.protected_globs).toEqual(['src/secret.ts']);
-    expect(existsSync(join(run.runFolder, 'plan.md'))).toBe(false);
+    expect(existsSync(join(artifacts(run.runFolder), 'plan.md'))).toBe(false);
     expect(run.requests).toHaveLength(2);
   });
 
@@ -589,7 +594,7 @@ describe('factory plan content', () => {
       code: 'plan_invalid',
       message: 'plan.md ac_checks has no entry for criterion 2 (Another criterion.).',
     });
-    const pack = JSON.parse(readFileSync(join(run.runFolder, 'context', 'pack.json'), 'utf8')) as { criteria: unknown };
+    const pack = JSON.parse(readFileSync(join(artifacts(run.runFolder), 'context', 'pack.json'), 'utf8')) as { criteria: unknown };
     expect(pack.criteria).toEqual([
       { ac: 1, text: 'Example criterion.' },
       { ac: 2, text: 'Another criterion.' },
@@ -612,7 +617,7 @@ describe('factory plan content', () => {
     expect(message).toContain('Which file owns the heading?');
     expect(message).not.toContain('Is the heading level 2?');
     expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'awaiting_approval' }]);
-    const stored = readFileSync(join(run.runFolder, 'plan.md'), 'utf8');
+    const stored = readFileSync(join(artifacts(run.runFolder), 'plan.md'), 'utf8');
     expect(stored).toContain('Which file owns the heading?');
     expect(stored).toContain('Is the heading level 2?');
     expect(existsSync(join(run.worktree, 'plan.md'))).toBe(false);
@@ -631,7 +636,7 @@ describe('factory plan content', () => {
 
     expect(run.planned.exitCode, run.planned.stderr).toBe(0);
     expect(usageRows()).toEqual([{ step: 'plan', cost_usd: 1, usage_source: 'reported' }]);
-    expect(existsSync(join(run.runFolder, 'plan.md'))).toBe(true);
+    expect(existsSync(join(artifacts(run.runFolder), 'plan.md'))).toBe(true);
   });
 
   test('stops at budget when the reported cost is over 5 dollars', async () => {
@@ -644,7 +649,7 @@ describe('factory plan content', () => {
     });
     expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'budget' }]);
     expect(usageRows()).toEqual([{ step: 'plan', cost_usd: 6, usage_source: 'reported' }]);
-    expect(existsSync(join(run.runFolder, 'plan.md'))).toBe(false);
+    expect(existsSync(join(artifacts(run.runFolder), 'plan.md'))).toBe(false);
   });
 });
 
@@ -733,7 +738,7 @@ describe('factory plan shadow verdict', () => {
         payload: { next: 'Remove it with removeWorktree, or pick another ticket. Existing content is never overwritten.' },
       },
     ]);
-    expect(existsSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'report.md'))).toBe(false);
+    expect(existsSync(join(artifacts(runFolderPath(process.env, 'todo-app', 'FE-123'), 'run_0001'), 'report.md'))).toBe(false);
   });
 });
 

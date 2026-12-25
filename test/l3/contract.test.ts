@@ -27,6 +27,6 @@ describe('the runbook contract at L3', () => {
 
     expect(final).toBe('passed');
     expect(run.status()).toBe('passed');
-    expect(existsSync(join(run.runFolder, 'report.md'))).toBe(true);
+    expect(existsSync(join(run.runFolder, 'runs', 'run-1', 'report.md'))).toBe(true);
   });
 });

@@ -46,9 +46,9 @@ function hashFile(worktree: string, path: string): HashedFile {
   return { path, sha256: createHash('sha256').update(readFileSync(join(worktree, path))).digest('hex') };
 }
 
-/** One run's frozen-tests record. A leftover file from an earlier run is ignored until this run logs `frozen_tests`. */
+/** One run's frozen-tests record. Resume of this run reuses the file when `isFrozen()` is true. */
 export function openFrozenTests(run: Run): FrozenTests {
-  const recordPath = (): string => openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).frozenTests.path;
+  const recordPath = (): string => openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId).frozenTests.path;
 
   const isFrozen = (): boolean =>
     run.context.reader.query(
@@ -77,7 +77,7 @@ export function openFrozenTests(run: Run): FrozenTests {
     },
     freeze(worktree, checks) {
       if (isFrozen()) return hashes().map((file) => file.path);
-      const opened = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket });
+      const opened = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId);
       opened.require();
       const files = mappedPaths(checks).map((path) => hashFile(worktree, path));
       writeSecureFile(opened.frozenTests.path, `${JSON.stringify({ files }, null, 2)}\n`);

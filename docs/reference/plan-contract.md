@@ -9,7 +9,7 @@ description: The context pack, the four front matter keys of plan.md, how a plan
 
 ## Context pack
 
-`<run folder>/context/pack.json` (mode 0600) is written after the ticket is read and before the worktree exists. Its keys are `schema_version` (the number `1`), `key`, `summary`, `description`, `acceptance_criteria`, `criteria`, `status`, `labels`, `links`, `flow`, `tier`, `base_commit`, `gates`, `gates_cwd`, `protected_globs` and `forbidden_globs`. It holds no `secrets`, `models`, `rate_table` or `caps`. `criteria` is `{ ac, text }` numbered from 1 by `splitCriteria`: one per bullet (`-`, `*`, `1.` or `1)`), or the whole text as criterion 1 when there is no bullet.
+`<run folder>/runs/<runId>/context/pack.json` (mode 0600) is written after the ticket is read and before the worktree exists. Its keys are `schema_version` (the number `1`), `key`, `summary`, `description`, `acceptance_criteria`, `criteria`, `status`, `labels`, `links`, `flow`, `tier`, `base_commit`, `gates`, `gates_cwd`, `protected_globs` and `forbidden_globs`. It holds no `secrets`, `models`, `rate_table` or `caps`. `criteria` is `{ ac, text }` numbered from 1 by `splitCriteria`: one per bullet (`-`, `*`, `1.` or `1)`), or the whole text as criterion 1 when there is no bullet.
 
 The prompt names the context pack by its absolute path and does not copy it into the worktree. A planner CLI that cannot read outside the worktree will not see the pack. That check is manual and is not a test.
 
@@ -30,7 +30,7 @@ A question with `blocking: true` means the plan cannot be approved: the run stop
 
 ## Retry and failure
 
-An invalid `plan.md` is sent back once with the error in the prompt. A second invalid plan ends the run `needs_human`, exits 1 as `plan_invalid`, and the worktree `plan.md` is restored to its pre-step bytes, or removed when it was not there. Only a valid plan is copied into the run folder, from the same bytes that were validated. A symlink at the worktree path is not followed; the run ends `needs_human` with `plan.md in the worktree is a symlink.` Each check writes a `plan_contract` event.
+An invalid `plan.md` is sent back once with the error in the prompt. A second invalid plan ends the run `needs_human`, exits 1 as `plan_invalid`, and the worktree `plan.md` is restored to its pre-step bytes, or removed when it was not there. Only a valid plan is copied into `runs/<runId>/plan.md`, from the same bytes that were validated. A symlink at the worktree path is not followed; the run ends `needs_human` with `plan.md in the worktree is a symlink.` Each check writes a `plan_contract` event.
 
 ## Protected globs
 

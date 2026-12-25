@@ -44,7 +44,7 @@ A glob that starts with `/`, contains `\`, has an empty segment (`src//a.ts`), o
 
 ## The run-folder `plan.md`
 
-The official `plan.md` lives in the [run folder](/reference/run-folder), outside the worktree. The snapshot never sees it, and the factory does not scan the run folder. The `planner` default `plan.md` covers a file of that name at the top of the worktree. A planner that changes any other worktree file is a breach. After a clean planner step, the plan entry (`runPlan`, see [Run state](/reference/run-state)) copies worktree `plan.md` into the run folder and removes the worktree file. The guard still allows only that worktree path.
+The official `plan.md` lives in `runs/<runId>/` under the [run folder](/reference/run-folder), outside the worktree. The snapshot never sees it, and the factory does not scan the run folder. The `planner` default `plan.md` covers a file of that name at the top of the worktree. A planner that changes any other worktree file is a breach. After a clean planner step, the plan entry (`runPlan`, see [Run state](/reference/run-state)) copies worktree `plan.md` into the run folder and removes the worktree file. The guard still allows only that worktree path.
 
 ## Check after a step
 
@@ -66,7 +66,7 @@ When a path is out of scope, the step is recorded as `failed` with `exit_reason`
 
 Those paths are then appended to `protected_globs` for the build step. A path with no glob character matches only itself. An edit or a delete is a breach and is restored.
 
-`frozen-tests.json` at the run-folder root stores each sha256. The file has no run id. `openFrozenTests(run)` in `src/run/frozen-tests-handle.ts` owns the read, write, hash, and per-run check. `isFrozen()` is true only when this run logged `frozen_tests`. A leftover file from an earlier run is ignored: `paths()` and `hashes()` return `[]` until this run freezes. `runFrozenTests` still runs `write_tests`, then freezes, or, when this run already logged `frozen_tests`, reads the file and does not hash again. `runBuild`, `continueRun`, and `runVerifying` ask the same handle. The files stay visible in the worktree.
+`runs/<runId>/frozen-tests.json` stores each sha256. `openFrozenTests(run)` in `src/run/frozen-tests-handle.ts` owns the read, write, hash, and per-run check. `isFrozen()` is true only when this run logged `frozen_tests`. An earlier run's file is in that earlier run's folder, so `paths()` and `hashes()` return `[]` until this run freezes. `runFrozenTests` still runs `write_tests`, then freezes, or, when this run already logged `frozen_tests`, reads the file and does not hash again. `runBuild`, `continueRun`, and `runVerifying` ask the same handle. The files stay visible in the worktree.
 
 ```mermaid
 flowchart TD

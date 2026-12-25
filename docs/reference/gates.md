@@ -29,10 +29,10 @@ The exit code decides. Exit 0 passes. Any other exit fails. A command still runn
 
 ## Evidence
 
-- The output (stdout and stderr in arrival order) is redacted and written to `evidence/gates/<gate>-<n>.log`, mode 0600. `n` counts check rows whose item is `gates.<name>`, from 1. Extra report rows do not change `n`.
+- The output (stdout and stderr in arrival order) is redacted and written to `runs/<runId>/evidence/gates/<gate>-<n>.log`, mode 0600. `n` counts check rows whose item is `gates.<name>`, from 1. Extra report rows do not change `n`. The event `log_path` is that same relative path.
 - One `gate` event per command (see [Event log](/reference/event-log)). The payload stays `{ command, exit_code, timed_out, log_path }`.
 - One check row per command, item `gates.<name>`, note `exit <code>` or `timeout after <ms> ms`.
-- When `gates.test_report` is set, the test gate reads that path (relative to `gates_cwd`) after the command. A readable file is copied to `evidence/gates/test-<n>.xml`, mode 0600, with the same `n` as the log. A parsed report also stores a `gates.test_report` row (note `parsed`) and one `<file>::<name>` row per test. A missing or unreadable file stores no extra rows and no xml. An unparsed file keeps the copy and stores no extra rows.
+- When `gates.test_report` is set, the test gate reads that path (relative to `gates_cwd`) after the command. A readable file is copied to `runs/<runId>/evidence/gates/test-<n>.xml`, mode 0600, with the same `n` as the log. A parsed report also stores a `gates.test_report` row (note `parsed`) and one `<file>::<name>` row per test. A missing or unreadable file stores no extra rows and no xml. An unparsed file keeps the copy and stores no extra rows.
 
 ## Fix loop
 

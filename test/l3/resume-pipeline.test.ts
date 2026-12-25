@@ -69,11 +69,11 @@ function timedOutBuild(plan = PLAN_BODY): RunStateFixture {
   const state = runStateFixture();
   pointEnvAt(state);
   appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
-  writeFileSync(join(state.runFolder, 'plan.md'), plan);
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), PACK);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), plan);
+  mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), PACK);
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
   injectApproval(state);
@@ -112,17 +112,17 @@ function budgetStop(left: 'gating' | 'verifying' | 'reviewing' | 'opening_pr'): 
   const state = runStateFixture({ run: { cap_usd_effective: 5 } });
   pointEnvAt(state);
   appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
-  writeFileSync(join(state.runFolder, 'plan.md'), PLAN_BODY);
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), PACK);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN_BODY);
+  mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), PACK);
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
   injectApproval(state);
   createWorktree(state.fx.options());
-  mkdirSync(join(state.runFolder, 'evidence'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'evidence', 'diff.patch'), 'diff\n');
+  mkdirSync(join(state.runFolder, 'runs', 'run-1', 'evidence'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch'), 'diff\n');
   const now = state.fx.deps.toIso(state.fx.deps.now());
   const seed = (step: string, attempt: number, status: 'done' | 'failed'): void => {
     state.fx.log.upsertStep({
@@ -243,8 +243,8 @@ async function resume(
 describe('factory resume continues the real pipeline', () => {
   test('a timed-out build resumes the build step and opens the draft pull request', async () => {
     const state = timedOutBuild();
-    const planPath = join(state.runFolder, 'plan.md');
-    const packPath = join(state.runFolder, 'context', 'pack.json');
+    const planPath = join(state.runFolder, 'runs', 'run-1', 'plan.md');
+    const packPath = join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json');
 
     const { result, requests, installs, gates, methods } = await resume(state, 'build-edit');
 
@@ -277,7 +277,7 @@ describe('factory resume continues the real pipeline', () => {
     mkdirSync(join(state.worktree, 'test'), { recursive: true });
     writeFileSync(join(state.worktree, 'test', 'todos.test.ts'), TEST_BYTES);
     writeFileSync(
-      join(state.runFolder, 'frozen-tests.json'),
+      join(state.runFolder, 'runs', 'run-1', 'frozen-tests.json'),
       `${JSON.stringify({ files: [{ path: 'test/todos.test.ts', sha256: FROZEN_HASH }] }, null, 2)}\n`,
     );
     const yaml = join(state.fx.sb.home, 'repos', 'example-frontend.yaml');
@@ -298,7 +298,7 @@ describe('factory resume continues the real pipeline', () => {
 
   test('a plan that changed after approval is refused before any step', async () => {
     const state = timedOutBuild();
-    writeFileSync(join(state.runFolder, 'plan.md'), PLAN_BODY.replace('Example plan.', 'Example plan changed.'));
+    writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN_BODY.replace('Example plan.', 'Example plan changed.'));
 
     const { result, requests } = await resume(state, 'build-edit');
 
@@ -345,7 +345,7 @@ describe('factory resume after a budget stop', () => {
     expect(state.rows("SELECT payload_json FROM events WHERE type = 'review'")).toEqual([{ payload_json: APPROVE_REVIEW }]);
     expect(state.rows("SELECT id FROM events WHERE type = 'draft_pr'")).toHaveLength(1);
     expect(methods).toEqual(['push', 'openDraftPr']);
-    expect(readFileSync(join(state.runFolder, 'review.md'), 'utf8').startsWith('# Review\n\nVerdict: approve\nOutcome: approve\n')).toBe(true);
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'review.md'), 'utf8').startsWith('# Review\n\nVerdict: approve\nOutcome: approve\n')).toBe(true);
   });
 
   test('a resumed review that keeps asking for changes stops needs_human and is never passed', async () => {

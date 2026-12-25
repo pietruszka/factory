@@ -123,8 +123,8 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
   const { env, deps, log, reader } = run.context;
   const { repo, ticket, runId, flow } = run;
   const { config } = input;
-  const folder = openRunFolder(env, { repo, ticket });
-  const pack = readContextPack({ env, repo, ticket });
+  const folder = openRunFolder(env, { repo, ticket }).run(runId);
+  const pack = readContextPack({ env, repo, ticket, runId });
   if (pack === undefined) {
     throw refused({
       code: 'pack_missing',

@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -81,8 +81,14 @@ interface StepJson {
   } | null;
 }
 
-function planFile(sb: EventLogSandbox): string {
-  return join(runFolderPath(sb.env, REPO, TICKET), 'plan.md');
+function planFile(sb: EventLogSandbox, runId = 'run_0001'): string {
+  return join(runFolderPath(sb.env, REPO, TICKET), 'runs', runId, 'plan.md');
+}
+
+function writePlan(sb: EventLogSandbox, body: string | Buffer, runId = 'run_0001'): void {
+  const path = planFile(sb, runId);
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, body);
 }
 
 function validPlan(): string {
@@ -95,8 +101,10 @@ function lineCount(text: string): number {
   return trimmed.split('\n').length;
 }
 
-function writePack(sb: EventLogSandbox): void {
-  writeFileSync(join(runFolderPath(sb.env, REPO, TICKET), 'context', 'pack.json'), `${JSON.stringify({
+function writePack(sb: EventLogSandbox, runId: string): void {
+  const path = join(runFolderPath(sb.env, REPO, TICKET), 'runs', runId, 'context', 'pack.json');
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, `${JSON.stringify({
     criteria: [{ ac: 1, text: 'Show the list' }],
     protected_globs: [],
   })}\n`);
@@ -106,7 +114,10 @@ function home(): EventLogSandbox {
   const sb = eventLogSandbox();
   pointEnvAt(sb);
   createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
-  writePack(sb);
+  writePack(sb, 'run_0001');
+  writePack(sb, 'run_0002');
+  writePack(sb, 'run_0003');
+  writePack(sb, 'run_0004');
   return sb;
 }
 
@@ -131,7 +142,7 @@ async function stepAt(port: number, runId: string, step: string): Promise<StepJs
 test('a done plan step returns the file text, the fence split, and the same approval hash', async () => {
   const sb = home();
   const text = validPlan();
-  writeFileSync(planFile(sb), text);
+  writePlan(sb, text);
   const log = openLog(sb);
   log.insertRun(runInput({ run_id: 'run_0001', status: 'passed', started_at: '2026-05-31T00:00:00.000Z', ended_at: '2026-05-31T01:00:00.000Z' }));
   log.upsertStep({ run_id: 'run_0001', step: 'plan', attempt: 1, role: 'planner', status: 'done', started_at: '2026-05-31T00:01:00.000Z' });
@@ -153,7 +164,7 @@ test('a plan without a closed front matter is still ok and keeps the whole file 
   const sb = home();
   const plain = '# Goal\n\nText\n';
   const unclosed = '---\nallowed_paths:\n  - src/list.ts\n';
-  writeFileSync(planFile(sb), plain);
+  writePlan(sb, plain);
   const log = openLog(sb);
   log.insertRun(runInput({ run_id: 'run_0001', status: 'passed', started_at: '2026-05-31T00:00:00.000Z', ended_at: '2026-05-31T01:00:00.000Z' }));
   log.upsertStep({ run_id: 'run_0001', step: 'plan', attempt: 1, role: 'planner', status: 'done', started_at: '2026-05-31T00:01:00.000Z' });
@@ -163,7 +174,7 @@ test('a plan without a closed front matter is still ok and keeps the whole file 
   const port = await serve();
   const noFence = await stepAt(port, 'run_0001', 'plan');
   expect(noFence.step?.plan_md).toMatchObject({ state: 'ok', text: plain, front_matter: null, body: plain });
-  writeFileSync(planFile(sb), unclosed);
+  writePlan(sb, unclosed, 'run_0002');
   const openFence = await stepAt(port, 'run_0002', 'plan');
   expect(openFence.step?.plan_md).toMatchObject({ state: 'ok', text: unclosed, front_matter: null, body: unclosed });
 });
@@ -171,7 +182,7 @@ test('a plan without a closed front matter is still ok and keeps the whole file 
 test('a plan validatePlan rejects is still shown, with a null plan hash', async () => {
   const sb = home();
   const text = '---\ndeny_paths: []\nac_checks: []\nopen_questions: []\n---\n\nBody.\n';
-  writeFileSync(planFile(sb), text);
+  writePlan(sb, text);
   const log = openLog(sb);
   log.insertRun(runInput({ run_id: 'run_0001', status: 'passed', started_at: '2026-05-31T00:00:00.000Z', ended_at: '2026-05-31T01:00:00.000Z' }));
   log.upsertStep({ run_id: 'run_0001', step: 'plan', attempt: 1, role: 'planner', status: 'done', started_at: '2026-05-31T00:01:00.000Z' });
@@ -186,7 +197,7 @@ test('a plan validatePlan rejects is still shown, with a null plan hash', async 
 test('a CRLF plan stays ok and does not split the front matter', async () => {
   const sb = home();
   const text = validPlan().replace(/\n/g, '\r\n');
-  writeFileSync(planFile(sb), text);
+  writePlan(sb, text);
   const log = openLog(sb);
   log.insertRun(runInput({ run_id: 'run_0001', status: 'passed', started_at: '2026-05-31T00:00:00.000Z', ended_at: '2026-05-31T01:00:00.000Z' }));
   log.upsertStep({ run_id: 'run_0001', step: 'plan', attempt: 1, role: 'planner', status: 'done', started_at: '2026-05-31T00:01:00.000Z' });
@@ -200,7 +211,7 @@ test('a CRLF plan stays ok and does not split the front matter', async () => {
 
 test('an empty plan.md is ok with zero lines and zero bytes', async () => {
   const sb = home();
-  writeFileSync(planFile(sb), '');
+  writePlan(sb, '');
   const log = openLog(sb);
   log.insertRun(runInput({ run_id: 'run_0001', status: 'passed', started_at: '2026-05-31T00:00:00.000Z', ended_at: '2026-05-31T01:00:00.000Z' }));
   log.upsertStep({ run_id: 'run_0001', step: 'plan', attempt: 1, role: 'planner', status: 'done', started_at: '2026-05-31T00:01:00.000Z' });
@@ -250,7 +261,7 @@ test('a missing plan.md is missing, expired after 30 days, or expired when reten
 
 test('a running plan step stays pending even when an older plan.md is on disk', async () => {
   const sb = home();
-  writeFileSync(planFile(sb), validPlan());
+  writePlan(sb, validPlan(), 'run_0000');
   const log = openLog(sb);
   log.insertRun(runInput({ run_id: 'run_0001', status: 'planning', started_at: '2026-05-31T00:00:00.000Z' }));
   log.upsertStep({ run_id: 'run_0001', step: 'plan', attempt: 1, role: 'planner', status: 'running', started_at: '2026-05-31T00:01:00.000Z' });
@@ -264,7 +275,7 @@ test('a running plan step stays pending even when an older plan.md is on disk', 
 
 test('bytes that are not UTF-8 are unreadable', async () => {
   const sb = home();
-  writeFileSync(planFile(sb), Buffer.from([0xff, 0xfe, 0xfd]));
+  writePlan(sb, Buffer.from([0xff, 0xfe, 0xfd]));
   const log = openLog(sb);
   log.insertRun(runInput({ run_id: 'run_0001', status: 'passed', started_at: '2026-05-31T00:00:00.000Z', ended_at: '2026-05-31T01:00:00.000Z' }));
   log.upsertStep({ run_id: 'run_0001', step: 'plan', attempt: 1, role: 'planner', status: 'done', started_at: '2026-05-31T00:01:00.000Z' });
@@ -275,7 +286,7 @@ test('bytes that are not UTF-8 are unreadable', async () => {
 
 test('a failed plan step does not return an older plan.md', async () => {
   const sb = home();
-  writeFileSync(planFile(sb), validPlan());
+  writePlan(sb, validPlan(), 'run_0000');
   const log = openLog(sb);
   log.insertRun(runInput({ run_id: 'run_0001', status: 'needs_human', started_at: '2026-05-31T00:00:00.000Z' }));
   log.upsertStep({
@@ -297,7 +308,7 @@ test('a failed plan step does not return an older plan.md', async () => {
 
 test('a non-plan step leaves plan_md null and still returns the plan slice', async () => {
   const sb = home();
-  writeFileSync(planFile(sb), validPlan());
+  writePlan(sb, validPlan());
   const log = openLog(sb);
   log.insertRun(runInput({ run_id: 'run_0001', status: 'passed', started_at: '2026-05-31T00:00:00.000Z', ended_at: '2026-05-31T01:00:00.000Z' }));
   log.upsertStep({ run_id: 'run_0001', step: 'build', attempt: 1, role: 'builder', status: 'done', started_at: '2026-05-31T00:02:00.000Z' });

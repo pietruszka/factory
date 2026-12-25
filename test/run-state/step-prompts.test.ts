@@ -99,7 +99,7 @@ describe('runSteps saves the prompt it sends', () => {
       run: async () => ({ exitCode: 0, output: 'ok\n', timedOut: false }),
     });
 
-    expect(readFileSync(join(state.runFolder, 'evidence', 'gates', 'lint-1.log'), 'utf8')).toBe('ok\n');
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'gates', 'lint-1.log'), 'utf8')).toBe('ok\n');
     expect(existsSync(prompts)).toBe(false);
 
     await runSteps(options([stepSpec('write_tests', { prompt: '' })]));

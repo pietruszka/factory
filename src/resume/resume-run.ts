@@ -290,13 +290,14 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
       if (isStepDone(context, runId, id) && !redoPending.has(id)) done.push(id);
     }
     const current = flat.find((entry) => !done.includes(entry.spec.stepId))?.spec.stepId ?? 'none';
-    writeProgress({ env: context.env, repo, ticket, progress: { currentStep: current, doneSteps: done, lastResult } });
+    writeProgress({ env: context.env, repo, ticket, runId, progress: { currentStep: current, doneSteps: done, lastResult } });
   };
   if (real && next !== undefined) {
     writeProgress({
       env: context.env,
       repo,
       ticket,
+      runId,
       progress: { currentStep: resumedStep ?? entryPhase, doneSteps: [], lastResult: `resumed from ${previousStatus}` },
     });
     return next({ runId, previousStatus, phase: entryPhase, worktree: tree.path, rerun });

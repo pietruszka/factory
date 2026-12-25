@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { z } from 'zod';
 
 import { FactoryError } from '../platform/errors.js';
@@ -13,6 +12,7 @@ export interface IntakeTicketOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
   ticket: TicketKey;
+  runId: string;
   source: TicketSource;
 }
 
@@ -20,6 +20,7 @@ interface ReadTicketSnapshotOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
   ticket: string;
+  runId: string;
 }
 
 // Not strict: `intakeTicket` also writes `hash.algorithm`.
@@ -49,10 +50,11 @@ export function readTicketSnapshot({
   env,
   repo,
   ticket,
+  runId,
 }: ReadTicketSnapshotOptions): { ticket: Ticket; hash: { digest: string } } | undefined {
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(join(openRunFolder(env, { repo, ticket }).path, 'ticket.json'), 'utf8'));
+    raw = JSON.parse(readFileSync(openRunFolder(env, { repo, ticket }).run(runId).ticket.path, 'utf8'));
   } catch {
     return undefined;
   }
@@ -88,10 +90,10 @@ export function assertTicketUnchanged(snapshot: { hash: { digest: string } }, ti
  * Returns the path.
  */
 export async function intakeTicket(options: IntakeTicketOptions): Promise<string> {
-  const { env, repo, ticket, source } = options;
-  const folder = openRunFolder(env, { repo, ticket }).require();
+  const { env, repo, ticket, runId, source } = options;
+  openRunFolder(env, { repo, ticket }).require();
+  const path = openRunFolder(env, { repo, ticket }).run(runId).ticket.path;
   const fetched = await source.fetchTicket(ticket);
-  const path = join(folder, 'ticket.json');
   const snapshot = { ticket: fetched, hash: { algorithm: 'sha256', digest: countedDigest(fetched) } };
   writeSecureFile(path, `${JSON.stringify(snapshot, null, 2)}\n`);
   return path;

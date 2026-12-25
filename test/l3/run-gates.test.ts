@@ -134,11 +134,11 @@ function arrange(opts: ArrangeOptions = {}): RunStateFixture {
   const state = runStateFixture(opts.run === undefined ? {} : { run: opts.run });
   pointEnvAt(state);
   readyRepo(state);
-  writeFileSync(join(state.runFolder, 'plan.md'), PLAN_BODY);
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), PACK);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN_BODY);
+  mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), PACK);
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
   injectApproval(state);
@@ -242,7 +242,7 @@ function storedRows(state: RunStateFixture): StoredRow[] {
 const okRow = (gate: string): StoredRow => ({ gate, item: `gates.${gate}`, ok: true, note: 'exit 0' });
 const commandsOf = (calls: readonly GateCall[]): string[] => calls.map((call) => call.command);
 const stepIds = (requests: readonly StepRequest[]): string[] => requests.map((request) => request.stepId);
-const gateLog = (state: RunStateFixture, name: string): string => join(state.runFolder, 'evidence', 'gates', name);
+const gateLog = (state: RunStateFixture, name: string): string => join(state.runFolder, 'runs', 'run-1', 'evidence', 'gates', name);
 const payloads = (state: RunStateFixture, type: string): unknown[] =>
   state.rows('SELECT payload_json FROM events WHERE type = ? ORDER BY id', type).map((row) => JSON.parse(String(row.payload_json)));
 
@@ -262,9 +262,9 @@ describe('factory run code gates', () => {
     const events = state.rows("SELECT status, payload_json FROM events WHERE type = 'gate' ORDER BY id");
     expect(events.map((event) => event.status)).toEqual(['ok', 'ok', 'ok']);
     expect(events.map((event) => event.payload_json)).toEqual([
-      '{"command":"npm run lint","exit_code":0,"timed_out":false,"log_path":"evidence/gates/lint-1.log"}',
-      '{"command":"npm run typecheck","exit_code":0,"timed_out":false,"log_path":"evidence/gates/typecheck-1.log"}',
-      '{"command":"npm test","exit_code":0,"timed_out":false,"log_path":"evidence/gates/test-1.log"}',
+      '{"command":"npm run lint","exit_code":0,"timed_out":false,"log_path":"runs/run-1/evidence/gates/lint-1.log"}',
+      '{"command":"npm run typecheck","exit_code":0,"timed_out":false,"log_path":"runs/run-1/evidence/gates/typecheck-1.log"}',
+      '{"command":"npm test","exit_code":0,"timed_out":false,"log_path":"runs/run-1/evidence/gates/test-1.log"}',
     ]);
     expect(readFileSync(gateLog(state, 'lint-1.log'), 'utf8')).toBe('');
     expect(
@@ -334,7 +334,7 @@ describe('factory run code gates', () => {
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'gates.test', next: FAILED_NEXT });
     expect(state.status()).toBe('needs_human');
     expect(payloads(state, 'run_stop')).toEqual([{ next: FAILED_NEXT }]);
-    expect(readFileSync(join(state.runFolder, 'report.md'), 'utf8')).toContain(`## Next action\n\n${FAILED_NEXT}\n`);
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8')).toContain(`## Next action\n\n${FAILED_NEXT}\n`);
     expect(state.rows("SELECT payload_json FROM events WHERE type = 'loop' ORDER BY id").map((row) => row.payload_json)).toEqual([
       '{"kind":"fix"}',
       '{"kind":"fix"}',
@@ -373,7 +373,7 @@ describe('factory run code gates', () => {
     expect(commandsOf(calls)).toEqual([...DEFAULT_COMMANDS, ...DEFAULT_COMMANDS]);
     expect(stepIds(requests)).toEqual(['build', 'fix-1', 'review-1']);
     expectOpened(result);
-    expect(readFileSync(join(state.runFolder, 'evidence', 'diff.patch'), 'utf8')).toContain('export const app = 3');
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch'), 'utf8')).toContain('export const app = 3');
   });
 
   test('gate output with a token-shaped literal is redacted in the log and the prompt', async () => {

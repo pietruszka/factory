@@ -39,7 +39,7 @@ const OPTIONAL_FILES = ['ticket.json', 'decisions.md', 'plan.md', PLAN_APPROVED_
 /** Optional directories listed when present, even if empty. */
 const OPTIONAL_DIRECTORIES = ['context', 'evidence/gates', 'verify'];
 /** Folders whose files are all listed when present. */
-const OPTIONAL_FOLDERS = ['context', 'evidence/gates', 'verify'];
+const OPTIONAL_FOLDERS = ['context', 'evidence/gates', 'verify', 'prompts'];
 
 const COST_LABELS = ['reported', 'estimated', 'unlabelled'] as const;
 const REQUIRED_LINE = /^- `([^`]+)` \(required\): (present|missing)$/;
@@ -212,7 +212,7 @@ function activeDuration(log: EventLogReadOnly, runId: string, startedAt: string 
   return formatDuration(startedAt, endedAt, paused);
 }
 
-function artifactLines(folder: string, flow: string, runId: string): string[] {
+function artifactLines(folder: string, flow: string): string[] {
   const required = REQUIRED_ARTIFACTS.get(flow);
   if (required === undefined) {
     return [`- No required artifacts are defined for flow "${flow}", so this run cannot pass.`];
@@ -227,7 +227,7 @@ function artifactLines(folder: string, flow: string, runId: string): string[] {
   const optional = [
     ...OPTIONAL_FILES.filter((path) => !required.includes(path) && isFile(join(folder, path))),
     ...optionalDirectories,
-    ...[...OPTIONAL_FOLDERS, `runs/${runId}/prompts`].flatMap((path) => listFiles(folder, path)),
+    ...OPTIONAL_FOLDERS.flatMap((path) => listFiles(folder, path)),
   ].sort();
   return [...requiredLines, ...optional.map((path) => `- \`${path}\` (optional): present`)];
 }
@@ -267,7 +267,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     '',
     '## Artifacts',
     '',
-    ...artifactLines(folder, flow, runId),
+    ...artifactLines(folder, flow),
     '',
     ...outcomeLines(log, runId),
     ...nextActionLines(log, runId),
@@ -284,8 +284,9 @@ export function writeReport(options: WriteReportOptions): string {
   const { env, log, runId, worktreePath } = options;
   assertWorktreeUnderCache(env, worktreePath);
   const run = readRun(log, runId);
-  const folder = openRunFolder(env, { repo: String(run.repo), ticket: String(run.ticket) }).require();
-  const path = join(folder, REPORT_FILE);
+  const scoped = openRunFolder(env, { repo: String(run.repo), ticket: String(run.ticket) }).run(runId);
+  const folder = scoped.require();
+  const path = scoped.report.path;
   writeSecureFile(path, renderReport(run, String(run.flow), folder, worktreePath, log, runId));
   return path;
 }

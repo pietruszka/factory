@@ -28,7 +28,7 @@ describe('worktree events and report', () => {
 
   test('writeReport after createWorktree includes the worktree path and the base commit', () => {
     const fx = worktreeFixture();
-    mkdirSync(join(fx.sb.home, 'runs', 'example-frontend', 'FE-123'), { recursive: true });
+    mkdirSync(join(fx.sb.home, 'runs', 'example-frontend', 'FE-123', 'runs', 'run-1'), { recursive: true });
 
     const created = createWorktree(fx.options());
     const reportPath = writeReport({ env: fx.sb.env, log: fx.reader, runId: 'run-1', worktreePath: created.path });

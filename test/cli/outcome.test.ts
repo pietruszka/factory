@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createOutcomeCommand } from '../../src/cli/outcome.js';
@@ -34,6 +34,18 @@ function outcomeInjected(fx: RetentionFixture, args: string[]): Promise<CliRun> 
 const outcomeRows = (fx: RetentionFixture) =>
   fx.reader.query('SELECT run_id, outcome, reason, note, recorded_at FROM outcomes ORDER BY id');
 
+function perRun(runFolder: string, runId = 'run-1'): string {
+  const folder = join(runFolder, 'runs', runId);
+  mkdirSync(join(folder, 'evidence'), { recursive: true });
+  for (const name of ['plan.md', 'plan.approved', 'report.md', 'evidence/diff.patch']) {
+    const src = join(runFolder, name);
+    if (!existsSync(src)) continue;
+    mkdirSync(dirname(join(folder, name)), { recursive: true });
+    writeFileSync(join(folder, name), readFileSync(src));
+  }
+  return folder;
+}
+
 const reportOf = (runFolder: string): string => readFileSync(join(runFolder, 'report.md'), 'utf8');
 
 const statusRows = (run: CliRun) => StatusDocumentSchema.parse(parseEnvelope(run).data).rows;
@@ -42,6 +54,7 @@ describe('factory outcome', () => {
   test('an ended run records accepted_with_edits and style', async () => {
     const fx = retentionFixture();
     const seeded = fx.seed({ runId: 'run-1', ticket: 'FE-123' });
+    const folder = perRun(seeded.runFolder);
 
     const run = await outcomeInjected(fx, WITH_EDITS);
 
@@ -50,7 +63,7 @@ describe('factory outcome', () => {
     expect(outcomeRows(fx)).toEqual([
       { run_id: 'run-1', outcome: 'accepted_with_edits', reason: 'style', note: null, recorded_at: WHEN },
     ]);
-    expect(reportOf(seeded.runFolder)).toContain(
+    expect(reportOf(folder)).toContain(
       [
         '## Outcome',
         '',
@@ -59,8 +72,8 @@ describe('factory outcome', () => {
         `- **Recorded at:** ${WHEN}`,
       ].join('\n'),
     );
-    expect(reportOf(seeded.runFolder)).toContain('## Artifacts');
-    expect(canPassFromReport(seeded.runFolder)).toBe(true);
+    expect(reportOf(folder)).toContain('## Artifacts');
+    expect(canPassFromReport(folder)).toBe(true);
   });
 
   test('an unknown outcome is refused and lists the allowed outcomes', async () => {
@@ -137,7 +150,8 @@ describe('factory outcome', () => {
 
   test('factory status shows the latest outcome and the log keeps both', async () => {
     const fx = retentionFixture();
-    fx.seed({ runId: 'run-1', ticket: 'FE-123' });
+    const seeded = fx.seed({ runId: 'run-1', ticket: 'FE-123' });
+    perRun(seeded.runFolder);
 
     const first = await outcomeInjected(fx, ['FE-123', 'rejected', '--reason', 'tests']);
     const second = await outcomeInjected(fx, WITH_EDITS);
@@ -163,6 +177,7 @@ describe('factory outcome', () => {
   test('an abandoned outcome older than 7 days is cleaned through the command', async () => {
     const fx = retentionFixture();
     const seeded = fx.seed({ runId: 'run-1', ticket: 'FE-123', status: 'killed' });
+    perRun(seeded.runFolder);
 
     const recorded = await outcomeInjected(fx, ['FE-123', 'abandoned', '--reason', 'superseded']);
     fx.deps.advance(7 * DAY + MINUTE);
@@ -180,19 +195,21 @@ describe('factory outcome', () => {
   test('a note with a token-shaped literal is stored redacted', async () => {
     const fx = retentionFixture();
     const seeded = fx.seed({ runId: 'run-1', ticket: 'FE-123' });
+    const folder = perRun(seeded.runFolder);
 
     const run = await outcomeInjected(fx, ['FE-123', 'rejected', '--reason', 'style', '--note', `kept ${TOKEN} kept`]);
 
     expect(run.exitCode, run.stderr).toBe(0);
     expect(outcomeRows(fx)[0]?.note).toBe(REDACTED_NOTE);
     expect(run.stdout).not.toContain(TOKEN);
-    expect(reportOf(seeded.runFolder)).toContain(`- **Note:** ${REDACTED_NOTE}`);
-    expect(reportOf(seeded.runFolder)).not.toContain(TOKEN);
+    expect(reportOf(folder)).toContain(`- **Note:** ${REDACTED_NOTE}`);
+    expect(reportOf(folder)).not.toContain(TOKEN);
   });
 
   test('--json data has outcome, reason and run id in that order', async () => {
     const fx = retentionFixture();
-    fx.seed({ runId: 'run-1', ticket: 'FE-123' });
+    const seeded = fx.seed({ runId: 'run-1', ticket: 'FE-123' });
+    perRun(seeded.runFolder);
 
     const run = await outcomeInjected(fx, [...WITH_EDITS, '--json']);
 
@@ -213,7 +230,8 @@ describe('factory outcome', () => {
 
   test('accepted records no reason and a blank note stores nothing', async () => {
     const fx = retentionFixture();
-    fx.seed({ runId: 'run-1', ticket: 'FE-123' });
+    const seeded = fx.seed({ runId: 'run-1', ticket: 'FE-123' });
+    perRun(seeded.runFolder);
 
     const run = await outcomeInjected(fx, ['FE-123', 'accepted', '--note', '   ']);
     const status = await runCapture(['status', 'FE-123'], { cwd: fx.sb.tmp });
@@ -229,7 +247,8 @@ describe('factory outcome', () => {
 
   test('accepted may include a listed reason', async () => {
     const fx = retentionFixture();
-    fx.seed({ runId: 'run-1', ticket: 'FE-123' });
+    const seeded = fx.seed({ runId: 'run-1', ticket: 'FE-123' });
+    perRun(seeded.runFolder);
 
     const run = await outcomeInjected(fx, ['FE-123', 'accepted', '--reason', 'style']);
 

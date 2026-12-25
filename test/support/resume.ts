@@ -47,7 +47,7 @@ export function stoppedRun(state: RunStateFixture, options: StoppedRunOptions): 
     transition(state.context, 'run-1', phase);
     if (phase === options.left) break;
   }
-  putFile(state.runFolder, 'plan.md', '# Plan\n\nA stub plan.\n');
+  putFile(join(state.runFolder, 'runs', 'run-1'), 'plan.md', '# Plan\n\nA stub plan.\n');
   injectApproval(state);
   for (const seeded of options.steps ?? []) {
     type SeededCheckpoint = {

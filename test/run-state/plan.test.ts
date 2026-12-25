@@ -53,7 +53,7 @@ describe('runPlan writes the plan and stops for approval', () => {
       nextCommand: 'factory approve FE-123',
     });
     expect(state.status()).toBe('awaiting_approval');
-    expect(readFileSync(join(state.runFolder, 'plan.md'), 'utf8')).toBe(PLAN_BODY);
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8')).toBe(PLAN_BODY);
     expect(existsSync(join(state.worktree, 'plan.md'))).toBe(false);
     expect(readFileSync(join(state.worktree, 'src/app.ts'), 'utf8')).toBe(APP_TS);
     expect(worker.requests).toHaveLength(1);
@@ -108,7 +108,7 @@ describe('runPlan puts the worktree plan.md back on every exit', () => {
 
     expect(result).toEqual({ status: 'breach' });
     expect(existsSync(join(state.worktree, 'plan.md'))).toBe(false);
-    expect(existsSync(join(state.runFolder, 'plan.md'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'))).toBe(false);
     expect(readFileSync(join(state.worktree, 'src/app.ts'), 'utf8')).toBe(APP_TS);
   });
 
@@ -123,7 +123,7 @@ describe('runPlan puts the worktree plan.md back on every exit', () => {
       next: 'Approve the plan with factory approve FE-123.',
       nextCommand: 'factory approve FE-123',
     });
-    expect(readFileSync(join(state.runFolder, 'plan.md'), 'utf8')).toBe(PLAN_BODY);
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8')).toBe(PLAN_BODY);
     expect(readFileSync(join(state.worktree, 'plan.md'), 'utf8')).toBe(PRIOR);
     const events = planContracts(state);
     expect(events.map((event) => JSON.parse(event))).toEqual([{ valid: true, approvable: true, questions: [] }]);
@@ -139,7 +139,7 @@ describe('runPlan puts the worktree plan.md back on every exit', () => {
 
     expect(result).toEqual({ status: 'needs_human', error: SYMLINK_ERROR });
     expect(worker.requests).toHaveLength(1);
-    expect(existsSync(join(state.runFolder, 'plan.md'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'))).toBe(false);
     expect(existsSync(join(state.worktree, 'plan.md'))).toBe(false);
     expect(readFileSync(outside, 'utf8')).toBe(PLAN_BODY);
     const events = planContracts(state);
@@ -163,7 +163,7 @@ describe('runPlan puts the worktree plan.md back on every exit', () => {
     expect(
       state.rows("SELECT payload_json FROM events WHERE type = 'run_stop'").map((row) => JSON.parse(String(row.payload_json))),
     ).toEqual([{ next: 'plan.md in the worktree is a symlink.' }]);
-    expect(existsSync(join(state.runFolder, 'report.md'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'report.md'))).toBe(false);
   });
 
   test('a pre-step symlink is restored and its target is not copied', async () => {
@@ -173,7 +173,7 @@ describe('runPlan puts the worktree plan.md back on every exit', () => {
 
     expect(result).toEqual({ status: 'needs_human', error: SYMLINK_ERROR });
     expect(worker.requests).toHaveLength(1);
-    expect(existsSync(join(state.runFolder, 'plan.md'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'))).toBe(false);
     expect(readFileSync(outside, 'utf8')).toBe(PLAN_BODY);
     expect(lstatSync(join(state.worktree, 'plan.md')).isSymbolicLink()).toBe(true);
     expect(readlinkSync(join(state.worktree, 'plan.md'))).toBe(outside);
@@ -185,7 +185,7 @@ describe('runPlan puts the worktree plan.md back on every exit', () => {
     expect(result).toEqual({ status: 'needs_human', error: MISSING_ALLOWED });
     expect(worker.requests).toHaveLength(2);
     expect(existsSync(join(state.worktree, 'plan.md'))).toBe(false);
-    expect(existsSync(join(state.runFolder, 'plan.md'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'))).toBe(false);
     const events = planContracts(state);
     const invalid = { valid: false, approvable: false, error: MISSING_ALLOWED, questions: [] };
     expect(events.map((event) => JSON.parse(event))).toEqual([invalid, invalid]);
@@ -197,7 +197,7 @@ describe('runPlan puts the worktree plan.md back on every exit', () => {
 
     expect(result).toEqual({ status: 'needs_human' });
     expect(existsSync(join(state.worktree, 'plan.md'))).toBe(false);
-    expect(existsSync(join(state.runFolder, 'plan.md'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'))).toBe(false);
     expect(planContracts(state)).toEqual([]);
   });
 

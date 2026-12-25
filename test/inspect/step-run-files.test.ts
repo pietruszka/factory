@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -9,7 +9,6 @@ import { createInspectCommand, openInspectServers } from '../../src/cli/inspect.
 import { openEventLog, type EventLog } from '../../src/event-log/open.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
 import { createRunFolder } from '../../src/run-folder/create.js';
-import { runFolderPath } from '../../src/run-folder/path.js';
 import { runCapture } from '../support/cli-harness.js';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log.js';
 import { createFakeDeps } from '../support/fake-deps.js';
@@ -78,7 +77,7 @@ test('a failed plan step does not show an older run plan or diff, and a run with
   const sb: EventLogSandbox = eventLogSandbox();
   pointEnvAt(sb);
   const folder = createRunFolder({ env: sb.env, repo: REPO, ticket: TICKET });
-  writeFileSync(join(folder, 'context', 'pack.json'), `${JSON.stringify({
+  const pack = `${JSON.stringify({
     criteria: [
       { ac: 1, text: 'First check' },
       { ac: 2, text: 'Second check' },
@@ -86,9 +85,15 @@ test('a failed plan step does not show an older run plan or diff, and a run with
       { ac: 4, text: 'Fourth check' },
     ],
     protected_globs: [],
-  })}\n`);
-  writeFileSync(join(folder, 'plan.md'), planMarkdown());
-  writeFileSync(join(runFolderPath(sb.env, REPO, TICKET), 'evidence', 'diff.patch'), DIFF);
+  })}\n`;
+  for (const runId of ['run-1', 'run-3']) {
+    mkdirSync(join(folder, 'runs', runId, 'context'), { recursive: true });
+    mkdirSync(join(folder, 'runs', runId, 'evidence'), { recursive: true });
+    writeFileSync(join(folder, 'runs', runId, 'context', 'pack.json'), pack);
+    writeFileSync(join(folder, 'runs', runId, 'plan.md'), planMarkdown());
+    writeFileSync(join(folder, 'runs', runId, 'evidence', 'diff.patch'), DIFF);
+  }
+  writeFileSync(join(folder, 'plan.md'), 'leftover ticket-root plan\n');
   const log: EventLog = track(openEventLog({ env: sb.env, deps: createFakeDeps() }));
   log.insertRun(runInput({
     run_id: 'run-1',

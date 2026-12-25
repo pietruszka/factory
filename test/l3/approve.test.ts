@@ -73,10 +73,10 @@ function arrange(opts: { plan?: string; pack?: string | null; status?: string } 
   const state = runStateFixture();
   pointEnvAt(state);
   state.arrange(opts.status ?? 'awaiting_approval');
-  writeFileSync(join(state.runFolder, 'plan.md'), opts.plan ?? PLAN_BODY);
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), opts.plan ?? PLAN_BODY);
   if (opts.pack !== null) {
-    mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-    writeFileSync(join(state.runFolder, 'context', 'pack.json'), opts.pack ?? PACK);
+    mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+    writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), opts.pack ?? PACK);
   }
   return state;
 }
@@ -136,8 +136,8 @@ const approvals = (state: RunStateFixture) =>
   state.rows('SELECT run_id, plan_hash, hash_algo, approver, client, approved_at FROM approvals ORDER BY id');
 const eventCount = (state: RunStateFixture): number => Number(state.rows('SELECT COUNT(*) AS n FROM events')[0]?.n);
 const loops = (state: RunStateFixture) => state.rows("SELECT payload_json FROM events WHERE type = 'loop' ORDER BY id");
-const planApproved = (state: RunStateFixture): string => readFileSync(join(state.runFolder, 'plan.approved'), 'utf8');
-const planText = (state: RunStateFixture): string => readFileSync(join(state.runFolder, 'plan.md'), 'utf8');
+const planApproved = (state: RunStateFixture): string => readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.approved'), 'utf8');
+const planText = (state: RunStateFixture): string => readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8');
 
 function thrown(fn: () => void): unknown {
   try {
@@ -192,7 +192,7 @@ describe('factory approve', () => {
   test('assertApprovalCurrent refuses a plan edited outside the progress section', async () => {
     const state = arrange();
     await approve(state);
-    appendFileSync(join(state.runFolder, 'plan.md'), HAND_EDIT);
+    appendFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), HAND_EDIT);
 
     const error = thrown(() => assertApprovalCurrent(current(state)));
 
@@ -219,6 +219,7 @@ describe('factory approve', () => {
       env: state.context.env,
       repo: 'example-frontend',
       ticket: 'FE-123',
+      runId: 'run-1',
       progress: { currentStep: 'implement', doneSteps: ['plan'], lastResult: 'ok' },
     });
     const events = eventCount(state);
@@ -236,7 +237,7 @@ describe('factory approve', () => {
   test('a plan.approved with a repeated field is not current', async () => {
     const state = arrange();
     await approve(state);
-    writeFileSync(join(state.runFolder, 'plan.approved'), `hash: ${'0'.repeat(64)}\n${planApproved(state)}`);
+    writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.approved'), `hash: ${'0'.repeat(64)}\n${planApproved(state)}`);
 
     expect(approvalIsCurrent(current(state))).toBe(false);
   });
@@ -264,7 +265,7 @@ describe('factory approve', () => {
     expectRefusal(result, { code: 'not_awaiting_approval', next_command: 'factory status FE-123' });
     expect(parseEnvelope(result).errors[0]?.message).toBe('Run run-1 of FE-123 is building, not awaiting_approval.');
     expect(approvals(state)).toEqual([]);
-    expect(existsSync(join(state.runFolder, 'plan.approved'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.approved'))).toBe(false);
     expect(state.status()).toBe('building');
   });
 
@@ -275,7 +276,7 @@ describe('factory approve', () => {
     expectRefusal(refusedInvalid, { code: 'plan_invalid', next_command: 'factory approve FE-123' });
     expect(parseEnvelope(refusedInvalid).errors[0]?.message).toBe('plan.md front matter is missing allowed_paths.');
     expect(approvals(invalid)).toEqual([]);
-    expect(existsSync(join(invalid.runFolder, 'plan.approved'))).toBe(false);
+    expect(existsSync(join(invalid.runFolder, 'runs', 'run-1', 'plan.approved'))).toBe(false);
 
     const blocking = arrange({ plan: BLOCKING_PLAN });
     const refusedBlocking = await approve(blocking);
@@ -285,13 +286,13 @@ describe('factory approve', () => {
     expect(message.startsWith('This plan has blocking questions, so it cannot be approved yet.')).toBe(true);
     expect(message).toContain('Which file owns the heading?');
     expect(approvals(blocking)).toEqual([]);
-    expect(existsSync(join(blocking.runFolder, 'plan.approved'))).toBe(false);
+    expect(existsSync(join(blocking.runFolder, 'runs', 'run-1', 'plan.approved'))).toBe(false);
   });
 
   test('factory resume refuses to build a plan that changed after approval', async () => {
     const state = arrange();
     await approve(state);
-    appendFileSync(join(state.runFolder, 'plan.md'), HAND_EDIT);
+    appendFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), HAND_EDIT);
 
     const result = await resume(state, []);
 
@@ -326,7 +327,7 @@ describe('factory approve', () => {
 
       expectRefusal(result, { code: 'pack_missing', next_command: 'factory plan FE-123' });
       expect(approvals(state)).toEqual([]);
-      expect(existsSync(join(state.runFolder, 'plan.approved'))).toBe(false);
+      expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.approved'))).toBe(false);
     }
   });
 
@@ -368,7 +369,7 @@ describe('factory revise', () => {
     });
     expect(planText(state)).toBe(REVISED_BODY);
     expect(existsSync(join(state.worktree, 'plan.md'))).toBe(false);
-    expect(existsSync(join(state.runFolder, 'plan.approved'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.approved'))).toBe(false);
     expect(approvals(state)).toHaveLength(1);
     expect(approvals(state)[0]?.plan_hash).toBe(PLAN_HASH);
     expect(loops(state).map((row) => JSON.parse(String(row.payload_json)))).toEqual([{ kind: 'revision' }]);
@@ -433,7 +434,7 @@ describe('factory revise', () => {
     expect(result.exitCode, result.stderr).toBe(0);
     expect(parseEnvelope(result).message).toContain('The plan text is unchanged.');
     expect(planText(state)).toBe(PLAN_BODY);
-    expect(existsSync(join(state.runFolder, 'plan.approved'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.approved'))).toBe(false);
     expect(approvals(state)).toHaveLength(1);
     expect(approvals(state)[0]?.plan_hash).toBe(PLAN_HASH);
     expect(approvalIsCurrent(current(state))).toBe(false);

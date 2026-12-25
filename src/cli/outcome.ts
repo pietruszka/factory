@@ -128,7 +128,7 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
           if (reason !== undefined) input.reason = reason;
           if (note !== undefined) input.note = note;
           log.appendOutcome(input);
-          const hasFolder = existsSync(openRunFolder(env, { repo, ticket }).path);
+          const hasFolder = existsSync(openRunFolder(env, { repo, ticket }).run(run.runId).path);
           const worktree = openRecordedWorktree({ env, deps, log, reader }, run.runId)?.path;
           if (hasFolder && worktree !== undefined) {
             writeReport({ env, log: reader, runId: run.runId, worktreePath: worktree });

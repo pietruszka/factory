@@ -72,7 +72,7 @@ afterEach(async () => {
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const repoYaml = (state: RunStateFixture): string => join(state.fx.sb.home, 'repos', 'example-frontend.yaml');
-const recordPath = (state: RunStateFixture): string => join(state.runFolder, 'frozen-tests.json');
+const recordPath = (state: RunStateFixture, runId = 'run-1'): string => join(state.runFolder, 'runs', runId, 'frozen-tests.json');
 
 function readyRepo(state: RunStateFixture): void {
   writeFileSync(join(state.fx.repo.path, 'package-lock.json'), '');
@@ -84,12 +84,12 @@ function readyRepo(state: RunStateFixture): void {
   appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
 }
 
-function writePlan(state: RunStateFixture, plan: string, pack: string): void {
-  writeFileSync(join(state.runFolder, 'plan.md'), plan);
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), pack);
+function writePlan(state: RunStateFixture, plan: string, pack: string, runId = 'run_0001'): void {
+  mkdirSync(join(state.runFolder, 'runs', runId, 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', runId, 'plan.md'), plan);
+  writeFileSync(join(state.runFolder, 'runs', runId, 'context', 'pack.json'), pack);
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(state.runFolder, 'runs', runId, 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
 }
@@ -111,10 +111,10 @@ function laterRun(run: { cap_usd_effective?: number } = {}): { state: RunStateFi
 }
 
 function approveLaterRun(state: RunStateFixture): void {
-  const planHash = approvalHash(readFileSync(join(state.runFolder, 'plan.md'), 'utf8'));
+  const planHash = approvalHash(readFileSync(join(state.runFolder, 'runs', 'run_0001', 'plan.md'), 'utf8'));
   const approvedAt = state.fx.deps.toIso(state.fx.deps.now());
   writeSecureFile(
-    join(state.runFolder, 'plan.approved'),
+    join(state.runFolder, 'runs', 'run_0001', 'plan.approved'),
     `hash: ${planHash}\napprover: example-approver\nclient: test\napproved_at: ${approvedAt}\n`,
   );
   state.fx.log.appendApproval({
@@ -239,8 +239,8 @@ function seedGatingStop(state: RunStateFixture, worktree: string): void {
     status: 'ok',
     payload: { path: worktree, exit_code: 0 },
   });
-  mkdirSync(join(state.runFolder, 'evidence'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'evidence', 'diff.patch'), 'diff\n');
+  mkdirSync(join(state.runFolder, 'runs', 'run_0001', 'evidence'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run_0001', 'evidence', 'diff.patch'), 'diff\n');
   mkdirSync(join(worktree, 'src'), { recursive: true });
   writeFileSync(join(worktree, 'src', 'app.ts'), 'export const app = 9;\n');
   state.fx.log.updateRunStatus('run_0001', 'gating');
@@ -304,7 +304,7 @@ describe('frozen tests stay bound to one run', () => {
     expect(frozen.hashes()).toEqual([]);
     expect(frozen.freeze(worktree, AC_CHECKS)).toEqual(['test/a.test.ts', 'test/b.test.ts']);
 
-    expect(JSON.parse(readFileSync(recordPath(state), 'utf8'))).toEqual({
+    expect(JSON.parse(readFileSync(recordPath(state, 'run_0001'), 'utf8'))).toEqual({
       files: [
         { path: 'test/a.test.ts', sha256: FIRST_SHA },
         { path: 'test/b.test.ts', sha256: SECOND_SHA },
@@ -341,7 +341,7 @@ describe('frozen tests stay bound to one run', () => {
       { path: 'test/b.test.ts', sha256: SECOND_SHA },
     ]);
 
-    writeFileSync(recordPath(state), 'not json');
+    writeFileSync(recordPath(state, 'run_0001'), 'not json');
     expect(() => frozen.paths()).toThrowError(
       expect.objectContaining({
         code: 'frozen_record_invalid',

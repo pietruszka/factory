@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import type { Config } from '../config/schema.js';
 import { splitCriteria, type PlanCriterion } from '../plan/contract.js';
 import type { Ticket } from '../ports/ticket-source.js';
 import { createRunFolder } from './create.js';
-import { writeSecureFile } from './files.js';
+import { DIR_MODE, writeSecureFile } from './files.js';
 import { assertSlug, runFolderInvalid, runFolderPath } from './path.js';
 
 export interface ContextPackInput {
@@ -34,6 +34,18 @@ export interface RunFolder {
    * Returns `path`.
    */
   require(): string;
+  /** `runId` must be a slug. Invalid → `run_folder_invalid`, exit 2, `where` `runId`. Creates nothing. */
+  run(runId: string): RunScopedFolder;
+}
+
+export interface RunScopedFolder {
+  readonly runId: string;
+  /** Absolute `<runsRoot>/<repo>/<ticket>/runs/<runId>`. Pure. Creates nothing. */
+  readonly path: string;
+  /** Creates `runs/<runId>/` with `context/` and `evidence/gates/`. Ticket folder must already exist. */
+  create(): string;
+  /** `run_folder_invalid` if the per-run folder is missing. */
+  require(): string;
   readonly plan: {
     readonly path: string;
     /** UTF-8 text, or `undefined` when the read throws. Same as the local `readText` helpers. */
@@ -58,14 +70,18 @@ export interface RunFolder {
     /** Pure join. Does not call `require()`. */
     readonly path: string;
   };
-  /** `runId` must be a slug. Invalid → `run_folder_invalid`, exit 2, `where` `runId`. Creates nothing. */
-  run(runId: string): RunScopedFolder;
-}
-
-interface RunScopedFolder {
-  readonly runId: string;
-  /** Absolute `<runsRoot>/<repo>/<ticket>/runs/<runId>`. Pure. Creates nothing. */
-  readonly path: string;
+  readonly ticket: {
+    readonly path: string;
+  };
+  readonly report: {
+    readonly path: string;
+  };
+  readonly review: {
+    readonly path: string;
+  };
+  readonly gates: {
+    readonly dir: string;
+  };
 }
 
 const contextPackSchema = z.object({
@@ -129,19 +145,26 @@ function writePack(path: string, input: ContextPackInput) {
   return { path, criteria };
 }
 
-/** Pure: checks `repo` and `ticket` once through `runFolderPath` and creates nothing. */
-export function openRunFolder(env: NodeJS.ProcessEnv, ids: { repo: string; ticket: string }): RunFolder {
-  const { repo, ticket } = ids;
-  const path = runFolderPath(env, repo, ticket);
+function openScoped(ticketPath: string, runId: string): RunScopedFolder {
+  assertSlug('runId', runId);
+  const path = join(ticketPath, 'runs', runId);
   const planPath = join(path, 'plan.md');
   const planApprovedPath = join(path, PLAN_APPROVED_FILE);
   const packPath = join(path, 'context', 'pack.json');
   const diffPath = join(path, 'evidence', 'diff.patch');
-  const frozenPath = join(path, 'frozen-tests.json');
   return {
+    runId,
     path,
-    create(workRepoPath?: string) {
-      return createRunFolder({ env, repo, ticket, workRepoPath });
+    create() {
+      requireFolder(ticketPath);
+      mkdirSync(path, { recursive: true, mode: DIR_MODE });
+      mkdirSync(join(path, 'context'), { recursive: true, mode: DIR_MODE });
+      mkdirSync(join(path, 'evidence', 'gates'), { recursive: true, mode: DIR_MODE });
+      chmodSync(path, DIR_MODE);
+      chmodSync(join(path, 'context'), DIR_MODE);
+      chmodSync(join(path, 'evidence'), DIR_MODE);
+      chmodSync(join(path, 'evidence', 'gates'), DIR_MODE);
+      return path;
     },
     require() {
       return requireFolder(path);
@@ -175,10 +198,28 @@ export function openRunFolder(env: NodeJS.ProcessEnv, ids: { repo: string; ticke
         return diffPath;
       },
     },
-    frozenTests: { path: frozenPath },
+    frozenTests: { path: join(path, 'frozen-tests.json') },
+    ticket: { path: join(path, 'ticket.json') },
+    report: { path: join(path, 'report.md') },
+    review: { path: join(path, 'review.md') },
+    gates: { dir: join(path, 'evidence', 'gates') },
+  };
+}
+
+/** Pure: checks `repo` and `ticket` once through `runFolderPath` and creates nothing. */
+export function openRunFolder(env: NodeJS.ProcessEnv, ids: { repo: string; ticket: string }): RunFolder {
+  const { repo, ticket } = ids;
+  const path = runFolderPath(env, repo, ticket);
+  return {
+    path,
+    create(workRepoPath?: string) {
+      return createRunFolder({ env, repo, ticket, workRepoPath });
+    },
+    require() {
+      return requireFolder(path);
+    },
     run(runId: string) {
-      assertSlug('runId', runId);
-      return { runId, path: join(path, 'runs', runId) };
+      return openScoped(path, runId);
     },
   };
 }

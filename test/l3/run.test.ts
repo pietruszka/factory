@@ -170,7 +170,7 @@ function normalised(factoryHome: string) {
     planContracts: query("SELECT payload_json FROM events WHERE type = 'plan_contract' ORDER BY id").map((row) =>
       clean({ payload: String(row.payload_json) }),
     ),
-    planMd: readFileSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'plan.md'), 'utf8'),
+    planMd: readFileSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'runs', String(query('SELECT run_id FROM runs ORDER BY rowid DESC LIMIT 1')[0]?.run_id), 'plan.md'), 'utf8'),
   };
 }
 
@@ -184,16 +184,16 @@ function arrange(status: string): RunStateFixture {
   return state;
 }
 
-const writePlan = (state: RunStateFixture): void => writeFileSync(join(state.runFolder, 'plan.md'), PLAN_BODY);
+const writePlan = (state: RunStateFixture): void => writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN_BODY);
 
 const writePack = (state: RunStateFixture): void => {
-  mkdirSync(join(state.runFolder, 'context'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'context', 'pack.json'), PACK);
+  mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), PACK);
 };
 
 const writeTicketJson = (state: RunStateFixture): void =>
   writeFileSync(
-    join(state.runFolder, 'ticket.json'),
+    join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
     `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
   );
 
@@ -260,7 +260,7 @@ describe('factory run', () => {
       next_command: 'factory approve FE-123',
       data: { status: 'awaiting_approval', approvable: true },
     });
-    expect(readFileSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'plan.md'), 'utf8')).toBe(PLAN_BODY);
+    expect(readFileSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'runs', runId, 'plan.md'), 'utf8')).toBe(PLAN_BODY);
     expect(requests.length).toBeGreaterThan(0);
     expect(requests.every((request) => request.role === 'planner')).toBe(true);
     const types = query('SELECT type FROM events ORDER BY id').map((row) => row.type);
@@ -287,7 +287,7 @@ describe('factory run', () => {
     const state = arrange('awaiting_approval');
     writePlan(state);
     injectApproval(state);
-    appendFileSync(join(state.runFolder, 'plan.md'), '\nA hand edit.\n');
+    appendFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), '\nA hand edit.\n');
 
     const { result, requests } = await runFe123(state);
 
@@ -320,7 +320,7 @@ describe('factory run', () => {
   test('factory run says so when the stored digest does not match the stored ticket', async () => {
     const state = arrangeApproved();
     writeFileSync(
-      join(state.runFolder, 'ticket.json'),
+      join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
       `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: 'a'.repeat(64) } }, null, 2)}\n`,
     );
 
