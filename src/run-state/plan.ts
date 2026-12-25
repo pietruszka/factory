@@ -115,7 +115,7 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
       cwd: worktree,
       writeScope,
       budget,
-      steps: steps.map((step) => ({ ...step, prompt, model, readOnly: false })),
+      steps: steps.map((step) => ({ ...step, prompt, model, readOnly: false, timeoutMs: budget.remainingMs() })),
     };
     if (rerun !== undefined) stepOptions.rerun = rerun;
     return runSteps(stepOptions);
