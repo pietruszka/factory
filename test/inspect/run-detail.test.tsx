@@ -1049,7 +1049,7 @@ test('a step label links to that attempt and opens the step page', async () => {
   expect(screen.getByTestId('run-detail.steps.plan-1.label').getAttribute('href')).toBe('/runs/run-rows/steps/plan/1');
   expect(text('run-detail.steps.build-1.label')).toBe('build');
   expect(screen.getByTestId('run-detail.steps.build-1.label').getAttribute('href')).toBe('/runs/run-rows/steps/build/1');
-  expect(text('run-detail.steps.build-2.label')).toBe('build #2');
+  expect(text('run-detail.steps.build-2.label')).toBe('build \u00b7 attempt 2');
   expect(screen.getByTestId('run-detail.steps.build-2.label').getAttribute('href')).toBe('/runs/run-rows/steps/build/2');
   expect(text('run-detail.steps.total.label')).toBe('3 steps');
   expect(screen.getByTestId('run-detail.steps.total.label').tagName).toBe('TD');

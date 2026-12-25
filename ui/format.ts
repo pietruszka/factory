@@ -59,6 +59,28 @@ export function span(startedAt: string | null, endedAt: string | null): string {
   return words(ms);
 }
 
+export function stepLabel(step: string, attempt: number | null): string {
+  return attempt !== null && attempt >= 2 ? `${step} \u00b7 attempt ${String(attempt)}` : step;
+}
+
+const EXIT_WORDS: Record<string, string> = {
+  malformed: 'malformed output',
+  timeout: 'timeout',
+  exit_nonzero: 'exit nonzero',
+  killed: 'killed',
+  breach: 'breach',
+  budget: 'budget',
+  cost_missing: 'cost missing',
+  schema_invalid: 'schema invalid',
+  error: 'error',
+};
+
+export function exitReasonWords(reason: string | null, hasLaterAttempt: boolean): string | null {
+  if (reason === null || reason === 'ok') return null;
+  const words = EXIT_WORDS[reason] ?? reason.replaceAll('_', ' ');
+  return reason === 'malformed' && hasLaterAttempt ? `${words}, retried` : words;
+}
+
 // shortcut: purpose phrases are fixed in the UI, remove them when a writer stores steps.purpose
 export function purposeOf(step: string, stored: string | null): string {
   if (stored !== null) return stored;
