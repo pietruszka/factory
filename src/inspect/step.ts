@@ -12,15 +12,7 @@ import { acCheckText, splitPlanFrontMatter, validatePlan, type AcCheck } from '.
 import { openRunFolder } from '../run-folder/folder.js';
 import { isSlug } from '../run-folder/path.js';
 import { approvalHash } from '../run-folder/progress.js';
-import {
-  cleanedHasPath,
-  folderOf,
-  inspectorAgedOut,
-  openStepArtifacts,
-  parseAttempt,
-  retentionState,
-  type RetentionState,
-} from '../run-folder/step-artifacts.js';
+import { folderOf, openStepArtifacts, parseAttempt } from '../run-folder/step-artifacts.js';
 import { approvalCurrencyOf, readPlanApproval, type ApprovalFacts, type ApprovalRow } from '../run-state/approval.js';
 import { textCell } from './sql-cells.js';
 
@@ -112,7 +104,7 @@ interface TestOutputs {
 }
 
 interface PlanMd {
-  state: 'ok' | 'missing' | 'unreadable' | 'expired' | 'pending';
+  state: 'ok' | 'missing' | 'unreadable' | 'pending';
   /** Full file text, front matter included, when state is `ok`. Otherwise null. */
   text: string | null;
   /** Raw YAML between the fences, or null when there is no closed front matter. */
@@ -144,12 +136,6 @@ const REVIEW = /^review-[1-9]\d*$/;
 interface StepPage {
   schema_version: 1;
   step: StepFiles | null;
-}
-
-function promptGap(endedAt: string | null, nowMs: number, cleaned: RetentionState, stem: string): 'expired' | 'missing' {
-  if (cleanedHasPath(cleaned, `prompts/${stem}.md`)) return 'expired';
-  if (inspectorAgedOut(endedAt, nowMs)) return 'expired';
-  return 'missing';
 }
 
 function readText(path: string): string | undefined {
@@ -655,17 +641,11 @@ function lineCount(text: string): number {
   return trimmed.split('\n').length;
 }
 
-/** Same clock as `promptGap`, but the artifact path is `plan.md`. Clean does not delete that file. */
-function planExpired(endedAt: string | null, nowMs: number, cleaned: RetentionState): boolean {
-  if (cleanedHasPath(cleaned, 'plan.md')) return true;
-  return inspectorAgedOut(endedAt, nowMs);
-}
-
 function blankPlan(state: PlanMd['state']): PlanMd {
   return { state, text: null, front_matter: null, body: null, lines: null, bytes: null };
 }
 
-function planDocument(loaded: PlanBytes, running: boolean, expired: boolean): PlanMd {
+function planDocument(loaded: PlanBytes, running: boolean): PlanMd {
   if (loaded.kind === 'text') {
     const split = splitPlanFrontMatter(loaded.text);
     return {
@@ -679,7 +659,7 @@ function planDocument(loaded: PlanBytes, running: boolean, expired: boolean): Pl
   }
   if (loaded.kind === 'unreadable') return blankPlan('unreadable');
   if (running) return blankPlan('pending');
-  return blankPlan(expired ? 'expired' : 'missing');
+  return blankPlan('missing');
 }
 
 function builderStarted(reader: EventLogReadOnly, runId: string): boolean {
@@ -693,18 +673,16 @@ export function readStep(options: {
   runId: string;
   step: string;
   attempt: string;
-  nowMs: number;
 }): StepPage {
-  const { reader, env, runId, step, attempt, nowMs } = options;
+  const { reader, env, runId, step, attempt } = options;
   const attemptNumber = parseAttempt(attempt);
   if (!isSlug(step) || attemptNumber === undefined) {
     return { schema_version: 1, step: null };
   }
-  const row = reader.query('SELECT repo, ticket, ended_at, status FROM runs WHERE run_id = ?', runId)[0];
+  const row = reader.query('SELECT repo, ticket, status FROM runs WHERE run_id = ?', runId)[0];
   if (row === undefined) return { schema_version: 1, step: null };
   const repo = textCell(row.repo);
   const ticket = textCell(row.ticket);
-  const endedAt = textCell(row.ended_at);
   const folder = folderOf(env, repo, ticket);
   const gaps: string[] = [];
   let prompt: string | null = null;
@@ -714,17 +692,11 @@ export function readStep(options: {
   let slice: PlanSlice | undefined;
   let planMarkdown: string | undefined;
   let loaded: PlanBytes = { kind: 'absent' };
-  let cleaned: RetentionState | undefined;
-  const loadCleaned = (): RetentionState => {
-    cleaned ??= retentionState(reader, runId, nowMs);
-    return cleaned;
-  };
   if (folder !== undefined && repo !== null && ticket !== null) {
     const scoped = openRunFolder(env, { repo, ticket }).run(runId);
     const artifacts = openStepArtifacts({ env, repo, ticket, runId }, step, attemptNumber);
-    const stem = artifacts.stem;
     const saved = readText(join(folder, artifacts.prompt));
-    if (saved === undefined) gaps.push(promptGap(endedAt, nowMs, loadCleaned(), stem));
+    if (saved === undefined) gaps.push('missing');
     else prompt = saved;
     if (builderStarted(reader, runId)) {
       patch = readText(scoped.diff.path);
@@ -747,7 +719,7 @@ export function readStep(options: {
   }
   const outputs = outputsOf(reader, runId, step, attemptNumber, textCell(row.status));
   const planMd = step === 'plan'
-    ? planDocument(loaded, outputs.state === 'running', planExpired(endedAt, nowMs, loadCleaned()))
+    ? planDocument(loaded, outputs.state === 'running')
     : null;
   const packPath = repo !== null && ticket !== null
     ? openRunFolder(env, { repo, ticket }).run(runId).pack.path

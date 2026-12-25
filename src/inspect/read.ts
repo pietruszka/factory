@@ -265,7 +265,7 @@ function formatSpan(startedAt: string | null, endedAt: string | null, pausedMs =
   return clockWords(ms);
 }
 
-/** Inclusive: the ticket says 7 days or more. This is not the worktree age in `factory clean`. */
+/** Inclusive: the ticket says 7 days or more. This is not worktree cleanup in `factory clean`. */
 const OUTCOME_MISSING_MS = 7 * 24 * 60 * 60 * 1000;
 
 function durationOf(

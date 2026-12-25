@@ -110,7 +110,7 @@ export interface ConversationLine {
 
 export interface ConversationBodyView {
   secrets: number;
-  empty_reason: 'missing' | 'expired' | null;
+  empty_reason: 'missing' | null;
   prompt_path: string;
   prompt_bytes: number | null;
   records: readonly ConversationLine[];
@@ -371,10 +371,7 @@ export function ConversationView(props: {
       <div className={emptyPanel}>
         <span className={emptyMark} aria-hidden="true">∅</span>
         <p className={emptyTitle} data-testid="step-detail.conversation.empty">No conversation log recorded for this step</p>
-        <p className={emptyWhy} data-testid="step-detail.conversation.empty.why">The run predates conversation capture, or factory clean removed the log 30 days after ended_at.</p>
-        {body?.empty_reason === 'expired' ? (
-          <p className={emptyWhy} data-testid="step-detail.conversation.empty.expired">prompt expired 30 days after ended_at</p>
-        ) : null}
+        <p className={emptyWhy} data-testid="step-detail.conversation.empty.why">The run predates conversation capture, or the log is not in the run folder.</p>
         {body !== null && body.empty_reason === 'missing' && body.prompt_bytes !== null ? (
           <p className={emptyPrompt}>
             The prompt is still here:{' '}

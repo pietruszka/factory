@@ -17,7 +17,7 @@ const stepSchema = z.object({
     review: z.array(z.string()),
     gaps: z.array(z.string()),
     plan_md: z.object({
-      state: z.enum(['ok', 'missing', 'unreadable', 'expired', 'pending']),
+      state: z.enum(['ok', 'missing', 'unreadable', 'pending']),
       text: z.string().nullable(),
       front_matter: z.string().nullable(),
       body: z.string().nullable(),

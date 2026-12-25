@@ -1298,13 +1298,6 @@ export const warnTitle = style({
   },
 });
 
-export const emptyPath = style({
-  margin: 0,
-  color: vars.color.muted,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
-});
-
 export const partialBanner = style({
   padding: '12px 14px',
   borderLeft: `3px solid ${vars.color.warn}`,

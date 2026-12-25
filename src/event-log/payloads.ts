@@ -51,10 +51,6 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     ok: z.boolean(),
     changed: z.array(z.string()),
   }),
-  retention_cleaned: z.strictObject({
-    run_folder: text,
-    paths: z.array(z.string()),
-  }),
   resumed: z.strictObject({
     from: z.enum(RUN_STATUSES),
     step: z.string().nullable(),

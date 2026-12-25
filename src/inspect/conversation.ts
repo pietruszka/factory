@@ -7,15 +7,7 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { isSlug } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
-import {
-  cleanedHasPath,
-  folderOf,
-  inspectorAgedOut,
-  openStepArtifacts,
-  parseAttempt,
-  retentionState,
-  type RetentionState,
-} from '../run-folder/step-artifacts.js';
+import { folderOf, openStepArtifacts, parseAttempt } from '../run-folder/step-artifacts.js';
 import { textCell } from './sql-cells.js';
 
 export const CONVERSATION_POLL_MS = 200;
@@ -40,7 +32,7 @@ interface ConversationBody {
   stem: string;
   live: boolean;
   secrets: number;
-  empty_reason: 'missing' | 'expired' | null;
+  empty_reason: 'missing' | null;
   prompt_path: string;
   prompt_bytes: number | null;
   records: ConversationRecord[];
@@ -57,7 +49,6 @@ export interface ReadConversationOptions {
   runId: string;
   step: string;
   attempt: string;
-  nowMs: number;
 }
 
 interface Loaded {
@@ -68,12 +59,6 @@ interface Loaded {
   partial: boolean;
   running: boolean;
   ended: boolean;
-}
-
-/** Same rule as `promptGap`: a cleaned prompt path, or 30 days or more after the run ended. */
-function promptExpired(endedAt: string | null, nowMs: number, cleaned: RetentionState, stem: string): boolean {
-  if (cleanedHasPath(cleaned, `prompts/${stem}.md`)) return true;
-  return inspectorAgedOut(endedAt, nowMs);
 }
 
 interface CompleteLines {
@@ -113,12 +98,12 @@ function recordsOf(text: string, secrets: readonly string[]): ConversationRecord
 }
 
 function load(options: ReadConversationOptions): Loaded {
-  const { reader, env, runId, step, attempt, nowMs } = options;
+  const { reader, env, runId, step, attempt } = options;
   const attemptNumber = parseAttempt(attempt);
   if (!isSlug(step) || attemptNumber === undefined) {
     return { page: { schema_version: 1, conversation: null }, fileMissing: true, partial: false, running: false, ended: false };
   }
-  const run = reader.query('SELECT repo, ticket, ended_at FROM runs WHERE run_id = ?', runId)[0];
+  const run = reader.query('SELECT repo, ticket FROM runs WHERE run_id = ?', runId)[0];
   if (run === undefined) {
     return { page: { schema_version: 1, conversation: null }, fileMissing: true, partial: false, running: false, ended: false };
   }
@@ -150,7 +135,6 @@ function load(options: ReadConversationOptions): Loaded {
   const secrets = collectSecretValues(env);
   const redacted = raw === undefined ? '' : redactText(raw, secrets);
   const secretCount = redacted === '' ? 0 : redacted.split('[REDACTED]').length - 1;
-  const expired = raw === undefined && promptExpired(textCell(run.ended_at), nowMs, retentionState(reader, runId, nowMs), stem);
   let promptBytes: number | null = null;
   if (folder !== undefined) {
     try {
@@ -166,7 +150,7 @@ function load(options: ReadConversationOptions): Loaded {
         stem,
         live: running,
         secrets: secretCount,
-        empty_reason: raw === undefined ? (expired ? 'expired' : 'missing') : null,
+        empty_reason: raw === undefined ? 'missing' : null,
         prompt_path: promptPath,
         prompt_bytes: promptBytes,
         records: raw === undefined ? [] : recordsOf(raw, secrets),

@@ -8,12 +8,9 @@ import { isWithinOrSamePath } from '../platform/path-helpers.js';
 import { isSlug, runFolderPath } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
 import {
-  cleanedScreenshotHit,
-  inspectorAgedOut,
   openStepArtifacts,
   parseAttempt,
   PNG_SIGNATURE,
-  retentionState,
   screenshotDir,
   SHOT_FILE,
 } from '../run-folder/step-artifacts.js';
@@ -37,10 +34,8 @@ interface ScreenshotShot {
 
 interface ScreenshotsBody {
   stem: string;
-  state: 'ok' | 'running' | 'empty' | 'expired';
+  state: 'ok' | 'running' | 'empty';
   dir: string;
-  removed_at: string | null;
-  removed_files: number;
   shots: ScreenshotShot[];
 }
 
@@ -55,7 +50,6 @@ export interface ReadScreenshotsOptions {
   runId: string;
   step: string;
   attempt: string;
-  nowMs: number;
 }
 
 interface Kept {
@@ -192,12 +186,12 @@ interface Loaded {
 }
 
 function pageFor(options: ReadScreenshotsOptions): Loaded {
-  const { reader, env, runId, step, attempt, nowMs } = options;
+  const { reader, env, runId, step, attempt } = options;
   const attemptNumber = parseAttempt(attempt);
   if (!isSlug(step) || attemptNumber === undefined) {
     return { page: { schema_version: 1, screenshots: null }, dirReal: undefined };
   }
-  const run = reader.query('SELECT repo, ticket, ended_at FROM runs WHERE run_id = ?', runId)[0];
+  const run = reader.query('SELECT repo, ticket FROM runs WHERE run_id = ?', runId)[0];
   if (run === undefined) return { page: { schema_version: 1, screenshots: null }, dirReal: undefined };
   const repo = textCell(run.repo);
   const ticket = textCell(run.ticket);
@@ -225,15 +219,8 @@ function pageFor(options: ReadScreenshotsOptions): Loaded {
     attemptNumber,
   )[0];
   const running = stepRow !== undefined && String(stepRow.status) === 'running';
-  const prefixes = [`evidence/screenshots/${stem}`, `runs/${runId}/evidence/screenshots/${stem}`];
-  const cleaned = shots.length === 0
-    ? cleanedScreenshotHit(retentionState(reader, runId, nowMs), prefixes)
-    : { at: null, files: 0, hit: false };
-  const endedAt = textCell(run.ended_at);
-  const expired = shots.length === 0 && (cleaned.hit || inspectorAgedOut(endedAt, nowMs));
   let state: ScreenshotsBody['state'];
   if (shots.length > 0) state = running ? 'running' : 'ok';
-  else if (expired) state = 'expired';
   else if (running) state = 'running';
   else state = 'empty';
   return {
@@ -243,8 +230,6 @@ function pageFor(options: ReadScreenshotsOptions): Loaded {
         stem,
         state,
         dir: relative,
-        removed_at: state === 'expired' ? cleaned.at : null,
-        removed_files: state === 'expired' ? cleaned.files : 0,
         shots,
       },
     },
@@ -262,7 +247,7 @@ export function readScreenshotFile(options: ReadScreenshotsOptions & { file: str
   if (!SHOT_FILE.test(options.file)) return undefined;
   const loaded = pageFor(options);
   const body = loaded.page.screenshots;
-  if (body === null || body.state === 'empty' || body.state === 'expired' || loaded.dirReal === undefined) return undefined;
+  if (body === null || body.state === 'empty' || loaded.dirReal === undefined) return undefined;
   if (!body.shots.some((shot) => shot.file === options.file)) return undefined;
   const real = insideDir(loaded.dirReal, options.file);
   if (real === undefined || pngSize(real) === undefined) return undefined;
