@@ -10,9 +10,7 @@ import { openEventLog, type EventLog } from '../../src/event-log/open.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
 import { createRunFolder } from '../../src/run-folder/create.js';
 import {
-  ARTIFACT_AGE_MS,
   ATTEMPT,
-  inspectorAgedOut,
   openStepArtifacts,
   parseAttempt,
   PNG_SIGNATURE,
@@ -90,10 +88,10 @@ function addRun(log: EventLog, endedAt?: string): void {
 }
 
 describe('shared step artifact rules', () => {
-  test('exactly 30 days expires a missing prompt, conversation and screenshots', async () => {
+  test('an old missing prompt, conversation and screenshots stay missing or empty', async () => {
     const sb = home();
     const { deps, log } = openLog(sb);
-    const ended = new Date(Date.parse(START) - ARTIFACT_AGE_MS).toISOString();
+    const ended = new Date(Date.parse(START) - 30 * 24 * 60 * 60 * 1000).toISOString();
     addRun(log, ended);
     log.upsertStep({ run_id: 'run_0001', step: 'build', attempt: 1, status: 'done', started_at: START, ended_at: ended });
     createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
@@ -103,14 +101,12 @@ describe('shared step artifact rules', () => {
     const conversation = await httpGet(port, '/api/runs/run_0001/steps/build/1/conversation');
     const screenshots = await httpGet(port, '/api/runs/run_0001/steps/build/1/screenshots');
 
-    expect(step.body).toMatchObject({ schema_version: 1, step: { prompt: null, gaps: expect.arrayContaining(['expired']) } });
-    expect(conversation.body).toMatchObject({ schema_version: 1, conversation: { empty_reason: 'expired' } });
-    expect(screenshots.body).toMatchObject({ schema_version: 1, screenshots: { state: 'expired' } });
-    expect(inspectorAgedOut(ended, Date.parse(START))).toBe(true);
-    expect(inspectorAgedOut(new Date(Date.parse(START) - ARTIFACT_AGE_MS + 1).toISOString(), Date.parse(START))).toBe(false);
+    expect(step.body).toMatchObject({ schema_version: 1, step: { prompt: null, gaps: expect.arrayContaining(['missing']) } });
+    expect(conversation.body).toMatchObject({ schema_version: 1, conversation: { empty_reason: 'missing' } });
+    expect(screenshots.body).toMatchObject({ schema_version: 1, screenshots: { state: 'empty' } });
   });
 
-  test('a retention_cleaned prompt path expires conversation on a young run, and a listed screenshot path expires only when no shot remains', async () => {
+  test('a leftover retention_cleaned row does not change a missing prompt, conversation or screenshots', async () => {
     const sb = home();
     const { deps, log } = openLog(sb);
     addRun(log, START);
@@ -127,9 +123,9 @@ describe('shared step artifact rules', () => {
     const step = await httpGet(port, '/api/runs/run_0001/steps/build/1');
     const conversation = await httpGet(port, '/api/runs/run_0001/steps/build/1/conversation');
     const screenshots = await httpGet(port, '/api/runs/run_0001/steps/build/1/screenshots');
-    expect(step.body).toMatchObject({ step: { gaps: expect.arrayContaining(['expired']) } });
-    expect(conversation.body).toMatchObject({ conversation: { empty_reason: 'expired', prompt_path: 'runs/run_0001/prompts/build.md' } });
-    expect(screenshots.body).toMatchObject({ screenshots: { state: 'expired', removed_files: 1 } });
+    expect(step.body).toMatchObject({ step: { gaps: expect.arrayContaining(['missing']) } });
+    expect(conversation.body).toMatchObject({ conversation: { empty_reason: 'missing', prompt_path: 'runs/run_0001/prompts/build.md' } });
+    expect(screenshots.body).toMatchObject({ screenshots: { state: 'empty' } });
 
     const dir = join(folder, 'runs', 'run_0001', 'evidence', 'screenshots', 'build');
     mkdirSync(dir, { recursive: true });

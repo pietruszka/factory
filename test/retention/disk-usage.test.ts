@@ -35,7 +35,7 @@ describe('diskReport', () => {
 
     expect(Object.keys(big)).toEqual(['worktrees', 'runs', 'db', 'total', 'warning']);
     expect(big.warning).toBe(
-      'The factory home uses 10.0 GiB, above the 10 GiB soft limit. Nothing is refused; run `factory clean` to apply the retention policy.',
+      'The factory home uses 10.0 GiB, above the 10 GiB soft limit. Nothing is refused; run `factory clean` to remove eligible worktrees.',
     );
   });
 });

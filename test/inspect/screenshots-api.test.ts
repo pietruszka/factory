@@ -15,7 +15,6 @@ import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
 import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
 
 const START = '2026-03-01T12:00:00.000Z';
-const DAY = 24 * 60 * 60 * 1000;
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
   'base64',
@@ -37,8 +36,6 @@ interface Page {
     stem: string;
     state: string;
     dir: string;
-    removed_at: string | null;
-    removed_files: number;
     shots: Shot[];
   };
 }
@@ -243,10 +240,10 @@ describe('screenshot inspector routes', () => {
     expect(existsSync(join(folder, 'runs', 'run_0001', 'evidence', 'screenshots'))).toBe(false);
   });
 
-  test('thirty days with no file is expired, a file still on disk is served, and build-2 does not expire build', async () => {
+  test('an old run with no file is empty, a file still on disk is served, and a leftover retention_cleaned row does not change that', async () => {
     const sb = home();
     const { deps, log } = openLog(sb);
-    const ended = new Date(Date.parse(START) - 30 * DAY).toISOString();
+    const ended = new Date(Date.parse(START) - 30 * 24 * 60 * 60 * 1000).toISOString();
     addRun(log, ended);
     log.upsertStep({ run_id: 'run_0001', step: 'build', attempt: 1, status: 'done', started_at: START, ended_at: ended });
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
@@ -254,7 +251,7 @@ describe('screenshot inspector routes', () => {
     const list = '/api/runs/run_0001/steps/build/1/screenshots';
 
     const aged = await httpGet(port, list);
-    expect(aged.body.screenshots?.state).toBe('expired');
+    expect(aged.body.screenshots?.state).toBe('empty');
 
     const dir = join(folder, 'runs', 'run_0001', 'evidence', 'screenshots', 'build');
     mkdirSync(dir, { recursive: true });
@@ -265,16 +262,6 @@ describe('screenshot inspector routes', () => {
     expect(image.status).toBe(200);
 
     rmSync(dir, { recursive: true });
-    log.updateRunStatus('run_0001', 'passed', new Date(Date.parse(START) - DAY).toISOString());
-    log.appendEvent({
-      run_id: 'run_0001',
-      type: 'retention_cleaned',
-      started_at: START,
-      payload: { run_folder: folder, paths: ['evidence/screenshots/build-2/01.png'] },
-    });
-    const other = await httpGet(port, list);
-    expect(other.body.screenshots?.state).toBe('empty');
-
     log.appendEvent({
       run_id: 'run_0001',
       type: 'retention_cleaned',
@@ -282,7 +269,7 @@ describe('screenshot inspector routes', () => {
       payload: { run_folder: folder, paths: ['evidence/screenshots/build/01.png', 'evidence/screenshots/build/index.ndjson'] },
     });
     const cleaned = await httpGet(port, list);
-    expect(cleaned.body.screenshots).toMatchObject({ state: 'expired', removed_files: 1 });
+    expect(cleaned.body.screenshots?.state).toBe('empty');
   });
 
   test('a leftover flat screenshot directory is ignored', async () => {

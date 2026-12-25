@@ -15,7 +15,6 @@ import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
 import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
 
 const START = '2026-03-01T12:00:00.000Z';
-const DAY = 24 * 60 * 60 * 1000;
 const SECRET = 'supersecretvalue';
 
 afterEach(async () => {
@@ -174,17 +173,17 @@ describe('conversation inspector routes', () => {
     });
   });
 
-  test('a missing log 31 days after ended_at is expired', async () => {
+  test('a missing log 31 days after ended_at is missing', async () => {
     const sb = home();
     const { deps, log } = openLog(sb);
-    addRun(log, new Date(Date.parse(START) - 31 * DAY).toISOString());
+    addRun(log, new Date(Date.parse(START) - 31 * 24 * 60 * 60 * 1000).toISOString());
     log.upsertStep({ run_id: 'run-1', step: 'build', attempt: 1, status: 'done', started_at: START });
     createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
     const port = await start(deps);
 
     const response = await httpGet(port, '/api/runs/run-1/steps/build/1/conversation');
 
-    expect(response.body).toMatchObject({ schema_version: 1, conversation: { empty_reason: 'expired' } });
+    expect(response.body).toMatchObject({ schema_version: 1, conversation: { empty_reason: 'missing' } });
   });
 
   test('an unknown run id is conversation null', async () => {

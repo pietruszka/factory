@@ -13,14 +13,7 @@ import { runSteps } from '../../src/run-state/step-runner.js';
 import { parseEnvelope, runCapture } from './cli-harness.js';
 import { cappedBuilding, costOptions, costRows, nextActionSection } from './cost.js';
 import { allGone, startWorkerInRun } from './kill.js';
-import {
-  contentsUnder,
-  DAY,
-  filesUnder,
-  KEPT_FILES,
-  OLD_ARTIFACTS,
-  retentionFixture,
-} from './retention.js';
+import { contentsUnder, retentionFixture } from './retention.js';
 import { stoppedRun } from './resume.js';
 import { cleanupRunStateTest, runStateFixture, stepSpec, type RunStateFixture } from './run-state.js';
 import { cleanupStatusTest, pointEnvAt } from './status.js';
@@ -373,40 +366,38 @@ export const runCrashResumeScenario = async (): Promise<CrashResumeResult> => {
 };
 
 export interface RetentionScenarioResult {
-  /** Run ids whose artifacts the cleanup removed. */
+  /** Run ids whose worktrees the cleanup removed. */
   cleanedRuns: string[];
-  /** True when every file under evidence/, prompts/ and ticket.json of the old run is gone. */
-  oldArtifactsGone: boolean;
-  /** True when the kept files of the old run still hold their content. */
-  keptFilesIntact: boolean;
+  /** True when the merged run's worktree is gone. */
+  mergedWorktreeGone: boolean;
+  /** True when a killed run with no abandoned outcome keeps its worktree. */
+  killedWorktreeKept: boolean;
   runFolderKept: boolean;
-  /** True when a run that ended less than 30 days ago keeps its artifacts. */
-  recentRunUntouched: boolean;
-  retentionEvents: number;
+  /** True when the run folders still hold the files they had before clean. */
+  foldersUntouched: boolean;
+  worktreeRemovedEvents: number;
 }
 
 /**
- * A run that ended 31 days ago and one that ended a day ago, cleaned with `applyRetention` on the injected clock.
- * The two runs use different tickets so each has its own run folder. A shared folder is a separate case.
+ * A merged run and a killed run, cleaned with `applyClean` on the injected clock.
+ * The two runs use different tickets so each has its own run folder.
  */
 export const runRetentionScenario = async (): Promise<RetentionScenarioResult> => {
   const fx = retentionFixture();
-  const old = fx.seed({ runId: 'run-a', ticket: 'FE-201', worktree: false, endedAgoMs: 31 * DAY });
-  const recent = fx.seed({ runId: 'run-b', ticket: 'FE-202', worktree: false, endedAgoMs: DAY });
-  const keptBefore = Object.fromEntries(KEPT_FILES.map((name) => [name, contentsUnder(old.runFolder)[name] ?? '']));
-  const recentBefore = contentsUnder(recent.runFolder);
+  const merged = fx.seed({ runId: 'run-a', ticket: 'FE-201', pr: { number: 42, mergedAgoMs: 0 } });
+  const killed = fx.seed({ runId: 'run-b', ticket: 'FE-202', status: 'killed' });
+  const mergedBefore = contentsUnder(merged.runFolder);
+  const killedBefore = contentsUnder(killed.runFolder);
 
   const result = await fx.clean();
 
-  const oldAfter = contentsUnder(old.runFolder);
   return {
-    cleanedRuns: result.artifacts_deleted.map((entry) => entry.run_id),
-    oldArtifactsGone: OLD_ARTIFACTS.every((name) => !existsSync(join(old.runFolder, name))) &&
-      filesUnder(join(old.runFolder, 'evidence')).length === 0 &&
-      filesUnder(join(old.runFolder, 'prompts')).length === 0,
-    keptFilesIntact: sameFiles(keptBefore, oldAfter),
-    runFolderKept: existsSync(old.runFolder),
-    recentRunUntouched: sameFiles(recentBefore, contentsUnder(recent.runFolder)),
-    retentionEvents: eventsOf(fx.reader, 'run-a', 'retention_cleaned').length,
+    cleanedRuns: result.worktrees_removed.map((entry) => entry.run_id),
+    mergedWorktreeGone: !existsSync(merged.worktree),
+    killedWorktreeKept: existsSync(killed.worktree),
+    runFolderKept: existsSync(merged.runFolder) && existsSync(killed.runFolder),
+    foldersUntouched: sameFiles(mergedBefore, contentsUnder(merged.runFolder)) &&
+      sameFiles(killedBefore, contentsUnder(killed.runFolder)),
+    worktreeRemovedEvents: eventsOf(fx.reader, 'run-a', 'worktree_removed').length,
   };
 };

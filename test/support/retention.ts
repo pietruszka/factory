@@ -5,7 +5,7 @@ import { createCleanCommand, type CleanCommandOptions } from '../../src/cli/clea
 import type { RunInput } from '../../src/event-log/open.js';
 import type { CodeHost, CodeHostCall, PullRequest } from '../../src/ports/code-host.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
-import { applyRetention, type RetentionResult } from '../../src/retention/clean.js';
+import { applyClean, type RetentionResult } from '../../src/retention/clean.js';
 import { createRunFolder } from '../../src/run-folder/create.js';
 import { createWorktree, type CreateWorktreeOptions, type WorktreeMode } from '../../src/worktree/create.js';
 import { runCapture, type CliRun } from './cli-harness.js';
@@ -13,7 +13,7 @@ import { createFakeDeps } from './fake-deps.js';
 import { pointEnvAt } from './status.js';
 import { worktreeFixture, START_TIME, type WorktreeFixture } from './worktree-fixture.js';
 
-export const MINUTE = 60_000;
+const MINUTE = 60_000;
 export const DAY = 24 * 60 * MINUTE;
 export const GIB = 1024 ** 3;
 
@@ -24,8 +24,8 @@ export const iso = (ms: number): string => new Date(ms).toISOString();
 export const FILE_BYTES = 100;
 const content = 'x'.repeat(FILE_BYTES);
 
-/** What a run folder loses once the run ended more than 30 days ago (relative to the run folder). */
-export const OLD_ARTIFACTS = [
+/** Ticket-level files the fixture writes. `factory clean` leaves them. */
+const OLD_ARTIFACTS = [
   'ticket.json',
   'prompts/plan.md',
   'prompts/build.md',
@@ -35,7 +35,7 @@ export const OLD_ARTIFACTS = [
 ] as const;
 
 /** What a run folder always keeps. */
-export const KEPT_FILES = [
+const KEPT_FILES = [
   'report.md',
   'plan.md',
   'plan.approved',
@@ -185,7 +185,7 @@ export function retentionFixture(): RetentionFixture {
     codeHost,
     seed,
     clean: () =>
-      applyRetention({ env: base.sb.env, deps: base.deps, log: base.log, reader: base.reader, codeHost }),
+      applyClean({ env: base.sb.env, deps: base.deps, log: base.log, reader: base.reader, codeHost }),
     cleanCli: (args = [], overrides = {}) => cleanCliWith(base.sb.tmp, { deps: base.deps, codeHost, ...overrides }, args),
     eventRows: () => base.reader.query('SELECT * FROM events ORDER BY id'),
   };
@@ -200,7 +200,7 @@ export function cleanCliWith(cwd: string, options: Partial<CleanCommandOptions>,
 export const freshDeps = (): ReturnType<typeof createFakeDeps> => createFakeDeps({ start: START_TIME });
 
 /** Relative paths of the regular files below `folder`, sorted. A missing folder has none. */
-export function filesUnder(folder: string): string[] {
+function filesUnder(folder: string): string[] {
   if (!existsSync(folder)) return [];
   const walk = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

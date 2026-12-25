@@ -33,7 +33,7 @@ function shot(n: number, attempt = '1') {
   };
 }
 
-function shotsBody(count: number, state: 'ok' | 'running' | 'empty' | 'expired' = 'ok', attempt = '1', extra: Record<string, unknown> = {}) {
+function shotsBody(count: number, state: 'ok' | 'running' | 'empty' = 'ok', attempt = '1', extra: Record<string, unknown> = {}) {
   const stem = attempt === '1' ? 'build' : `build-${attempt}`;
   return {
     schema_version: 1,
@@ -41,8 +41,6 @@ function shotsBody(count: number, state: 'ok' | 'running' | 'empty' | 'expired' 
       stem,
       state,
       dir: `evidence/screenshots/${stem}`,
-      removed_at: null,
-      removed_files: 0,
       shots: Array.from({ length: count }, (_, index) => shot(index + 1, attempt)),
       ...extra,
     },
@@ -75,7 +73,7 @@ function stub(options: {
   screenshots: (attempt: string) => Record<string, unknown>;
   outputs?: { state: 'running' | 'stopped' | 'no_changes' | null; exit_reason?: string | null };
   steps?: { step: string; attempt: number; status: string }[];
-  conversationEmpty?: 'missing' | 'expired' | null;
+  conversationEmpty?: 'missing' | null;
   onScreenshots?: () => void;
 }): void {
   const steps = options.steps ?? [{ step: 'build', attempt: 1, status: 'done' }];
@@ -243,15 +241,6 @@ test('an empty build step has no strip and the conversation link leaves the tab'
 
   click('step-detail.screenshots.empty.conversation');
   expect(router.state.location.search).toBe('?tab=conversation');
-});
-
-test('an expired build step names the 30 day removal and shows no image', async () => {
-  stub({ screenshots: () => shotsBody(0, 'expired') });
-  openAt('/runs/run_0001/steps/build/1?tab=screenshots');
-
-  expect(await see('step-detail.screenshots.expired')).toBe('Screenshots expired');
-  expect(screen.getByText('factory clean removed evidence/screenshots/ 30 days after ended_at.')).toBeTruthy();
-  expect(document.querySelector('img')).toBeNull();
 });
 
 test('a plan step has no screenshots tab and a screenshots address falls back to overview', async () => {

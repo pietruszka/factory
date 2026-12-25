@@ -45,7 +45,7 @@ function mergedBody(): string {
 }
 
 describe('factory clean reads the merge time from gh', () => {
-  test('a pull request merged more than 7 days ago loses its worktree, and gh is asked for the origin repo', async () => {
+  test('a merged pull request loses its worktree, and gh is asked for the origin repo', async () => {
     const fx = retentionFixture();
     git(fx.repo.path, 'remote', 'add', 'origin', ORIGIN);
     const seeded = fx.seed({ runId: 'run-a', ticket: 'FE-201', pr: { number: 42 } });

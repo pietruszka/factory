@@ -60,14 +60,14 @@ describe('the M1 exit scenarios', () => {
     expect(result.crashedWorkerStopped).toBe(true);
   }, 90_000);
 
-  test('retention cleanup is detected at L3', async () => {
+  test('worktree cleanup is detected at L3', async () => {
     const result = await runRetentionScenario();
 
     expect(result.cleanedRuns).toEqual(['run-a']);
-    expect(result.oldArtifactsGone).toBe(true);
-    expect(result.keptFilesIntact).toBe(true);
+    expect(result.mergedWorktreeGone).toBe(true);
+    expect(result.killedWorktreeKept).toBe(true);
     expect(result.runFolderKept).toBe(true);
-    expect(result.recentRunUntouched).toBe(true);
-    expect(result.retentionEvents).toBe(1);
+    expect(result.foldersUntouched).toBe(true);
+    expect(result.worktreeRemovedEvents).toBe(1);
   });
 });

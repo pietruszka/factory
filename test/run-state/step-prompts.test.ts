@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { runGate } from '../../src/gates/gate.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
-import { applyRetention } from '../../src/retention/clean.js';
+import { applyClean } from '../../src/retention/clean.js';
 import { runSteps, type RunStepsOptions } from '../../src/run-state/step-runner.js';
 import type { StepRequest } from '../../src/worker-runtime/types.js';
 import {
@@ -115,15 +115,14 @@ describe('runSteps saves the prompt it sends', () => {
     expect(existsSync(promptFile(state, 'review-1-2.md'))).toBe(false);
   });
 
-  test('a prompt file written by runSteps stays after factory clean of a run that ended more than 30 days ago', async () => {
+  test('a prompt file written by runSteps stays after factory clean', async () => {
     const { state, options } = building('session-id');
     const path = promptFile(state, 'build.md');
 
     await runSteps(options([stepSpec('build', { prompt: PROMPT })]));
 
     expectPromptFile(state, 'build.md', REDACTED);
-    state.fx.log.updateRunStatus('run-1', 'passed', '2025-11-01T00:00:00.000Z');
-    await applyRetention({
+    await applyClean({
       env: state.context.env,
       deps: state.fx.deps,
       log: state.fx.log,
