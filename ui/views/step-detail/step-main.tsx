@@ -41,8 +41,8 @@ function chipKind(status: string | null) {
   return 'neutral' as const;
 }
 
-function promptFile(step: string, attempt: string): string {
-  return attempt === '1' ? `prompts/${step}.md` : `prompts/${step}-${attempt}.md`;
+function promptFile(runId: string, step: string, attempt: string): string {
+  return attempt === '1' ? `runs/${runId}/prompts/${step}.md` : `runs/${runId}/prompts/${step}-${attempt}.md`;
 }
 
 function shortHash(hash: string): string {
@@ -325,7 +325,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
     <div className={stack}>
       <section className={stack} id="request">
         <SectionHeader title="Request and prompt" variant="step">
-          <p className={note}>{promptFile(step, attempt)}</p>
+          <p className={note}>{promptFile(runId, step, attempt)}</p>
         </SectionHeader>
         <Panel>
           {promptGap !== undefined
@@ -344,7 +344,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
             <Panel pad="stopped" tone="error">
               {renderOutputs(files, step, startedAt, runId)}
               {step === 'plan' ? (
-                <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(step, attempt)} />
+                <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(runId, step, attempt)} />
               ) : null}
             </Panel>
           )
@@ -352,7 +352,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
             <Panel className={outputsPad}>
               {renderOutputs(files, step, startedAt, runId)}
               {step === 'plan' ? (
-                <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(step, attempt)} />
+                <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(runId, step, attempt)} />
               ) : null}
             </Panel>
           )}

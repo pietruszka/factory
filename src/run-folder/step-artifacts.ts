@@ -21,7 +21,7 @@ export const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x
 const startedAtText = z.string().min(1);
 
 export interface ScreenshotLocation {
-  /** Absolute directory that passed the containment check, or the lexical legacy path when neither directory exists. */
+  /** Absolute directory that passed the containment check, or the lexical per-run path when it does not exist yet. */
   readonly dir: string;
   /** Posix path relative to the run folder. Never an absolute path. */
   readonly relative: string;
@@ -138,8 +138,8 @@ function containedDir(base: string, relative: string): string | undefined {
 }
 
 /**
- * The attempt's screenshot directory. Prefers `runs/<runId>/evidence/screenshots/<stem>` when that directory
- * exists and stays inside the run folder, otherwise the flat `evidence/screenshots/<stem>`. Creates nothing.
+ * The attempt's screenshot directory at `runs/<runId>/evidence/screenshots/<stem>`.
+ * Creates nothing. A missing directory returns the lexical path.
  */
 export function screenshotDir(
   env: NodeJS.ProcessEnv,
@@ -149,12 +149,9 @@ export function screenshotDir(
   if (!isSlug(repo) || !isSlug(ticket) || !isSlug(runId) || !isSlug(stem)) return undefined;
   const base = runFolderPath(env, repo, ticket);
   const perRun = `runs/${runId}/evidence/screenshots/${stem}`;
-  const legacy = `evidence/screenshots/${stem}`;
   const preferred = containedDir(base, perRun);
   if (preferred !== undefined) return { dir: preferred, relative: perRun };
-  const flat = containedDir(base, legacy);
-  if (flat !== undefined) return { dir: flat, relative: legacy };
-  return { dir: join(base, 'evidence', 'screenshots', stem), relative: legacy };
+  return { dir: join(base, 'runs', runId, 'evidence', 'screenshots', stem), relative: perRun };
 }
 
 /** Stem and on-disk paths for one step attempt. Writers stay in their own modules. */
@@ -167,8 +164,8 @@ export function openStepArtifacts(
   return {
     stem,
     folder: folderOf(ids.env, ids.repo, ids.ticket),
-    prompt: `prompts/${stem}.md`,
-    conversation: `conversations/${stem}.ndjson`,
+    prompt: `runs/${ids.runId}/prompts/${stem}.md`,
+    conversation: `runs/${ids.runId}/conversations/${stem}.ndjson`,
     screenshots: screenshotDir(ids.env, { repo: ids.repo, ticket: ids.ticket, runId: ids.runId, stem }),
   };
 }

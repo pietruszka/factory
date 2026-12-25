@@ -157,7 +157,7 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
   if (body === undefined) return null;
   if (body === null || body.state === 'empty') {
     const label = conversation?.linked === true
-      ? `conversations/${conversation.stem}.ndjson \u2192 Conversation`
+      ? `runs/${runId}/conversations/${conversation.stem}.ndjson \u2192 Conversation`
       : 'Conversation \u2192';
     return (
       <div className={emptyPanel}>

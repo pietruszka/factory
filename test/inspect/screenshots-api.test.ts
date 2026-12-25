@@ -116,7 +116,7 @@ describe('screenshot inspector routes', () => {
     addRun(log);
     log.upsertStep({ run_id: 'run_0001', step: 'build', attempt: 1, status: 'done', started_at: START, ended_at: START });
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
-    const dir = join(folder, 'evidence', 'screenshots', 'build');
+    const dir = join(folder, 'runs', 'run_0001', 'evidence', 'screenshots', 'build');
     mkdirSync(dir, { recursive: true });
     const orphan = Buffer.concat([PNG, Buffer.from([9])]);
     writeFileSync(join(dir, '02.png'), PNG);
@@ -151,9 +151,9 @@ describe('screenshot inspector routes', () => {
     const port = await start(deps);
     const absent = await httpGet(port, '/api/runs/run_0001/steps/build/1/screenshots');
     expect(absent.body.screenshots).toMatchObject({ state: 'empty', shots: [] });
-    expect(existsSync(join(folder, 'evidence', 'screenshots'))).toBe(false);
+    expect(existsSync(join(folder, 'runs', 'run_0001', 'evidence', 'screenshots'))).toBe(false);
 
-    const dir = join(folder, 'evidence', 'screenshots', 'build');
+    const dir = join(folder, 'runs', 'run_0001', 'evidence', 'screenshots', 'build');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, '01.png'), PNG);
     writeFileSync(join(dir, 'index.ndjson'), [
@@ -173,7 +173,7 @@ describe('screenshot inspector routes', () => {
     addRun(log);
     log.upsertStep({ run_id: 'run_0001', step: 'build', attempt: 1, status: 'done', started_at: START, ended_at: START });
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
-    const dir = join(folder, 'evidence', 'screenshots', 'build');
+    const dir = join(folder, 'runs', 'run_0001', 'evidence', 'screenshots', 'build');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, '01.png'), PNG);
     writeFileSync(join(dir, 'index.ndjson'), line('01', START));
@@ -200,7 +200,7 @@ describe('screenshot inspector routes', () => {
     const outside = join(sb.tmp, 'outside');
     mkdirSync(outside);
     writeFileSync(join(outside, '01.png'), PNG);
-    const dir = join(folder, 'evidence', 'screenshots', 'build');
+    const dir = join(folder, 'runs', 'run_0001', 'evidence', 'screenshots', 'build');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, '02.png'), PNG);
     symlinkSync(join(outside, '01.png'), join(dir, '01.png'));
@@ -240,7 +240,7 @@ describe('screenshot inspector routes', () => {
 
     expect(response.body.screenshots).toMatchObject({ state: 'empty', shots: [] });
     expect(image.status).toBe(404);
-    expect(existsSync(join(folder, 'evidence', 'screenshots'))).toBe(false);
+    expect(existsSync(join(folder, 'runs', 'run_0001', 'evidence', 'screenshots'))).toBe(false);
   });
 
   test('thirty days with no file is expired, a file still on disk is served, and build-2 does not expire build', async () => {
@@ -256,7 +256,7 @@ describe('screenshot inspector routes', () => {
     const aged = await httpGet(port, list);
     expect(aged.body.screenshots?.state).toBe('expired');
 
-    const dir = join(folder, 'evidence', 'screenshots', 'build');
+    const dir = join(folder, 'runs', 'run_0001', 'evidence', 'screenshots', 'build');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, '01.png'), PNG);
     const kept = await httpGet(port, list);
@@ -285,7 +285,7 @@ describe('screenshot inspector routes', () => {
     expect(cleaned.body.screenshots).toMatchObject({ state: 'expired', removed_files: 1 });
   });
 
-  test('a per-run directory wins over the legacy directory, and the legacy file is served when it is the only one', async () => {
+  test('a leftover flat screenshot directory is ignored', async () => {
     const sb = home();
     const { deps, log } = openLog(sb);
     addRun(log);
@@ -311,11 +311,11 @@ describe('screenshot inspector routes', () => {
     expect(ignored.status).toBe(404);
 
     rmSync(join(folder, 'runs'), { recursive: true });
-    const flat = await httpGet(port, list);
-    const flatImage = await httpCall(port, 'GET', `${list}/02.png`);
-    expect(flat.body.screenshots?.dir).toBe('evidence/screenshots/build');
-    expect(flat.body.screenshots?.shots.map((shot) => shot.file)).toEqual(['02.png']);
-    expect(flatImage.body).toEqual(legacyBytes);
+    const leftover = await httpGet(port, list);
+    const leftoverImage = await httpCall(port, 'GET', `${list}/02.png`);
+    expect(leftover.body.screenshots?.dir).toBe('runs/run_0001/evidence/screenshots/build');
+    expect(leftover.body.screenshots?.shots).toEqual([]);
+    expect(leftoverImage.status).toBe(404);
   });
 
   test('a running step with pngs is running, and a running step with no directory is running and empty', async () => {
@@ -324,7 +324,7 @@ describe('screenshot inspector routes', () => {
     addRun(log);
     log.upsertStep({ run_id: 'run_0001', step: 'build', attempt: 1, status: 'running', started_at: START });
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
-    const dir = join(folder, 'evidence', 'screenshots', 'build');
+    const dir = join(folder, 'runs', 'run_0001', 'evidence', 'screenshots', 'build');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, '01.png'), PNG);
     writeFileSync(join(dir, '02.png'), PNG);
@@ -379,7 +379,7 @@ describe('screenshot inspector routes', () => {
     addRun(log);
     log.upsertStep({ run_id: 'run_0001', step: 'build', attempt: 1, status: 'done', started_at: START, ended_at: START });
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
-    const dir = join(folder, 'evidence', 'screenshots', 'build');
+    const dir = join(folder, 'runs', 'run_0001', 'evidence', 'screenshots', 'build');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, '01.png'), PNG);
     writeFileSync(join(dir, 'index.ndjson'), line('01', START));

@@ -113,8 +113,8 @@ describe('conversation inspector routes', () => {
     addRun(log);
     log.upsertStep({ run_id: 'run-1', step: 'build', attempt: 1, status: 'done', started_at: START, ended_at: START });
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
-    mkdirSync(join(folder, 'conversations'), { recursive: true });
-    writeFileSync(join(folder, 'conversations', 'build.ndjson'), [
+    mkdirSync(join(folder, 'runs', 'run-1', 'conversations'), { recursive: true });
+    writeFileSync(join(folder, 'runs', 'run-1', 'conversations', 'build.ndjson'), [
       '{"kind":"stdout","line":"alpha","at":"2026-01-01T00:00:00.000Z"}',
       '{"kind":"stdout","line":"beta","at":"2026-01-01T00:00:00.000Z"}',
       '',
@@ -142,8 +142,8 @@ describe('conversation inspector routes', () => {
     addRun(log);
     log.upsertStep({ run_id: 'run-1', step: 'build', attempt: 1, status: 'done', started_at: START });
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
-    const path = join(folder, 'conversations', 'build.ndjson');
-    mkdirSync(join(folder, 'conversations'), { recursive: true });
+    const path = join(folder, 'runs', 'run-1', 'conversations', 'build.ndjson');
+    mkdirSync(join(folder, 'runs', 'run-1', 'conversations'), { recursive: true });
     const stored = `{"kind":"stdout","line":"see ${SECRET}","at":"2026-01-01T00:00:00.000Z"}\n`;
     writeFileSync(path, stored);
     process.env.API_TOKEN = SECRET;
@@ -162,14 +162,15 @@ describe('conversation inspector routes', () => {
     addRun(log);
     log.upsertStep({ run_id: 'run-1', step: 'build', attempt: 1, status: 'done', started_at: START });
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
-    writeFileSync(join(folder, 'prompts', 'build.md'), '123456789012');
+    mkdirSync(join(folder, 'runs', 'run-1', 'prompts'), { recursive: true });
+    writeFileSync(join(folder, 'runs', 'run-1', 'prompts', 'build.md'), '123456789012');
     const port = await start(deps);
 
     const response = await httpGet(port, '/api/runs/run-1/steps/build/1/conversation');
 
     expect(response.body).toMatchObject({
       schema_version: 1,
-      conversation: { empty_reason: 'missing', prompt_bytes: 12, prompt_path: 'prompts/build.md' },
+      conversation: { empty_reason: 'missing', prompt_bytes: 12, prompt_path: 'runs/run-1/prompts/build.md' },
     });
   });
 
@@ -203,8 +204,8 @@ describe('conversation inspector routes', () => {
     addRun(log);
     log.upsertStep({ run_id: 'run-1', step: 'build', attempt: 1, status: 'running', started_at: START });
     const folder = createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
-    const path = join(folder, 'conversations', 'build.ndjson');
-    mkdirSync(join(folder, 'conversations'), { recursive: true });
+    const path = join(folder, 'runs', 'run-1', 'conversations', 'build.ndjson');
+    mkdirSync(join(folder, 'runs', 'run-1', 'conversations'), { recursive: true });
     writeFileSync(path, '');
     const port = await start(deps);
     const stream = await openSse(port, '/api/runs/run-1/steps/build/1/conversation/stream');

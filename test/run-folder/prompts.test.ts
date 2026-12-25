@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
@@ -22,17 +22,17 @@ function sandbox(): { env: NodeJS.ProcessEnv; folder: string } {
 }
 
 function save(env: NodeJS.ProcessEnv, prompt: string, step = 'builder'): string {
-  return savePrompt({ env, repo: 'example-frontend', ticket: 'FE-123', step, prompt });
+  return savePrompt({ env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1', step, prompt });
 }
 
 describe('saved prompts', () => {
-  test('savePrompt writes prompts/<step>.md under the run folder', () => {
+  test('savePrompt writes runs/run-1/prompts/<step>.md under the run folder', () => {
     const sb = sandbox();
     createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' });
 
     const path = save(sb.env, 'Implement the change described in FE-123.\n');
 
-    expect(path).toBe(join(sb.folder, 'prompts', 'builder.md'));
+    expect(path).toBe(join(sb.folder, 'runs', 'run-1', 'prompts', 'builder.md'));
     expect(readFileSync(path, 'utf8')).toBe('Implement the change described in FE-123.\n');
   });
 
@@ -78,7 +78,7 @@ describe('saved prompts', () => {
     });
 
     expect(results).toEqual(steps.map((step) => ({ step, code: 'run_folder_invalid', exitCode: 2 })));
-    expect(readdirSync(join(sb.folder, 'prompts'))).toEqual([]);
+    expect(existsSync(join(sb.folder, 'runs', 'run-1', 'prompts'))).toBe(false);
     expect(existsSync(join(sb.folder, 'x.md'))).toBe(false);
   });
 });

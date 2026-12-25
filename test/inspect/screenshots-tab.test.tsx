@@ -236,7 +236,7 @@ test('an empty build step has no strip and the conversation link leaves the tab'
 
   expect(await see('step-detail.screenshots.empty')).toBe('No screenshots saved for this step');
   expect(screen.getByText('\u2205')).toBeTruthy();
-  expect(text('step-detail.screenshots.empty.conversation')).toBe('conversations/build.ndjson \u2192 Conversation');
+  expect(text('step-detail.screenshots.empty.conversation')).toBe('runs/run_0001/conversations/build.ndjson \u2192 Conversation');
   expect(screen.getByText(/did not use the browser/)).toBeTruthy();
   expect(screen.queryByTestId('step-detail.screenshots.strip')).toBeNull();
   expect(screen.queryByTestId('step-detail.tabs.screenshots.count')).toBeNull();

@@ -158,24 +158,24 @@ async function startAttempt(
     try {
       if (prompt !== '' || captures) {
         const { repo, ticket } = run;
-        // Attempt 1 is prompts/<step>.md; a later attempt is prompts/<step>-<n>.md so the earlier file stays.
+        // Attempt 1 is runs/<runId>/prompts/<step>.md; a later attempt is runs/<runId>/prompts/<step>-<n>.md so the earlier file stays.
         const step = openStepArtifacts(
           { env: run.context.env, repo, ticket, runId },
           spec.stepId,
           attempt,
         ).stem;
         if (captures && spec.stepId === 'build') {
-          shots = openScreenshots({ env: run.context.env, repo, ticket, step, deps: run.context.deps });
+          shots = openScreenshots({ env: run.context.env, repo, ticket, runId, step, deps: run.context.deps });
           // The inbox is outside the worktree, so chrome-devtools can write it and write-scope does not see it.
           if (runtime.id === 'cursor-agent') {
             request.prompt = `${prompt}\nBrowser screenshots: call chrome-devtools take_screenshot with format png and an absolute filePath ending in .png inside ${shots.dir} (FACTORY_SCREENSHOTS_DIR). Factory copies those PNGs itself and leaves them in that directory until the step ends. Do not write screenshots in the worktree.`;
             request.env = { FACTORY_SCREENSHOTS_DIR: shots.dir };
           }
         }
-        if (prompt !== '') savePrompt({ env: run.context.env, repo, ticket, step, prompt: request.prompt });
+        if (prompt !== '') savePrompt({ env: run.context.env, repo, ticket, runId, step, prompt: request.prompt });
         if (captures) {
-          const conversation = openConversation({ env: run.context.env, repo, ticket, step, deps: run.context.deps });
-          if (prompt !== '') conversation.appendPrompt(request.prompt, `prompts/${step}.md`);
+          const conversation = openConversation({ env: run.context.env, repo, ticket, runId, step, deps: run.context.deps });
+          if (prompt !== '') conversation.appendPrompt(request.prompt, `runs/${runId}/prompts/${step}.md`);
           request.tap = {
             onChunk(stream, text) {
               conversation.tap.onChunk(stream, text);

@@ -14,7 +14,7 @@ export interface CreateRunFolderOptions {
   workRepoPath?: string;
 }
 
-const SUBDIRECTORIES = ['context', 'evidence/gates', 'prompts', 'verify'] as const;
+const SUBDIRECTORIES = ['context', 'evidence/gates', 'verify'] as const;
 
 function ownedByUser(uid: number): boolean {
   return process.getuid === undefined || process.getuid() === uid;
@@ -39,7 +39,7 @@ function tighten(path: string, recursive: boolean): void {
 }
 
 /**
- * Creates `<runsRoot>/<repo>/<ticket>/` with `context/`, `evidence/gates/`, `prompts/` and
+ * Creates `<runsRoot>/<repo>/<ticket>/` with `context/`, `evidence/gates/` and
  * `verify/` at mode 0700, and returns its path. An existing run folder is kept: everything in it is
  * tightened to 0700 (directories) and 0600 (files); nothing outside it is walked.
  * Refuses a slug that is a path, a folder inside `workRepoPath`, and a folder that holds `.git`.

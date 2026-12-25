@@ -77,7 +77,7 @@ function writeInbox(request: SpawnRequest, name: string, bytes: Buffer): string 
 }
 
 function shotDir(state: RunStateFixture, stem: string): string {
-  return join(state.runFolder, 'evidence', 'screenshots', stem);
+  return join(state.runFolder, 'runs', 'run-1', 'evidence', 'screenshots', stem);
 }
 
 function mode(path: string): number {
@@ -147,7 +147,7 @@ describe('build step screenshots', () => {
       { n: '01', file: '01.png', bytes: 68, at: AT },
       { n: '02', file: '02.png', bytes: 70, at: AT },
     ]);
-    expect(readFileSync(join(state.runFolder, 'conversations', 'build.ndjson'), 'utf8')).toContain('PROBE_OK');
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'conversations', 'build.ndjson'), 'utf8')).toContain('PROBE_OK');
     expect(state.status()).toBe('building');
     expect(started.results[0]?.exitReason).toBe('ok');
   });
@@ -267,8 +267,8 @@ describe('build step screenshots', () => {
 
     await started.pending;
 
-    expect(existsSync(join(state.runFolder, 'evidence', 'screenshots'))).toBe(false);
-    expect(existsSync(join(state.runFolder, 'conversations', 'build.ndjson'))).toBe(true);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'screenshots'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'conversations', 'build.ndjson'))).toBe(true);
     expect(state.status()).toBe('building');
     expect(started.results[0]?.exitReason).toBe('ok');
   });
@@ -287,7 +287,7 @@ describe('build step screenshots', () => {
 
     await started.pending;
 
-    expect(existsSync(join(state.runFolder, 'evidence', 'screenshots'))).toBe(false);
+    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'screenshots'))).toBe(false);
     expect(state.status()).toBe('building');
   });
 
@@ -374,7 +374,7 @@ describe('build step screenshots', () => {
     const index = readFileSync(join(dir, 'index.ndjson'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as unknown);
     expect(index).toEqual([{ n: '01', file: '01.png', bytes: png(PNG_A).length, at: AT }]);
     expect(existsSync(inbox)).toBe(false);
-    expect(readFileSync(join(state.runFolder, 'prompts', 'build.md'), 'utf8')).toContain(inbox);
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'prompts', 'build.md'), 'utf8')).toContain(inbox);
     expect(started.results[0]?.exitReason).toBe('ok');
   });
 
@@ -471,7 +471,7 @@ describe('build step screenshots', () => {
 
     expect(existsSync(inbox)).toBe(false);
     expect(started.results[0]?.exitReason).toBe('ok');
-    const prompt = readFileSync(join(state.runFolder, 'prompts', 'build.md'), 'utf8');
+    const prompt = readFileSync(join(state.runFolder, 'runs', 'run-1', 'prompts', 'build.md'), 'utf8');
     expect(prompt).toContain(inbox);
     expect(prompt).toContain('FACTORY_SCREENSHOTS_DIR');
   });

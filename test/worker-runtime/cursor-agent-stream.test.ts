@@ -92,7 +92,7 @@ describe('cursor-agent stream-json', () => {
     const spawner = createFakeSpawner({ open: true });
     const { sandbox, deps, runtime } = runtimeOf(spawner);
     createRunFolder({ env: sandbox.env, repo: 'example-frontend', ticket: 'FE-123' });
-    const log = openConversation({ env: sandbox.env, repo: 'example-frontend', ticket: 'FE-123', step: 'build', deps });
+    const log = openConversation({ env: sandbox.env, repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1', step: 'build', deps });
     const running = runtime.start(stepRequest(sandbox.worktree, { tap: log.tap }));
     const child = spawner.openChildren[0];
     if (child === undefined) throw new Error('open child missing');
@@ -119,6 +119,7 @@ describe('cursor-agent stream-json', () => {
       env: killed.sandbox.env,
       repo: 'example-frontend',
       ticket: 'FE-123',
+      runId: 'run-1',
       step: 'build',
       deps: killed.deps,
     });
@@ -142,6 +143,7 @@ describe('cursor-agent stream-json', () => {
       env: timeout.sandbox.env,
       repo: 'example-frontend',
       ticket: 'FE-123',
+      runId: 'run-1',
       step: 'build',
       deps: timeout.deps,
     });
@@ -176,7 +178,7 @@ describe('cursor-agent stream-json', () => {
       cwd: cursor.worktree,
       steps: [stepSpec('build', { prompt: 'Do the build step.' })],
     });
-    const captured = readFileSync(join(cursor.runFolder, 'conversations', 'build.ndjson'), 'utf8');
+    const captured = readFileSync(join(cursor.runFolder, 'runs', 'run-1', 'conversations', 'build.ndjson'), 'utf8');
     expect(captured).toContain('Do the build step.');
     expect(captured).toContain('PROBE_OK');
     expect(captured).toContain('"kind":"exit"');
@@ -192,6 +194,6 @@ describe('cursor-agent stream-json', () => {
       cwd: fake.worktree,
       steps: [stepSpec('build')],
     });
-    expect(existsSync(join(fake.runFolder, 'conversations'))).toBe(false);
+    expect(existsSync(join(fake.runFolder, 'runs', 'run-1', 'conversations'))).toBe(false);
   });
 });

@@ -128,8 +128,8 @@ function load(options: ReadConversationOptions): Loaded {
     ? openStepArtifacts({ env, repo, ticket, runId }, step, attemptNumber)
     : undefined;
   const stem = artifacts?.stem ?? promptStem(step, attemptNumber);
-  const promptPath = artifacts?.prompt ?? `prompts/${stem}.md`;
-  const conversationFile = artifacts?.conversation ?? `conversations/${stem}.ndjson`;
+  const promptPath = artifacts?.prompt ?? `runs/${runId}/prompts/${stem}.md`;
+  const conversationFile = artifacts?.conversation ?? `runs/${runId}/conversations/${stem}.ndjson`;
   const folder = folderOf(env, repo, ticket);
   const stepRow = reader.query(
     'SELECT status, ended_at FROM steps WHERE run_id = ? AND step = ? AND attempt = ?',

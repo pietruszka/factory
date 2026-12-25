@@ -8,7 +8,7 @@ import { splitCriteria, type PlanCriterion } from '../plan/contract.js';
 import type { Ticket } from '../ports/ticket-source.js';
 import { createRunFolder } from './create.js';
 import { writeSecureFile } from './files.js';
-import { runFolderInvalid, runFolderPath } from './path.js';
+import { assertSlug, runFolderInvalid, runFolderPath } from './path.js';
 
 export interface ContextPackInput {
   fetched: Ticket;
@@ -58,6 +58,14 @@ export interface RunFolder {
     /** Pure join. Does not call `require()`. */
     readonly path: string;
   };
+  /** `runId` must be a slug. Invalid → `run_folder_invalid`, exit 2, `where` `runId`. Creates nothing. */
+  run(runId: string): RunScopedFolder;
+}
+
+interface RunScopedFolder {
+  readonly runId: string;
+  /** Absolute `<runsRoot>/<repo>/<ticket>/runs/<runId>`. Pure. Creates nothing. */
+  readonly path: string;
 }
 
 const contextPackSchema = z.object({
@@ -168,5 +176,9 @@ export function openRunFolder(env: NodeJS.ProcessEnv, ids: { repo: string; ticke
       },
     },
     frozenTests: { path: frozenPath },
+    run(runId: string) {
+      assertSlug('runId', runId);
+      return { runId, path: join(path, 'runs', runId) };
+    },
   };
 }

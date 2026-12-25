@@ -58,9 +58,8 @@ describe('openRunFolder', () => {
       modeOf(evidence),
       modeOf(join(folder, 'context')),
       modeOf(join(folder, 'evidence', 'gates')),
-      modeOf(join(folder, 'prompts')),
       modeOf(join(folder, 'verify')),
-    ]).toEqual([0o700, 0o700, 0o700, 0o700, 0o700, 0o700]);
+    ]).toEqual([0o700, 0o700, 0o700, 0o700, 0o700]);
     expect([modeOf(plan), modeOf(kept)]).toEqual([0o600, 0o600]);
     expect(readFileSync(plan, 'utf8')).toBe('keep\n');
     expect(readFileSync(kept, 'utf8')).toBe('still here\n');

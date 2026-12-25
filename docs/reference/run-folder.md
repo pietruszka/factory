@@ -29,46 +29,47 @@ runs/<repo>/<ticket>/
     pack.json
   evidence/
     gates/
-  prompts/
   verify/
+  runs/<runId>/
+    prompts/
+    conversations/
+    evidence/screenshots/
 ```
+
+`openRunFolder(env, { repo, ticket }).run(runId)` returns `{ runId, path }` for `<ticket>/runs/<runId>`. It creates nothing. `runId` is a slug.
 
 The writers add these files:
 
 | Function | Writes |
 | --- | --- |
-| `savePrompt({ env, repo, ticket, step, prompt, extraSecrets? })` | `prompts/<step>.md` |
-| `openConversation({ env, repo, ticket, step, deps })` | `conversations/<step>.ndjson` |
-| `openScreenshots({ env, repo, ticket, step, deps })` | `evidence/screenshots/<step>/<nn>.png` and `index.ndjson`, from an inline PNG or a temp inbox |
-| `openStepArtifacts({ env, repo, ticket, runId }, stepId, attempt)` | reads, and does not write. Stem, `prompts/<stem>.md`, `conversations/<stem>.ndjson`, and the screenshot directory for that attempt |
-| `screenshotDir({ env, repo, ticket, runId, stem })` | reads, and does not write. Lives in `src/run-folder/step-artifacts.ts`. `runs/<runId>/evidence/screenshots/<stem>` when that directory exists and stays inside the run folder, otherwise `evidence/screenshots/<stem>` |
+| `savePrompt({ env, repo, ticket, runId, step, prompt, extraSecrets? })` | `runs/<runId>/prompts/<step>.md` |
+| `openConversation({ env, repo, ticket, runId, step, deps })` | `runs/<runId>/conversations/<step>.ndjson` |
+| `openScreenshots({ env, repo, ticket, runId, step, deps })` | `runs/<runId>/evidence/screenshots/<step>/<nn>.png` and `index.ndjson`, from an inline PNG or a temp inbox |
+| `openStepArtifacts({ env, repo, ticket, runId }, stepId, attempt)` | reads, and does not write. Stem, `runs/<runId>/prompts/<stem>.md`, `runs/<runId>/conversations/<stem>.ndjson`, and the screenshot directory for that attempt |
+| `screenshotDir({ env, repo, ticket, runId, stem })` | reads, and does not write. Lives in `src/run-folder/step-artifacts.ts`. Always `runs/<runId>/evidence/screenshots/<stem>` |
 | `writeEvidenceDiff({ env, repo, ticket, diff })` | `evidence/diff.patch` |
 | `writeReport({ env, log, runId, worktreePath })` | `report.md` |
 | `intakeTicket({ env, repo, ticket, source })` | `ticket.json` |
 | `writeContextPack({ env, repo, ticket, fetched, ... })` | `context/pack.json` |
 
-`openStepArtifacts` in `src/run-folder/step-artifacts.ts` is the owner of the attempt stem and those relative paths. `runSteps` asks it for the stem, then calls the leaf writers `savePrompt`, `openConversation` and `openScreenshots`. Attempt 1 keeps the step id; a later attempt is `<step>-<attempt>`, so the files are `prompts/build.md`, `prompts/build-2.md`, `prompts/fix-1.md` and `prompts/review-1.md`. The earlier file is left as it was. An empty prompt writes nothing. `repo` and `ticket` come from the run row. See [Run state](/reference/run-state). `factory inspect` reads `prompts/<step>.md` for attempt 1 and `prompts/<step>-<attempt>.md` for a later attempt. It does not write those files. `ARTIFACT_AGE_MS` is 30 days. [`factory clean`](/reference/clean) deletes only after a strict 30 days. The inspector expires a missing artifact at 30 days or more.
+`openStepArtifacts` in `src/run-folder/step-artifacts.ts` is the owner of the attempt stem and those relative paths. `runSteps` asks it for the stem, then calls the leaf writers `savePrompt`, `openConversation` and `openScreenshots` with `run.runId`. Attempt 1 keeps the step id; a later attempt is `<step>-<attempt>`, so the files are `runs/<runId>/prompts/build.md`, `runs/<runId>/prompts/build-2.md`, `runs/<runId>/prompts/fix-1.md` and `runs/<runId>/prompts/review-1.md`. The earlier file is left as it was. An empty prompt writes nothing. `repo` and `ticket` come from the run row. See [Run state](/reference/run-state). `factory inspect` reads `runs/<runId>/prompts/<step>.md` for attempt 1 and `runs/<runId>/prompts/<step>-<attempt>.md` for a later attempt. It does not write those files. A leftover ticket-level `prompts/`, `conversations/` or `evidence/screenshots/` file is ignored. `ARTIFACT_AGE_MS` is 30 days. [`factory clean`](/reference/clean) deletes only after a strict 30 days. The inspector expires a missing artifact at 30 days or more.
 
 ```mermaid
 flowchart TD
-  runSteps["runSteps"] --> openA["openStepArtifacts"]
-  inspect["inspect step / conversation / screenshots"] --> openA
-  inspect --> rules["parseAttempt / inspectorAgedOut / retentionState"]
-  openA --> stem["promptStem"]
-  openA --> shots["screenshotDir"]
-  runSteps --> prompt["savePrompt"]
-  runSteps --> conv["openConversation"]
-  runSteps --> writer["openScreenshots"]
-  writer --> sig["PNG_SIGNATURE"]
-  clean["factory clean"] --> age["ARTIFACT_AGE_MS"]
-  rules --> age
+  runSteps["runSteps"] --> handle["openRunFolder.run(runId)"]
+  handle --> writers["savePrompt / openConversation / openScreenshots"]
+  writers --> perRun["runs/runId/prompts|conversations|evidence"]
+  inspect["inspect step / conversation / screenshots"] --> artifacts["openStepArtifacts / screenshotDir"]
+  artifacts --> perRun
+  leftover["flat prompts|conversations|screenshots"] -.-> ignored["not read, not written"]
+  clean["factory clean"] --> flats["ticket-level flats only, unchanged"]
 ```
 
-`runSteps` still writes through the leaf modules. The inspector reads the same stem and screenshot lookup. Clean and the inspector share the 30-day length; only the comparison differs.
+Writers and inspect use only `runs/<runId>/…`. Flat leftovers are ignored. Clean is unchanged and still talks only to the old ticket-level names.
 
-For a `cursor-agent` or `opencode` step, `runSteps` also opens `conversations/<stem>.ndjson` with the same stem (`build`, `build-2`). The directory is created on the first append, mode `0700`, and is not one of `createRunFolder`'s directories. Each line is one JSON object ending in a newline, mode `0600`. A non-empty prompt is a `prompt` line (`path`, redacted `text`, `at`). Each complete stdout or stderr chunk is a `stdout` or `stderr` line. `onClose` flushes a tail that has no newline and writes an `exit` line (`code`, `signal`, `timed_out`, `stopped`, `at`). `at` is `deps.toIso(deps.now())`. Redaction is the same two layers as `savePrompt`, applied to each whole line. A secret split by a newline is not one match. The fake worker does not get a file. The inspector reads the file and does not rewrite it.
+For a `cursor-agent` or `opencode` step, `runSteps` also opens `runs/<runId>/conversations/<stem>.ndjson` with the same stem (`build`, `build-2`). The directory is created on the first append, mode `0700`, and is not one of `createRunFolder`'s directories. Each line is one JSON object ending in a newline, mode `0600`. A non-empty prompt is a `prompt` line (`path`, redacted `text`, `at`). Each complete stdout or stderr chunk is a `stdout` or `stderr` line. `onClose` flushes a tail that has no newline and writes an `exit` line (`code`, `signal`, `timed_out`, `stopped`, `at`). `at` is `deps.toIso(deps.now())`. Redaction is the same two layers as `savePrompt`, applied to each whole line. A secret split by a newline is not one match. The fake worker does not get a file. The inspector reads the file and does not rewrite it.
 
-For a `cursor-agent` or `opencode` `build` step, `runSteps` also opens `evidence/screenshots/<stem>/` with that same stem. The directory is created on the first PNG, mode `0700`, and is not one of `createRunFolder`'s directories. Each file is `<nn>.png` (`01.png`, `02.png`, …), mode `0600`, written to `.NN.png.tmp` in that directory and renamed into place. `index.ndjson` in the same directory gets one line per file (`n`, `file`, `bytes`, `at`). `at` is `deps.toIso(deps.now())`. A step with no PNG leaves the directory absent. A later attempt writes `evidence/screenshots/build-2/` and leaves `build/` as it was. [`factory clean`](/reference/clean) removes the directory with the rest of `evidence/`.
+For a `cursor-agent` or `opencode` `build` step, `runSteps` also opens `runs/<runId>/evidence/screenshots/<stem>/` with that same stem. The directory is created on the first PNG, mode `0700`, and is not one of `createRunFolder`'s directories. Each file is `<nn>.png` (`01.png`, `02.png`, …), mode `0600`, written to `.NN.png.tmp` in that directory and renamed into place. `index.ndjson` in the same directory gets one line per file (`n`, `file`, `bytes`, `at`). `at` is `deps.toIso(deps.now())`. A step with no PNG leaves the directory absent. A later attempt writes `runs/<runId>/evidence/screenshots/build-2/` and leaves `build/` as it was. [`factory clean`](/reference/clean) still removes ticket-level `evidence/`; it does not walk `runs/<runId>/`.
 
 A `cursor-agent` build step also gets one prompt line and `FACTORY_SCREENSHOTS_DIR` on the child. The line names an absolute directory under the OS temp dir, mode `0700`, created when the attempt starts, and says factory copies that directory itself. `take_screenshot` `filePath` writes land there. Each complete stdout line, and the tap close, copies a PNG whose real path stays inside that directory into `<nn>.png` through the same temp-file rename. The inbox file stays until the attempt ends. A file already copied (same path, size, and mtime) is not read again. Identical PNG bytes, from the inbox or from inline base64, are stored once for the step. The temp directory is removed when the attempt ends, including when no PNG was saved. OpenCode does not get the prompt line or the env var. Its inline `image/png` data URL is still saved. A path outside the inbox is left where it is.
 
@@ -106,7 +107,7 @@ The worktree path must be absolute and strictly inside the cache root, symlinks 
 | A, E, H | `plan.md`, `plan.approved`, `evidence/diff.patch`, `report.md` |
 | F | `review.md`, `report.md` |
 
-Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, the `context/`, `evidence/gates/` and `verify/` directories (even when empty), files under those folders and `prompts/`, and the other flow's files. A later run that has not logged `frozen_tests` ignores a leftover `frozen-tests.json`. When that run freezes, it replaces the file and logs its own event. Resume of a run that has logged `frozen_tests` leaves the file.
+Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, the `context/`, `evidence/gates/` and `verify/` directories (even when empty), files under those folders and `runs/<runId>/prompts/`, and the other flow's files. A later run that has not logged `frozen_tests` ignores a leftover `frozen-tests.json`. When that run freezes, it replaces the file and logs its own event. Resume of a run that has logged `frozen_tests` leaves the file.
 
 `canPassFromReport(runFolder)` takes only the run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false. The function still sees only files. For flow A, `transition` also requires an approving `review` event and a `draft_pr` event.
 

@@ -237,7 +237,7 @@ test('missing, unreadable and expired plans share the empty panel', async () => 
     });
     expect(await see('step-detail.plan-viewer.empty')).toBe('No plan.md to show');
     expect(text('step-detail.plan-viewer.empty.why')).toBe(reasons[state]);
-    expect(text('step-detail.plan-viewer.empty.prompt')).toBe('prompts/plan.md → Request and prompt');
+    expect(text('step-detail.plan-viewer.empty.prompt')).toBe('runs/run_0001/prompts/plan.md → Request and prompt');
   }
 });
 
