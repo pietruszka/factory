@@ -107,6 +107,8 @@ function detail(status: 'building' | 'passed' | 'killed') {
         started_at: STARTED,
         ended_at: open ? null : '2026-12-01T00:00:01.000Z',
       }],
+      worktree: null,
+      app_run: null,
     },
   };
 }

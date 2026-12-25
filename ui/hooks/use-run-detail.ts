@@ -77,6 +77,16 @@ const runSchema = z.object({
     started_at: z.string().nullable(),
     ended_at: z.string().nullable(),
   })).default([]),
+  worktree: z.object({
+    path: z.string(),
+    mode: z.enum(['linked', 'standalone']),
+    removed: z.boolean(),
+    exists: z.boolean(),
+  }).nullable(),
+  app_run: z.object({
+    command: z.string(),
+    url: z.string().nullable(),
+  }).nullable(),
 });
 
 const runDetailSchema = z.object({

@@ -475,6 +475,8 @@ describe('inspect read model', () => {
           { source: 'event', id: 1, lane: null },
           { source: 'step', step: 'implement', attempt: 1, lane: 'builder' },
         ],
+        worktree: null,
+        app_run: null,
       },
     });
   });

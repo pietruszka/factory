@@ -811,6 +811,8 @@ function pollRun(stepStatus: 'running' | 'done') {
       approvals: [],
       gaps: [],
       processes: [],
+      worktree: null,
+      app_run: null,
     },
   };
 }

@@ -37,6 +37,8 @@ const passedRun = {
   approvals: [],
   gaps: [],
   processes: [],
+  worktree: null,
+  app_run: null,
 };
 
 export function runDetailBody(over: Partial<typeof passedRun> = {}) {
