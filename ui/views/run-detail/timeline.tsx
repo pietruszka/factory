@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { Panel } from '../../components/panel';
 import type { DetailRun } from '../../hooks/use-run-detail';
@@ -7,7 +7,7 @@ import { packLane } from './pack-lane';
 import {
   axisRow, axisTrack, band, bar, caption, captionStack, contextLine, contextTrack, endMark, endWord, gap, gridline, heading, lane, laneGutter, laneKind, laneName,
   lanes, legend, legendAgent, legendCode, legendContext, legendFailed, legendHuman, marker, note, pill, pillCode, pillFailed,
-  plot, tick, tickEnd, timeline, timelineHead, timelineMeta, timelineTitle, tip, track,
+  plot, tick, tickEnd, timeline, timelineHead, timelineMeta, timelineTitle, tip, tipTitle, track,
 } from './run-detail.css';
 
 const DOT = '\u00b7';
@@ -16,7 +16,7 @@ const HATCH = 0.18;
 const MIN_AXIS_MS = 1000;
 const ROW = 48;
 const EDGE = 72;
-const CRAMP = 18;
+const CRAMP = 10;
 // shortcut: caption width is label.length * 0.55 percent of the track, not a measured DOM width. Upgrade when a ticket measures the track.
 const CHAR = 0.55;
 
@@ -182,6 +182,11 @@ function contextText(used: number | null, window: number | null): string | null 
   return `${used} / ${window}`;
 }
 
+function contextTip(used: number | null, window: number | null): string | null {
+  if (contextText(used, window) === null || used === null || window === null) return null;
+  return `${used.toLocaleString('en-US')} / ${window.toLocaleString('en-US')} ctx`;
+}
+
 function barState(status: string | null): 'done' | 'failed' | 'running' | null {
   if (status === 'done' || status === 'failed' || status === 'running') return status;
   return null;
@@ -202,11 +207,17 @@ function withDuration(label: string, duration: string, show: boolean): string {
   return show ? `${label} ${DOT} ${duration}` : label;
 }
 
-function Tip({ id, primary, context }: { id: string; primary: string; context: string | null }) {
+function tipOut(width: number, labelWidth: number): string {
+  if (width <= 0 || labelWidth <= width) return '0';
+  return String((labelWidth - width) / width);
+}
+
+function Tip({ id, title, detail, context }: { id: string; title: string; detail: string; context: string | null }) {
   return (
     <span className={tip} data-testid={id}>
-      <span>{primary}</span>
-      {context === null ? null : <span>{` ${context} ctx`}</span>}
+      <span className={tipTitle}>{title}</span>
+      {detail === '' ? null : <span>{detail}</span>}
+      {context === null ? null : <span>{context}</span>}
     </span>
   );
 }
@@ -220,6 +231,7 @@ function barNode(step: Step, axis: Axis): LaneDraw | null {
   const duration = span(step.started_at, step.ended_at);
   const showModel = (step.role === 'builder' || step.role === 'reviewer') && step.model !== null;
   const context = contextText(step.usage.context_used, step.usage.context_window);
+  const tipContext = contextTip(step.usage.context_used, step.usage.context_window);
   const ratio = context === null || step.usage.context_window === null || step.usage.context_window <= 0
     ? 0
     : (step.usage.context_used ?? 0) / step.usage.context_window;
@@ -245,7 +257,7 @@ function barNode(step: Step, axis: Axis): LaneDraw | null {
       {showModel ? <span data-testid={`${prefix}.model`}>{step.model}</span> : null}
     </>
   );
-  const tipPrimary = showModel && step.model !== null ? `${step.model} ${DOT} ${purpose}` : purpose;
+  const tipDetail = showModel && step.model !== null ? `${step.model} ${DOT} ${purpose}` : purpose;
   const visible = cramped ? short : [purpose, context ?? ''].reduce((best, line) => (line.length > best.length ? line : best), '');
   return {
     id: prefix,
@@ -263,7 +275,7 @@ function barNode(step: Step, axis: Axis): LaneDraw | null {
         data-cramped={cramped ? '' : undefined}
         data-edge={edge ? 'end' : undefined}
         tabIndex={0}
-        style={{ ...placed, top: row * ROW }}
+        style={{ ...placed, top: row * ROW, '--tip-out': tipOut(width, visible.length * CHAR) } as CSSProperties}
       >
         <div className={state === 'failed' ? pillFailed : pill}>
           {cramped ? null : name}
@@ -278,7 +290,7 @@ function barNode(step: Step, axis: Axis): LaneDraw | null {
           {cramped ? null : <span className={caption} data-testid={`${prefix}.purpose`}>{purpose}</span>}
           {cramped || context === null ? null : <span className={caption} data-testid={`${prefix}.context`}>{context}</span>}
         </div>
-        <Tip id={`${prefix}.tip`} primary={tipPrimary} context={context} />
+        <Tip id={`${prefix}.tip`} title={short} detail={tipDetail} context={tipContext} />
       </div>
     ),
   };
@@ -309,7 +321,7 @@ function codeBarNode(mark: Mark, axis: Axis, status: string | null): LaneDraw | 
       {showDuration ? <span data-testid={`${prefix}.duration`}>{duration}</span> : null}
     </>
   );
-  const tipPrimary = withDuration(label, duration, showDuration);
+  const tipTitleText = withDuration(short, duration, showDuration);
   const visible = cramped ? withDuration(short, duration, showDuration) : '';
   return {
     id: prefix,
@@ -327,13 +339,13 @@ function codeBarNode(mark: Mark, axis: Axis, status: string | null): LaneDraw | 
         data-cramped={cramped ? '' : undefined}
         data-edge={edge ? 'end' : undefined}
         tabIndex={0}
-        style={{ ...placed, top: row * ROW }}
+        style={{ ...placed, top: row * ROW, '--tip-out': tipOut(width, visible.length * CHAR) } as CSSProperties}
       >
         <div className={state === 'failed' ? pillFailed : pillCode}>
           {cramped ? null : name}
         </div>
         {cramped ? <div className={captionStack}><span className={caption}>{name}</span></div> : null}
-        <Tip id={`${prefix}.tip`} primary={tipPrimary} context={null} />
+        <Tip id={`${prefix}.tip`} title={tipTitleText} detail={label} context={null} />
       </div>
     ),
   };
@@ -365,7 +377,7 @@ function markerDraw(mark: Mark, axis: Axis, status: string | null): LaneDraw | n
         style={{ left: leftPct, top: 6 + row * ROW }}
       >
         <span data-testid={`${prefix}.label`}>{label}</span>
-        <Tip id={`${prefix}.tip`} primary={label} context={null} />
+        <Tip id={`${prefix}.tip`} title={label} detail="" context={null} />
       </div>
     ),
   };
