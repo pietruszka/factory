@@ -468,6 +468,9 @@ export const bar = style({
   top: '2px',
   zIndex: 2,
   minWidth: 0,
+  selectors: {
+    '&:hover, &:focus-within': { zIndex: 6 },
+  },
 });
 
 export const pill = style({
@@ -550,15 +553,16 @@ export const marker = style({
   selectors: {
     '&[data-tone="failed"]': { color: vars.color.err },
     '&[data-edge="end"]': { flexDirection: 'row-reverse', transform: 'translateX(-100%)' },
+    '&:hover, &:focus-within': { zIndex: 6 },
   },
 });
 
 export const tip = style({
   display: 'none',
   position: 'absolute',
-  top: '26px',
-  left: 0,
-  zIndex: 4,
+  top: 0,
+  left: 'calc(100% + 8px + (100% * var(--tip-out, 0)))',
+  zIndex: 6,
   flexDirection: 'column',
   gap: '2px',
   padding: '6px 8px',
@@ -572,8 +576,12 @@ export const tip = style({
   whiteSpace: 'nowrap',
   selectors: {
     [`${bar}:hover &, ${bar}:focus-within &, ${marker}:hover &, ${marker}:focus-within &`]: { display: 'flex' },
-    [`${bar}[data-edge="end"] &, ${marker}[data-edge="end"] &`]: { left: 'auto', right: 0 },
+    [`${bar}[data-edge="end"] &, ${marker}[data-edge="end"] &`]: { left: 'auto', right: 'calc(100% + 8px + (100% * var(--tip-out, 0)))' },
   },
+});
+
+export const tipTitle = style({
+  color: vars.color.accentText,
 });
 
 export const band = style({
@@ -653,7 +661,7 @@ export const worktreeStrip = style({
   gap: vars.space.sm,
   marginTop: '18px',
   marginBottom: '18px',
-  padding: '14px 20px',
+  padding: '13px 20px',
   borderRadius: vars.radius.card,
   border: `1px solid ${vars.color.border}`,
   background: vars.color.panel,
@@ -669,7 +677,7 @@ export const worktreeRow = style({
 
 export const worktreeLabel = style([microLabel, {
   flexShrink: 0,
-  width: '76px',
+  width: '64px',
   fontFamily: vars.font.mono,
 }]);
 

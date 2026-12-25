@@ -631,7 +631,7 @@ test('a null context window draws no line, and 50000 of 200000 does', async () =
   await screen.findByTestId('run-detail.timeline.bar.build-1');
   expect(screen.queryByTestId('run-detail.timeline.bar.build-1.context')).toBeNull();
   expect(screen.queryByTestId('run-detail.timeline.bar.review-1-1.context')).toBeNull();
-  expect(await see('run-detail.timeline.bar.review-1-1.tip')).toBe(`Review the diff 50000 / 200000 ctx`);
+  expect(await see('run-detail.timeline.bar.review-1-1.tip')).toBe(`review-1 ${MARK} 1m 0sReview the diff50,000 / 200,000 ctx`);
 });
 
 test('a failed step is the only bar with state failed', async () => {
@@ -733,7 +733,7 @@ test('a failing verifier bar has state failed', async () => {
   const port = await start(createFakeProcessTable());
   await show('/runs/run-verify-fail', port);
   expect(await see(`run-detail.timeline.bar.${verifier.id}.label`)).toBe(`ac_check ${MARK} fail`);
-  expect(await see(`run-detail.timeline.bar.${verifier.id}.tip`)).toBe(`verifier ac_check ${MARK} fail ${MARK} 38s`);
+  expect(await see(`run-detail.timeline.bar.${verifier.id}.tip`)).toBe(`ac_check ${MARK} fail ${MARK} 38sverifier ac_check ${MARK} fail`);
   expect(screen.getByTestId(`run-detail.timeline.bar.${verifier.id}`).getAttribute('data-state')).toBe('failed');
   expect(screen.getByTestId('run-detail.timeline.lane.verifiers').contains(screen.getByTestId(`run-detail.timeline.bar.${verifier.id}`))).toBe(true);
 });
@@ -754,7 +754,7 @@ test('a verifier that inspected nothing is a failed bar', async () => {
   const port = await start(createFakeProcessTable());
   await show('/runs/run-verify-empty', port);
   expect(await see(`run-detail.timeline.bar.${verifier.id}.label`)).toBe(`plan_conformance ${MARK} inspected_nothing`);
-  expect(await see(`run-detail.timeline.bar.${verifier.id}.tip`)).toBe(`verifier plan_conformance ${MARK} inspected_nothing ${MARK} 4s`);
+  expect(await see(`run-detail.timeline.bar.${verifier.id}.tip`)).toBe(`plan_conformance ${MARK} inspected_nothing ${MARK} 4sverifier plan_conformance ${MARK} inspected_nothing`);
   expect(screen.getByTestId(`run-detail.timeline.bar.${verifier.id}`).getAttribute('data-state')).toBe('failed');
 });
 
@@ -847,8 +847,8 @@ test('planner bars follow insert order', async () => {
   expect(plan.compareDocumentPosition(tests) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(screen.queryByTestId('run-detail.timeline.bar.plan-1.purpose')).toBeNull();
   expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.purpose')).toBeNull();
-  expect(text('run-detail.timeline.bar.plan-1.tip')).toBe('Write the plan');
-  expect(text('run-detail.timeline.bar.write_tests-1.tip')).toBe('Write the frozen tests');
+  expect(text('run-detail.timeline.bar.plan-1.tip')).toBe(`plan ${MARK} 1m 0sWrite the plan`);
+  expect(text('run-detail.timeline.bar.write_tests-1.tip')).toBe(`write_tests ${MARK} 1m 0sWrite the frozen tests`);
   expect(screen.queryByTestId('run-detail.timeline.bar.plan-1.model')).toBeNull();
   expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.model')).toBeNull();
 });
@@ -1068,7 +1068,36 @@ test('a cramped agent bar shows one short caption and keeps purpose on the tip',
   expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.model')).toBeNull();
   expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.purpose')).toBeNull();
   expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.context')).toBeNull();
-  expect(await see('run-detail.timeline.bar.write_tests-1.tip')).toBe('gpt-5.3-codex-high · Write the frozen tests 92000 / 272000 ctx');
+  expect(await see('run-detail.timeline.bar.write_tests-1.tip')).toBe('write_tests · 25sgpt-5.3-codex-high · Write the frozen tests92,000 / 272,000 ctx');
+});
+
+test('plan and review-1 on the compressed 18m 40s axis keep purpose inline', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-mid', ticket: 'FE-123' });
+  log.appendEvent({
+    run_id: 'run-mid',
+    type: 'run_status',
+    started_at: '2026-12-01T00:01:00.000Z',
+    status: 'awaiting_approval',
+    payload: { from: 'planning', to: 'awaiting_approval' },
+  });
+  log.appendApproval({ run_id: 'run-mid', plan_hash: writePlan(sb, 'FE-123', 'run-mid'), approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
+  log.upsertStep({ run_id: 'run-mid', step: 'plan', role: 'planner', status: 'done', started_at: '2026-12-01T00:05:20.000Z', ended_at: '2026-12-01T00:07:30.000Z' });
+  log.upsertStep({ run_id: 'run-mid', step: 'write_tests', role: 'builder', status: 'done', started_at: '2026-12-01T00:08:00.000Z', ended_at: '2026-12-01T00:08:25.000Z' });
+  log.upsertStep({ run_id: 'run-mid', step: 'review-1', role: 'reviewer', status: 'done', started_at: '2026-12-01T00:16:30.000Z', ended_at: '2026-12-01T00:18:20.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-mid', port);
+  const plan = await screen.findByTestId('run-detail.timeline.bar.plan-1');
+  const tests = screen.getByTestId('run-detail.timeline.bar.write_tests-1');
+  const review = screen.getByTestId('run-detail.timeline.bar.review-1-1');
+  expect(plan.getAttribute('data-cramped')).toBeNull();
+  expect(review.getAttribute('data-cramped')).toBeNull();
+  expect(tests.getAttribute('data-cramped')).toBe('');
+  expect(await see('run-detail.timeline.bar.plan-1.purpose')).toBe('Write the plan');
+  expect(await see('run-detail.timeline.bar.review-1-1.purpose')).toBe('Review the diff');
+  expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.purpose')).toBeNull();
 });
 
 test('a wide bar still shows purpose and context inline', async () => {
@@ -1102,6 +1131,7 @@ test('a wide bar still shows purpose and context inline', async () => {
   expect(bar.getAttribute('data-cramped')).toBeNull();
   expect(await see('run-detail.timeline.bar.build-1.purpose')).toBe('Implement the plan');
   expect(await see('run-detail.timeline.bar.build-1.context')).toBe('146688 / 272000');
+  expect(await see('run-detail.timeline.bar.build-1.tip')).toBe(`build ${MARK} 4m 0sgpt-5.3-codex-high ${MARK} Implement the plan146,688 / 272,000 ctx`);
 });
 
 test('a bar past left 72 anchors its caption to the end', async () => {
