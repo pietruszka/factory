@@ -5,6 +5,7 @@ import { parseTicketKey } from '../platform/ticket-key.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import { abandonThenPlan } from '../run-state/pre-approval-next.js';
 import { withRun } from '../session/session.js';
 import { openRecordedWorktree } from '../worktree/handle.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
@@ -51,7 +52,13 @@ export const killCommand: CommandDef = {
             `Run folder: ${runFolder}`,
           ].join('\n')),
           data: { run_id: runId, ticket, repo, worktree, run_folder: runFolder, processes: result.processes },
-          nextCommand: `factory resume ${ticket}`,
+          nextCommand:
+            result.previousStatus === 'preflight' ||
+            result.previousStatus === 'routing' ||
+            result.previousStatus === 'planning' ||
+            result.previousStatus === 'awaiting_approval'
+              ? abandonThenPlan(ticket).nextCommand
+              : `factory resume ${ticket}`,
         };
       },
     );

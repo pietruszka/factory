@@ -200,7 +200,7 @@ describe('factory plan starts again in a new worktree folder', () => {
       code: 'run_already_active',
       message: `Ticket FE-123 in todo-app already has an active run: ${runId} (status awaiting_approval).`,
       where: 'runs (todo-app, FE-123)',
-      next: 'Run `factory status` to see it, or `factory resume FE-123` to continue it.',
+      next: 'Run `factory status` to see it. Abandon it with factory abandon FE-123, then start again with factory plan FE-123. factory plan FE-123 --replace does both.',
     });
     expect(parseEnvelope(second).next_command).toBe('factory status');
     expect(query('SELECT run_id FROM runs')).toEqual([{ run_id: runId }]);

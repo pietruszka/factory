@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { transition } from '../../src/run-state/transition.js';
 import { parseEnvelope } from '../support/cli-harness.js';
 import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 import {
@@ -230,6 +231,24 @@ describe('factory resume of a run that never planned', () => {
     expect(envelope.errors[0]?.next).toContain('factory abandon FE-123');
     expect(envelope.errors[0]?.next).toContain('factory plan FE-123');
     expect(state.status()).toBe('routing');
+    expect(eventsOf(state.fx.reader, 'run-1', 'resumed')).toEqual([]);
+  });
+
+  test('factory resume FE-123 on a config_drift stop that left routing names abandon, not approval_missing', async () => {
+    const state = setup();
+    state.arrange('routing');
+    transition(state.context, 'run-1', 'config_drift');
+    const worker = state.scenarioRuntime('hang');
+
+    const run = await resumeCli(state, ['FE-123', '--json'], worker);
+
+    const envelope = parseEnvelope(run);
+    expect(run.exitCode, run.stderr).toBe(2);
+    expect(envelope.errors[0]?.code).toBe('plan_not_started');
+    expect(envelope.errors[0]?.code).not.toBe('approval_missing');
+    expect(envelope.errors[0]?.next).toContain('factory abandon FE-123');
+    expect(envelope.errors[0]?.next).toContain('factory plan FE-123');
+    expect(state.status()).toBe('config_drift');
     expect(eventsOf(state.fx.reader, 'run-1', 'resumed')).toEqual([]);
   });
 });

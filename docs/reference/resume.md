@@ -17,7 +17,7 @@ factory resume FE-123 --minutes +15
 
 ## Which run
 
-The repo comes from the current folder, the same way as [`factory kill`](/reference/kill). The run is the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. That includes `killed`, `interrupted`, `budget`, `timeout`, `needs_human`, `cost_missing`, and a run still left in a phase after a crash. A `passed`, `refused`, `breach` or `abandoned` run is refused as `run_not_resumable` (exit 2). No run at all is `run_not_found`.
+The repo comes from the current folder, the same way as [`factory kill`](/reference/kill). The run is the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. After building, that includes `killed`, `interrupted`, `budget`, `timeout`, `needs_human` and `cost_missing`. A planning `timeout` with no `plan.md` is resumed with `--minutes +15` and re-runs the planner. Any other stop that has not reached building is advertised as `factory abandon <ticket>`, then `factory plan <ticket>` (`factory plan <ticket> --replace` does both). A stop that left `preflight` or `routing` is refused as `plan_not_started`, the same as a run still sitting in those phases. A `passed`, `refused`, `breach` or `abandoned` run is refused as `run_not_resumable` (exit 2). No run at all is `run_not_found`.
 
 ## What it does
 
@@ -97,7 +97,7 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `repo_config_missing` | 2 | No repo config matches the checkout |
 | `run_not_found` | 2 | No running or stopped run for that repo and ticket |
 | `run_not_resumable` | 2 | The run is `passed`, `refused`, `breach` or `abandoned` |
-| `plan_not_started` | 2 | The run is still in `preflight`, `routing` or `planning`. Nothing was started. Abandon it, then plan again |
+| `plan_not_started` | 2 | The run is still in `preflight`, `routing` or `planning`, or it stopped after leaving `preflight` or `routing`. Nothing was started. Abandon it, then plan again |
 | `step_unknown` | 2 | `--from` names an unknown step |
 | `from_behind` | 2 | `--from` names a step in a phase the run already left |
 | `cap_invalid` | 2 | `--cap` is not a plus sign and a dollar amount |

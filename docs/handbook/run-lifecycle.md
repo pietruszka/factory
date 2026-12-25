@@ -45,13 +45,13 @@ The diagram shows the happy path. Any phase can also end in a stop status. `fact
 
 | Status | Meaning | Next command |
 | --- | --- | --- |
-| `needs_human` | A step failed, a check failed three times, or the plan has a blocking question or a second invalid plan. | Read `factory status <ticket>` and `report.md`. Then `factory resume <ticket>`, or `factory revise` when the plan is what must change. |
-| `budget` | The dollar cap was reached. `report.md` is rewritten for this run. | `factory resume <ticket> --cap '+$2'` |
+| `needs_human` | A step failed, a check failed three times, or the plan has a blocking question or a second invalid plan. | Read `factory status <ticket>` and `report.md`. After building, `factory resume <ticket>`, or `factory revise` when the plan is what must change. A planning `needs_human` holds the slot: `factory abandon <ticket>`, then `factory plan <ticket>`, or `factory plan <ticket> --replace`. |
+| `budget` | The dollar cap was reached. `report.md` is rewritten for this run. | After building, `factory resume <ticket> --cap '+$2'`. During planning, abandon then plan; raising the cap does not write `plan.md`. |
 | `timeout` | The wall-clock cap was reached, or a step hit its own time limit. Time in `awaiting_approval` does not count toward that cap. A wall-clock stop rewrites `report.md`. A step's own time limit does not. Resume without `--minutes` is refused. Dollars do not extend minutes. Add `--cap '+$2'` when the dollar cap is already spent. If planning died and there is no `plan.md`, the same resume re-runs the planner. | `factory resume <ticket> --minutes +15` |
-| `cost_missing` | A step did not report usage factory could price. | Fix what the model CLI reports, or the `rate_table` entry, then `factory resume <ticket>`. |
+| `cost_missing` | A step did not report usage factory could price. | Fix what the model CLI reports, or the `rate_table` entry. After building, `factory resume <ticket>`. During planning, abandon then plan. |
 | `config_drift` | The repo config no longer matches the lockfile, `install`, or a gate. The error names the key. There is no `factory preflight` command, and `next_command` is null. | Fix that key, or restore the file it points at. If the run is still `awaiting_approval`, run `factory run <ticket>` again. If the status is `config_drift`, run `factory abandon <ticket>`, then `factory plan <ticket>`. |
-| `killed` | You ran `factory kill <ticket>` while the run was in a phase. | `factory resume <ticket>` |
-| `interrupted` | The process died, for example after a crash. This stop does not write its own next line, so `factory status` shows the rule and no `Next:` line. | `factory resume <ticket>` |
+| `killed` | You ran `factory kill <ticket>` while the run was in a phase. | After building, `factory resume <ticket>`. Before building, `factory abandon <ticket>`, then `factory plan <ticket>`. |
+| `interrupted` | The process died, for example after a crash. This stop does not write its own next line, so `factory status` shows the rule and no `Next:` line. | After building, `factory resume <ticket>`. Before building, abandon then plan. |
 | `refused` | The ticket or the tools were refused before work started. Final. | Fix the cause, then `factory run <ticket>`. |
 | `breach` | A step wrote outside its write scope. Final. The process exits 3. | `factory run <ticket>` for a new run. |
 | `abandoned` | You ended the run with `factory abandon <ticket>`. Final. | `factory run <ticket>` for a new run. |

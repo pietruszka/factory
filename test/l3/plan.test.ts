@@ -650,6 +650,43 @@ describe('factory plan content', () => {
     expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'budget' }]);
     expect(usageRows()).toEqual([{ step: 'plan', cost_usd: 6, usage_source: 'reported' }]);
     expect(existsSync(join(artifacts(run.runFolder), 'plan.md'))).toBe(false);
+    const next = String((runStops()[0]?.payload as { next?: string } | undefined)?.next ?? '');
+    expect(next).toContain('factory abandon FE-123');
+    expect(next).not.toContain('factory resume FE-123');
+    expect(errorOf(run.planned).next_command).toBe('factory status FE-123');
+  });
+
+  test('a planning cost_missing stop names abandon then plan, not resume', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const tempDir = join(factoryHome, 'scratch');
+    mkdirSync(tempDir, { recursive: true });
+    const planned = await capture(['plan', 'FE-123', '--json'], {
+      cwd: checkout,
+      commands: {
+        plan: createPlanCommand({
+          deps: createFakeDeps(),
+          source: createRecordingTicketSource({ tickets: { 'FE-123': exampleTicket() } }),
+          runtime: ({ deps, log, spawner, processTable }) =>
+            createFakeWorkerRuntime({
+              scenario: { usage: { inputTokens: 10, outputTokens: 4 } },
+              spawner,
+              processTable,
+              deps,
+              eventLog: log,
+            }),
+          model: 'test-model',
+          probe: probe(),
+          loadCatalog: catalogSpy().loadCatalog,
+          writeScope: { config: scopeConfig(), tempDir },
+        }),
+      },
+    });
+
+    expect(planned.exitCode, planned.stderr).toBe(1);
+    expect(query(process.env, 'SELECT status FROM runs')).toEqual([{ status: 'cost_missing' }]);
+    const next = String((runStops()[0]?.payload as { next?: string } | undefined)?.next ?? '');
+    expect(next).toContain('factory abandon FE-123');
+    expect(next).not.toContain('resume');
   });
 });
 

@@ -43,7 +43,8 @@ describe('one active run per ticket and repo', () => {
     expect(error.message).toContain('example-frontend');
     expect(error.message).toContain('FE-123');
     expect(error.next).toContain('factory status');
-    expect(error.next).toContain('factory resume FE-123');
+    expect(error.next).toContain('factory abandon FE-123');
+    expect(error.next).not.toContain('factory resume FE-123');
     const raw = openRaw(sb.dbPath, { readOnly: true });
     expect(raw.prepare('SELECT run_id FROM runs').all()).toEqual([{ run_id: 'run-first' }]);
   });

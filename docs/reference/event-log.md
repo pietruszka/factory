@@ -134,7 +134,7 @@ Each is a `FactoryError` with `where` and `next`.
 | `event_invalid` | 2 | An event is missing a required field, has a bad value or an unknown field, or names a run that does not exist. `where` is `events.<field>`. Also when a known event type's `payload` does not match its schema. |
 | `event_payload_invalid` | 2 | A stored `payload_json` for a known type is not valid JSON or does not match that type's schema. `where` is `events.<type>.payload`. |
 | `row_invalid` | 2 | The same for every other table. `where` is `<table>.<field>`. |
-| `run_already_active` | 2 | The one-active-run index refused a write. Names the repo, ticket and the existing `run_id`; `next` points to `factory status` and `factory resume <ticket>`. |
+| `run_already_active` | 2 | The one-active-run index refused a write. Names the repo, ticket and the existing `run_id`; `next` points to `factory status`. After building it also names `factory resume <ticket>`. Before building it names `factory abandon <ticket>`, then `factory plan <ticket>`. |
 | `db_not_found` | 2 | A read-only open and no file. `factory status` checks for the file first and shows an empty list instead. |
 | `db_schema_newer` | 4 | The file's version is above this build's. `next` names the file's version: install a factory that supports it, or restore a backup. |
 | `db_schema_older` | 4 | A read-only open of a file below the current version. |

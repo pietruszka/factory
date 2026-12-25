@@ -10,33 +10,33 @@ Start with `factory status <ticket>`. It only reads. Under the table, a run that
 ```mermaid
 flowchart TD
   stop["A run that stopped"] --> status["factory status"]
-  status --> open["still open: resume, or abandon then run"]
+  status --> open["still open: resume after building, or abandon then plan"]
   open --> passed["passed: review the draft"]
   passed --> done["refused, breach, or abandoned: factory run"]
 ```
 
-The diagram is the choice after a stop. `passed` is not a new run. The other three final statuses free the slot, so `factory run` plans again. Every other stop still holds the slot. Resume continues it. Abandon frees the slot and keeps the worktree.
+The diagram is the choice after a stop. `passed` is not a new run. The other three final statuses free the slot, so `factory run` plans again. Every other stop still holds the slot. After building, resume continues it. Before building, abandon frees the slot and keeps the worktree, then plan again. A planning `timeout` with no `plan.md` still resumes with `--minutes +15`.
 
-`factory kill <ticket>` is for a run that is still in a phase. It stops the recorded processes, moves the run to `killed`, and leaves the worktree. The next command is `factory resume <ticket>`. A run that has already stopped is not killed again. `factory abandon <ticket>` ends the open run as `abandoned`, keeps the worktree, and frees the slot. The next command is `factory run <ticket>`. `--reason` is `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. The default is `superseded`.
+`factory kill <ticket>` is for a run that is still in a phase. It stops the recorded processes, moves the run to `killed`, and leaves the worktree. After building, the next command is `factory resume <ticket>`. A kill before building names `factory abandon <ticket>`. A run that has already stopped is not killed again. `factory abandon <ticket>` ends the open run as `abandoned`, keeps the worktree, and frees the slot. The next command is `factory run <ticket>`. `--reason` is `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. The default is `superseded`.
 
 | Status | What you do |
 | --- | --- |
-| `needs_human` | Read `report.md`. Resume when a check failed and you want the same run to continue. Revise when the plan is what must change. |
-| `budget` | Read `report.md` for this run, then `factory resume <ticket> --cap '+$2'`. |
+| `needs_human` | Read `report.md`. After building, resume when a check failed and you want the same run to continue. Revise when the plan is what must change. A planning stop: abandon, then plan, or `factory plan <ticket> --replace`. |
+| `budget` | After building, read `report.md` for this run, then `factory resume <ticket> --cap '+$2'`. During planning, abandon then plan. |
 | `timeout` | `factory resume <ticket> --minutes +15`. Without `--minutes` the command is refused. If planning died and `plan.md` is missing, that resume runs the planner again. |
-| `cost_missing` | Fix the model CLI's usage report or the `rate_table` entry, then resume. |
+| `cost_missing` | Fix the model CLI's usage report or the `rate_table` entry. After building, resume. During planning, abandon then plan. |
 | `config_drift` | Fix the named key, or restore the lockfile or script. If the run is still `awaiting_approval`, run `factory run <ticket>` again. If the status is `config_drift`, abandon it, then `factory plan <ticket>`. |
-| `killed`, `interrupted` | `factory resume <ticket>` |
+| `killed`, `interrupted` | After building, `factory resume <ticket>`. Before building, abandon then plan. |
 | `refused`, `breach`, `abandoned` | Fix the cause, then `factory run <ticket>`. `breach` exits 3 and cannot be resumed. |
 | `cannot_reproduce` | Not set by flow A. There is no command for it today. |
 
 A refusal is exit 2 and the run often stays where it was.
 
-`approval_missing` means you have not approved this plan. The next step is `factory approve <ticket>`. `plan_changed_since_approval` means `plan.md` no longer matches the approval. Approve the current file. `run_active` means this ticket already has an open run that is not waiting for approval. The next command is `factory resume <ticket>`. A planning `timeout` with no `plan.md` names `factory resume <ticket> --minutes +15`. `run_passed` means the draft pull request is already recorded. The message names the number. Do not start another run for that result.
+`approval_missing` means you have not approved this plan. The next step is `factory approve <ticket>`. `plan_changed_since_approval` means `plan.md` no longer matches the approval. Approve the current file. `run_active` means this ticket already has an open run that is not waiting for approval. After building, the next command is `factory resume <ticket>`. A planning `timeout` with no `plan.md` names `factory resume <ticket> --minutes +15`. Any other stop that has not reached building names `factory abandon <ticket>`. `run_passed` means the draft pull request is already recorded. The message names the number. Do not start another run for that result.
 
 `ticket_changed` means the summary, description, acceptance criteria or status no longer match `ticket.json`. The message names the fields and says to re-plan. The run is still `awaiting_approval`, so it still holds the slot and `factory plan` is refused as `run_already_active`. Abandon first, then plan, or run `factory plan <ticket> --replace`. Resume would build the old snapshot. It does not re-read the ticket.
 
-`revision_limit` means the two revises are used. The run is `needs_human` and nothing was revised. Read the plan you have, or abandon and start again. `inspect_port_busy` means the inspector port is taken. Nothing was written. Set `inspector.port` to `0`, or stop the other process. `plan_not_started` means resume was asked of a run still in `preflight`, `routing` or `planning`. Abandon it, then plan again.
+`revision_limit` means the two revises are used. The run is `needs_human` and nothing was revised. Read the plan you have, or abandon and start again. `inspect_port_busy` means the inspector port is taken. Nothing was written. Set `inspector.port` to `0`, or stop the other process. `plan_not_started` means resume was asked of a run still in `preflight`, `routing` or `planning`, or of a stop that left `preflight` or `routing`. Abandon it, then plan again.
 
 A ticket is refused, before any worktree, when the acceptance criteria are missing (that one is `needs_human`, not `refused`), when `risk_tiers` is empty, when the tier is T2, or when the flow is not A. E, F and H are recognised and refused as not available yet. B, C, D and G are refused as well. Node older than 22.13, or git older than 2.40, is refused before the command runs. `npm ci` asks for Node.js 22.18 because that is what `package.json` says.
 

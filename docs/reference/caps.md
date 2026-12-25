@@ -94,11 +94,11 @@ flowchart TD
 
 The cap clock pauses in `awaiting_approval`. A timeout next names `--minutes +15` and says dollars do not extend minutes.
 
-- **Budget:** the amount spent and the cap, and that resuming needs an explicit cap, for example `factory resume FE-123 --cap '+$2'`.
-- **Timeout:** the elapsed minutes, for example `30 min`, that dollars do not extend minutes, and that resuming needs an explicit wall-clock raise, for example `factory resume FE-123 --minutes +15`.
-- **cost_missing:** the step and the fields that were missing.
+- **Budget:** the amount spent and the cap. After building, resuming needs an explicit cap, for example `factory resume FE-123 --cap '+$2'`. A planning `budget` stop names `factory abandon FE-123`, then `factory plan FE-123` (`factory plan FE-123 --replace` does both).
+- **Timeout:** the elapsed minutes, for example `30 min`, that dollars do not extend minutes, and that resuming needs an explicit wall-clock raise, for example `factory resume FE-123 --minutes +15`. A planning `timeout` with no `plan.md` keeps that same `--minutes +15` line; resume then re-runs the planner.
+- **cost_missing:** the step and the fields that were missing. After building, fix the usage or `rate_table` and resume. During planning, fix that, then abandon and plan again.
 
-[`factory resume`](/reference/resume) and its `--cap` flag take that next step. `--cap +$N` adds dollars only; `--minutes +N` adds minutes; time spent stopped and time in `awaiting_approval` do not count toward the cap; a `timeout` resume without `--minutes` is refused.
+[`factory resume`](/reference/resume) and its `--cap` flag take the build-phase next step. `--cap +$N` adds dollars only; `--minutes +N` adds minutes; time spent stopped and time in `awaiting_approval` do not count toward the cap; a `timeout` resume without `--minutes` is refused. A plan-phase `budget` or `cost_missing` does not resume into building.
 
 ## Deferred
 
