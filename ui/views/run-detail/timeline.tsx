@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Panel } from '../../components/panel';
 import type { DetailRun } from '../../hooks/use-run-detail';
-import { DASH, purposeOf, span } from '../../format';
+import { DASH, purposeOf, span, stepLabel } from '../../format';
 import {
   axisRow, axisTrack, band, bar, caption, contextLine, contextTrack, endMark, endWord, gap, gridline, heading, lane, laneGutter, laneKind, laneName,
   lanes, legend, legendAgent, legendCode, legendContext, legendFailed, legendHuman, marker, note, pill, pillCode, pillFailed,
@@ -195,7 +195,7 @@ function barNode(step: Step, axis: Axis): ReactNode {
   const cramped = Number.parseFloat(placed.width) < 18;
   const name = (
     <>
-      <span data-testid={`${prefix}.step`}>{id}</span>
+      <span data-testid={`${prefix}.step`}>{stepLabel(id, step.attempt)}</span>
       {showDuration ? <span aria-hidden="true">{' · '}</span> : null}
       {showDuration ? <span data-testid={`${prefix}.duration`}>{duration}</span> : null}
       {showModel ? <span aria-hidden="true">{' · '}</span> : null}

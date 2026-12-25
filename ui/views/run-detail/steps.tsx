@@ -4,7 +4,7 @@ import { cell as cellVar, DataTable, head as headVar } from '../../components/da
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun } from '../../hooks/use-run-detail';
-import { compactTokens, DASH, purposeOf, span } from '../../format';
+import { compactTokens, DASH, exitReasonWords, purposeOf, span, stepLabel } from '../../format';
 import { stepLink, stepsCard, stepsNote, total } from './run-detail.css';
 
 const cell = cellVar.run;
@@ -35,8 +35,9 @@ function contextCell(used: number | null, window: number | null): string {
   return `${used} / ${window}`;
 }
 
-function labelOf(step: string, attempt: number | null): string {
-  return attempt !== null && attempt > 1 ? `${step} #${attempt}` : step;
+function laterAttempt(steps: DetailRun['steps'], step: string | null, attempt: number | null): boolean {
+  if (step === null || attempt === null) return false;
+  return steps.some((row) => row.step === step && row.attempt !== null && row.attempt > attempt);
 }
 
 function stepTone(status: string | null): 'live' | 'ok' | 'attention' | 'neutral' {
@@ -70,7 +71,8 @@ export function Steps({ run }: { run: DetailRun }) {
               const id = step.step ?? 'step';
               const attempt = step.attempt ?? 1;
               const prefix = `run-detail.steps.${id}-${attempt}`;
-              const label = labelOf(id, step.attempt);
+              const label = stepLabel(id, step.attempt);
+              const reason = exitReasonWords(step.exit_reason, laterAttempt(run.steps, step.step, step.attempt));
               const href = run.run_id !== null && step.step !== null && step.attempt !== null
                 ? `/runs/${run.run_id}/steps/${step.step}/${step.attempt}`
                 : null;
@@ -88,7 +90,10 @@ export function Steps({ run }: { run: DetailRun }) {
                   <td className={cell} data-testid={`${prefix}.cost`}>{step.usage.cost}</td>
                   <td className={cell} data-testid={`${prefix}.tokens`}>{`${side(step.usage.input_tokens)} / ${side(step.usage.output_tokens)}`}</td>
                   <td className={cell} data-testid={`${prefix}.context`}>{contextCell(step.usage.context_used, step.usage.context_window)}</td>
-                  <td className={cell} data-testid={`${prefix}.status`}><StatusBadge tone={stepTone(step.status)} size="log" dot>{step.status ?? DASH}</StatusBadge></td>
+                  <td className={cell} data-testid={`${prefix}.status`}>
+                    <StatusBadge tone={stepTone(step.status)} size="log" dot>{step.status ?? DASH}</StatusBadge>
+                    {reason === null ? null : <>{' '}<span data-testid={`${prefix}.exit`}>{reason}</span></>}
+                  </td>
                   <td className={cell} data-testid={`${prefix}.purpose`}>{purposeOf(id, step.purpose)}</td>
                 </tr>
               );
