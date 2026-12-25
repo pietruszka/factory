@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs';
-
 import type { RepoName } from '../cli/checkout.js';
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
@@ -27,6 +25,7 @@ import { assertTicketUnchanged, changedTicketFields, intakeTicket, readTicketSna
 import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { runPlan } from '../run-state/plan.js';
+import { abandonThenPlan, recoveryOf } from '../run-state/pre-approval-next.js';
 import { refusalSuffix } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
 import { stop, type Run } from '../session/run.js';
@@ -200,7 +199,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
       code: 'plan_invalid',
       message: outcome.error,
       where: 'plan.md',
-      next: `Read the error, then run \`factory plan ${ticket}\` again.`,
+      next: `Read the error, then ${abandonThenPlan(ticket).next}`,
       exitCode: EXIT_CODES.needsAttention,
     });
   }
@@ -339,8 +338,25 @@ export async function enterTicket(options: EnterTicketOptions) {
       });
     }
     if (status !== 'awaiting_approval') {
-      const planMissing = !existsSync(openRunFolder(options.env, { repo, ticket }).run(runId).plan.path);
-      const resume = status === 'timeout' && planMissing ? `factory resume ${ticket} --minutes +15` : `factory resume ${ticket}`;
+      const recovery = recoveryOf({
+        env: options.env,
+        reader: session.reader,
+        runId,
+        repo,
+        ticket,
+        status: status ?? '',
+      });
+      if (recovery.abandon) {
+        const next = abandonThenPlan(ticket);
+        throw refused({
+          code: 'run_active',
+          message: `Run ${runId} of ${ticket} is ${status}. ${next.next}`,
+          where: `runs.status (${runId})`,
+          next: next.next,
+          nextCommand: next.nextCommand,
+        });
+      }
+      const resume = recovery.fac101 ? `factory resume ${ticket} --minutes +15` : `factory resume ${ticket}`;
       throw refused({
         code: 'run_active',
         message: `Run ${runId} of ${ticket} is ${status}. Resume it with ${resume}.`,

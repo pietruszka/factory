@@ -1,9 +1,13 @@
+import { mkdirSync } from 'node:fs';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { openBudget } from '../../src/cost/budget.js';
 import { normaliseUsage } from '../../src/cost/usage.js';
 import { runSteps } from '../../src/run-state/step-runner.js';
-import { cleanupRunStateTest, stepSpec } from '../support/run-state.js';
+import { transition } from '../../src/run-state/transition.js';
+import { cleanupRunStateTest, runStateFixture, stepSpec } from '../support/run-state.js';
 import { cappedBuilding, costOptions, costRows, EXAMPLE_RATES } from '../support/cost.js';
+import { eventsOf } from '../support/worktree-fixture.js';
 
 afterEach(cleanupRunStateTest);
 
@@ -51,5 +55,28 @@ describe('a usage event without an expected field fails as cost_missing and is n
     const outcome = normaliseUsage({ result: { costUsd: 0 }, model: 'example-model', rateTable: EXAMPLE_RATES, expectedUsage: ['cost'] });
 
     expect(outcome).toEqual({ kind: 'priced', costUsd: 0, usageSource: 'reported' });
+  });
+
+  test('a planning cost_missing stop names abandon then plan, not resume', async () => {
+    const state = runStateFixture({ run: { cap_usd_effective: 5 } });
+    transition(state.context, 'run-1', 'routing');
+    transition(state.context, 'run-1', 'planning');
+    mkdirSync(state.worktree, { recursive: true });
+    const worker = state.scenarioRuntime('usage-missing');
+
+    const outcome = await runSteps({
+      run: state.run,
+      runtime: worker.runtime,
+      phase: 'planning',
+      cwd: state.worktree,
+      steps: [stepSpec('plan')],
+      budget: openBudget(state.run, costOptions({ expectedUsage: ['tokens'] })),
+    });
+
+    expect(outcome.status).toBe('cost_missing');
+    const next = String(eventsOf(state.fx.reader, 'run-1', 'run_stop').at(-1)?.payload?.next ?? '');
+    expect(next).toContain('factory abandon FE-123');
+    expect(next).toContain('factory plan FE-123');
+    expect(next).not.toContain('resume');
   });
 });

@@ -382,6 +382,30 @@ describe('factory status next action when the plan never finished', () => {
     expect(text.stdout).toContain('FE-123  awaiting_approval  rule: default:A+tier:T1\nNext: factory approve FE-123');
   });
 
+  test('factory status FE-123 on a planning cost_missing run_stop names abandon, not resume', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-cost', ticket: 'FE-123', status: 'cost_missing', lastEventAgoMs: HOUR });
+    fx.log.appendEvent({ run_id: 'run-cost', type: 'route', started_at: iso(NOW), payload: APPROVE_ROUTE });
+    fx.log.appendEvent({
+      run_id: 'run-cost',
+      type: 'run_stop',
+      status: 'cost_missing',
+      started_at: iso(NOW),
+      payload: {
+        next: 'Step plan did not report: tokens. Nothing was counted as zero. Fix the usage the CLI reports or the rate_table entry for test-model. Abandon it with factory abandon FE-123, then start again with factory plan FE-123. factory plan FE-123 --replace does both.',
+      },
+    });
+
+    const text = await statusCli(fx, ['FE-123']);
+    const json = await statusCli(fx, ['FE-123', '--json']);
+
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(text.stdout).toContain('factory abandon FE-123');
+    expect(text.stdout).not.toContain('factory resume FE-123');
+    expect(json.exitCode, json.stderr).toBe(0);
+    expect(rowsOf(json)[0]?.next).toContain('factory abandon FE-123');
+  });
+
   test('factory status FE-123 on a timeout run with no plan.md does not offer factory approve', async () => {
     const fx = statusFixture();
     fx.addRun({ runId: 'run-timeout', ticket: 'FE-123', status: 'timeout', lastEventAgoMs: HOUR });
