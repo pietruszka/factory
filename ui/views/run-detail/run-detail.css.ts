@@ -484,6 +484,13 @@ export const pillFailed = style({
   border: `1px solid ${vars.color.err}`,
 });
 
+export const pillCode = style({
+  ...pillBase,
+  color: vars.color.codeText,
+  background: vars.color.panel2,
+  border: `1px solid ${vars.color.borderStrong}`,
+});
+
 export const caption = style({
   display: 'block',
   marginTop: '2px',
