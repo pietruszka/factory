@@ -10,7 +10,7 @@ import { loadGlobalConfig } from '../config/load.js';
 import { openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.js';
 import { readListView, type ListView } from '../inspect/list-view.js';
 import { readGateEvidence } from '../inspect/gates.js';
-import { readEvents, readRun, readRunList } from '../inspect/read.js';
+import { readEvents, readRun } from '../inspect/read.js';
 import { CONVERSATION_POLL_MS, pollConversation, readConversation } from '../inspect/conversation.js';
 import { readScreenshotFile, readScreenshots } from '../inspect/screenshots.js';
 import { readStep } from '../inspect/step.js';
@@ -211,15 +211,6 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           return;
         }
         res.status(400).type('text/plain').send('Bad request');
-      });
-      app.get('/api/runs', (_req, res, next) => {
-        if (reader === undefined) {
-          res.json({ schema_version: 1, runs: [] });
-          return;
-        }
-        void readRunList({ reader, processTable }).then((body) => {
-          res.json(body);
-        }, next);
       });
       app.get('/api/runs/:id/events', (req, res) => {
         if (reader === undefined) {
@@ -429,6 +420,9 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         }).then((body) => {
           res.json(body);
         }, next);
+      });
+      app.use('/api', (_req, res) => {
+        notFound(res);
       });
       app.use((req, res, next) => {
         if (unsafePath(req.originalUrl || req.url)) {

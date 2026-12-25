@@ -142,10 +142,6 @@ interface RunDetail extends RunSummary {
   lanes: LaneRow[];
 }
 
-const LIST_SQL = `SELECT r.run_id, r.ticket, r.repo, r.flow, r.status,
-            COALESCE((SELECT MAX(e.started_at) FROM events e WHERE e.run_id = r.run_id), r.started_at) AS last_event_at
-       FROM runs r`;
-
 function cell(value: SQLOutputValue | undefined, gap: string, gaps: string[]): string | null {
   const parsed = textCell(value);
   if (parsed !== null) return parsed;
@@ -364,18 +360,6 @@ function prOf(rows: readonly SqlRow[]): { number: number; url?: string } | null 
   }
 }
 
-function groupByRun(rows: readonly SqlRow[]): Map<string, SqlRow[]> {
-  const groups = new Map<string, SqlRow[]>();
-  for (const row of rows) {
-    const key = text.safeParse(row.run_id);
-    if (!key.success) continue;
-    const list = groups.get(key.data);
-    if (list === undefined) groups.set(key.data, [row]);
-    else list.push(row);
-  }
-  return groups;
-}
-
 function summaryOf(row: SqlRow, gaps: string[]): Omit<RunSummary, 'cost' | 'stale'> {
   const runId = text.safeParse(row.run_id).success ? String(row.run_id) : 'unknown';
   const prefix = `runs.${runId}`;
@@ -550,11 +534,6 @@ function sinceOf(raw: string | undefined): number | undefined {
   return parsed.success ? Number(parsed.data) : undefined;
 }
 
-export interface RunListPage {
-  schema_version: 1;
-  runs: RunSummary[];
-}
-
 export interface RunPage {
   schema_version: 1;
   run: RunDetail | null;
@@ -563,29 +542,6 @@ export interface RunPage {
 export interface EventPage {
   schema_version: 1;
   events: EventJson[];
-}
-
-/** Every run, newest last event first. Does not call `listRuns`. */
-export async function readRunList(options: {
-  reader: EventLogReadOnly;
-  processTable: ProcessTable;
-}): Promise<RunListPage> {
-  const { reader, processTable } = options;
-  const runs = reader.query(`${LIST_SQL} ORDER BY last_event_at DESC, r.started_at DESC, r.rowid DESC`);
-  const costs = costByRun(reader);
-  const processes = groupByRun(reader.query('SELECT run_id, pid, command FROM processes WHERE ended_at IS NULL ORDER BY id'));
-  const listed: RunSummary[] = [];
-  for (const row of runs) {
-    const gaps: string[] = [];
-    const summary = summaryOf(row, gaps);
-    const runId = summary.run_id ?? '';
-    listed.push({
-      ...summary,
-      cost: costText(costs.get(runId)),
-      stale: await staleOf(processTable, summary.status, processes.get(runId) ?? []),
-    });
-  }
-  return { schema_version: 1, runs: listed };
 }
 
 /** One run, or `run: null` when the id is absent. A bad payload or a finished step with no end is a gap. */
