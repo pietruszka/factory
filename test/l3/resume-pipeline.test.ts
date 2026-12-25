@@ -457,4 +457,52 @@ describe('factory resume after a budget stop', () => {
     ]);
     expect(requests[0]?.stepId).toBe('review-1');
   });
+
+  test('a planning timeout with no plan.md resumes by running the planner again', async () => {
+    const state = runStateFixture();
+    pointEnvAt(state);
+    appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
+    mkdirSync(join(state.runFolder, 'runs', 'run-1', 'context'), { recursive: true });
+    writeFileSync(
+      join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'),
+      '{"criteria":[{"ac":1,"text":"Example criteria"},{"ac":2,"text":"Another criterion"}],"protected_globs":[]}\n',
+    );
+    writeFileSync(
+      join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
+      `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
+    );
+    createWorktree(state.fx.options());
+    transition(state.context, 'run-1', 'routing');
+    transition(state.context, 'run-1', 'planning');
+    const now = state.fx.deps.toIso(state.fx.deps.now());
+    state.fx.log.upsertStep({
+      run_id: 'run-1',
+      step: 'plan',
+      attempt: 1,
+      role: 'planner',
+      model: 'gpt-5.3-codex-high',
+      status: 'failed',
+      exit_reason: 'timeout',
+      started_at: now,
+      ended_at: now,
+    });
+    transition(state.context, 'run-1', 'timeout');
+    const { runtime, requests } = routingRuntime(state, 'plan-only');
+    const command = createResumeCommand({
+      deps: state.fx.deps,
+      runtime,
+      cost: COST,
+    });
+
+    const result = await runCapture(['resume', 'FE-123', '--minutes', '+15', '--json'], {
+      cwd: state.fx.repo.path,
+      commands: { resume: command },
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(parseEnvelope(result).next_command).toBe('factory approve FE-123');
+    expect(state.status()).toBe('awaiting_approval');
+    expect(requests.map((request) => request.stepId)).toEqual(['plan']);
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8')).toContain('# Plan');
+  });
 });
