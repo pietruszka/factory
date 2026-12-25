@@ -12,6 +12,7 @@ import { writeProgress } from '../run-folder/progress.js';
 import type { ContinueOutcome } from '../run/build.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import { openPlanApproval } from '../run-state/approval.js';
+import { abandonThenPlan } from '../run-state/pre-approval-next.js';
 import { isStepDone, refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { PHASES, phaseToResume } from '../run-state/transition.js';
 import { advanceRunTo, type Run } from '../session/run.js';
@@ -185,7 +186,7 @@ const latestSessionId = ({ reader }: RunStateContext, runId: string, spec: StepS
  * Continues a stopped run of `repo` and `ticket` from its checkpoints, in its existing worktree.
  *
  * Refused (exit 2) before anything is changed: no such run, a run that is `passed`, `refused`, `breach` or `abandoned`,
- * a run still in `preflight`, `routing` or `planning` (`plan_not_started`), an unknown `from`, a `from` in a phase the run already left, a missing worktree, a missing approval, or a
+ * a run still in `preflight`, `routing` or `planning`, or a stop that left `preflight` or `routing` (`plan_not_started`), an unknown `from`, a `from` in a phase the run already left, a missing worktree, a missing approval, or a
  * run whose spend already reaches its dollar cap (unless `capIncrementUsd` lifts it), a `timeout` run resumed
  * without `minutesIncrement` (`minutes_required`; `capIncrementUsd` does not count), and a `minutesIncrement`
  * that still leaves the active time at or over the wall-clock cap (`minutes_reached`).
@@ -250,7 +251,16 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
       code: 'plan_not_started',
       message: `Run ${runId} of ${ticket} is ${previousStatus} and has no plan to resume. Nothing was started.`,
       where: `runs.status (${runId})`,
-      next: `Abandon it with factory abandon ${ticket}, then start again with factory plan ${ticket}.`,
+      next: abandonThenPlan(ticket).next,
+      nextCommand: `factory abandon ${ticket}`,
+    });
+  }
+  if (left === 'preflight' || left === 'routing') {
+    throw refused({
+      code: 'plan_not_started',
+      message: `Run ${runId} of ${ticket} stopped in ${left} and has no plan to resume. Nothing was started.`,
+      where: `runs.status (${runId})`,
+      next: abandonThenPlan(ticket).next,
       nextCommand: `factory abandon ${ticket}`,
     });
   }

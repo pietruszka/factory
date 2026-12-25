@@ -4,6 +4,7 @@ import { FactoryError, refused } from '../platform/errors.js';
 import { isJsonValue, jsonNumber } from '../platform/json.js';
 import { writeReport } from '../run-folder/report.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
+import { abandonThenPlan, fac101PlanningTimeout, recoveryOf } from '../run-state/pre-approval-next.js';
 import { approvalWaitMs, stoppedMs } from '../run-state/stopped-ms.js';
 import type { Run } from '../session/run.js';
 import type { StepResult } from '../worker-runtime/types.js';
@@ -13,7 +14,7 @@ import { reportedUsageColumns } from './price-table.js';
 import type { CostOptions } from './types.js';
 import { normaliseUsage } from './usage.js';
 
-export interface CheckCapsOptions extends Pick<RunStateContext, 'deps' | 'reader'> {
+export interface CheckCapsOptions extends Pick<RunStateContext, 'deps' | 'reader' | 'env'> {
   runId: string;
   /** The flow's wall-clock cap in minutes. */
   minutes: number;
@@ -75,12 +76,21 @@ export interface Budget {
   raise(input: { usd?: number; minutes?: number }): number | undefined;
 }
 
-function budgetNext(ticket: string, spentUsd: number, capUsd: number): string {
-  return `The run spent ${formatUsd(spentUsd)} and reached its ${formatUsd(capUsd)} cap. The worktree is kept. To continue, raise the cap explicitly: factory resume ${ticket} --cap '+$2'.`;
+function budgetNext(ticket: string, spentUsd: number, capUsd: number, abandon: boolean): string {
+  const head = `The run spent ${formatUsd(spentUsd)} and reached its ${formatUsd(capUsd)} cap. The worktree is kept.`;
+  if (abandon) return `${head} ${abandonThenPlan(ticket).next}`;
+  return `${head} To continue, raise the cap explicitly: factory resume ${ticket} --cap '+$2'.`;
 }
 
-function timeoutNext(ticket: string, elapsedMs: number, capMinutes: number): string {
-  return `The run used ${Math.floor(elapsedMs / MINUTE_MS)} min and reached its ${capMinutes} min wall-clock cap. The worktree is kept. Dollars do not extend minutes. To continue, raise the wall-clock cap explicitly: factory resume ${ticket} --minutes +15.`;
+function timeoutNext(ticket: string, elapsedMs: number, capMinutes: number, abandon: boolean): string {
+  const head = `The run used ${Math.floor(elapsedMs / MINUTE_MS)} min and reached its ${capMinutes} min wall-clock cap. The worktree is kept. Dollars do not extend minutes.`;
+  if (abandon) return `${head} ${abandonThenPlan(ticket).next}`;
+  return `${head} To continue, raise the wall-clock cap explicitly: factory resume ${ticket} --minutes +15.`;
+}
+
+function stopRecovery(env: NodeJS.ProcessEnv, reader: RunStateContext['reader'], runId: string, ticket: string, repo: string) {
+  const status = String(reader.query('SELECT status FROM runs WHERE run_id = ?', runId)[0]?.status ?? '');
+  return { status, ...recoveryOf({ env, reader, runId, repo, ticket, status }) };
 }
 
 /** The dollars spent by every attempt of the run: the sum of the events that carry a `cost_usd`. */
@@ -133,8 +143,8 @@ function clockOf(deps: Deps, reader: RunStateContext['reader'], runId: string): 
  * the wall-clock, and compares them with `runs.cap_usd_effective` and `minutes` plus the minutes granted on
  * resume. Reaching a cap counts. A run without `cap_usd_effective` has no dollar cap.
  */
-export function checkCaps({ deps, reader, runId, minutes }: CheckCapsOptions): CapVerdict {
-  const run = reader.query('SELECT ticket, cap_usd_effective FROM runs WHERE run_id = ?', runId)[0];
+export function checkCaps({ deps, reader, env, runId, minutes }: CheckCapsOptions): CapVerdict {
+  const run = reader.query('SELECT ticket, repo, status, cap_usd_effective FROM runs WHERE run_id = ?', runId)[0];
   if (run === undefined) throw runNotFound(runId);
   const ticket = String(run.ticket);
   const spentUsd = spentUsdOf(reader, runId);
@@ -143,11 +153,13 @@ export function checkCaps({ deps, reader, runId, minutes }: CheckCapsOptions): C
   const capMinutes = minutes + clock.addedMinutes;
   const parsedCap = jsonNumber.safeParse(run.cap_usd_effective);
   const capUsd = parsedCap.success ? parsedCap.data : undefined;
+  const recovery = stopRecovery(env, reader, runId, ticket, String(run.repo));
   if (capUsd !== undefined && spentUsd >= capUsd) {
-    return { kind: 'budget', spentUsd, capUsd, elapsedMs, next: budgetNext(ticket, spentUsd, capUsd) };
+    return { kind: 'budget', spentUsd, capUsd, elapsedMs, next: budgetNext(ticket, spentUsd, capUsd, recovery.abandon) };
   }
   if (elapsedMs >= capMinutes * MINUTE_MS) {
-    return { kind: 'timeout', spentUsd, capMinutes, elapsedMs, next: timeoutNext(ticket, elapsedMs, capMinutes) };
+    const abandon = fac101PlanningTimeout(recovery.status, recovery.left, recovery.missingPlan) ? false : recovery.abandon;
+    return { kind: 'timeout', spentUsd, capMinutes, elapsedMs, next: timeoutNext(ticket, elapsedMs, capMinutes, abandon) };
   }
   return { kind: 'within', spentUsd, elapsedMs };
 }
@@ -162,6 +174,8 @@ function recordUsage(
   cost: CostOptions,
   step: UsageStep,
   result: Pick<StepResult, 'usage' | 'costUsd'> & { exitReason: string },
+  ticket: string,
+  repo: string,
 ): boolean {
   const outcome = normaliseUsage({ result, model: step.model, rateTable: cost.rateTable, expectedUsage: cost.expectedUsage });
   if (outcome.kind === 'priced') {
@@ -182,9 +196,20 @@ function recordUsage(
     return false;
   }
   const fields = outcome.fields.join(', ');
+  const recovery = recoveryOf({
+    env: context.env,
+    reader: context.reader,
+    runId: step.runId,
+    repo,
+    ticket,
+    status: String(context.reader.query('SELECT status FROM runs WHERE run_id = ?', step.runId)[0]?.status ?? ''),
+  });
+  const after = recovery.abandon ? abandonThenPlan(ticket).next : 'resume the run.';
   recordStop(context, step.runId, 'cost_missing', {
     fields: outcome.fields,
-    next: `Step ${step.stepId} did not report: ${fields}. Nothing was counted as zero. Fix the usage the CLI reports or the rate_table entry for ${step.model}, then resume the run.`,
+    next: recovery.abandon
+      ? `Step ${step.stepId} did not report: ${fields}. Nothing was counted as zero. Fix the usage the CLI reports or the rate_table entry for ${step.model}. ${after}`
+      : `Step ${step.stepId} did not report: ${fields}. Nothing was counted as zero. Fix the usage the CLI reports or the rate_table entry for ${step.model}, then resume the run.`,
   });
   return true;
 }
@@ -199,7 +224,7 @@ export function openBudget(run: Run, cost: CostOptions): Budget {
       return Math.max((cost.minutes + clock.addedMinutes) * MINUTE_MS - clock.elapsedMs, 1);
     },
     enforce(explains) {
-      const verdict = checkCaps({ deps, reader, runId, minutes: cost.minutes });
+      const verdict = checkCaps({ deps, reader, env: context.env, runId, minutes: cost.minutes });
       if (verdict.kind === 'within' || (explains !== undefined && explains !== verdict.kind)) return undefined;
       recordStop(context, runId, verdict.kind, { spentUsd: verdict.spentUsd, elapsedMs: verdict.elapsedMs, next: verdict.next });
       run.transition(verdict.kind);
@@ -212,7 +237,7 @@ export function openBudget(run: Run, cost: CostOptions): Budget {
       return verdict.kind;
     },
     record(step, result) {
-      return recordUsage(context, cost, step, result);
+      return recordUsage(context, cost, step, result, ticket, run.repo);
     },
     spent() {
       return spentUsdOf(reader, runId);

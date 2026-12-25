@@ -64,7 +64,7 @@ With the optional `budget` argument, `runSteps` also records usage, enforces the
 
 ## One active run
 
-`startRun(context, runInput)` inserts the run in `preflight` through the `runs_one_active` index. While another run of the same repo and ticket is not `passed`, `refused`, `breach` or `abandoned`, the insert is refused as `run_already_active` (exit 2); its next action names `factory status` and `factory resume <ticket>`. No second run row is written.
+`startRun(context, runInput)` inserts the run in `preflight` through the `runs_one_active` index. While another run of the same repo and ticket is not `passed`, `refused`, `breach` or `abandoned`, the insert is refused as `run_already_active` (exit 2); its next action names `factory status`, then `factory resume <ticket>` after building, or `factory abandon <ticket>` then `factory plan <ticket>` before building. No second run row is written.
 
 ## Continue and resume
 

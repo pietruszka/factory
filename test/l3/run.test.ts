@@ -382,6 +382,24 @@ describe('factory run', () => {
     expect(requests).toHaveLength(0);
   });
 
+  test.each(['cost_missing', 'needs_human'] as const)(
+    'factory run on a planning %s stop points at abandon, not resume',
+    async (status) => {
+      const state = arrange(status);
+
+      const { result, requests } = await runFe123(state);
+
+      expectRefusal(result, {
+        code: 'run_active',
+        message: `Run run-1 of FE-123 is ${status}. Abandon it with factory abandon FE-123, then start again with factory plan FE-123. factory plan FE-123 --replace does both.`,
+        nextCommand: 'factory abandon FE-123',
+      });
+      expect(parseEnvelope(result).errors[0]?.message).not.toContain('factory resume');
+      expect(state.status()).toBe(status);
+      expect(requests).toHaveLength(0);
+    },
+  );
+
   test('factory run on a planning timeout with no plan.md points at resume --minutes +15', async () => {
     const state = arrange('timeout');
 

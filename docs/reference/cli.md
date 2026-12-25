@@ -20,7 +20,7 @@ factory <command> [arguments] [--json]
 | `init` | Writes a starter `config.yaml` and a starter repo config for the current checkout, never over an existing file. See [factory init](#factory-init). | yes |
 | `abandon <ticket>` | Ends the open run of a ticket, keeps its worktree and frees its slot. See [factory abandon](#factory-abandon-ticket). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
-| `plan <ticket>` | Classifies the ticket, then for flow A at T0 or T1 runs preflight, reads the ticket into a snapshot, makes a new worktree folder named after the run id and runs the plan step, and stops at `awaiting_approval`. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
+| `plan <ticket>` | Classifies the ticket, then for flow A at T0 or T1 runs preflight, reads the ticket into a snapshot, makes a new worktree folder named after the run id and runs the plan step, and stops at `awaiting_approval`. `--replace` first abandons an open run of that ticket, then plans. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
 | `run <ticket>` | Plans a ticket that has no run. On an `awaiting_approval` run it checks the approval, re-reads the ticket, runs preflight, installs once and runs one builder step, then stops `needs_human`. A `passed` run is refused with its draft PR number. See [factory run](#factory-run-ticket). | yes |
 | `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
@@ -76,7 +76,7 @@ factory kill FE-123
 
 `kill` finds the repo from the current folder: the git top folder of `cwd`, the repo config that matches it, and the config file name without `.yaml` (for example `repos/example-frontend.yaml` gives `example-frontend`). A repo config whose name is not a slug is refused as `repo_name_invalid` before the event log is opened. It then takes the one run of that repo and ticket that is not `passed`, `refused`, `breach` or `abandoned`. A run that is already `killed` counts.
 
-It stops the recorded process trees (children first, a polite stop before SIGKILL), moves the run to `killed`, writes a `killed` event and keeps the worktree. On success `next_command` is `factory resume FE-123` and the text names the ticket, that the worktree was kept, and the run folder path. Details: [factory kill](/reference/kill); to continue the run, see [`factory resume`](#factory-resume-ticket).
+It stops the recorded process trees (children first, a polite stop before SIGKILL), moves the run to `killed`, writes a `killed` event and keeps the worktree. On success the text names the ticket, that the worktree was kept, and the run folder path. `next_command` is `factory resume FE-123` when the run had reached building. A kill in `preflight`, `routing`, `planning` or `awaiting_approval` names `factory abandon FE-123`. Details: [factory kill](/reference/kill); to continue a build-phase run, see [`factory resume`](#factory-resume-ticket).
 
 A second `factory kill FE-123` on a run that is already `killed`, with no live matching process, exits 0, signals nothing and keeps the worktree.
 
@@ -99,9 +99,12 @@ A second `factory abandon` of that ticket, or a ticket with no open run, exits 2
 ```sh
 cd path/to/example-frontend
 factory plan FE-123
+factory plan FE-123 --replace
 ```
 
 `plan` finds the repo from the current folder the same way `kill` does. A repo config whose name is not a slug is refused as `repo_name_invalid` before the ticket is read and before a run row is written. It then reads the ticket. It then classifies the ticket, records the flow and tier on the run, and continues only for flow A at T0 or T1: anything else is refused, and empty acceptance criteria stop with three questions, before preflight, a run folder or a worktree exists. See [Router](/reference/router). For an accepted ticket it runs the preflight checks and writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), writes `context/pack.json`, moves the run to `routing`, makes a new worktree folder at `<worktrees root>/<repo>/<ticket>/<run-id>` and runs the planner. A failure while creating that worktree ends the run as `refused` and the error is the one from the worktree, so the ticket's slot is free for the next `factory plan`. An ended run's folder is left in place. The planner may change worktree `plan.md` and nothing else. The command validates `plan.md`, sends one invalid plan back once, copies a valid plan into the run folder and removes the worktree file. The plan step runs under the flow A caps, 5 dollars and 30 minutes. It runs no install and no build step. See [Plan contract](/reference/plan-contract).
+
+`--replace` first ends any open run of that ticket the same way `factory abandon` does: default reason `superseded`, worktree kept, slot freed. A ticket with no open run still plans. Without `--replace`, a second `factory plan` while a run is open is still `run_already_active`, and a worktree destination that already exists is still `worktree_invalid`.
 
 On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A plan with a blocking question also ends `awaiting_approval` and exits 0, but `data.approvable` is `false`, `data.open_questions` lists the blocking questions and there is no `next_command`. A second validation failure exits 1 as `plan_invalid`. A stop in `breach` exits 3 as `plan_breach`. A budget stop is still `plan_stopped`, with run status `budget`. The ticket is read with `acli` before the run starts, and the read is read-only. The event log is opened, and created if missing, before HEAD and before the fetch. A failed read is refused and leaves no run, no run folder and no worktree, and leaves that file at mode 0600 with no run row. `acli` missing, not signed in, not found and unreadable are the codes `ticket_source_missing`, `ticket_source_unauthenticated`, `ticket_not_found` and `ticket_unreadable`. Factory never runs `acli jira auth login`; sign in yourself. An opt-in live read exists, see [npm scripts](/reference/scripts#ticket-live); it runs only with Piotr's approval.
 
@@ -114,7 +117,10 @@ flowchart TB
   S(["factory plan TICKET"]) --> A["Check platform, command, Node and git, then flags and arguments"]
   A --> B{"Ticket key is a Jira key?"}
   B -->|"yes"| C["Find the checkout, name the repo, load the config"]
-  C --> Db["Open the event log, creating it if missing"]
+  C --> Rp{"--replace?"}
+  Rp -->|"yes"| Ab["Abandon the open run if one exists; keep its worktree"]
+  Rp -->|"no"| Db["Open the event log, creating it if missing"]
+  Ab --> Db
   Db --> D{"Planner model set?"}
   D -->|"yes"| E["Read HEAD with git rev-parse"]
   E --> F["Read the ticket with acli, read only"]
@@ -186,7 +192,7 @@ factory run FE-123
 | none, `refused`, `breach` or `abandoned` | Plans, as `factory plan` does, and stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. |
 | `awaiting_approval` | Checks the approval, re-reads the ticket, runs preflight, then builds once (below). Time spent in `awaiting_approval` does not count toward the flow minutes cap. |
 | `passed` | Refuses as `run_passed` (exit 2) and names the draft pull request number, and its url when the `draft_pr` row has one. It starts no worker and writes no run. |
-| any other open status | Refuses as `run_active` (exit 2); `next_command` is `factory resume <ticket>`. A `timeout` with no run-folder `plan.md` names `factory resume <ticket> --minutes +15`. |
+| any other open status | Refuses as `run_active` (exit 2). After building, `next_command` is `factory resume <ticket>`. A `timeout` with no run-folder `plan.md` names `factory resume <ticket> --minutes +15`. Any other stop that has not reached building names `factory abandon <ticket>`. |
 
 `factory approve` only records the approval; `factory run` is what builds. On an `awaiting_approval` run the gates run in this order, and a refusal leaves the status at `awaiting_approval`:
 
@@ -287,7 +293,7 @@ With `--json`, stdout holds exactly one JSON document followed by a newline. A s
 | `exit_code` | 0 to 4 | Same as the process exit code |
 | `message` | string | The human text |
 | `errors` | array | `{ code, message, where?, next? }` entries; empty on success |
-| `next_command` | string or null | A next step, for example `factory help`. A command sets it on success too (`kill` and an unfinished `resume` set `factory resume FE-123`); the text output prints it as a `Next:` line |
+| `next_command` | string or null | A next step, for example `factory help`. A command sets it on success too (`kill` after building and an unfinished `resume` set `factory resume FE-123`; a pre-approval `kill` sets `factory abandon FE-123`); the text output prints it as a `Next:` line |
 | `data` | any, optional | Command-specific payload |
 
 The output is checked against its schema (`CliOutputSchema` in `src/cli/schemas.ts`) before it is printed. If it does not match, nothing of it is printed; instead the process prints an `internal_error` envelope and exits 4.
@@ -334,7 +340,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `reason_required` | 2 | `outcome` other than `accepted` got no `--reason`, or a blank one; nothing was written | pass `--reason` with one of the listed reasons |
 | `run_not_ended` | 2 | `outcome` on a run that is still in a phase; nothing was written | wait until the run has left its phase, then run `factory outcome` again |
 | `run_not_resumable` | 2 | `resume` on a run that is `passed`, `refused`, `breach` or `abandoned`; nothing was started | start a new run for the ticket |
-| `plan_not_started` | 2 | `resume` on a run still in `preflight`, `routing` or `planning`; nothing was started | `factory abandon <ticket>`, then `factory plan <ticket>` |
+| `plan_not_started` | 2 | `resume` on a run still in `preflight`, `routing` or `planning`, or on a stop that left `preflight` or `routing`; nothing was started | `factory abandon <ticket>`, then `factory plan <ticket>` |
 | `step_unknown` | 2 | `resume --from` names a step the pipeline does not have | pass one of the listed steps |
 | `from_behind` | 2 | `resume --from` names a step in a phase the run already left | pass a step of the current or a later phase |
 | `cap_invalid` | 2 | `resume --cap` is not a plus sign and a dollar amount above zero | pass `--cap '+$2'` |
@@ -346,7 +352,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `approval_missing` | 2 | `resume`, or `run` on an `awaiting_approval` run, that has no recorded approval | record an approval first (`factory approve <ticket>`) |
 | `plan_changed_since_approval` | 2 | `resume`, or `run` on an `awaiting_approval` run, whose `plan.approved` or `approvals` row does not match the current `plan.md` | `factory approve <ticket>` |
 | `run_passed` | 2 | `run` on a run that already `passed`; the message names the draft pull request number, and its url when stored | none; no run is started |
-| `run_active` | 2 | `run` on an open run that is not `awaiting_approval` | `factory resume <ticket>` |
+| `run_active` | 2 | `run` on an open run that is not `awaiting_approval` | `factory resume <ticket>` after building; `factory resume <ticket> --minutes +15` for a planning `timeout` with no `plan.md`; otherwise `factory abandon <ticket>` |
 | `ticket_changed` | 2 | `run` re-read the ticket and a counted field differs from `ticket.json`; the message names the fields | `factory plan <ticket>` |
 | `ticket_snapshot_missing` | 2 | `run` found no readable `ticket.json` | `factory plan <ticket>` |
 | `pr_commit_failed` | 1 | The commit was not made. Nothing was pushed. | `factory status <ticket>` |
