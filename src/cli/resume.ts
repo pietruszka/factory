@@ -166,10 +166,14 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
                   rerun: ready.rerun,
                 }),
             });
-            return {
+            const commandResult = {
               message: prependUpgradeWarnings(log.upgradeWarnings, opened.message),
               data: opened.data,
             };
+            if ('nextCommand' in opened && opened.nextCommand !== undefined) {
+              return { ...commandResult, nextCommand: opened.nextCommand };
+            }
+            return commandResult;
           }
           const outcome = await resumeRun(run, { ...shared, stages: options.stages });
 

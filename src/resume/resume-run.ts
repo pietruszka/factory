@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+
 import type { Budget } from '../cost/budget.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
 import { stopRunProcesses } from '../kill/kill-run.js';
@@ -5,8 +7,9 @@ import { refused, type FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
+import { openRunFolder } from '../run-folder/folder.js';
 import { writeProgress } from '../run-folder/progress.js';
-import type { OpenedPullRequest } from '../run/opening-pr.js';
+import type { ContinueOutcome } from '../run/build.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { isStepDone, refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
@@ -41,7 +44,7 @@ export interface ResumeRunOptions extends ResumeRunBase {
 
 export interface ResumeContinueOptions extends ResumeRunBase {
   /** The real pipeline, entered after the preamble. */
-  continue: (ready: ResumeContinueReady) => Promise<OpenedPullRequest>;
+  continue: (ready: ResumeContinueReady) => Promise<ContinueOutcome>;
 }
 
 interface ResumeContinueReady {
@@ -196,9 +199,9 @@ const latestSessionId = ({ reader }: RunStateContext, runId: string, spec: StepS
  * With `continue` and no `stages`, that callback runs the real pipeline from the phase the run left. With `stages`, the
  * injected steps run and the run stays in the last phase they reach.
  */
-export async function resumeRun(run: Run, input: ResumeContinueOptions): Promise<OpenedPullRequest>;
+export async function resumeRun(run: Run, input: ResumeContinueOptions): Promise<ContinueOutcome>;
 export async function resumeRun(run: Run, input: ResumeRunOptions): Promise<ResumeRunOutcome>;
-export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContinueOptions): Promise<ResumeRunOutcome | OpenedPullRequest> {
+export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContinueOptions): Promise<ResumeRunOutcome | ContinueOutcome> {
   const { runtime, spawner, processTable, budget, from } = input;
   const real = !('stages' in input);
   const stages = 'stages' in input ? input.stages : [];
@@ -251,7 +254,9 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
       nextCommand: `factory abandon ${ticket}`,
     });
   }
-  openPlanApproval(run).assertCurrent();
+  const planningRetry =
+    left === 'planning' && !existsSync(openRunFolder(context.env, { repo, ticket }).run(runId).plan.path);
+  if (!planningRetry) openPlanApproval(run).assertCurrent();
   if (previousStatus === 'timeout' && input.minutesIncrement === undefined) {
     throw refused({
       code: 'minutes_required',
@@ -293,13 +298,15 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
     writeProgress({ env: context.env, repo, ticket, runId, progress: { currentStep: current, doneSteps: done, lastResult } });
   };
   if (real && next !== undefined) {
-    writeProgress({
-      env: context.env,
-      repo,
-      ticket,
-      runId,
-      progress: { currentStep: resumedStep ?? entryPhase, doneSteps: [], lastResult: `resumed from ${previousStatus}` },
-    });
+    if (!planningRetry) {
+      writeProgress({
+        env: context.env,
+        repo,
+        ticket,
+        runId,
+        progress: { currentStep: resumedStep ?? entryPhase, doneSteps: [], lastResult: `resumed from ${previousStatus}` },
+      });
+    }
     return next({ runId, previousStatus, phase: entryPhase, worktree: tree.path, rerun });
   }
   progress(`resumed from ${previousStatus}`);
