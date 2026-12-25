@@ -1,9 +1,10 @@
 import { abandonRun } from '../abandon/abandon-run.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
-import { createSystemDeps } from '../platform/deps.js';
+import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
+import type { KillRunResult } from '../kill/kill-run.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import { openRunFolder } from '../run-folder/folder.js';
@@ -20,6 +21,59 @@ const trimmed = (text: string | undefined): string | undefined => {
   const value = text?.trim();
   return value === '' ? undefined : value;
 };
+
+export interface AbandonOpenOptions {
+  env: NodeJS.ProcessEnv;
+  deps: Deps;
+  factoryVersion: string;
+  repo: string;
+  ticket: string;
+  reason: string;
+  note?: string;
+}
+
+export interface AbandonedOpenRun {
+  runId: string;
+  previousStatus: string;
+  processes: KillRunResult['processes'];
+  worktree: string | undefined;
+  runFolder: string;
+  upgradeWarnings: readonly string[];
+}
+
+/** Ends the open run of the ticket. Throws `run_not_found` when there is none. */
+export async function abandonOpenRun(options: AbandonOpenOptions): Promise<AbandonedOpenRun> {
+  const { env, deps, factoryVersion, repo, ticket, reason, note } = options;
+  return withRun(
+    {
+      env,
+      deps,
+      factoryVersion,
+      repo,
+      ticket,
+      which: 'open',
+      lead: 'running-or-stopped',
+      did: 'written',
+      where: ticket,
+      next: 'Check the ticket and run the command from the checkout of the repo the run belongs to.',
+    },
+    async (run, session) => {
+      const { log, reader } = session;
+      const { runId } = run;
+      const processTable = createPosixProcessTable();
+      const spawner = createPosixSpawner({ processTable, deps });
+      const result = await abandonRun({ run, spawner, processTable, reason, note });
+      return {
+        runId,
+        previousStatus: result.previousStatus,
+        processes: result.processes,
+        worktree: openRecordedWorktree({ env, deps, log, reader }, runId)?.path,
+        runFolder: openRunFolder(env, { repo, ticket }).path,
+        upgradeWarnings: log.upgradeWarnings,
+      };
+    },
+  );
+}
 
 export const abandonCommand: CommandDef = {
   description: 'End the open run of a ticket, keep its worktree, and free its slot.',
@@ -42,50 +96,35 @@ export const abandonCommand: CommandDef = {
     const checkout = checkoutRoot(env, cwd, 'abandon');
     const repo = repoNameOf(env, checkout);
     const deps = createSystemDeps();
-    return withRun(
-      {
-        env,
-        deps,
-        factoryVersion: packageVersion,
-        repo,
+    const abandoned = await abandonOpenRun({
+      env,
+      deps,
+      factoryVersion: packageVersion,
+      repo,
+      ticket,
+      reason,
+      note,
+    });
+    return {
+      message: prependUpgradeWarnings(abandoned.upgradeWarnings, [
+        `Abandoned ${ticket} (run ${abandoned.runId}); it was ${abandoned.previousStatus}. Stopped ${abandoned.processes.length} recorded process(es).`,
+        abandoned.worktree === undefined
+          ? `No worktree was recorded for ${ticket} (run ${abandoned.runId}).`
+          : `The worktree was kept at ${abandoned.worktree}.`,
+        `Run folder: ${abandoned.runFolder}`,
+      ].join('\n')),
+      data: {
+        run_id: abandoned.runId,
         ticket,
-        which: 'open',
-        lead: 'running-or-stopped',
-        did: 'written',
-        where: ticket,
-        next: 'Check the ticket and run the command from the checkout of the repo the run belongs to.',
+        repo,
+        status: 'abandoned',
+        reason,
+        note: note ?? null,
+        worktree: abandoned.worktree,
+        run_folder: abandoned.runFolder,
+        processes: abandoned.processes,
       },
-      async (run, session) => {
-        const { log, reader } = session;
-        const { runId } = run;
-        const processTable = createPosixProcessTable();
-        const spawner = createPosixSpawner({ processTable, deps });
-        const result = await abandonRun({ run, spawner, processTable, reason, note });
-
-        const worktree = openRecordedWorktree({ env, deps, log, reader }, runId)?.path;
-        const runFolder = openRunFolder(env, { repo, ticket }).path;
-        return {
-          message: prependUpgradeWarnings(log.upgradeWarnings, [
-            `Abandoned ${ticket} (run ${runId}); it was ${result.previousStatus}. Stopped ${result.processes.length} recorded process(es).`,
-            worktree === undefined
-              ? `No worktree was recorded for ${ticket} (run ${runId}).`
-              : `The worktree was kept at ${worktree}.`,
-            `Run folder: ${runFolder}`,
-          ].join('\n')),
-          data: {
-            run_id: runId,
-            ticket,
-            repo,
-            status: 'abandoned',
-            reason,
-            note: note ?? null,
-            worktree,
-            run_folder: runFolder,
-            processes: result.processes,
-          },
-          nextCommand: `factory run ${ticket}`,
-        };
-      },
-    );
+      nextCommand: `factory run ${ticket}`,
+    };
   },
 };

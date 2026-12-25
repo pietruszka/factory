@@ -74,7 +74,7 @@ const ticket = () => ({
   status: 'To Do',
 });
 
-function planCommand(deps: FakeDeps, factoryHome: string) {
+function planCommand(deps: FakeDeps, factoryHome: string, scenario = 'plan-only.json') {
   const tempDir = join(factoryHome, 'scratch');
   mkdirSync(tempDir, { recursive: true });
   return createPlanCommand({
@@ -82,7 +82,7 @@ function planCommand(deps: FakeDeps, factoryHome: string) {
     source: createRecordingTicketSource({ tickets: { 'FE-123': ticket() } }),
     runtime: ({ deps: clock, log, spawner, processTable }) =>
       createFakeWorkerRuntime({
-        scenario: loadScenario(join(SCENARIOS, 'plan-only.json')),
+        scenario: loadScenario(join(SCENARIOS, scenario)),
         spawner,
         processTable,
         deps: clock,
@@ -204,5 +204,101 @@ describe('factory plan starts again in a new worktree folder', () => {
     });
     expect(parseEnvelope(second).next_command).toBe('factory status');
     expect(query('SELECT run_id FROM runs')).toEqual([{ run_id: runId }]);
+  });
+});
+
+describe('factory plan --replace abandons an open run then plans', () => {
+  test('factory plan FE-123 --replace with no prior run still plans', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const deps = createFakeDeps();
+    const planned = await capture(['plan', 'FE-123', '--replace', '--json'], {
+      cwd: checkout,
+      commands: { plan: planCommand(deps, factoryHome) },
+    });
+
+    expect(planned.exitCode, planned.stderr).toBe(0);
+    expect(parseEnvelope(planned).data).toMatchObject({ ticket: 'FE-123', status: 'awaiting_approval' });
+    expect(query('SELECT status FROM runs')).toEqual([{ status: 'awaiting_approval' }]);
+  });
+
+  test('factory plan FE-123 --replace after awaiting_approval abandons that run and plans again', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const deps = createFakeDeps();
+    const plan = (args: string[]) =>
+      capture(['plan', 'FE-123', ...args, '--json'], { cwd: checkout, commands: { plan: planCommand(deps, factoryHome) } });
+
+    const first = await plan([]);
+    expect(first.exitCode, first.stderr).toBe(0);
+    const firstId = String((parseEnvelope(first).data as { run_id: string }).run_id);
+    const firstPath = createdPath(firstId);
+    writeFileSync(join(firstPath, 'kept.txt'), 'kept\n');
+
+    const replaced = await plan(['--replace']);
+    expect(replaced.exitCode, replaced.stderr).toBe(0);
+    const secondId = String((parseEnvelope(replaced).data as { run_id: string }).run_id);
+
+    expect(secondId).not.toBe(firstId);
+    expect(runStatus(firstId)).toBe('abandoned');
+    expect(runStatus(secondId)).toBe('awaiting_approval');
+    expect(existsSync(firstPath)).toBe(true);
+    expect(readFileSync(join(firstPath, 'kept.txt'), 'utf8')).toBe('kept\n');
+  });
+
+  test('factory plan FE-123 --replace after a needs_human plan stop abandons that run and plans again', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const deps = createFakeDeps();
+    const first = await capture(['plan', 'FE-123', '--json'], {
+      cwd: checkout,
+      commands: { plan: planCommand(deps, factoryHome, 'plan-invalid.json') },
+    });
+    expect(first.exitCode, first.stderr).toBe(1);
+    const firstId = String(query('SELECT run_id FROM runs')[0]?.run_id);
+    expect(runStatus(firstId)).toBe('needs_human');
+    const firstPath = createdPath(firstId);
+    writeFileSync(join(firstPath, 'kept.txt'), 'kept\n');
+
+    const replaced = await capture(['plan', 'FE-123', '--replace', '--json'], {
+      cwd: checkout,
+      commands: { plan: planCommand(deps, factoryHome) },
+    });
+    expect(replaced.exitCode, replaced.stderr).toBe(0);
+    const secondId = String((parseEnvelope(replaced).data as { run_id: string }).run_id);
+
+    expect(secondId).not.toBe(firstId);
+    expect(runStatus(firstId)).toBe('abandoned');
+    expect(runStatus(secondId)).toBe('awaiting_approval');
+    expect(existsSync(firstPath)).toBe(true);
+    expect(readFileSync(join(firstPath, 'kept.txt'), 'utf8')).toBe('kept\n');
+  });
+
+  test('factory plan FE-123 --replace after a cost_missing stop abandons that run and plans again', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const deps = createFakeDeps();
+    const plan = () => capture(['plan', 'FE-123', '--json'], { cwd: checkout, commands: { plan: planCommand(deps, factoryHome) } });
+
+    const first = await plan();
+    expect(first.exitCode, first.stderr).toBe(0);
+    const firstId = String((parseEnvelope(first).data as { run_id: string }).run_id);
+    const firstPath = createdPath(firstId);
+    writeFileSync(join(firstPath, 'kept.txt'), 'kept\n');
+    const log = openEventLog({ env: process.env, deps, factoryVersion: '0.0.0-test' });
+    try {
+      log.updateRunStatus(firstId, 'cost_missing', deps.toIso(deps.now()));
+    } finally {
+      log.close();
+    }
+
+    const replaced = await capture(['plan', 'FE-123', '--replace', '--json'], {
+      cwd: checkout,
+      commands: { plan: planCommand(deps, factoryHome) },
+    });
+    expect(replaced.exitCode, replaced.stderr).toBe(0);
+    const secondId = String((parseEnvelope(replaced).data as { run_id: string }).run_id);
+
+    expect(secondId).not.toBe(firstId);
+    expect(runStatus(firstId)).toBe('abandoned');
+    expect(runStatus(secondId)).toBe('awaiting_approval');
+    expect(existsSync(firstPath)).toBe(true);
+    expect(readFileSync(join(firstPath, 'kept.txt'), 'utf8')).toBe('kept\n');
   });
 });

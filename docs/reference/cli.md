@@ -20,7 +20,7 @@ factory <command> [arguments] [--json]
 | `init` | Writes a starter `config.yaml` and a starter repo config for the current checkout, never over an existing file. See [factory init](#factory-init). | yes |
 | `abandon <ticket>` | Ends the open run of a ticket, keeps its worktree and frees its slot. See [factory abandon](#factory-abandon-ticket). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
-| `plan <ticket>` | Classifies the ticket, then for flow A at T0 or T1 runs preflight, reads the ticket into a snapshot, makes a new worktree folder named after the run id and runs the plan step, and stops at `awaiting_approval`. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
+| `plan <ticket>` | Classifies the ticket, then for flow A at T0 or T1 runs preflight, reads the ticket into a snapshot, makes a new worktree folder named after the run id and runs the plan step, and stops at `awaiting_approval`. `--replace` first abandons an open run of that ticket, then plans. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
 | `run <ticket>` | Plans a ticket that has no run. On an `awaiting_approval` run it checks the approval, re-reads the ticket, runs preflight, installs once and runs one builder step, then stops `needs_human`. A `passed` run is refused with its draft PR number. See [factory run](#factory-run-ticket). | yes |
 | `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
@@ -99,9 +99,12 @@ A second `factory abandon` of that ticket, or a ticket with no open run, exits 2
 ```sh
 cd path/to/example-frontend
 factory plan FE-123
+factory plan FE-123 --replace
 ```
 
 `plan` finds the repo from the current folder the same way `kill` does. A repo config whose name is not a slug is refused as `repo_name_invalid` before the ticket is read and before a run row is written. It then reads the ticket. It then classifies the ticket, records the flow and tier on the run, and continues only for flow A at T0 or T1: anything else is refused, and empty acceptance criteria stop with three questions, before preflight, a run folder or a worktree exists. See [Router](/reference/router). For an accepted ticket it runs the preflight checks and writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), writes `context/pack.json`, moves the run to `routing`, makes a new worktree folder at `<worktrees root>/<repo>/<ticket>/<run-id>` and runs the planner. A failure while creating that worktree ends the run as `refused` and the error is the one from the worktree, so the ticket's slot is free for the next `factory plan`. An ended run's folder is left in place. The planner may change worktree `plan.md` and nothing else. The command validates `plan.md`, sends one invalid plan back once, copies a valid plan into the run folder and removes the worktree file. The plan step runs under the flow A caps, 5 dollars and 30 minutes. It runs no install and no build step. See [Plan contract](/reference/plan-contract).
+
+`--replace` first ends any open run of that ticket the same way `factory abandon` does: default reason `superseded`, worktree kept, slot freed. A ticket with no open run still plans. Without `--replace`, a second `factory plan` while a run is open is still `run_already_active`, and a worktree destination that already exists is still `worktree_invalid`.
 
 On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A plan with a blocking question also ends `awaiting_approval` and exits 0, but `data.approvable` is `false`, `data.open_questions` lists the blocking questions and there is no `next_command`. A second validation failure exits 1 as `plan_invalid`. A stop in `breach` exits 3 as `plan_breach`. A budget stop is still `plan_stopped`, with run status `budget`. The ticket is read with `acli` before the run starts, and the read is read-only. The event log is opened, and created if missing, before HEAD and before the fetch. A failed read is refused and leaves no run, no run folder and no worktree, and leaves that file at mode 0600 with no run row. `acli` missing, not signed in, not found and unreadable are the codes `ticket_source_missing`, `ticket_source_unauthenticated`, `ticket_not_found` and `ticket_unreadable`. Factory never runs `acli jira auth login`; sign in yourself. An opt-in live read exists, see [npm scripts](/reference/scripts#ticket-live); it runs only with Piotr's approval.
 
@@ -114,7 +117,10 @@ flowchart TB
   S(["factory plan TICKET"]) --> A["Check platform, command, Node and git, then flags and arguments"]
   A --> B{"Ticket key is a Jira key?"}
   B -->|"yes"| C["Find the checkout, name the repo, load the config"]
-  C --> Db["Open the event log, creating it if missing"]
+  C --> Rp{"--replace?"}
+  Rp -->|"yes"| Ab["Abandon the open run if one exists; keep its worktree"]
+  Rp -->|"no"| Db["Open the event log, creating it if missing"]
+  Ab --> Db
   Db --> D{"Planner model set?"}
   D -->|"yes"| E["Read HEAD with git rev-parse"]
   E --> F["Read the ticket with acli, read only"]

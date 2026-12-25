@@ -28,7 +28,7 @@ A revise runs the planner again on the current plan, prints what changed, and vo
 
 `factory run FE-123` on an approved plan checks three things before it builds. The approval must still match `plan.md`. The ticket's summary, description, acceptance criteria and status must still match `ticket.json`. The config must still match the repo. Then it installs once in the worktree, writes tests when the plan names them, builds, runs your gates, runs the two code checks, runs the reviewer, and opens one draft pull request. The message names the pull request number, the branch `factory/<ticket>-<run-id>`, and the URL. `next_command` is null. You review that pull request on GitHub and merge it yourself.
 
-If the ticket changed, the command stops as `ticket_changed` and names the fields. The printed next command is `factory plan <ticket>`, but the run is still `awaiting_approval`, so it still holds the one active slot. `factory plan` is then refused as `run_already_active`. Abandon the run first with `factory abandon <ticket>`, then plan again. Resume would continue the old snapshot. It does not re-read the ticket.
+If the ticket changed, the command stops as `ticket_changed` and names the fields. The printed next command is `factory plan <ticket>`, but the run is still `awaiting_approval`, so it still holds the one active slot. `factory plan` is then refused as `run_already_active`. Abandon the run first with `factory abandon <ticket>`, then plan again, or run `factory plan <ticket> --replace` once. Resume would continue the old snapshot. It does not re-read the ticket.
 
 If the plan file changed after you approved it, the refusal is `plan_changed_since_approval` and the next command is `factory approve <ticket>`.
 

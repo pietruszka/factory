@@ -58,6 +58,6 @@ The diagram shows the happy path. Any phase can also end in a stop status. `fact
 
 The state machine also names `cannot_reproduce`. Flow A never moves a run there. That status is reserved for a bug flow that is not built, so it has no next command.
 
-Every stop keeps the worktree. A ticket has at most one run that is not `passed`, `refused`, `breach` or `abandoned`. Resume or abandon a stopped run before a new one can start.
+Every stop keeps the worktree. A ticket has at most one run that is not `passed`, `refused`, `breach` or `abandoned`. Resume or abandon a stopped run before a new one can start. `factory plan <ticket> --replace` abandons that open run, then plans.
 
 Details: [Run state](/reference/run-state), [factory resume](/reference/resume), [Caps and cost](/reference/caps).

@@ -3,6 +3,7 @@ import type { CostOptions } from '../cost/types.js';
 import type { EventLog } from '../event-log/open.js';
 import type { GateRunner } from '../gates/gate.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
+import { FactoryError } from '../platform/errors.js';
 import { parseTicketKey, type TicketKey } from '../platform/ticket-key.js';
 import { loadModelCatalogFromCli, type ModelCatalogLoader } from '../preflight/models.js';
 import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
@@ -17,6 +18,7 @@ import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { CommandRunner } from '../worktree/install.js';
 import { runGitVersion, type EnvironmentProbe } from './version-check.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
+import { abandonOpenRun } from './abandon.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
 
@@ -82,9 +84,26 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
   return {
     description: 'Plan a ticket: snapshot it, write plan.md and wait for approval.',
     positionals: ['ticket'],
-    run: async ({ positionals, cwd, packageVersion }) => {
+    options: { replace: { type: 'boolean' } },
+    run: async ({ positionals, values, cwd, packageVersion }) => {
       const ticket = parseTicketKey(positionals[0] ?? '', 'factory plan FE-123');
-      return enterTicket(ticketEnterOptions(options, { command: 'plan', ticket, cwd, packageVersion }));
+      const enter = ticketEnterOptions(options, { command: 'plan', ticket, cwd, packageVersion });
+      if (values.replace === true) {
+        try {
+          await abandonOpenRun({
+            env: enter.env,
+            deps: enter.deps,
+            factoryVersion: packageVersion,
+            repo: enter.repo,
+            ticket,
+            reason: 'superseded',
+          });
+        } catch (error) {
+          // Nothing to abandon is the same as a first plan.
+          if (!(error instanceof FactoryError) || error.code !== 'run_not_found') throw error;
+        }
+      }
+      return enterTicket(enter);
     },
   };
 }
