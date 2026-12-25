@@ -6,7 +6,7 @@ import { createOutcomeCommand } from '../../src/cli/outcome.js';
 import { canPassFromReport } from '../../src/run-folder/report.js';
 import { StatusDocumentSchema } from '../../src/status/list-runs.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
-import { DAY, MINUTE, retentionFixture, type RetentionFixture } from '../support/retention.js';
+import { retentionFixture, type RetentionFixture } from '../support/retention.js';
 import { cleanupStatusTest } from '../support/status.js';
 
 afterEach(cleanupStatusTest);
@@ -174,13 +174,12 @@ describe('factory outcome', () => {
     expect(statusRows(allJson).find((item) => item.run_id === 'run-1')).not.toHaveProperty('outcome');
   });
 
-  test('an abandoned outcome older than 7 days is cleaned through the command', async () => {
+  test('an abandoned outcome is cleaned through the command with no age wait', async () => {
     const fx = retentionFixture();
     const seeded = fx.seed({ runId: 'run-1', ticket: 'FE-123', status: 'killed' });
     perRun(seeded.runFolder);
 
     const recorded = await outcomeInjected(fx, ['FE-123', 'abandoned', '--reason', 'superseded']);
-    fx.deps.advance(7 * DAY + MINUTE);
     const cleaned = await fx.cleanCli();
 
     expect(recorded.exitCode, recorded.stderr).toBe(0);

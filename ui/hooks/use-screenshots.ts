@@ -17,10 +17,8 @@ const screenshotsSchema = z.object({
   schema_version: z.literal(1),
   screenshots: z.object({
     stem: z.string(),
-    state: z.enum(['ok', 'running', 'empty', 'expired']),
+    state: z.enum(['ok', 'running', 'empty']),
     dir: z.string(),
-    removed_at: z.string().nullable(),
-    removed_files: z.number(),
     shots: z.array(shotSchema),
   }).nullable(),
 });

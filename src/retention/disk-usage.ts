@@ -65,7 +65,7 @@ export const measureDiskUse: MeasureDisk = (env) => {
 /** The warning text for a total above `DISK_WARNING_BYTES`, or undefined at or below it. */
 export function diskWarning(totalBytes: number): string | undefined {
   if (totalBytes <= DISK_WARNING_BYTES) return undefined;
-  return `The factory home uses ${formatBytes(totalBytes)}, above the 10 GiB soft limit. Nothing is refused; run \`factory clean\` to apply the retention policy.`;
+  return `The factory home uses ${formatBytes(totalBytes)}, above the 10 GiB soft limit. Nothing is refused; run \`factory clean\` to remove eligible worktrees.`;
 }
 
 /** The measured areas and, when the total is above 10 GiB, a warning. */

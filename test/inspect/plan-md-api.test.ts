@@ -19,7 +19,6 @@ import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
 const REPO = 'example-frontend';
 const TICKET = 'FE-123';
 const CLOCK = Date.parse('2026-06-01T00:00:00.000Z');
-const EXPIRE_MS = 30 * 24 * 60 * 60 * 1000;
 const YAML = [
   'allowed_paths:',
   '  - src/list.ts',
@@ -220,11 +219,11 @@ test('an empty plan.md is ok with zero lines and zero bytes', async () => {
   expect(plan).toMatchObject({ state: 'ok', text: '', front_matter: null, body: '', lines: 0, bytes: 0 });
 });
 
-test('a missing plan.md is missing, expired after 30 days, or expired when retention lists it', async () => {
+test('a missing plan.md stays missing when the run is old or a leftover retention_cleaned row exists', async () => {
   const sb = home();
   const log = openLog(sb);
   const young = '2026-05-31T01:00:00.000Z';
-  const aged = new Date(CLOCK - EXPIRE_MS).toISOString();
+  const aged = '2026-04-01T00:00:00.000Z';
   log.insertRun(runInput({ run_id: 'run_0001', status: 'passed', started_at: '2026-05-31T00:00:00.000Z', ended_at: young }));
   log.upsertStep({ run_id: 'run_0001', step: 'plan', attempt: 1, role: 'planner', status: 'done', started_at: '2026-05-31T00:01:00.000Z' });
   log.insertRun(runInput({ run_id: 'run_0002', status: 'passed', started_at: aged, ended_at: aged }));
@@ -237,26 +236,16 @@ test('a missing plan.md is missing, expired after 30 days, or expired when reten
     started_at: young,
     payload: { run_folder: 'runs/example-frontend/FE-123', paths: ['plan.md'] },
   });
-  log.insertRun(runInput({ run_id: 'run_0004', status: 'passed', started_at: '2026-05-31T00:00:00.000Z', ended_at: young }));
-  log.upsertStep({ run_id: 'run_0004', step: 'plan', attempt: 1, role: 'planner', status: 'done', started_at: '2026-05-31T00:01:00.000Z' });
-  log.appendEvent({
-    run_id: 'run_0004',
-    type: 'retention_cleaned',
-    started_at: young,
-    payload: { run_folder: 'runs/example-frontend/FE-123', paths: ['prompts/plan.md'] },
-  });
   log.close();
   const port = await serve();
   const blank = { text: null, front_matter: null, body: null, lines: null, bytes: null };
   const missing = await stepAt(port, 'run_0001', 'plan');
   expect(missing.step?.plan_md).toMatchObject({ state: 'missing', ...blank });
   expect(missing.step?.plan_outputs?.gap).toBe(true);
-  const expired = await stepAt(port, 'run_0002', 'plan');
-  expect(expired.step?.plan_md?.state).toBe('expired');
+  const old = await stepAt(port, 'run_0002', 'plan');
+  expect(old.step?.plan_md?.state).toBe('missing');
   const listed = await stepAt(port, 'run_0003', 'plan');
-  expect(listed.step?.plan_md?.state).toBe('expired');
-  const promptOnly = await stepAt(port, 'run_0004', 'plan');
-  expect(promptOnly.step?.plan_md?.state).toBe('missing');
+  expect(listed.step?.plan_md?.state).toBe('missing');
 });
 
 test('a running plan step stays pending even when an older plan.md is on disk', async () => {

@@ -62,7 +62,7 @@ Each run keeps its files under `runs/<repo>/<ticket>/runs/<runId>/`:
 - `evidence/` (diff, gate logs and other large artifacts)
 - `prompts/` and `conversations/`
 
-The ticket folder still holds `verify/`. A leftover ticket-root `plan.md`, `ticket.json` or `evidence/` is ignored. `factory clean` is unchanged and still talks to the old ticket-level names (FAC-233).
+The ticket folder still holds `verify/`. A leftover ticket-root `plan.md`, `ticket.json` or `evidence/` is ignored. `factory clean` removes eligible worktrees and leaves run folders.
 
 ### Dev harness
 

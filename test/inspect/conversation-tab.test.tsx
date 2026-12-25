@@ -25,7 +25,7 @@ const TOOL = {
 };
 const RESULT = { kind: 'stdout', line: '{"type":"result","subtype":"success","is_error":false,"result":"PROBE_OK","session_id":"ses_1"}', at: '2026-12-18T00:00:00.000Z' };
 
-function conversationBody(records: readonly ConversationLine[], empty: 'missing' | 'expired' | null = null, promptBytes: number | null = 12) {
+function conversationBody(records: readonly ConversationLine[], empty: 'missing' | null = null, promptBytes: number | null = 12) {
   return {
     schema_version: 1,
     conversation: {
@@ -159,15 +159,6 @@ test('a missing log points at the prompt and returns to Overview', async () => {
 
   expect(router.state.location.search).toBe('');
   expect(text('step-detail.prompt.body')).toBe('Write the list view.');
-});
-
-test('an expired log says the prompt expired 30 days after ended_at', async () => {
-  stub(conversationBody([], 'expired', null));
-  openAt('/runs/run-1/steps/build/1');
-  await see('step-detail.prompt.body');
-  click('step-detail.tabs.conversation');
-
-  expect(await see('step-detail.conversation.empty.expired')).toBe('prompt expired 30 days after ended_at');
 });
 
 test('a timeout with no result event shows the stopped banner', async () => {

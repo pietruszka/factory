@@ -319,7 +319,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
   onViewShots: () => void;
   onOpenShot: (file: string) => void;
 }) {
-  const promptGap = files.gaps.find((gap) => gap === 'expired' || gap === 'missing');
+  const promptGap = files.gaps.find((gap) => gap === 'missing');
   const noteLine = headerNote(step, files);
   return (
     <div className={stack}>

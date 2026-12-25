@@ -21,7 +21,7 @@ Each run builds in its own checkout of the work repo, made from a pinned commit.
 
 `<worktrees root>/<repo>/<ticket>/<run-id>/`, for example `worktrees/example-frontend/FE-123/run_0001/` under the cache folder. The root comes from `resolveFactoryPaths` (see [Configuration](/reference/configuration)): `~/.cache/factory/worktrees` by default, or `$FACTORY_HOME/cache/worktrees` when `FACTORY_HOME` is set. D-39 is that cache root. It does not fix the folder to the ticket alone.
 
-`openWorktree` and `createWorktree` build this path, through `worktreePath`. `resume`, `kill`, `abandon`, `revise`, `outcome`, the build step and the plan step after create read the path recorded on that run's `worktree_created` event (`src/worktree/recorded.ts`). A later `worktree_removed` for the same path drops it. A run created before this layout keeps the path already on its event, including `<worktrees root>/<repo>/<ticket>/`. A new run never reuses, replaces or removes an ended run's folder. `factory clean` removes it when the retention rule says so.
+`openWorktree` and `createWorktree` build this path, through `worktreePath`. `resume`, `kill`, `abandon`, `revise`, `outcome`, the build step and the plan step after create read the path recorded on that run's `worktree_created` event (`src/worktree/recorded.ts`). A later `worktree_removed` for the same path drops it. A run created before this layout keeps the path already on its event, including `<worktrees root>/<repo>/<ticket>/`. A new run never reuses, replaces or removes an ended run's folder. `factory clean` removes it when the worktree is eligible.
 
 - `repo`, `ticket` and `runId` are slugs, the same rule as the [run folder](/reference/run-folder): `^[A-Za-z0-9._-]+$`, not `.` or `..`. A slash or `..` is refused as `worktree_invalid`.
 - A path at or inside `<HOME>/Documents`, `<HOME>/Desktop` or `<HOME>/Downloads` is refused as `protected_folder`. This covers the computed path and a `path` the caller passes.
@@ -87,9 +87,9 @@ Each is a `FactoryError` with `where` and `next`, exit code 2.
 | `worktree_already_installed` | The install already succeeded in this worktree for this run. |
 | `worktree_install_failed` | The install command exited with a non-zero code. |
 
-## Retention
+## Clean
 
-[`factory clean`](/reference/clean) removes a run's worktree through `removeWorktree` once it is more than 7 days past a merge or an abandon. A linked worktree whose work-repo checkout is missing is skipped, never deleted by hand.
+[`factory clean`](/reference/clean) removes a run's worktree through `removeWorktree` when the pull request merged, the latest outcome is `abandoned`, or the status is `breach` or `refused` with `ended_at`. There is no age wait. A linked worktree whose work-repo checkout is missing is skipped, never deleted by hand.
 
 ## Tests
 

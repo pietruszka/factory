@@ -264,7 +264,6 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           runId: id.data,
           step: step.data,
           attempt: attempt.data,
-          nowMs: deps.now(),
         }));
       });
       app.get('/api/runs/:id/steps/:step/:attempt/conversation', (req, res) => {
@@ -285,7 +284,6 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           runId: id.data,
           step: step.data,
           attempt: attempt.data,
-          nowMs: deps.now(),
         }));
       });
       app.get('/api/runs/:id/steps/:step/:attempt/screenshots', (req, res) => {
@@ -306,7 +304,6 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           runId: id.data,
           step: step.data,
           attempt: attempt.data,
-          nowMs: deps.now(),
         }));
       });
       app.get('/api/runs/:id/steps/:step/:attempt/screenshots/:file', (req, res) => {
@@ -332,7 +329,6 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           runId: id.data,
           step: step.data,
           attempt: attempt.data,
-          nowMs: deps.now(),
           file: file.data,
         });
         if (found === undefined) {
@@ -381,7 +377,6 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
             runId: id.data,
             step: step.data,
             attempt: attempt.data,
-            nowMs: deps.now(),
           });
           for (const frame of polled.frames) res.write(frame);
           if (polled.done !== null) {

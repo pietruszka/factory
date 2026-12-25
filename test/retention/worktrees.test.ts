@@ -18,7 +18,7 @@ function shareWorktree(fx: ReturnType<typeof retentionFixture>, runId: string, p
   });
 }
 
-describe('worktree retention: a merge, an abandon, a breach or a refusal starts the 7 days', () => {
+describe('worktree clean: a merge, an abandon, a breach or a refusal is eligible', () => {
   test('a killed or budget run without an abandoned outcome keeps its worktree, however old', async () => {
     const fx = retentionFixture();
     const killed = fx.seed({ runId: 'run-a', ticket: 'FE-201', status: 'killed', endedAgoMs: 40 * DAY });
@@ -101,8 +101,8 @@ describe('worktree retention: a merge, an abandon, a breach or a refusal starts 
   });
 });
 
-describe('worktree retention: every run is judged on its own', () => {
-  test('an older run whose pull request merged more than 7 days ago loses its worktree when the newer run of the same ticket has no worktree', async () => {
+describe('worktree clean: every run is judged on its own', () => {
+  test('an older run whose pull request merged loses its worktree when the newer run of the same ticket has no worktree', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', pr: { number: 42, mergedAgoMs: 8 * DAY } });
     fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false, endedAgoMs: DAY });
@@ -114,7 +114,7 @@ describe('worktree retention: every run is judged on its own', () => {
     expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toHaveLength(1);
   });
 
-  test('an older run abandoned more than 7 days ago loses its worktree when the newer run of the same ticket has no worktree', async () => {
+  test('an older abandoned run loses its worktree when the newer run of the same ticket has no worktree', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', status: 'killed', outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }] });
     fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false });
@@ -125,7 +125,7 @@ describe('worktree retention: every run is judged on its own', () => {
     expect(existsSync(older.worktree)).toBe(false);
   });
 
-  test('two runs that record the same worktree path and are both abandoned more than 7 days ago remove it once, and the second finds it already gone', async () => {
+  test('two runs that record the same worktree path and are both abandoned remove it once, and the second finds it already gone', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', outcomes: [{ outcome: 'abandoned', agoMs: 9 * DAY }] });
     fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false, outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }] });
@@ -145,9 +145,9 @@ describe('worktree retention: every run is judged on its own', () => {
   });
 });
 
-describe('worktree retention: a shared worktree stays while a newer run needs it', () => {
+describe('worktree clean: a shared worktree stays while a newer run needs it', () => {
   // A successful `--json` command leaves stderr empty. The human sentence is `message`.
-  test('when two runs record the same worktree path and the newer run is not past 7 days, factory clean leaves the worktree', async () => {
+  test('when two runs record the same worktree path and the newer run is not eligible, factory clean leaves the worktree', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }] });
     fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false });
@@ -159,7 +159,6 @@ describe('worktree retention: a shared worktree stays while a newer run needs it
     expect(result.exitCode, result.stderr).toBe(0);
     expect(existsSync(older.worktree)).toBe(true);
     expect(dataOf(result).worktrees_removed).toEqual([]);
-    expect(dataOf(result).artifacts_deleted).toEqual([]);
     expect(dataOf(result).worktrees_skipped).toEqual([]);
     expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toEqual([]);
     expect(eventsOf(fx.reader, 'run-b', 'worktree_removed')).toEqual([]);
@@ -169,7 +168,7 @@ describe('worktree retention: a shared worktree stays while a newer run needs it
     expect(parseEnvelope(result).message.startsWith('Nothing to clean.\n')).toBe(true);
   });
 
-  test('when two runs record the same worktree path and only the older pull request merged more than 7 days ago, factory clean leaves the worktree and does not read the merge time', async () => {
+  test('when two runs record the same worktree path and only the older pull request merged, factory clean leaves the worktree and does not read the merge time', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', pr: { number: 42, mergedAgoMs: 8 * DAY } });
     fx.seed({ runId: 'run-b', ticket: 'FE-201', worktree: false });
@@ -181,7 +180,6 @@ describe('worktree retention: a shared worktree stays while a newer run needs it
     expect(result.exitCode, result.stderr).toBe(0);
     expect(existsSync(older.worktree)).toBe(true);
     expect(dataOf(result).worktrees_removed).toEqual([]);
-    expect(dataOf(result).artifacts_deleted).toEqual([]);
     expect(dataOf(result).worktrees_skipped).toEqual([]);
     expect(eventsOf(fx.reader, 'run-a', 'worktree_removed')).toEqual([]);
     expect(eventsOf(fx.reader, 'run-b', 'worktree_removed')).toEqual([]);
@@ -218,7 +216,7 @@ describe('worktree retention: a shared worktree stays while a newer run needs it
     expect(parseEnvelope(result).message.startsWith('Nothing to clean.\n')).toBe(true);
   });
 
-  test('when two runs record the same worktree path and the newer run is killed and was abandoned more than 7 days ago, factory clean removes the worktree', async () => {
+  test('when two runs record the same worktree path and the newer run is killed and was abandoned, factory clean removes the worktree', async () => {
     const fx = retentionFixture();
     const older = fx.seed({ runId: 'run-a', ticket: 'FE-201', outcomes: [{ outcome: 'abandoned', agoMs: 8 * DAY }] });
     fx.seed({
@@ -246,8 +244,8 @@ describe('worktree retention: a shared worktree stays while a newer run needs it
   });
 });
 
-describe('worktree retention: removal goes through removeWorktree', () => {
-  test('a standalone clone of a run merged more than 7 days ago is removed and recorded', async () => {
+describe('worktree clean: removal goes through removeWorktree', () => {
+  test('a standalone clone of a merged run is removed and recorded', async () => {
     const fx = retentionFixture();
     const run = fx.seed({ runId: 'run-a', ticket: 'FE-201', mode: 'standalone', pr: { number: 42, mergedAgoMs: 8 * DAY } });
 
@@ -277,7 +275,7 @@ describe('worktree retention: removal goes through removeWorktree', () => {
   });
 });
 
-describe('worktree retention: removal never leaves the factory worktrees folder', () => {
+describe('worktree clean: removal never leaves the factory worktrees folder', () => {
   test.each(['linked', 'standalone'] as const)(
     'a %s worktree reached through a symlinked folder that points outside the worktrees folder is not removed, and the outside target is untouched',
     async (mode) => {
@@ -314,21 +312,23 @@ function recordGitFile(fx: ReturnType<typeof retentionFixture>, runId: string, p
   });
 }
 
-describe('worktree retention: breach and refused runs', () => {
-  test('factory clean removes a breach or refused worktree 8 days after ended_at and leaves one that ended 1 day ago', async () => {
+describe('worktree clean: breach and refused runs', () => {
+  test('factory clean removes a breach or refused worktree with ended_at and leaves one with no ended_at', async () => {
     const fx = retentionFixture();
     const oldBreach = fx.seed({ runId: 'run-a', ticket: 'FE-201', status: 'breach', endedAgoMs: 8 * DAY });
     const oldRefused = fx.seed({ runId: 'run-b', ticket: 'FE-202', status: 'refused', endedAgoMs: 8 * DAY });
     const newBreach = fx.seed({ runId: 'run-c', ticket: 'FE-203', status: 'breach', endedAgoMs: DAY });
     const newRefused = fx.seed({ runId: 'run-d', ticket: 'FE-204', status: 'refused', endedAgoMs: DAY });
+    const openBreach = fx.seed({ runId: 'run-e', ticket: 'FE-205', status: 'breach' });
 
     const result = await fx.clean();
 
-    expect(result.worktrees_removed.map((entry) => entry.run_id).sort()).toEqual(['run-a', 'run-b']);
+    expect(result.worktrees_removed.map((entry) => entry.run_id).sort()).toEqual(['run-a', 'run-b', 'run-c', 'run-d']);
     expect(existsSync(oldBreach.worktree)).toBe(false);
     expect(existsSync(oldRefused.worktree)).toBe(false);
-    expect(existsSync(newBreach.worktree)).toBe(true);
-    expect(existsSync(newRefused.worktree)).toBe(true);
+    expect(existsSync(newBreach.worktree)).toBe(false);
+    expect(existsSync(newRefused.worktree)).toBe(false);
+    expect(existsSync(openBreach.worktree)).toBe(true);
   });
 
   test('an abandoned parent path is left while a newer recorded path inside it still has .git', async () => {

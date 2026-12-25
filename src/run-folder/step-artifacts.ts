@@ -1,24 +1,15 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { z } from 'zod';
-
-import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { isWithinOrSamePath } from '../platform/path-helpers.js';
 import { openRunFolder } from './folder.js';
 import { isSlug, runFolderPath } from './path.js';
 import { promptStem } from './prompts.js';
 
-/** Large artifacts go more than this long after the run ended (ADR-014). Inspector expiry is inclusive. */
-export const ARTIFACT_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-
 export const ATTEMPT = /^[1-9]\d*$/;
 export const SHOT_FILE = /^\d{2,}\.png$/;
 export const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-const startedAtText = z.string().min(1);
 
 export interface ScreenshotLocation {
   /** Absolute directory that passed the containment check, or the lexical per-run path when it does not exist yet. */
@@ -33,23 +24,6 @@ export interface StepArtifacts {
   readonly prompt: string;
   readonly conversation: string;
   readonly screenshots: ScreenshotLocation | undefined;
-}
-
-interface CleanedEvent {
-  readonly startedAt: string | null;
-  readonly paths: readonly string[];
-}
-
-export interface RetentionState {
-  readonly nowMs: number;
-  readonly events: readonly CleanedEvent[];
-  readonly paths: readonly string[];
-}
-
-export interface ScreenshotCleanHit {
-  readonly at: string | null;
-  readonly files: number;
-  readonly hit: boolean;
 }
 
 /** The run folder path, or undefined when repo/ticket are missing or the folder cannot be opened. */
@@ -68,60 +42,6 @@ export function parseAttempt(attempt: string): number | undefined {
   if (!ATTEMPT.test(attempt)) return undefined;
   const value = Number(attempt);
   return Number.isSafeInteger(value) ? value : undefined;
-}
-
-/** Inclusive: 30 days or more after `ended_at`. `factory clean` deletes only after a strict 30 days. */
-export function inspectorAgedOut(endedAt: string | null, nowMs: number): boolean {
-  if (endedAt === null) return false;
-  const age = nowMs - Date.parse(endedAt);
-  return Number.isFinite(age) && age >= ARTIFACT_AGE_MS;
-}
-
-/**
- * One read of this run's `retention_cleaned` events. Does not query `runs`.
- * A payload `readPayload` rejects is swallowed.
- */
-export function retentionState(reader: EventLogReadOnly, runId: string, nowMs: number): RetentionState {
-  const rows = reader.query(
-    `SELECT payload_json, started_at FROM events WHERE run_id = ? AND type = 'retention_cleaned' ORDER BY id`,
-    runId,
-  );
-  const events: CleanedEvent[] = [];
-  const paths: string[] = [];
-  for (const row of rows) {
-    try {
-      const parsed = [...readPayload(row, 'retention_cleaned').paths];
-      const started = startedAtText.safeParse(row.started_at);
-      events.push({ startedAt: started.success ? started.data : null, paths: parsed });
-      for (const path of parsed) paths.push(path);
-    } catch {
-      // A payload readPayload rejects is ignored, same as the step page.
-    }
-  }
-  return { nowMs, events, paths };
-}
-
-export function cleanedHasPath(state: RetentionState, path: string): boolean {
-  return state.paths.includes(path);
-}
-
-function covers(path: string, prefix: string): boolean {
-  return path === prefix || path.startsWith(`${prefix}/`);
-}
-
-/** Prefix match used by screenshot expiry. `evidence/screenshots/build-2` does not cover `build`. */
-export function cleanedScreenshotHit(state: RetentionState, prefixes: readonly string[]): ScreenshotCleanHit {
-  let at: string | null = null;
-  let files = 0;
-  let hit = false;
-  for (const event of state.events) {
-    const matched = event.paths.filter((path) => prefixes.some((prefix) => covers(path, prefix)));
-    if (matched.length === 0) continue;
-    hit = true;
-    if (event.startedAt !== null) at = event.startedAt;
-    files += matched.filter((path) => path.endsWith('.png')).length;
-  }
-  return { at, files, hit };
 }
 
 function containedDir(base: string, relative: string): string | undefined {

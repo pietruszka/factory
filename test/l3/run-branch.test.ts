@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 
-import { DAY, retentionFixture } from '../support/retention.js';
+import { retentionFixture } from '../support/retention.js';
 import { cleanupStatusTest } from '../support/status.js';
 import { git } from '../support/work-repo.js';
 
@@ -11,7 +11,7 @@ afterEach(cleanupStatusTest);
 
 test('cleaning a due run deletes only that run\'s branch', async () => {
   const fx = retentionFixture();
-  const older = fx.seed({ runId: 'run-1', ticket: 'FE-123', pr: { number: 1, mergedAgoMs: 8 * DAY } });
+  const older = fx.seed({ runId: 'run-1', ticket: 'FE-123', pr: { number: 1, mergedAgoMs: 0 } });
   fx.seed({ runId: 'run-2', ticket: 'FE-123', pr: { number: 2, mergedAgoMs: null }, worktree: false });
   git(fx.repo.path, 'remote', 'add', 'origin', ORIGIN);
 

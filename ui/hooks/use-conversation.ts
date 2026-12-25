@@ -22,7 +22,7 @@ const conversationSchema = z.object({
     stem: z.string(),
     live: z.boolean(),
     secrets: z.number(),
-    empty_reason: z.enum(['missing', 'expired']).nullable(),
+    empty_reason: z.enum(['missing']).nullable(),
     prompt_path: z.string(),
     prompt_bytes: z.number().nullable(),
     records: z.array(recordSchema),

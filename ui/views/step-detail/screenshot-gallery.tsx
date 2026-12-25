@@ -15,7 +15,6 @@ import {
   bannerGrid,
   bannerKey,
   bannerTitle,
-  emptyPath,
   emptyPrompt,
   liveDot,
   liveLine,
@@ -73,11 +72,6 @@ function seqOf(shot: { sequence: number }): string {
 function nextShotName(shots: readonly { sequence: number }[]): string {
   const last = shots.length === 0 ? 0 : shots[shots.length - 1]?.sequence ?? 0;
   return `${String(last + 1).padStart(2, '0')}.png`;
-}
-
-function expiredSentence(dir: string, runId: string): string {
-  const folder = dir.startsWith('runs/') ? `runs/${runId}/evidence/screenshots/` : 'evidence/screenshots/';
-  return `factory clean removed ${folder} 30 days after ended_at.`;
 }
 
 function rowsOf<T>(items: readonly T[], size: number): T[][] {
@@ -171,19 +165,6 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
       </div>
     );
   }
-  if (body.state === 'expired') {
-    const removed = body.removed_files > 0 && body.removed_at !== null
-      ? `${body.dir}/ \u00b7 ${body.removed_files} files were saved \u00b7 removed ${body.removed_at.slice(0, 10)}`
-      : null;
-    return (
-      <div className={emptyPanel}>
-        <div className={emptyMark} aria-hidden="true">{'\u2205'}</div>
-        <h2 className={emptyTitle} data-testid="step-detail.screenshots.expired">Screenshots expired</h2>
-        <p className={emptyWhy}>{expiredSentence(body.dir, runId)}</p>
-        {removed === null ? null : <p className={emptyPath}>{removed}</p>}
-      </div>
-    );
-  }
   const live = body.state === 'running';
   const partial = !live && outputsState === 'stopped' && body.shots.length > 0;
   const tone = variant(runStatus);
@@ -263,7 +244,7 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
         ) : null}
       </Panel>
       {!slotted && first !== undefined && last !== undefined ? (
-        <p className={stripFoot}>{`${body.dir}/${first.file} \u2026 ${last.file} \u00b7 capture order \u00b7 full-res PNG \u00b7 kept 30 days`}</p>
+        <p className={stripFoot}>{`${body.dir}/${first.file} \u2026 ${last.file} \u00b7 capture order \u00b7 full-res PNG`}</p>
       ) : null}
     </div>
   );

@@ -42,7 +42,6 @@ const PREVIEW_LINES = 40;
 const REASON: Record<Exclude<PlanMd['state'], 'ok' | 'pending'>, string> = {
   missing: 'The plan step failed before it wrote plan.md, or the file is not in the run folder.',
   unreadable: 'plan.md is on disk but cannot be read as UTF-8.',
-  expired: 'plan.md is gone. The run ended 30 days or more ago, or a retention_cleaned event lists it.',
 };
 
 function kbLabel(bytes: number): string {

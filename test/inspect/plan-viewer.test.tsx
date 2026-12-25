@@ -36,7 +36,7 @@ const FILE = `---\n${YAML}\n---\n${BODY}`;
 const DOT = '\u00b7';
 
 interface PlanMd {
-  state: 'ok' | 'missing' | 'unreadable' | 'expired' | 'pending';
+  state: 'ok' | 'missing' | 'unreadable' | 'pending';
   text: string | null;
   front_matter: string | null;
   body: string | null;
@@ -133,7 +133,7 @@ function show(options: {
     })),
     http.get('/api/runs/:runId/steps/:step/:attempt/screenshots', () => HttpResponse.json({
       schema_version: 1,
-      screenshots: { stem: step, state: 'empty', dir: `evidence/screenshots/${step}`, removed_at: null, removed_files: 0, shots: [] },
+      screenshots: { stem: step, state: 'empty', dir: `evidence/screenshots/${step}`, shots: [] },
     })),
     http.get('/api/runs/:runId/steps/:step/:attempt', () => HttpResponse.json({ schema_version: 1, step: stepBody })),
     http.get('/api/runs/:runId', () => HttpResponse.json({
@@ -224,13 +224,12 @@ test('an approved plan has no hash mismatch callout', async () => {
   expect(screen.queryByTestId('step-detail.plan-viewer.mismatch')).toBeNull();
 });
 
-test('missing, unreadable and expired plans share the empty panel', async () => {
+test('missing and unreadable plans share the empty panel', async () => {
   const reasons = {
     missing: 'The plan step failed before it wrote plan.md, or the file is not in the run folder.',
     unreadable: 'plan.md is on disk but cannot be read as UTF-8.',
-    expired: 'plan.md is gone. The run ended 30 days or more ago, or a retention_cleaned event lists it.',
   } as const;
-  for (const state of ['missing', 'unreadable', 'expired'] as const) {
+  for (const state of ['missing', 'unreadable'] as const) {
     cleanup();
     show({
       plan: planMd({ state, text: null, front_matter: null, body: null, lines: null, bytes: null }),
