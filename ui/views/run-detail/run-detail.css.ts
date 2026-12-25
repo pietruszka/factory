@@ -443,7 +443,7 @@ export const laneKind = style({
 
 export const track = style({
   position: 'relative',
-  height: '48px',
+  minHeight: '48px',
 });
 
 const pillBase = {
@@ -489,6 +489,17 @@ export const pillCode = style({
   color: vars.color.codeText,
   background: vars.color.panel2,
   border: `1px solid ${vars.color.borderStrong}`,
+});
+
+export const captionStack = style({
+  position: 'absolute',
+  top: '26px',
+  left: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  selectors: {
+    [`${bar}[data-edge="end"] &`]: { left: 'auto', right: 0, alignItems: 'flex-end' },
+  },
 });
 
 export const caption = style({
@@ -539,6 +550,29 @@ export const marker = style({
   selectors: {
     '&[data-tone="failed"]': { color: vars.color.err },
     '&[data-edge="end"]': { flexDirection: 'row-reverse', transform: 'translateX(-100%)' },
+  },
+});
+
+export const tip = style({
+  display: 'none',
+  position: 'absolute',
+  top: '26px',
+  left: 0,
+  zIndex: 4,
+  flexDirection: 'column',
+  gap: '2px',
+  padding: '6px 8px',
+  borderRadius: vars.radius.sm,
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.panel2,
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.micro,
+  lineHeight: 1.3,
+  whiteSpace: 'nowrap',
+  selectors: {
+    [`${bar}:hover &, ${bar}:focus-within &, ${marker}:hover &, ${marker}:focus-within &`]: { display: 'flex' },
+    [`${bar}[data-edge="end"] &, ${marker}[data-edge="end"] &`]: { left: 'auto', right: 0 },
   },
 });
 

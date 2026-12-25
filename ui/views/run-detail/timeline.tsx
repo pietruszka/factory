@@ -3,16 +3,22 @@ import type { ReactNode } from 'react';
 import { Panel } from '../../components/panel';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { DASH, purposeOf, span, stepLabel } from '../../format';
+import { packLane } from './pack-lane';
 import {
-  axisRow, axisTrack, band, bar, caption, contextLine, contextTrack, endMark, endWord, gap, gridline, heading, lane, laneGutter, laneKind, laneName,
+  axisRow, axisTrack, band, bar, caption, captionStack, contextLine, contextTrack, endMark, endWord, gap, gridline, heading, lane, laneGutter, laneKind, laneName,
   lanes, legend, legendAgent, legendCode, legendContext, legendFailed, legendHuman, marker, note, pill, pillCode, pillFailed,
-  plot, tick, tickEnd, timeline, timelineHead, timelineMeta, timelineTitle, track,
+  plot, tick, tickEnd, timeline, timelineHead, timelineMeta, timelineTitle, tip, track,
 } from './run-detail.css';
 
 const DOT = '\u00b7';
 const BAND = 0.12;
 const HATCH = 0.18;
 const MIN_AXIS_MS = 1000;
+const ROW = 48;
+const EDGE = 72;
+const CRAMP = 18;
+// shortcut: caption width is label.length * 0.55 percent of the track, not a measured DOM width. Upgrade when a ticket measures the track.
+const CHAR = 0.55;
 
 const LANE_ROWS = [
   { id: 'router', kind: 'code' },
@@ -34,6 +40,15 @@ interface Axis {
   gapMs: number | null;
   waitStart: number | null;
   waitEnd: number | null;
+}
+
+interface LaneDraw {
+  id: string;
+  left: number;
+  barRight: number;
+  labelWidth: number;
+  edge: boolean;
+  node: (row: number) => ReactNode;
 }
 
 function finite(iso: string | null): number | null {
@@ -178,7 +193,25 @@ function drawsCodeBar(mark: Mark): boolean {
     && mark.ended_at !== null;
 }
 
-function barNode(step: Step, axis: Axis): ReactNode {
+function gateShort(command: string): string {
+  const token = command.trim().split(/\s+/).at(-1);
+  return token === undefined || token === '' ? command : token;
+}
+
+function withDuration(label: string, duration: string, show: boolean): string {
+  return show ? `${label} ${DOT} ${duration}` : label;
+}
+
+function Tip({ id, primary, context }: { id: string; primary: string; context: string | null }) {
+  return (
+    <span className={tip} data-testid={id}>
+      <span>{primary}</span>
+      {context === null ? null : <span>{` ${context} ctx`}</span>}
+    </span>
+  );
+}
+
+function barNode(step: Step, axis: Axis): LaneDraw | null {
   const state = barState(step.status);
   const id = step.step;
   if (state === null || id === null) return null;
@@ -191,80 +224,151 @@ function barNode(step: Step, axis: Axis): ReactNode {
     ? 0
     : (step.usage.context_used ?? 0) / step.usage.context_window;
   const placed = place(step.started_at, state === 'running' || step.ended_at === null ? null : step.ended_at, axis);
+  const left = Number.parseFloat(placed.left);
+  const width = Number.parseFloat(placed.width);
   const showDuration = step.ended_at !== null && duration !== DASH;
-  const cramped = Number.parseFloat(placed.width) < 18;
-  const name = (
+  const cramped = width < CRAMP;
+  const edge = left > EDGE;
+  const purpose = purposeOf(id, step.purpose);
+  const short = withDuration(stepLabel(id, step.attempt), duration, showDuration);
+  const shortName = (
     <>
       <span data-testid={`${prefix}.step`}>{stepLabel(id, step.attempt)}</span>
       {showDuration ? <span aria-hidden="true">{' · '}</span> : null}
       {showDuration ? <span data-testid={`${prefix}.duration`}>{duration}</span> : null}
+    </>
+  );
+  const name = (
+    <>
+      {shortName}
       {showModel ? <span aria-hidden="true">{' · '}</span> : null}
       {showModel ? <span data-testid={`${prefix}.model`}>{step.model}</span> : null}
     </>
   );
-  return (
-    <div key={prefix} className={bar} data-testid={prefix} data-state={state} data-edge={Number.parseFloat(placed.left) > 72 ? 'end' : undefined} style={placed}>
-      <div className={state === 'failed' ? pillFailed : pill}>
-        {cramped ? null : name}
-        {context === null ? null : (
-          <span className={contextTrack}>
-            <span className={contextLine} style={{ width: pct(ratio) }} />
-          </span>
-        )}
+  const tipPrimary = showModel && step.model !== null ? `${step.model} ${DOT} ${purpose}` : purpose;
+  const visible = cramped ? short : [purpose, context ?? ''].reduce((best, line) => (line.length > best.length ? line : best), '');
+  return {
+    id: prefix,
+    left,
+    barRight: left + width,
+    labelWidth: visible.length * CHAR,
+    edge,
+    node: (row) => (
+      <div
+        key={prefix}
+        className={bar}
+        data-testid={prefix}
+        data-state={state}
+        data-row={row}
+        data-cramped={cramped ? '' : undefined}
+        data-edge={edge ? 'end' : undefined}
+        tabIndex={0}
+        style={{ ...placed, top: row * ROW }}
+      >
+        <div className={state === 'failed' ? pillFailed : pill}>
+          {cramped ? null : name}
+          {context === null ? null : (
+            <span className={contextTrack}>
+              <span className={contextLine} style={{ width: pct(ratio) }} />
+            </span>
+          )}
+        </div>
+        <div className={captionStack}>
+          {cramped ? <span className={caption}>{shortName}</span> : null}
+          {cramped ? null : <span className={caption} data-testid={`${prefix}.purpose`}>{purpose}</span>}
+          {cramped || context === null ? null : <span className={caption} data-testid={`${prefix}.context`}>{context}</span>}
+        </div>
+        <Tip id={`${prefix}.tip`} primary={tipPrimary} context={context} />
       </div>
-      {cramped ? <span className={caption}>{name}</span> : null}
-      <span className={caption} data-testid={`${prefix}.purpose`}>{purposeOf(id, step.purpose)}</span>
-      {context === null ? null : <span className={caption} data-testid={`${prefix}.context`}>{context}</span>}
-    </div>
-  );
+    ),
+  };
 }
 
-function codeBarNode(mark: Mark, axis: Axis, status: string | null): ReactNode {
+function codeBarNode(mark: Mark, axis: Axis, status: string | null): LaneDraw | null {
   const label = markerLabel(mark, status);
   if (label === null || mark.id === null) return null;
   const state = mark.status === 'failed' ? 'failed' : 'done';
   const prefix = `run-detail.timeline.bar.${mark.id}`;
   const duration = span(mark.started_at, mark.ended_at);
   const placed = place(mark.started_at, mark.ended_at, axis);
+  const left = Number.parseFloat(placed.left);
+  const width = Number.parseFloat(placed.width);
   const showDuration = duration !== DASH;
-  const cramped = Number.parseFloat(placed.width) < 18;
+  const cramped = width < CRAMP;
+  const edge = left > EDGE;
+  const short = mark.type === 'gate' && mark.command !== null
+    ? gateShort(mark.command)
+    : mark.type === 'verifier' && mark.verifier !== null && mark.outcome !== null
+      ? `${mark.verifier} ${DOT} ${mark.outcome}`
+      : label;
+  const shown = cramped ? short : label;
   const name = (
     <>
-      <span data-testid={`${prefix}.label`}>{label}</span>
+      <span data-testid={`${prefix}.label`}>{shown}</span>
       {showDuration ? <span aria-hidden="true">{' · '}</span> : null}
       {showDuration ? <span data-testid={`${prefix}.duration`}>{duration}</span> : null}
     </>
   );
-  return (
-    <div key={prefix} className={bar} data-testid={prefix} data-state={state} data-edge={Number.parseFloat(placed.left) > 72 ? 'end' : undefined} style={placed}>
-      <div className={state === 'failed' ? pillFailed : pillCode}>
-        {cramped ? null : name}
+  const tipPrimary = withDuration(label, duration, showDuration);
+  const visible = cramped ? withDuration(short, duration, showDuration) : '';
+  return {
+    id: prefix,
+    left,
+    barRight: left + width,
+    labelWidth: visible.length * CHAR,
+    edge,
+    node: (row) => (
+      <div
+        key={prefix}
+        className={bar}
+        data-testid={prefix}
+        data-state={state}
+        data-row={row}
+        data-cramped={cramped ? '' : undefined}
+        data-edge={edge ? 'end' : undefined}
+        tabIndex={0}
+        style={{ ...placed, top: row * ROW }}
+      >
+        <div className={state === 'failed' ? pillFailed : pillCode}>
+          {cramped ? null : name}
+        </div>
+        {cramped ? <div className={captionStack}><span className={caption}>{name}</span></div> : null}
+        <Tip id={`${prefix}.tip`} primary={tipPrimary} context={null} />
       </div>
-      {cramped ? <span className={caption}>{name}</span> : null}
-    </div>
-  );
+    ),
+  };
 }
 
-// shortcut: markers within 8% of each other stack 14px apart; a long label can still cover the lane above
-function markerNodes(marks: Mark[], axis: Axis, status: string | null): ReactNode[] {
-  const placed = marks.flatMap((mark) => {
-    const label = markerLabel(mark, status);
-    if (label === null || mark.id === null) return [];
-    const left = place(mark.started_at, mark.started_at, axis).left;
-    return [{ mark, label, left, at: Number.parseFloat(left) }];
-  }).sort((a, b) => a.at - b.at);
-  let row = 0;
-  let previous = -100;
-  return placed.map((item) => {
-    row = item.at - previous < 8 ? row + 1 : 0;
-    previous = item.at;
-    const prefix = `run-detail.timeline.marker.${item.mark.id}`;
-    return (
-      <div key={prefix} className={marker} data-testid={prefix} data-state="point" data-tone={item.mark.status === 'failed' ? 'failed' : undefined} data-edge={item.at > 75 ? 'end' : undefined} style={{ left: item.left, top: 6 + row * 14 }}>
-        <span data-testid={`${prefix}.label`}>{item.label}</span>
+function markerDraw(mark: Mark, axis: Axis, status: string | null): LaneDraw | null {
+  const label = markerLabel(mark, status);
+  if (label === null || mark.id === null) return null;
+  const leftPct = place(mark.started_at, mark.started_at, axis).left;
+  const left = Number.parseFloat(leftPct);
+  const prefix = `run-detail.timeline.marker.${mark.id}`;
+  const edge = left > EDGE;
+  return {
+    id: prefix,
+    left,
+    barRight: left,
+    labelWidth: label.length * CHAR,
+    edge,
+    node: (row) => (
+      <div
+        key={prefix}
+        className={marker}
+        data-testid={prefix}
+        data-state="point"
+        data-row={row}
+        data-tone={mark.status === 'failed' ? 'failed' : undefined}
+        data-edge={edge ? 'end' : undefined}
+        tabIndex={0}
+        style={{ left: leftPct, top: 6 + row * ROW }}
+      >
+        <span data-testid={`${prefix}.label`}>{label}</span>
+        <Tip id={`${prefix}.tip`} primary={label} context={null} />
       </div>
-    );
-  });
+    ),
+  };
 }
 
 function terminalAt(run: DetailRun, axis: Axis): { at: number; word: 'timeout' | 'refused' } | null {
@@ -285,17 +389,28 @@ export function Timeline({ run }: { run: DetailRun }) {
   const terminal = terminalAt(run, axis);
   const laneNodes = LANE_ROWS.map((row) => {
     const laneMarks = run.marks.filter((mark) => markLane(mark.type) === row.id);
-    const items = [
+    const draws = [
       ...run.steps.filter((step) => stepLane(step.role) === row.id).map((step) => barNode(step, axis)),
       ...laneMarks.filter(drawsCodeBar).map((mark) => codeBarNode(mark, axis, run.status)),
-      ...markerNodes(laneMarks.filter((mark) => !drawsCodeBar(mark)), axis, run.status),
-    ];
+      ...laneMarks.filter((mark) => !drawsCodeBar(mark)).map((mark) => markerDraw(mark, axis, run.status)),
+    ].filter((item) => item !== null);
+    const packed = packLane(draws);
+    const rowOf = new Map(packed.items.map((item) => [item.id, item.row]));
+    const items = draws.map((item) => item.node(rowOf.get(item.id) ?? 0));
     const children = [
       <span key="name" className={laneName}>
         <span data-testid={`run-detail.timeline.lane.${row.id}.label`}>{row.id}</span>
         <span className={laneKind} data-testid={`run-detail.timeline.lane.${row.id}.kind`}>{row.kind}</span>
       </span>,
-      <div key="track" className={track}>{items}</div>,
+      <div
+        key="track"
+        className={track}
+        data-testid={`run-detail.timeline.lane.${row.id}.track`}
+        data-rows={packed.rows}
+        style={{ height: packed.rows * ROW }}
+      >
+        {items}
+      </div>,
     ];
     return <div key={row.id} className={lane} data-testid={`run-detail.timeline.lane.${row.id}`} data-kind={row.kind}>{children}</div>;
   });

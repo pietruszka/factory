@@ -630,7 +630,8 @@ test('a null context window draws no line, and 50000 of 200000 does', async () =
   await show('/runs/run-fill', port);
   await screen.findByTestId('run-detail.timeline.bar.build-1');
   expect(screen.queryByTestId('run-detail.timeline.bar.build-1.context')).toBeNull();
-  expect(await see('run-detail.timeline.bar.review-1-1.context')).toBe('50000 / 200000');
+  expect(screen.queryByTestId('run-detail.timeline.bar.review-1-1.context')).toBeNull();
+  expect(await see('run-detail.timeline.bar.review-1-1.tip')).toBe(`Review the diff 50000 / 200000 ctx`);
 });
 
 test('a failed step is the only bar with state failed', async () => {
@@ -731,7 +732,8 @@ test('a failing verifier bar has state failed', async () => {
   log.close();
   const port = await start(createFakeProcessTable());
   await show('/runs/run-verify-fail', port);
-  expect(await see(`run-detail.timeline.bar.${verifier.id}.label`)).toBe(`verifier ac_check ${MARK} fail`);
+  expect(await see(`run-detail.timeline.bar.${verifier.id}.label`)).toBe(`ac_check ${MARK} fail`);
+  expect(await see(`run-detail.timeline.bar.${verifier.id}.tip`)).toBe(`verifier ac_check ${MARK} fail ${MARK} 38s`);
   expect(screen.getByTestId(`run-detail.timeline.bar.${verifier.id}`).getAttribute('data-state')).toBe('failed');
   expect(screen.getByTestId('run-detail.timeline.lane.verifiers').contains(screen.getByTestId(`run-detail.timeline.bar.${verifier.id}`))).toBe(true);
 });
@@ -751,7 +753,8 @@ test('a verifier that inspected nothing is a failed bar', async () => {
   log.close();
   const port = await start(createFakeProcessTable());
   await show('/runs/run-verify-empty', port);
-  expect(await see(`run-detail.timeline.bar.${verifier.id}.label`)).toBe(`verifier plan_conformance ${MARK} inspected_nothing`);
+  expect(await see(`run-detail.timeline.bar.${verifier.id}.label`)).toBe(`plan_conformance ${MARK} inspected_nothing`);
+  expect(await see(`run-detail.timeline.bar.${verifier.id}.tip`)).toBe(`verifier plan_conformance ${MARK} inspected_nothing ${MARK} 4s`);
   expect(screen.getByTestId(`run-detail.timeline.bar.${verifier.id}`).getAttribute('data-state')).toBe('failed');
 });
 
@@ -842,8 +845,10 @@ test('planner bars follow insert order', async () => {
   const plan = await screen.findByTestId('run-detail.timeline.bar.plan-1');
   const tests = screen.getByTestId('run-detail.timeline.bar.write_tests-1');
   expect(plan.compareDocumentPosition(tests) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(text('run-detail.timeline.bar.plan-1.purpose')).toBe('Write the plan');
-  expect(text('run-detail.timeline.bar.write_tests-1.purpose')).toBe('Write the frozen tests');
+  expect(screen.queryByTestId('run-detail.timeline.bar.plan-1.purpose')).toBeNull();
+  expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.purpose')).toBeNull();
+  expect(text('run-detail.timeline.bar.plan-1.tip')).toBe('Write the plan');
+  expect(text('run-detail.timeline.bar.write_tests-1.tip')).toBe('Write the frozen tests');
   expect(screen.queryByTestId('run-detail.timeline.bar.plan-1.model')).toBeNull();
   expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.model')).toBeNull();
 });
@@ -975,6 +980,172 @@ test('the legend lists the five names', async () => {
   expect(await see('run-detail.timeline.legend.failed')).toBe('failed');
   expect(await see('run-detail.timeline.legend.human-wait')).toBe('human wait');
   expect(await see('run-detail.timeline.legend.context-used')).toBe('context used');
+});
+
+test('back-to-back short gates keep their order and take different sub-rows', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-pack-gates', ticket: 'FE-123' });
+  const lint = log.appendEvent({
+    run_id: 'run-pack-gates',
+    type: 'gate',
+    started_at: '2026-12-01T00:12:00.000Z',
+    ended_at: '2026-12-01T00:12:02.000Z',
+    status: 'ok',
+    payload: { command: 'npm run lint', exit_code: 0, timed_out: false, log_path: 'evidence/gates/lint-1.log' },
+  });
+  const typecheck = log.appendEvent({
+    run_id: 'run-pack-gates',
+    type: 'gate',
+    started_at: '2026-12-01T00:12:02.000Z',
+    ended_at: '2026-12-01T00:12:06.000Z',
+    status: 'ok',
+    payload: { ...TYPECHECK, exit_code: 0 },
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-pack-gates', port);
+  const first = await screen.findByTestId(`run-detail.timeline.bar.${lint.id}`);
+  const second = screen.getByTestId(`run-detail.timeline.bar.${typecheck.id}`);
+  expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(first.getAttribute('data-row')).not.toBe(second.getAttribute('data-row'));
+  expect(screen.getByTestId('run-detail.timeline.lane.gates.track').getAttribute('data-rows')).not.toBe('1');
+  expect(await see(`run-detail.timeline.bar.${lint.id}.label`)).toBe('lint');
+  expect(await see(`run-detail.timeline.bar.${typecheck.id}.label`)).toBe('typecheck');
+});
+
+test('adjacent narrow builder bars pack into sub-rows and a quiet lane stays one row', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-pack-build', ticket: 'FE-123' });
+  log.upsertStep({ run_id: 'run-pack-build', step: 'plan', role: 'planner', status: 'done', started_at: '2026-12-01T00:01:00.000Z', ended_at: '2026-12-01T00:03:10.000Z' });
+  log.upsertStep({ run_id: 'run-pack-build', step: 'write_tests', role: 'builder', status: 'done', started_at: '2026-12-01T00:06:32.000Z', ended_at: '2026-12-01T00:06:57.000Z' });
+  log.upsertStep({ run_id: 'run-pack-build', step: 'build', role: 'builder', status: 'done', started_at: '2026-12-01T00:07:00.000Z', ended_at: '2026-12-01T00:07:31.000Z' });
+  log.upsertStep({ run_id: 'run-pack-build', step: 'fix-1', role: 'builder', status: 'done', started_at: '2026-12-01T00:07:34.000Z', ended_at: '2026-12-01T00:07:52.000Z' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-pack-build', port);
+  const tests = await screen.findByTestId('run-detail.timeline.bar.write_tests-1');
+  const build = screen.getByTestId('run-detail.timeline.bar.build-1');
+  const fix = screen.getByTestId('run-detail.timeline.bar.fix-1-1');
+  expect(tests.getAttribute('data-row')).not.toBe(build.getAttribute('data-row'));
+  expect(screen.getByTestId('run-detail.timeline.lane.builder.track').getAttribute('data-rows')).not.toBe('1');
+  expect(screen.getByTestId('run-detail.timeline.lane.planner.track').getAttribute('data-rows')).toBe('1');
+  expect(fix.getAttribute('data-row')).not.toBeNull();
+});
+
+test('a cramped agent bar shows one short caption and keeps purpose on the tip', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-cramp', ticket: 'FE-123' });
+  log.upsertStep({
+    run_id: 'run-cramp',
+    step: 'write_tests',
+    role: 'builder',
+    model: 'gpt-5.3-codex-high',
+    status: 'done',
+    started_at: '2026-12-01T00:06:32.000Z',
+    ended_at: '2026-12-01T00:06:57.000Z',
+  });
+  log.appendEvent({
+    run_id: 'run-cramp',
+    type: 'usage',
+    step: 'write_tests',
+    attempt: 1,
+    started_at: '2026-12-01T00:06:57.000Z',
+    cost_usd: 0.1,
+    usage_source: 'reported',
+    context_used: 92000,
+    context_window: 272000,
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-cramp', port);
+  const bar = await screen.findByTestId('run-detail.timeline.bar.write_tests-1');
+  expect(bar.getAttribute('data-cramped')).toBe('');
+  expect(await see('run-detail.timeline.bar.write_tests-1.step')).toBe('write_tests');
+  expect(await see('run-detail.timeline.bar.write_tests-1.duration')).toBe('25s');
+  expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.model')).toBeNull();
+  expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.purpose')).toBeNull();
+  expect(screen.queryByTestId('run-detail.timeline.bar.write_tests-1.context')).toBeNull();
+  expect(await see('run-detail.timeline.bar.write_tests-1.tip')).toBe('gpt-5.3-codex-high · Write the frozen tests 92000 / 272000 ctx');
+});
+
+test('a wide bar still shows purpose and context inline', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-wide', ticket: 'FE-123' });
+  log.upsertStep({
+    run_id: 'run-wide',
+    step: 'build',
+    role: 'builder',
+    model: 'gpt-5.3-codex-high',
+    status: 'done',
+    started_at: '2026-12-01T00:08:00.000Z',
+    ended_at: '2026-12-01T00:12:00.000Z',
+  });
+  log.appendEvent({
+    run_id: 'run-wide',
+    type: 'usage',
+    step: 'build',
+    attempt: 1,
+    started_at: '2026-12-01T00:12:00.000Z',
+    cost_usd: 0.1,
+    usage_source: 'reported',
+    context_used: 146688,
+    context_window: 272000,
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-wide', port);
+  const bar = await screen.findByTestId('run-detail.timeline.bar.build-1');
+  expect(bar.getAttribute('data-cramped')).toBeNull();
+  expect(await see('run-detail.timeline.bar.build-1.purpose')).toBe('Implement the plan');
+  expect(await see('run-detail.timeline.bar.build-1.context')).toBe('146688 / 272000');
+});
+
+test('a bar past left 72 anchors its caption to the end', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-edge', ticket: 'FE-123' });
+  log.upsertStep({
+    run_id: 'run-edge',
+    step: 'review-1',
+    role: 'reviewer',
+    status: 'done',
+    started_at: '2026-12-01T00:16:30.000Z',
+    ended_at: '2026-12-01T00:18:20.000Z',
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-edge', port);
+  const bar = await screen.findByTestId('run-detail.timeline.bar.review-1-1');
+  expect(bar.getAttribute('data-edge')).toBe('end');
+});
+
+test('close point markers take different sub-rows', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-pack-marks', ticket: 'FE-123' });
+  const first = log.appendEvent({
+    run_id: 'run-pack-marks',
+    type: 'verifier',
+    started_at: '2026-12-01T00:16:00.000Z',
+    payload: { verifier: 'plan_conformance', status: 'pass' },
+  });
+  const second = log.appendEvent({
+    run_id: 'run-pack-marks',
+    type: 'verifier',
+    started_at: '2026-12-01T00:16:01.000Z',
+    payload: { verifier: 'ac_check', status: 'pass' },
+  });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  await show('/runs/run-pack-marks', port);
+  const a = await screen.findByTestId(`run-detail.timeline.marker.${first.id}`);
+  const b = screen.getByTestId(`run-detail.timeline.marker.${second.id}`);
+  expect(a.getAttribute('data-row')).not.toBe(b.getAttribute('data-row'));
+  expect(screen.getByTestId('run-detail.timeline.lane.verifiers.track').getAttribute('data-rows')).not.toBe('1');
 });
 
 test('a running step is open and shows no duration', async () => {
