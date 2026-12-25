@@ -184,7 +184,7 @@ factory run FE-123
 | Latest run | What `run` does |
 | --- | --- |
 | none, `refused`, `breach` or `abandoned` | Plans, as `factory plan` does, and stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. |
-| `awaiting_approval` | Checks the approval, re-reads the ticket, runs preflight, then builds once (below). |
+| `awaiting_approval` | Checks the approval, re-reads the ticket, runs preflight, then builds once (below). Time spent in `awaiting_approval` does not count toward the flow minutes cap. |
 | `passed` | Refuses as `run_passed` (exit 2) and names the draft pull request number, and its url when the `draft_pr` row has one. It starts no worker and writes no run. |
 | any other open status | Refuses as `run_active` (exit 2); `next_command` is `factory resume <ticket>`. |
 
@@ -212,7 +212,7 @@ factory resume FE-123 --minutes +15
 | --- | --- |
 | `--from <step>` | Enter at this step or phase. `write_tests` and `build` are step ids (`build` reruns only that step). `building` reruns `write_tests` and `build`. `gate`, `verify`, `review` and the phase names `gating`, `verifying`, `reviewing` and `opening_pr` enter that phase. A fix or review step id is `step_unknown`. A phase the run already left is `from_behind`. |
 | `--cap +$N` | Add N dollars (`+$2`, `+$0.50`) to the run's dollar cap. Use single quotes, `--cap '+$2'`, because `$` is special in a shell. Nothing raises the cap automatically. |
-| `--minutes +N` | Add N whole minutes above zero (`+15`) to the wall-clock allowance. `--cap +$N` does not add minutes. A `timeout` resume needs this flag. |
+| `--minutes +N` | Add N whole minutes above zero (`+15`) to the wall-clock allowance. `--cap +$N` does not add minutes. Dollars do not extend minutes. A `timeout` resume needs this flag. |
 | `--approve` | The same as `factory approve <ticket>`, with the same message and `data`. `--client <name>` goes with it and with nothing else. |
 | `--changes "<text>"` | The same as `factory revise <ticket> --changes "<text>"`. |
 

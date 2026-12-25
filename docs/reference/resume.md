@@ -68,7 +68,7 @@ The amount is added to `runs.cap_usd_effective`, or becomes the cap when the run
 
 `--minutes` is a plus sign and a whole number of minutes above zero, for example `+15`. `15`, `+15m`, `+15.5`, `+0`, and `+$2` are refused as `minutes_invalid`. The minutes are added to the flow's minutes, and every granted amount is stored on its `resumed` event and summed.
 
-Wall-clock is active time: `deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase. `started_at` is not reset. A run that never stopped is still timed from `started_at`.
+Wall-clock for the cap is `deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase, minus every interval spent in `awaiting_approval`. `started_at` is not reset. A run that never stopped and never waited is still timed from `started_at`. `--cap` does not add minutes.
 
 A `timeout` resume without `--minutes` is refused as `minutes_required` and changes nothing. `--cap` does not satisfy it. A grant that would still leave the active time at or over the new cap is refused as `minutes_reached` and changes nothing; its next action names a larger `--minutes +N`.
 

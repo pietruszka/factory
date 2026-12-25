@@ -77,7 +77,7 @@ describe('wall-clock is time spent in a phase', () => {
       spentUsd: 0,
       capMinutes: 10,
       elapsedMs: 12 * MINUTE_MS,
-      next: 'The run used 12 min and reached its 10 min wall-clock cap. The worktree is kept. To continue, raise the wall-clock cap explicitly: factory resume FE-123 --minutes +15.',
+      next: 'The run used 12 min and reached its 10 min wall-clock cap. The worktree is kept. Dollars do not extend minutes. To continue, raise the wall-clock cap explicitly: factory resume FE-123 --minutes +15.',
     });
 
     const roomy = checkCaps({ ...state.context, runId: 'run-1', minutes: 15 });

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { openBudget } from '../../src/cost/budget.js';
+import { checkCaps, openBudget } from '../../src/cost/budget.js';
 import { transition } from '../../src/run-state/transition.js';
-import { cleanupRunStateTest, runStateFixture } from '../support/run-state.js';
+import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 import { costOptions, MINUTE_MS } from '../support/cost.js';
 import { eventsOf } from '../support/worktree-fixture.js';
 
@@ -12,7 +12,13 @@ const BUDGET_NEXT =
   'The run spent $5.45 and reached its $5.00 cap. The worktree is kept. To continue, raise the cap explicitly: factory resume FE-123 --cap \'+$2\'.';
 
 const TIMEOUT_NEXT =
-  'The run used 31 min and reached its 30 min wall-clock cap. The worktree is kept. To continue, raise the wall-clock cap explicitly: factory resume FE-123 --minutes +15.';
+  'The run used 31 min and reached its 30 min wall-clock cap. The worktree is kept. Dollars do not extend minutes. To continue, raise the wall-clock cap explicitly: factory resume FE-123 --minutes +15.';
+
+function toAwaiting(state: RunStateFixture): void {
+  transition(state.context, 'run-1', 'routing');
+  transition(state.context, 'run-1', 'planning');
+  transition(state.context, 'run-1', 'awaiting_approval');
+}
 
 describe('a budget enforces caps and reads the time that is left', () => {
   test('enforcing a run that spent $5.45 against a $5.00 cap returns budget and records the raise-the-cap stop', () => {
@@ -66,5 +72,44 @@ describe('a budget enforces caps and reads the time that is left', () => {
     state.fx.deps.advance(31 * MINUTE_MS);
 
     expect(openBudget(state.run, costOptions({ minutes: 30 })).remainingMs()).toBe(1);
+  });
+
+  test('remainingMs ignores time spent awaiting_approval', () => {
+    const state = runStateFixture();
+    state.fx.deps.advance(5 * MINUTE_MS);
+    toAwaiting(state);
+    state.fx.deps.advance(40 * MINUTE_MS);
+
+    expect(openBudget(state.run, costOptions({ minutes: 30 })).remainingMs()).toBe(25 * MINUTE_MS);
+    expect(checkCaps({ ...state.context, runId: 'run-1', minutes: 30 })).toMatchObject({
+      kind: 'within',
+      elapsedMs: 5 * MINUTE_MS,
+    });
+  });
+
+  test('time in building after an approval wait still counts toward the cap', () => {
+    const state = runStateFixture();
+    toAwaiting(state);
+    state.fx.deps.advance(40 * MINUTE_MS);
+    transition(state.context, 'run-1', 'building');
+    state.fx.deps.advance(31 * MINUTE_MS);
+
+    expect(openBudget(state.run, costOptions({ minutes: 30 })).enforce()).toBe('timeout');
+    expect(eventsOf(state.fx.reader, 'run-1', 'run_stop').at(-1)?.payload).toMatchObject({
+      elapsedMs: 31 * MINUTE_MS,
+      next: TIMEOUT_NEXT,
+    });
+  });
+
+  test('two approval waits after a revise both pause the cap clock', () => {
+    const state = runStateFixture();
+    toAwaiting(state);
+    state.fx.deps.advance(20 * MINUTE_MS);
+    transition(state.context, 'run-1', 'planning');
+    state.fx.deps.advance(5 * MINUTE_MS);
+    transition(state.context, 'run-1', 'awaiting_approval');
+    state.fx.deps.advance(20 * MINUTE_MS);
+
+    expect(openBudget(state.run, costOptions({ minutes: 30 })).remainingMs()).toBe(25 * MINUTE_MS);
   });
 });
