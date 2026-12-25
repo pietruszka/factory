@@ -16,7 +16,7 @@ factory <command> [arguments] [--json]
 | Command | What it does | Checks git |
 | --- | --- | --- |
 | `version` | Prints `factory <version>` from `package.json`. `factory --version` is the same command. | no |
-| `clean` | Deletes worktrees 7 days after a merge, an abandon, or the end of a breach or refused run, and `ticket.json`, prompts and evidence 30 days after a run ended, unless a newer run still needs that shared path, a recorded path inside it still has `.git`, or the run is in a phase; prints disk use per area. See [factory clean](/reference/clean). | no |
+| `clean` | Removes eligible worktrees after a merge, an abandon, or the end of a breach or refused run, unless a newer run still needs that shared path, a recorded path inside it still has `.git`, or the run is in a phase; leaves run folders; prints disk use per area. See [factory clean](/reference/clean). | no |
 | `init` | Writes a starter `config.yaml` and a starter repo config for the current checkout, never over an existing file. See [factory init](#factory-init). | yes |
 | `abandon <ticket>` | Ends the open run of a ticket, keeps its worktree and frees its slot. See [factory abandon](#factory-abandon-ticket). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
@@ -251,7 +251,7 @@ factory outcome FE-123 accepted_with_edits --reason style
 
 The run is the ticket's one run in this repo that is not `passed`, `refused`, `breach` or `abandoned`, which includes a stopped run such as `needs_human` or `killed`; when there is none, it is the newest `passed`, `refused`, `breach` or `abandoned` run. A run still in a phase is refused as `run_not_ended`, and nothing is recorded. A stopped run, such as `needs_human` or `killed`, counts as ended. The row is append-only: a second recording is a second row, and the newest row counts. The note is redacted before it is stored. When the run folder is still there, `report.md` is rewritten with an `## Outcome` section; when it is gone, the row is still recorded.
 
-On success the message is `Recorded accepted_with_edits (style) for FE-123 (run run-1).`, `next_command` is `factory status FE-123`, and `data` has the keys `outcome`, `reason`, `run_id` and `note`, with `null` for a missing reason or note. A bad outcome, reason or ticket, a missing reason, a missing run or a run in a phase exits 2 and writes nothing. `factory status <ticket>` shows the newest outcome, and an `abandoned` row older than 7 days lets `factory clean` remove the worktree.
+On success the message is `Recorded accepted_with_edits (style) for FE-123 (run run-1).`, `next_command` is `factory status FE-123`, and `data` has the keys `outcome`, `reason`, `run_id` and `note`, with `null` for a missing reason or note. A bad outcome, reason or ticket, a missing reason, a missing run or a run in a phase exits 2 and writes nothing. `factory status <ticket>` shows the newest outcome, and an `abandoned` row lets `factory clean` remove the worktree.
 
 ### `factory clean`
 
@@ -260,7 +260,7 @@ factory clean
 factory clean --json
 ```
 
-`clean` applies the retention policy to every run in the event log: it removes a worktree more than 7 days after the pull request merged, the run was abandoned, or a `breach` or `refused` run ended, and deletes `ticket.json`, `prompts/` and `evidence/` of a run that ended more than 30 days ago. A shared run folder (same repo and ticket) or a recorded worktree path is left when a newer run still needs it. A run in a phase counts as needing it. The merge time comes from `gh pr view`. A missing `gh`, a failed read, or a pull request that is not merged leaves that worktree, and a file's modification time is not used. It keeps `report.md`, `plan.md` and every event row. It prints what it removed and the disk use per area, with a soft warning above 10 GiB (exit 0). It does not need a checkout and does not check git. When `factory.db` is missing it exits 0 and creates nothing. Details: [factory clean](/reference/clean).
+`clean` walks every run in the event log and removes a worktree when the pull request merged, the run was abandoned, or a `breach` or `refused` run has `ended_at`. There is no age wait. Run folders stay. A recorded worktree path is left when a newer run still needs it. A run in a phase counts as needing it. The merge time comes from `gh pr view`. A missing `gh`, a failed read, or a pull request that is not merged leaves that worktree, and a file's modification time is not used. It keeps every event row. It prints what it removed and the disk use per area, with a soft warning above 10 GiB (exit 0). It does not need a checkout and does not check git. When `factory.db` is missing it exits 0 and creates nothing. Details: [factory clean](/reference/clean).
 
 ## `--json`
 

@@ -84,7 +84,7 @@ The `preflight` library in [Preflight](/reference/preflight) checks a run in `pr
 
 ## Retention
 
-`factory clean` reads `runs.ended_at` to age a run's artifacts and never changes a run's status; it does not call `transition`, `markStaleRuns` or `killRun`. See [factory clean](/reference/clean).
+`factory clean` reads `runs.ended_at` when the status is `breach` or `refused` and never changes a run's status; it does not call `transition`, `markStaleRuns` or `killRun`. See [factory clean](/reference/clean).
 
 ## Deferred
 
