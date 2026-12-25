@@ -1,16 +1,22 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
 
 import { formatUsd } from '../cost/format.js';
 import { fixLoopCap } from '../config/load.js';
+import { RepoFileSchema } from '../config/schema.js';
+import { readYamlConfig } from '../config/yaml.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { isKnownEventType, readPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
+import { resolveComparablePath } from '../platform/path-helpers.js';
+import { resolveFactoryPaths } from '../platform/paths.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import { isSlug } from '../run-folder/path.js';
 import { readPlanApproval } from '../run-state/approval.js';
 import { laneOf, type Lane } from './lanes.js';
 import { countFixLoops } from './fix-loops.js';
@@ -140,6 +146,20 @@ interface RunDetail extends RunSummary {
   outcomes: OutcomeJson[];
   gaps: string[];
   lanes: LaneRow[];
+  worktree: WorktreeJson | null;
+  app_run: AppRunJson | null;
+}
+
+interface WorktreeJson {
+  path: string;
+  mode: 'linked' | 'standalone';
+  removed: boolean;
+  exists: boolean;
+}
+
+interface AppRunJson {
+  command: string;
+  url: string | null;
 }
 
 function cell(value: SQLOutputValue | undefined, gap: string, gaps: string[]): string | null {
@@ -527,6 +547,65 @@ function readOutcomes(rows: readonly SqlRow[]): OutcomeJson[] {
   }));
 }
 
+function latestEvent(reader: EventLogReadOnly, runId: string, type: string): SqlRow | undefined {
+  return reader.query(
+    'SELECT id, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id DESC LIMIT 1',
+    runId,
+    type,
+  )[0];
+}
+
+/** Latest `worktree_created`, including after a later remove. A missing or rejected payload is null. */
+function worktreeOf(reader: EventLogReadOnly, runId: string): WorktreeJson | null {
+  const created = latestEvent(reader, runId, 'worktree_created');
+  if (created === undefined) return null;
+  let payload: ReturnType<typeof readPayload<'worktree_created'>>;
+  try {
+    payload = readPayload(created, 'worktree_created');
+  } catch {
+    return null;
+  }
+  const path = payload.path;
+  let removed = false;
+  const gone = latestEvent(reader, runId, 'worktree_removed');
+  const createdId = wholeNumber(created.id);
+  const goneId = gone === undefined ? null : wholeNumber(gone.id);
+  if (gone !== undefined && createdId !== null && goneId !== null && goneId > createdId) {
+    try {
+      removed = resolveComparablePath(readPayload(gone, 'worktree_removed').path) === resolveComparablePath(path);
+    } catch {
+      removed = false;
+    }
+  }
+  return { path, mode: payload.mode, removed, exists: existsSync(path) };
+}
+
+const APP_URL = /^https?:\/\/\S+$/;
+
+const repoUi = z.object({
+  ui: z.object({
+    dev_server: z.string().min(1),
+    url: z.string(),
+  }).optional(),
+});
+
+/** Repo yaml `ui` only. A missing, unreadable or invalid file is null; the run page still answers. */
+function appRunOf(env: NodeJS.ProcessEnv, repo: string | null): AppRunJson | null {
+  if (repo === null || !isSlug(repo)) return null;
+  const file = join(resolveFactoryPaths(env).reposDir, `${repo}.yaml`);
+  try {
+    const raw = readYamlConfig({ file, bytes: readFileSync(file) }).value ?? {};
+    // RepoFileSchema's inferred output drops the dynamic partial keys, so ui is read from the same value.
+    if (!RepoFileSchema.safeParse(raw).success) return null;
+    const ui = repoUi.safeParse(raw);
+    if (!ui.success || ui.data.ui === undefined) return null;
+    const url = ui.data.ui.url;
+    return { command: ui.data.ui.dev_server, url: APP_URL.test(url) ? url : null };
+  } catch {
+    return null;
+  }
+}
+
 /** `since` absent or blank is 0. Anything that is not a string of digits is refused as no events. */
 function sinceOf(raw: string | undefined): number | undefined {
   if (raw === undefined || raw === '') return 0;
@@ -684,6 +763,8 @@ export async function readRun(options: {
       outcomes: readOutcomes(outcomeRows),
       gaps,
       lanes,
+      worktree: worktreeOf(reader, runId),
+      app_run: appRunOf(env, summary.repo),
     },
   };
 }

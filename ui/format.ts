@@ -81,6 +81,18 @@ export function exitReasonWords(reason: string | null, hasLaterAttempt: boolean)
   return reason === 'malformed' && hasLaterAttempt ? `${words}, retried` : words;
 }
 
+const SAFE_SHELL_PATH = /^[A-Za-z0-9_./:@%+=,-]+$/;
+
+/** POSIX-quote `path` when it is not already a safe shell word. */
+function shellPath(path: string): string {
+  if (SAFE_SHELL_PATH.test(path)) return path;
+  return `'${path.replaceAll("'", `'\\''`)}'`;
+}
+
+export function appRunCommand(path: string, command: string): string {
+  return `cd ${shellPath(path)} && ${command}`;
+}
+
 // shortcut: purpose phrases are fixed in the UI, remove them when a writer stores steps.purpose
 export function purposeOf(step: string, stored: string | null): string {
   if (stored !== null) return stored;

@@ -10,6 +10,7 @@ import { Header } from './header';
 import { LiveProcesses } from './process';
 import { Steps } from './steps';
 import { Timeline } from './timeline';
+import { WorktreeStrip } from './worktree';
 
 interface RunOutlet {
   run: DetailRun;
@@ -26,6 +27,7 @@ export function RunDetail() {
   return (
     <>
       <Header run={run} />
+      <WorktreeStrip run={run} />
       <Outlet context={{ run }} />
     </>
   );

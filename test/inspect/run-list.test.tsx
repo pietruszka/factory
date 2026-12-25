@@ -796,6 +796,8 @@ function detailBody(ticket: string, runId: string) {
       steps: [],
       approvals: [],
       gaps: [],
+      worktree: null,
+      app_run: null,
     },
   };
 }

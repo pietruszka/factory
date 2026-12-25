@@ -166,6 +166,8 @@ function runResponse(status: 'passed' | 'building') {
       marks: [],
       approvals: [],
       gaps: [],
+      worktree: null,
+      app_run: null,
     },
   };
 }

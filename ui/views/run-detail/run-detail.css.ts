@@ -646,3 +646,82 @@ export const namedGap = style({
   fontFamily: vars.font.mono,
   fontSize: '13px',
 });
+
+export const worktreeStrip = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space.sm,
+  marginTop: '18px',
+  marginBottom: '18px',
+  padding: '14px 20px',
+  borderRadius: vars.radius.card,
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.panel,
+});
+
+export const worktreeRow = style({
+  display: 'flex',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  gap: vars.space.md,
+  minWidth: 0,
+});
+
+export const worktreeLabel = style([microLabel, {
+  flexShrink: 0,
+  width: '76px',
+  fontFamily: vars.font.mono,
+}]);
+
+export const worktreeCode = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  minWidth: 0,
+  maxWidth: '100%',
+  minHeight: '28px',
+  padding: '4px 10px',
+  overflow: 'hidden',
+  borderRadius: vars.radius.chip,
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.codeBg,
+  color: vars.color.codeText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.mono,
+  overflowWrap: 'anywhere',
+});
+
+export const worktreeCodeMuted = style({
+  color: vars.color.muted,
+});
+
+export const worktreeCopy = style({
+  flexShrink: 0,
+  height: '26px',
+  minWidth: '68px',
+  padding: '0 12px',
+  borderRadius: vars.radius.chip,
+  border: `1px solid ${vars.color.borderStrong}`,
+  background: vars.color.panel,
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+  fontWeight: 500,
+  cursor: 'pointer',
+});
+
+export const worktreeUrl = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  flexShrink: 0,
+  height: '24px',
+  padding: '0 10px',
+  borderRadius: vars.radius.table,
+  border: `1px solid ${vars.color.accentBorder}`,
+  background: vars.color.accentSoft,
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+  fontWeight: 500,
+  textDecoration: 'none',
+  whiteSpace: 'nowrap',
+});
