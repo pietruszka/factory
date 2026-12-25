@@ -3,3 +3,5 @@ docs/.vitepress/cache
 docs/.vitepress/dist
 dist/
 inspector-ui/
+__pycache__/
+*.pyc
