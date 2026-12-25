@@ -113,6 +113,9 @@ describe('inspect socket', () => {
     }
     const list = await httpCall(info.port, 'GET', '/api/list');
     expect(list.headers['content-type']).toBe('application/json; charset=utf-8');
+    const gone = await httpCall(info.port, 'GET', '/api/runs');
+    expect(gone.status).toBe(404);
+    expect(gone.body).toBe('Not found');
   });
 
   test('a non-loopback inspector.host is refused before listen and the message names that host', async () => {
@@ -164,7 +167,7 @@ describe('inspect socket', () => {
     expect(snapshotTree(sb.home)).toEqual(tree);
   });
 
-  test('--json envelope carries the bound host and port, and GET /api/runs still answers', async () => {
+  test('--json envelope carries the bound host and port, and GET /api/list still answers', async () => {
     useHome();
     const run = await inspect(['--json']);
 
@@ -181,9 +184,14 @@ describe('inspect socket', () => {
     expect(envelope.data).toEqual({ host: '127.0.0.1', port: info.port });
     expect(envelope.message).toBe(`http://127.0.0.1:${info.port}`);
     expect(run.stderr).toBe('');
-    const list = await httpCall(info.port, 'GET', '/api/runs');
+    const list = await httpCall(info.port, 'GET', '/api/list');
     expect(list.status).toBe(200);
-    expect(list.body).toBe('{"schema_version":1,"runs":[]}');
+    expect(JSON.parse(list.body)).toEqual({
+      schema_version: 1,
+      runs: [],
+      active: { count: 0 },
+      week: { count: 0, cost: '\u2013' },
+    });
   });
 
   test('a second inspect with port 0 binds another free port and creates no factory.db', async () => {
@@ -330,10 +338,15 @@ describe('inspect routes', () => {
     const server = openInspectServers[0];
     if (!server) throw new Error('inspect did not listen');
     const info = listenInfo(server);
-    const list = await httpCall(info.port, 'GET', '/api/runs');
+    const list = await httpCall(info.port, 'GET', '/api/list');
     expect(list.status).toBe(200);
     expect(list.headers['content-type']).toBe('application/json; charset=utf-8');
-    expect(list.body).toBe('{"schema_version":1,"runs":[]}');
+    expect(JSON.parse(list.body)).toEqual({
+      schema_version: 1,
+      runs: [],
+      active: { count: 0 },
+      week: { count: 0, cost: '\u2013' },
+    });
     expect((await httpCall(info.port, 'GET', '/api/runs/run-1')).body).toBe('{"schema_version":1,"run":null}');
     expect((await httpCall(info.port, 'GET', '/api/runs/run-1/events')).body).toBe('{"schema_version":1,"events":[]}');
     const root = await httpCall(info.port, 'GET', '/');
