@@ -11,6 +11,7 @@ import { loadModelCatalogFromCli } from '../preflight/models.js';
 import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { createGhCodeHost } from '../ports/gh-code-host.js';
+import { createPlatform, type Platform } from '../ports/platform.js';
 import { runCommand } from '../ports/run-command.js';
 import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
 import { enterReview } from '../run/review-intake.js';
@@ -24,6 +25,8 @@ import { runGitVersion } from './version-check.js';
 type ReviewCommandOptions = Pick<PlanCommandOptions, 'deps' | 'source' | 'run' | 'probe' | 'loadCatalog' | 'runtime'> & {
   /** Reads the pull request. Without it the command goes through gh. */
   codeHost?: CodeHost;
+  /** The clipboard. Without it the command uses this OS's tools. */
+  platform?: (warn: (message: string) => void) => Platform;
   /** Runs the repo's install command. Without it the command goes through the shell. */
   installRun?: CommandRunner;
   /** Runs one gate command. Without it the command goes through the shell with a timeout. */
@@ -34,7 +37,7 @@ type ReviewCommandOptions = Pick<PlanCommandOptions, 'deps' | 'source' | 'run' |
 
 const EXAMPLE = 'factory review https://github.com/owner/repo/pull/7';
 
-/** `factory review <url>`: reads a pull request and its ticket, runs the gates on the PR head and reviews it. */
+/** `factory review <url>`: reads a pull request and its ticket, runs the gates on the PR head and drafts a review. */
 export function createReviewCommand(options: ReviewCommandOptions = {}): CommandDef {
   return {
     description: 'Review a pull request: run the gates on its head and check the ticket criteria.',
@@ -83,6 +86,7 @@ export function createReviewCommand(options: ReviewCommandOptions = {}): Command
         packageVersion,
         source: options.source ?? createAcliTicketSource({ run: options.run ?? runCommand }),
         codeHost: options.codeHost ?? createGhCodeHost({ run: options.run ?? runCommand }),
+        platform: options.platform ?? ((warn) => createPlatform(process.platform, { run: options.run ?? runCommand, warn })),
         probe: options.probe ?? { processVersion: process.version, runGitVersion },
         loadCatalog: options.loadCatalog ?? ((clis, wanted) => loadModelCatalogFromCli(clis, wanted, env)),
         installRun: options.installRun ?? runShellCommand,

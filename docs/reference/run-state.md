@@ -11,7 +11,7 @@ A run is always in exactly one status. This page covers the code that moves it b
 
 ## Statuses
 
-- **Phases**, in happy-path order. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E inserts `reproducing` after `awaiting_approval`. Flow F is `preflight`, `routing`, `gating`, `reviewing`, `drafting` (the list is defined; `factory plan` does not start F). An unknown flow uses the A/H list.
+- **Phases**, in happy-path order. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E inserts `reproducing` after `awaiting_approval`. Flow F is `preflight`, `routing`, `gating`, `reviewing`, `drafting` (only `factory review` starts F). An unknown flow uses the A/H list.
 - **Done**: `passed`.
 - **Stop statuses**: `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`, `abandoned`.
 

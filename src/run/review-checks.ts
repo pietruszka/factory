@@ -11,6 +11,7 @@ import {
   applyFilter,
   FILTER_OUTPUT_SCHEMA,
   findingsAtHead,
+  hasLine,
   parseFilterReply,
   type FilteredFinding,
   type FilterReply,
@@ -24,7 +25,7 @@ import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner
 import type { Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { runGit } from '../worktree/git.js';
-import { readingRuntime, replyValue, REVIEW_OUTPUT_SCHEMA, storeReview } from './reviewing.js';
+import { readingRuntime, EVIDENCE_REVIEW_OUTPUT_SCHEMA, replyValue, storeReview } from './reviewing.js';
 
 interface ReviewDiffInput {
   env: NodeJS.ProcessEnv;
@@ -80,8 +81,19 @@ interface ReviewedGate {
   note: string;
 }
 
+interface ReviewedCriterion {
+  ac: number;
+  text: string;
+  met: boolean;
+  /** `file:line` at the head commit, or why there is none. */
+  evidence: string;
+}
+
 export interface ReviewChecks {
   outcome: ReviewCheck['outcome'];
+  /** Why code overrode the reviewer's verdict. */
+  problems: readonly string[];
+  criteria: ReviewedCriterion[];
   gates: ReviewedGate[];
   /** Every reviewer finding with the filter's decision. */
   findings: FilteredFinding[];
@@ -97,8 +109,8 @@ function reviewPrompt(input: ReviewChecksInput, gates: readonly ReviewedGate[]):
     'Acceptance criteria:',
     ...input.criteria.map((criterion) => `ac-${criterion.ac}: ${criterion.text}`),
     'Reply with JSON only:',
-    '{"verdict":"approve","criteria":[{"ac":1,"status":"met"}],"findings":[{"severity":"blocking","file":"src/app.ts","line":1,"text":"what is wrong"}]}',
-    'Use verdict "approve" or "changes_requested". Use status "met" or "unmet", one entry per criterion above. A finding needs severity "blocking" or "minor", plus file, line and text.',
+    '{"verdict":"approve","criteria":[{"ac":1,"status":"met","file":"src/app.ts","line":1}],"findings":[{"severity":"blocking","file":"src/app.ts","line":1,"text":"what is wrong"}]}',
+    'Use verdict "approve" or "changes_requested". Use status "met" or "unmet", one entry per criterion above, with the file and line that show it. A finding needs severity "blocking" or "minor", plus file, line and text.',
   ].join('\n');
 }
 
@@ -175,7 +187,7 @@ export async function runReviewChecks(run: Run, input: ReviewChecksInput): Promi
     model,
     prompt: reviewPrompt(input, gates),
     readOnly: true,
-    outputSchema: REVIEW_OUTPUT_SCHEMA,
+    outputSchema: EVIDENCE_REVIEW_OUTPUT_SCHEMA,
   });
   const verdict = stored[0];
   if (verdict === undefined) {
@@ -205,5 +217,15 @@ export async function runReviewChecks(run: Run, input: ReviewChecksInput): Promi
   const findings = applyFilter(verdict.findings, atHead, replies[0] ?? []);
   log.appendEvent({ run_id: run.runId, type: 'review_filter', payload: { findings } });
   writeReport({ env, log: reader, runId: run.runId, worktreePath: worktree });
-  return { outcome: check.outcome, gates, findings };
+  const criteria = input.criteria.map(({ ac, text }) => {
+    const { status, file, line } = verdict.criteria.find((item) => item.ac === ac) ?? {};
+    const evidence =
+      file === undefined || line === undefined
+        ? 'no evidence given'
+        : hasLine(env, worktree, input.headSha, file, line)
+          ? `${file}:${line}`
+          : `${file}:${line}, no such line at the head`;
+    return { ac, text, met: status === 'met', evidence };
+  });
+  return { outcome: check.outcome, problems: check.problems, criteria, gates, findings };
 }

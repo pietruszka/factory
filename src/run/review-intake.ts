@@ -20,6 +20,7 @@ import type { CodeHost, PullRequest } from '../ports/code-host.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import type { TicketSource } from '../ports/ticket-source.js';
+import type { Platform } from '../ports/platform.js';
 import { QUESTIONS, route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
 import { writeSecureFile } from '../run-folder/files.js';
@@ -31,6 +32,7 @@ import { runGit } from '../worktree/git.js';
 import { openWorktree } from '../worktree/handle.js';
 import type { CommandRunner } from '../worktree/install.js';
 import { runReviewChecks, writeReviewDiff } from './review-checks.js';
+import { draftReview } from './review-draft.js';
 
 interface EnterReviewOptions {
   env: NodeJS.ProcessEnv;
@@ -49,6 +51,7 @@ interface EnterReviewOptions {
   packageVersion: string;
   source: TicketSource;
   codeHost: CodeHost;
+  platform: (warn: (message: string) => void) => Platform;
   probe: EnvironmentProbe;
   loadCatalog: ModelCatalogLoader;
   installRun: CommandRunner;
@@ -228,8 +231,19 @@ async function intake(options: EnterReviewOptions, session: Session) {
       cost: options.cost,
     });
 
+    const draft = await draftReview(run, {
+      ...reviewed,
+      url,
+      ticket: read.ticket,
+      headSha: pull.headSha,
+      folder,
+      worktree: worktree.path,
+      platform: options.platform,
+    });
+
+    const copied = draft.warning ?? 'It is on the clipboard.';
     return {
-      message: `Reviewed ${url} against ${read.ticket} (run ${runId}): ${reviewed.outcome}. The PR head is checked out at ${worktree.path}. The review.md draft is not built yet.`,
+      message: `Reviewed ${url} against ${read.ticket} (run ${runId}): ${reviewed.outcome}. The draft is ${draft.path}. ${copied} Nothing was posted. The PR head is checked out at ${worktree.path}.`,
       data: {
         run_id: runId,
         pull_request: url,
@@ -241,6 +255,8 @@ async function intake(options: EnterReviewOptions, session: Session) {
         head_sha: pull.headSha,
         worktree: worktree.path,
         run_folder: folder.path,
+        review: draft.path,
+        warning: draft.warning ?? null,
       },
     };
   } catch (error) {
@@ -252,7 +268,7 @@ async function intake(options: EnterReviewOptions, session: Session) {
   }
 }
 
-/** `factory review <url>`: intake, a worktree at the PR head, the gates and the reviewer. Writes nothing to any host. */
+/** `factory review <url>`: intake, a worktree at the PR head, the gates, the reviewer and the draft. Writes nothing to any host. */
 export async function enterReview(options: EnterReviewOptions) {
   const session = openSession({ env: options.env, deps: options.deps, factoryVersion: options.packageVersion, create: true });
   try {

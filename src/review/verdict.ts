@@ -5,6 +5,9 @@ import type { JsonValue } from '../platform/json.js';
 interface ReviewCriterionStatus {
   ac: number;
   status: 'met' | 'unmet';
+  /** Flow F: where the reviewer saw it. */
+  file?: string;
+  line?: number;
 }
 
 interface ReviewFinding {
@@ -47,6 +50,8 @@ const reviewVerdictSchema = z.strictObject({
     z.strictObject({
       ac: z.number().int().min(1),
       status: z.enum(['met', 'unmet']),
+      file: z.string().min(1).optional(),
+      line: z.number().int().min(1).optional(),
     }),
   ),
   findings: z.array(
