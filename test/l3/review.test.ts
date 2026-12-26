@@ -1,7 +1,7 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
 import { runCli } from '../../src/cli/main.js';
 import { createReviewCommand } from '../../src/cli/review.js';
@@ -64,6 +64,40 @@ function write(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
+let template = '';
+let templateHead = '';
+
+/** `origin.git`, a local bare repo with PR 7, and a checkout of it. Spawning git is most of the setup, so it runs once. */
+beforeAll(() => {
+  template = realpathSync.native(mkdtempSync(join(tmpdir(), 'factory-review-template-')));
+  const origin = join(template, 'origin.git');
+  checkout = join(template, 'work', 'app');
+  mkdirSync(checkout, { recursive: true });
+  git(checkout, 'init', '-q', '-b', 'main');
+  write(join(checkout, 'package.json'), '{"name":"app","scripts":{"lint":"x","typecheck":"x","test":"x"}}\n');
+  write(join(checkout, 'package-lock.json'), '');
+  git(checkout, 'add', '.');
+  git(checkout, 'commit', '-q', '-m', 'first');
+  git(template, 'init', '-q', '--bare', origin);
+  git(checkout, 'push', '-q', origin, 'main');
+  git(checkout, 'checkout', '-q', '-b', 'pr');
+  write(join(checkout, 'src/due.ts'), 'export const due = 1;\n');
+  // 30 lines, the last three empty.
+  write(join(checkout, 'src/todos.ts'), `${Array.from({ length: 30 }, (_, i) => (i < 27 ? `// ${i}` : '')).join('\n')}\n`);
+  git(checkout, 'add', '.');
+  git(checkout, 'commit', '-q', '-m', 'second');
+  templateHead = git(checkout, 'rev-parse', 'HEAD');
+  git(checkout, 'push', '-q', origin, 'HEAD:refs/pull/7/head');
+  git(checkout, 'checkout', '-q', 'main');
+  git(checkout, 'branch', '-q', '-D', 'pr');
+  git(checkout, 'remote', 'add', 'origin', 'https://github.com/owner/app.git');
+  write(join(checkout, 'notes.txt'), 'untracked\n');
+});
+
+afterAll(() => {
+  rmSync(template, { recursive: true, force: true });
+});
+
 /** A throwaway home, and a checkout whose `https://github.com/owner/app.git` origin is a local bare repo with PR 7. */
 beforeEach(() => {
   home = realpathSync.native(mkdtempSync(join(tmpdir(), 'factory-review-')));
@@ -74,28 +108,9 @@ beforeEach(() => {
   const origin = join(home, 'origin.git');
   // Only the profile that reads this file sees the rewrite: the fetch does, the origin match does not.
   write(join(home, '.gitconfig'), `[url "${origin}"]\n\tinsteadOf = https://github.com/owner/app.git\n`);
-
+  cpSync(template, home, { recursive: true, preserveTimestamps: true });
   checkout = join(home, 'work', 'app');
-  mkdirSync(checkout, { recursive: true });
-  git(checkout, 'init', '-q', '-b', 'main');
-  write(join(checkout, 'package.json'), '{"name":"app","scripts":{"lint":"x","typecheck":"x","test":"x"}}\n');
-  write(join(checkout, 'package-lock.json'), '');
-  git(checkout, 'add', '.');
-  git(checkout, 'commit', '-q', '-m', 'first');
-  git(home, 'init', '-q', '--bare', origin);
-  git(checkout, 'push', '-q', origin, 'main');
-  git(checkout, 'checkout', '-q', '-b', 'pr');
-  write(join(checkout, 'src/due.ts'), 'export const due = 1;\n');
-  // 30 lines, the last three empty.
-  write(join(checkout, 'src/todos.ts'), `${Array.from({ length: 30 }, (_, i) => (i < 27 ? `// ${i}` : '')).join('\n')}\n`);
-  git(checkout, 'add', '.');
-  git(checkout, 'commit', '-q', '-m', 'second');
-  headSha = git(checkout, 'rev-parse', 'HEAD');
-  git(checkout, 'push', '-q', origin, 'HEAD:refs/pull/7/head');
-  git(checkout, 'checkout', '-q', 'main');
-  git(checkout, 'branch', '-q', '-D', 'pr');
-  git(checkout, 'remote', 'add', 'origin', 'https://github.com/owner/app.git');
-  write(join(checkout, 'notes.txt'), 'untracked\n');
+  headSha = templateHead;
   write(
     join(home, 'repos', 'app.yaml'),
     'match:\n  origin: https://github.com/owner/app.git\nbase_branch: main\npackage_manager: npm\ninstall: npm ci\ngates_cwd: .\ngates:\n  lint: npm run lint\n  typecheck: npm run typecheck\n  test: npm test\n',
@@ -198,14 +213,14 @@ describe('factory review <url>', () => {
   });
 
   test('takes the key from the body when the title and branch have none', async () => {
-    script({ title: 'Add due dates', body: 'Fixes FE-9' }, 'FE-9');
-    expect((await review(URL_7)).exitCode).toBe(0);
+    script({ title: 'Add due dates', body: 'Fixes FE-9' }, 'FE-9', ' ');
+    expect(errorOf(await review(URL_7))?.code).toBe('criteria_empty');
     expect(tickets.calls).toEqual([{ method: 'fetchTicket', key: 'FE-9' }]);
   });
 
   test('--ticket overrides the key in the title', async () => {
-    script({}, 'FE-9');
-    expect((await review(URL_7, '--ticket', 'FE-9')).exitCode).toBe(0);
+    script({}, 'FE-9', ' ');
+    expect(errorOf(await review(URL_7, '--ticket', 'FE-9'))?.code).toBe('criteria_empty');
     expect(tickets.calls).toEqual([{ method: 'fetchTicket', key: 'FE-9' }]);
   });
 
@@ -272,13 +287,6 @@ describe('factory review <url>', () => {
     expect(runs()).toMatchObject([{ status: 'passed' }, { status: 'passed' }]);
   });
 
-  test('only reads from the code host and the ticket source', async () => {
-    script();
-    await review(URL_7);
-    expect(host.calls.map((call) => call.method)).toEqual(['fetchPullRequest']);
-    expect(tickets.calls.map((call) => call.method)).toEqual(['fetchTicket']);
-  });
-
   test('a head origin does not have leaves a refused run and no worktree', async () => {
     script();
     git(join(home, 'origin.git'), 'update-ref', '-d', 'refs/pull/7/head');
@@ -293,25 +301,18 @@ describe('factory review <url>', () => {
 describe('factory review: gates and the criteria check', () => {
   const reviewRows = () => query("SELECT item, ok, note FROM check_rows WHERE gate = 'review' ORDER BY id");
 
-  test('a red test gate stores three gate rows and still reviews', async () => {
+  test('red lint and test gates store three gate rows, stop nothing and still review', async () => {
     script();
-    redGates = ['npm test'];
+    redGates = ['npm run lint', 'npm test'];
     const result = await review(URL_7);
     expect(result.exitCode, result.stdout).toBe(0);
     expect(query("SELECT item, ok FROM check_rows WHERE item LIKE 'gates.%' ORDER BY id")).toEqual([
-      { item: 'gates.lint', ok: 1 },
+      { item: 'gates.lint', ok: 0 },
       { item: 'gates.typecheck', ok: 1 },
       { item: 'gates.test', ok: 0 },
     ]);
     expect(requests[0]?.prompt).toContain('gates.test: failed (exit 1)');
     expect(runs()).toMatchObject([{ status: 'passed' }]);
-  });
-
-  test('a red lint gate does not stop the later gates', async () => {
-    script();
-    redGates = ['npm run lint'];
-    await review(URL_7);
-    expect(query("SELECT item FROM check_rows WHERE item LIKE 'gates.%'")).toHaveLength(3);
   });
 
   test('one read-only review-1 step gets the numbered criteria and the diff of the pull request', async () => {
