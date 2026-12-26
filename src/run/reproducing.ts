@@ -9,7 +9,7 @@ import type { GateRunner } from '../gates/gate.js';
 import { GATE_TIMEOUT_MS } from '../gates/suite.js';
 import { FactoryError } from '../platform/errors.js';
 import { reproPrompt } from '../plan/builder-prompt.js';
-import type { PlanRepro } from '../plan/contract.js';
+import { testFile, type AcCheck, type PlanRepro } from '../plan/contract.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
@@ -18,6 +18,7 @@ import { runSteps, type RunStepsOutcome } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
+import { openFrozenTests } from './frozen-tests-handle.js';
 
 interface RunReproducingInput {
   config: Config;
@@ -26,6 +27,7 @@ interface RunReproducingInput {
   planPath: string;
   packPath: string;
   repro: PlanRepro;
+  checks: readonly AcCheck[];
   runtime: WorkerRuntime;
   writeScope: WriteScopeOptions;
   budget: Budget;
@@ -63,6 +65,8 @@ export function namesFailedTest(output: string, name: string): boolean {
   return line.test(stripVTControlCharacters(output));
 }
 
+const folderOf = (run: Run): string => openRunFolder(run.context.env, run).run(run.runId).path;
+
 function attemptsOf(run: Run): Attempt[] {
   return run.context.reader
     .query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'repro' ORDER BY id", run.runId)
@@ -75,40 +79,76 @@ function doneWrites(run: Run): number {
   );
 }
 
+/** The confirmed reproduction of this run: the test and the file with its failing output. */
+export function failingRepro(run: Run): { test: string; path: string } | undefined {
+  const last = attemptsOf(run).at(-1);
+  return last?.ok === true ? { test: last.test, path: join(folderOf(run), last.path) } : undefined;
+}
+
+interface TestOneInput {
+  config: Config;
+  worktree: string;
+  budget: Budget;
+  gateRun: GateRunner;
+}
+
+type Ran = Awaited<ReturnType<GateRunner>> & { command: string };
+
+const cwdOf = (input: TestOneInput): string => join(input.worktree, input.config.gates_cwd);
+
+async function exec(input: TestOneInput, command: string): Promise<Ran> {
+  const timeoutMs = Math.min(GATE_TIMEOUT_MS, input.budget.remainingMs());
+  return { command, ...(await input.gateRun(command, { cwd: cwdOf(input), timeoutMs })) };
+}
+
+function execTestOne(input: TestOneInput, testOne: string, ref: string): Promise<Ran> {
+  const { file, name } = splitRef(ref);
+  return exec(input, testOneCommand(testOne, relative(cwdOf(input), join(input.worktree, file)), name));
+}
+
+/** Writes one command, its exit code, the result and the end of its output. Returns that redacted output. */
+function saveRan(run: Run, path: string, ran: Ran, result: string): string {
+  const text = [`command: ${ran.command}`, `exit code: ${ran.exitCode ?? 'none'}`, `result: ${result}`, '', ''].join('\n');
+  // Redacted before the cut, so a secret on the boundary is not left in half.
+  const secrets = collectSecretValues(run.context.env);
+  const output = redactText(ran.output, secrets).slice(-OUTPUT_TAIL);
+  writeSecureFile(join(folderOf(run), path), `${redactText(text, secrets)}${output}`);
+  return output;
+}
+
 /** Typechecks, then runs the one test. Only the named test failing is a reproduction. */
 async function redRun(run: Run, input: RunReproducingInput, testOne: string, n: number): Promise<Attempt> {
-  const { env, log } = run.context;
-  const { file, name } = splitRef(input.repro.test);
-  const cwd = join(input.worktree, input.config.gates_cwd);
-  const exec = async (command: string) => ({
-    command,
-    ...(await input.gateRun(command, { cwd, timeoutMs: Math.min(GATE_TIMEOUT_MS, input.budget.remainingMs()) })),
-  });
-
-  let last = await exec(input.config.gates.typecheck);
+  let last = await exec(input, input.config.gates.typecheck);
   let ok = false;
   let result = 'the typecheck gate failed';
   if (!last.timedOut && last.exitCode === 0) {
-    last = await exec(testOneCommand(testOne, relative(cwd, join(input.worktree, file)), name));
+    last = await execTestOne(input, testOne, input.repro.test);
     if (last.exitCode === 0) result = 'the test did not fail';
     else {
-      ok = last.exitCode !== null && !last.timedOut && namesFailedTest(last.output, name);
+      ok = last.exitCode !== null && !last.timedOut && namesFailedTest(last.output, splitRef(input.repro.test).name);
       result = ok ? 'the named test failed' : 'the command failed, but its output does not show the named test failing';
     }
   }
   if (last.timedOut) result = 'the command timed out';
 
   const path = `evidence/repro/attempt-${n}.txt`;
-  const text = [`command: ${last.command}`, `exit code: ${last.exitCode ?? 'none'}`, `result: ${result}`, '', ''].join('\n');
-  // Redacted before the cut, so a secret on the boundary is not left in half.
-  const secrets = collectSecretValues(env);
-  writeSecureFile(
-    join(openRunFolder(env, run).run(run.runId).path, path),
-    `${redactText(text, secrets)}${redactText(last.output, secrets).slice(-OUTPUT_TAIL)}`,
-  );
+  saveRan(run, path, last, result);
   const attempt: Attempt = { attempt: n, ok, exit_code: last.exitCode, test: input.repro.test, result, path };
-  log.appendEvent({ run_id: run.runId, step: STEP, type: 'repro', status: ok ? 'ok' : 'failed', payload: attempt });
+  run.context.log.appendEvent({ run_id: run.runId, step: STEP, type: 'repro', status: ok ? 'ok' : 'failed', payload: attempt });
   return attempt;
+}
+
+/** Runs the reproduction test on the changed tree. Green is exit 0. The output goes to `evidence/repro/verify-<n>.txt`. */
+export async function greenRun(run: Run, input: TestOneInput, ref: string): Promise<{ ok: boolean; note: string; output: string }> {
+  const testOne = input.config.gates.test_one;
+  if (testOne === undefined || testOne === null) return { ok: false, note: 'gates.test_one is not set', output: '' };
+  const n = 1 + Number(
+    run.context.reader.query("SELECT COUNT(*) AS n FROM check_rows c JOIN events e ON e.id = c.event_id WHERE e.run_id = ? AND c.item = 'repro-green'", run.runId)[0]?.n,
+  );
+  const ran = await execTestOne(input, testOne, ref);
+  const ok = ran.exitCode === 0 && !ran.timedOut;
+  const note = ran.timedOut ? 'the command timed out' : `exit ${ran.exitCode ?? 'none'}`;
+  return { ok, note, output: saveRan(run, `evidence/repro/verify-${n}.txt`, ran, ok ? 'the test passed' : 'the test did not pass') };
 }
 
 function stopHere(run: Run, options: { status: 'needs_human' | 'cannot_reproduce'; code: string; message: string; where: string; next: string; worktreePath: string }): never {
@@ -127,12 +167,15 @@ function stopHere(run: Run, options: { status: 'needs_human' | 'cannot_reproduce
  * Proves the bug of an approved flow E plan. `write_repro` writes the planned test, then code runs it on the
  * unchanged source. The run has `1 + caps.E.fix_loops` attempts in total, also across resumes; after the last one it
  * stops `cannot_reproduce`. A confirmed attempt is never repeated, and a test that was written but not yet run is run
- * without a second write. Returns the stop of `write_repro` itself, or undefined when the bug is confirmed.
+ * without a second write. The confirmed test is frozen at once. Returns the stop of `write_repro` itself, or undefined when the bug is confirmed.
  */
 export async function runReproducing(run: Run, input: RunReproducingInput): Promise<RunStepsOutcome | undefined> {
   const testOne = input.config.gates.test_one;
   const { file } = splitRef(input.repro.test);
-  if (attemptsOf(run).at(-1)?.ok === true) return undefined;
+  const confirmed = (): undefined => {
+    openFrozenTests(run).freezeRepro(input.worktree, file);
+  };
+  if (attemptsOf(run).at(-1)?.ok === true) return confirmed();
   if (run.status() === 'awaiting_approval') run.transition('reproducing');
   if (testOne === undefined || testOne === null) {
     stopHere(run, {
@@ -170,7 +213,10 @@ export async function runReproducing(run: Run, input: RunReproducingInput): Prom
               packPath: input.packPath,
               repro: input.repro,
               file,
-              previous: previous && { result: previous.result, path: join(openRunFolder(run.context.env, run).run(run.runId).path, previous.path) },
+              others: input.checks.flatMap((check) =>
+                check.test !== undefined && check.test !== input.repro.test && testFile(check) === file ? [{ ac: check.ac, ref: check.test }] : [],
+              ),
+              previous: previous && { result: previous.result, path: join(folderOf(run), previous.path) },
             }),
             readOnly: false,
           },
@@ -178,7 +224,7 @@ export async function runReproducing(run: Run, input: RunReproducingInput): Prom
       });
       if (outcome.status !== 'reproducing') return outcome;
     }
-    if ((await redRun(run, input, testOne, attempts.length + 1)).ok) return undefined;
+    if ((await redRun(run, input, testOne, attempts.length + 1)).ok) return confirmed();
   }
 
   // The last test run can use up the minutes. That stop is a cap, not a bug that could not be reproduced.

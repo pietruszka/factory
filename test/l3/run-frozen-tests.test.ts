@@ -27,7 +27,7 @@ const STATUS = 'factory status FE-123';
 const TESTS_BREACH = 'The write_tests step for FE-123 stopped as breach.';
 const CHECK_NEXT = 'Check the run with `factory status FE-123`.';
 const MISSING_B = 'The write_tests step for FE-123 did not leave a regular file for criterion 2 (test/b.test.ts).';
-const BUILD_BREACH = 'The build step for FE-123 stopped as breach.';
+const BUILD_BREACH = 'The build step for FE-123 stopped as breach. It changed test/a.test.ts.';
 const BUILD_BUDGET = 'The build step for FE-123 stopped as budget.';
 const MISSING_NEXT =
   'A mapped acceptance test is missing from the worktree. Fix the plan or the missing file, then inspect the worktree.';
