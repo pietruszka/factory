@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import { refused, type FactoryError } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { runDirName } from '../platform/run-key.js';
 
 const SLUG = /^[A-Za-z0-9._-]+$/;
 
@@ -29,9 +30,10 @@ export function assertSlug(kind: string, value: string): void {
   }
 }
 
-/** Pure: `<runsRoot>/<repo>/<ticket>`. Reads env only; creates nothing. */
+/** Pure: `<runsRoot>/<repo>/<ticket>`, or `pr-<n>` for a pull request URL. Reads env only; creates nothing. */
 export function runFolderPath(env: NodeJS.ProcessEnv, repo: string, ticket: string): string {
   assertSlug('repo', repo);
-  assertSlug('ticket', ticket);
-  return join(resolveFactoryPaths(env).runsRoot, repo, ticket);
+  const name = runDirName(ticket);
+  assertSlug('ticket', name);
+  return join(resolveFactoryPaths(env).runsRoot, repo, name);
 }

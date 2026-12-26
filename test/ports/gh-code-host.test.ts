@@ -5,7 +5,7 @@ import { createGhCodeHost } from '../../src/ports/gh-code-host.js';
 import type { RunCommand } from '../../src/ports/run-command.js';
 
 const REPO = 'github.com/example-org/example-frontend';
-const VIEW_ARGS = ['pr', 'view', '42', '--repo', REPO, '--json', 'number,title,url,headRefName,mergedAt'];
+const VIEW_ARGS = ['pr', 'view', '42', '--repo', REPO, '--json', 'number,title,url,headRefName,headRefOid,baseRefName,body,mergedAt'];
 
 interface Reply {
   stdout?: string;
@@ -19,6 +19,9 @@ function view(mergedAt: string | null, number = 42): string {
     title: 'Example change',
     url: `https://github.com/example-org/example-frontend/pull/${number}`,
     headRefName: 'feat/FE-201-example',
+    headRefOid: '1111111111111111111111111111111111111111',
+    baseRefName: 'main',
+    body: 'Fixes FE-201',
     mergedAt,
   });
 }
@@ -73,6 +76,9 @@ describe('gh code host: a pull request read', () => {
       title: 'Example change',
       url: 'https://github.com/example-org/example-frontend/pull/42',
       headBranch: 'feat/FE-201-example',
+      headSha: '1111111111111111111111111111111111111111',
+      baseRef: 'main',
+      body: 'Fixes FE-201',
       mergedAt: '2025-12-24T10:00:00Z',
     });
     expect(calls).toEqual([['gh', VIEW_ARGS]]);
@@ -86,7 +92,7 @@ describe('gh code host: a pull request read', () => {
     expect(pullRequest.mergedAt).toBeNull();
     expect(pullRequest.number).toBe(42);
     expect(calls).toEqual([
-      ['gh', ['pr', 'view', '42', '--repo', 'example-org/example-frontend', '--json', 'number,title,url,headRefName,mergedAt']],
+      ['gh', ['pr', 'view', '42', '--repo', 'example-org/example-frontend', '--json', 'number,title,url,headRefName,headRefOid,baseRefName,body,mergedAt']],
     ]);
   });
 

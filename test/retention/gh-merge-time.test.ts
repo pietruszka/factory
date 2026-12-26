@@ -11,7 +11,7 @@ afterEach(cleanupStatusTest);
 
 const ORIGIN = 'https://github.com/example-org/example-frontend.git';
 const REPO = 'github.com/example-org/example-frontend';
-const VIEW_ARGS = ['pr', 'view', '42', '--repo', REPO, '--json', 'number,title,url,headRefName,mergedAt'];
+const VIEW_ARGS = ['pr', 'view', '42', '--repo', REPO, '--json', 'number,title,url,headRefName,headRefOid,baseRefName,body,mergedAt'];
 
 interface Reply {
   stdout?: string;
@@ -40,6 +40,9 @@ function mergedBody(): string {
     title: 'Example change',
     url: 'https://github.com/example-org/example-frontend/pull/42',
     headRefName: 'feat/FE-201-example',
+    headRefOid: '1111111111111111111111111111111111111111',
+    baseRefName: 'main',
+    body: '',
     mergedAt: '2025-12-24T10:00:00.000Z',
   });
 }
@@ -90,6 +93,9 @@ describe('factory clean reads the merge time from gh', () => {
       title: 'Example change',
       url: 'https://github.com/example-org/example-frontend/pull/42',
       headRefName: 'feat/FE-201-example',
+      headRefOid: '1111111111111111111111111111111111111111',
+      baseRefName: 'main',
+      body: '',
       mergedAt: null,
     });
     const { run } = scriptedGh({ stdout: body });

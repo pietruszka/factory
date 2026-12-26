@@ -5,6 +5,10 @@ export interface PullRequest {
   title: string;
   url: string;
   headBranch: string;
+  /** Filled by `fetchPullRequest`; a draft that was just opened has none of the three. */
+  headSha?: string;
+  baseRef?: string;
+  body?: string;
   /** ISO-8601 time the pull request was merged; absent or null when it is not merged. */
   mergedAt?: string | null;
 }

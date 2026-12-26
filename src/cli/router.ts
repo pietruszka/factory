@@ -12,6 +12,7 @@ import { killCommand } from './kill.js';
 import { outcomeCommand } from './outcome.js';
 import { planCommand } from './plan.js';
 import { resumeCommand } from './resume.js';
+import { reviewCommand } from './review.js';
 import { reviseCommand } from './revise.js';
 import { runCommand } from './run.js';
 import { inspectCommand } from './inspect.js';
@@ -102,6 +103,7 @@ export const defaultCommands: CommandTable = {
   kill: killCommand,
   plan: planCommand,
   run: runCommand,
+  review: reviewCommand,
   approve: approveCommand,
   revise: reviseCommand,
   resume: resumeCommand,
