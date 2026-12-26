@@ -50,6 +50,14 @@ const KEYWORD_FLOWS: ReadonlyArray<readonly [string, FlowId]> = [
   ['dependency bump', 'H'],
 ];
 
+/** FAC-126: a bug carrying one of these cannot be reproduced in the one local repo. */
+const DEPLOYED_LABELS = ['needs-env', 'deployed-only', 'cross-repo'];
+const DEPLOYED_PHRASES = ['only on staging', 'only in production', 'only when deployed', 'backend repo', 'needs the api change'];
+// shortcut: only the three public hosts and `owner/repo`; add self-managed hosts or GitLab subgroups when a ticket uses them.
+const REPO_URL = /\b(?:github\.com|gitlab\.com|bitbucket\.org)[/:]([\w.-]+\/[\w-]+(?:\.[\w-]+)*)/gi;
+/** First path segments of those hosts that are not a repository owner. */
+const NOT_OWNERS = /\/(?:user-attachments|orgs)\//;
+
 const PATH_EXTENSION = /\.(?:ts|tsx|js|jsx|mjs|cjs|md|json|yaml|yml|css|scss|html|vue)$/;
 const UI_EXTENSION = /\.(?:css|scss|html|vue)$/;
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
@@ -95,8 +103,32 @@ function classify(ticket: Ticket, text: string): Classified {
     return { flow: LABEL_FLOWS.get(label) ?? 'A', rule: `label:${label}` };
   }
   const lower = text.toLowerCase();
-  const hit = KEYWORD_FLOWS.find(([phrase]) => new RegExp(`(?<![a-z0-9])${phrase}(?![a-z0-9])`).test(lower));
+  const hit = KEYWORD_FLOWS.find(([phrase]) => hasPhrase(lower, phrase));
   return hit === undefined ? { flow: 'A', rule: 'default:A' } : { flow: hit[1], rule: `keyword:${hit[0]}` };
+}
+
+const hasPhrase = (lower: string, phrase: string): boolean => new RegExp(`(?<![a-z0-9])${phrase}(?![a-z0-9])`).test(lower);
+
+interface Signal {
+  /** The part of the rule name after `deployed-only:`. */
+  id: string;
+  /** How the reason names it. */
+  named: string;
+}
+
+/** Labels first, then phrases, then repository links. */
+function deployedSignal(ticket: Ticket, text: string): Signal | undefined {
+  const label = (ticket.labels ?? []).map((candidate) => candidate.trim().toLowerCase()).find((l) => DEPLOYED_LABELS.includes(l));
+  if (label !== undefined) return { id: `label:${label}`, named: `label \`${label}\`` };
+  const lower = text.toLowerCase().replace(/\s+/g, ' ');
+  const phrase = DEPLOYED_PHRASES.find((candidate) => hasPhrase(lower, candidate));
+  if (phrase !== undefined) return { id: `phrase:${phrase}`, named: `phrase \`${phrase}\`` };
+  const repos = new Set<string>();
+  for (const [url, path = ''] of [text, ...(ticket.links ?? [])].join('\n').matchAll(REPO_URL)) {
+    const repo = `${url.split(/[/:]/)[0]}/${path.replace(/\.git$/i, '')}`.toLowerCase();
+    if (!NOT_OWNERS.test(repo)) repos.add(repo);
+  }
+  return repos.size > 1 ? { id: 'links:repos', named: `links to ${repos.size} repositories` } : undefined;
 }
 
 /** Highest tier wins (T2 > T1 > T0). A path no list matches, and no path at all, is T2. */
@@ -146,6 +178,8 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined): RouteRe
   const paths = extractPaths(text);
   const { flow, rule } = classify(ticket, text);
   const { tier, suffix } = tierOf(paths, riskTiers);
+  // Before the empty-criteria and T2 checks: such a ticket often has no path, and the signal is the real blocker.
+  const signal = flow === 'E' ? deployedSignal(ticket, text) : undefined;
   return {
     flow,
     tier,
@@ -153,8 +187,14 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined): RouteRe
     clarity,
     uiInvolvement: paths.some((path) => UI_EXTENSION.test(path)) ? 'ui' : 'none',
     contractNeed: flow === 'D' ? 'contract' : 'none',
-    rule: `${rule}+tier:${suffix}`,
-    ...decide(ticket.key, flow, tier, clear),
+    ...(signal === undefined
+      ? { rule: `${rule}+tier:${suffix}`, ...decide(ticket.key, flow, tier, clear) }
+      : {
+          rule: `deployed-only:${signal.id}`,
+          decision: 'needs_human',
+          reason: `This bug needs a deployed app or another repository (${signal.named}), which factory cannot reach.`,
+          next: `Attach evidence of the bug, or handle it by hand and run factory abandon ${ticket.key}.`,
+        }),
     paths,
   };
 }

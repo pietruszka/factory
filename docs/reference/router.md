@@ -61,20 +61,33 @@ Keywords are case-insensitive phrases with a non-alphanumeric boundary. Table or
 
 No label and no keyword gives flow A with the rule `default:A`.
 
+## Deployed-only bugs (FAC-126)
+
+A flow E ticket that needs a deployed app, or changes in more than one repository, stops as `needs_human` before preflight, so it costs nothing. The router looks for, in this order:
+
+| Signal | Rule |
+| --- | --- |
+| label `needs-env`, `deployed-only` or `cross-repo` | `deployed-only:label:<label>` |
+| phrase `only on staging`, `only in production`, `only when deployed`, `backend repo` or `needs the api change` in the summary, description or criteria | `deployed-only:phrase:<phrase>` |
+| URLs of more than one repository on `github.com`, `gitlab.com` or `bitbucket.org`, in the text or the ticket's links | `deployed-only:links:repos` |
+
+The rule replaces the usual `<flow rule>+tier:<tier>`. A ticket of another flow is not checked. The command exits 1 as `route_deployed_only`. The open run holds the ticket until `factory abandon <ticket>` or `factory plan <ticket> --replace`.
+
 ## Decision order
 
 1. Incomplete `risk_tiers`: refused.
 2. Classify the flow and the tier.
-3. Empty acceptance criteria (whitespace counts as empty): `needs_human`, with three questions. This comes before T2 and before the flow refusals.
-4. Tier T2: refused.
-5. Flow B, C, D or G: refused.
-6. Flow F: refused. The next action is `factory review <PR>`.
-7. Flow H: refused as not available yet. Flow H at T1 adds: H runs only at T0.
-8. Flow A or E at T0 or T1: accepted.
+3. Flow E with a deployed-only signal: `needs_human`.
+4. Empty acceptance criteria (whitespace counts as empty): `needs_human`, with three questions. This comes before T2 and before the flow refusals.
+5. Tier T2: refused.
+6. Flow B, C, D or G: refused.
+7. Flow F: refused. The next action is `factory review <PR>`.
+8. Flow H: refused as not available yet. Flow H at T1 adds: H runs only at T0.
+9. Flow A or E at T0 or T1: accepted.
 
 A `chore` label with a T1 path such as `src/todos.ts` is flow H at T1 with the rule `label:chore+tier:T1`, and the reason is `Flow H is not available yet. H runs only at T0.`
 
-A refused run ends as `refused` (exit 2, `route_refused`). A `needs_human` run ends with exit 1 as `route_questions`. Both write `run_stop` with the next action and create no run folder, no worktree and no worker.
+A refused run ends as `refused` (exit 2, `route_refused`). A `needs_human` run ends with exit 1 as `route_questions` or `route_deployed_only`. Both write `run_stop` with the next action and create no run folder, no worktree and no worker.
 
 ## Derived fields
 

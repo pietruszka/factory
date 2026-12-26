@@ -153,7 +153,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     stop(run, status, { next: result.next });
     type RouteStop = { code: string; message: string; where: string; next: string; nextCommand?: string };
     const routeStop: RouteStop = {
-      code: status === 'refused' ? 'route_refused' : 'route_questions',
+      code: status === 'refused' ? 'route_refused' : result.rule.startsWith('deployed-only:') ? 'route_deployed_only' : 'route_questions',
       message: result.reason,
       where: 'routing',
       next: result.next,

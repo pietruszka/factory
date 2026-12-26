@@ -33,6 +33,18 @@ function nodeText(node: JsonValue): string {
   }
 }
 
+/** URLs that carry no text of their own (smart links, link marks), which `nodeText` drops. */
+function nodeUrls(node: JsonValue): string[] {
+  if (!isJsonRecord(node)) return [];
+  const marks = Array.isArray(node.marks) ? node.marks : [];
+  const own = [node, ...marks].flatMap((item) => {
+    const attrs = isJsonRecord(item) && isJsonRecord(item.attrs) ? item.attrs : {};
+    const url = jsonText.safeParse(attrs.url ?? attrs.href);
+    return url.success ? [url.data] : [];
+  });
+  return [...own, ...(Array.isArray(node.content) ? node.content.flatMap(nodeUrls) : [])];
+}
+
 function acceptanceCriteriaOf(description: string): string {
   const lines = description.split('\n');
   const start = lines.findIndex((line) => /^#{1,6} Acceptance criteria$/.test(line));
@@ -72,7 +84,7 @@ function mapTicket(key: string, stdout: string): Ticket {
   if (issuelinks !== null && issuelinks !== undefined && !Array.isArray(issuelinks)) {
     throw new Error('shape');
   }
-  const links = issuelinks?.flatMap((link) => {
+  const issueKeys = issuelinks?.flatMap((link) => {
     const linkedKeys: string[] = [];
     for (const issue of [isJsonRecord(link) ? link.outwardIssue : undefined, isJsonRecord(link) ? link.inwardIssue : undefined]) {
       const linked = jsonText.safeParse(isJsonRecord(issue) ? issue.key : undefined);
@@ -80,6 +92,8 @@ function mapTicket(key: string, stdout: string): Ticket {
     }
     return linkedKeys;
   });
+  const urls = isJsonRecord(description) ? nodeUrls(description) : [];
+  const links = urls.length === 0 ? issueKeys : [...(issueKeys ?? []), ...new Set(urls)];
   const ticket: Ticket = {
     key,
     summary: summaryText.data,
