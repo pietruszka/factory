@@ -41,13 +41,13 @@ repro:
 
 | Key | Rule |
 | --- | --- |
-| `test` | `<file>::<name>`, the new test that must fail on the base commit. The file follows the `ac_checks` file rule, matches `allowed_paths`, matches neither `deny_paths` nor a protected glob, and may already exist. The test name may not. |
+| `test` | `<file>::<name>` with a name that is not blank, the new test that must fail on the base commit. The file follows the `ac_checks` file rule, has no `.` or empty segment and no `\`, matches `allowed_paths`, matches neither `deny_paths` nor a protected glob, and may already exist. The test name may not. |
 | `approach` | Non-empty text: the steps that trigger the bug |
 | `expected_failure` | Non-empty text: what the failing assertion shows |
 
 An `ac_checks` entry maps a criterion to the reproduction by naming the same `<file>::<name>`. Every other criterion needs its own check, as in flow A.
 
-`factory plan`, `factory revise` and `factory approve` read the file at the run's base commit with `git show` and refuse a name that is there as a whole quoted string. A name built at run time, such as with `test.each`, or one joined from `describe` titles is not seen. The inspector and `factory run` check the rest of the block and skip that read. The three fields are stored as `repro` on the `plan_contract` event. Nothing runs the test yet.
+`factory plan`, `factory revise` and `factory approve` read the file at the run's base commit with `git show` and refuse a name that is there as a whole quoted string. A name built at run time, such as with `test.each`, or one joined from `describe` titles is not seen. When git cannot read the base commit, the command stops with `base_unreadable` and does not take the test as new. The inspector and `factory run` check the rest of the block and skip that read. The three fields are stored as `repro` on the `plan_contract` event. Nothing runs the test yet.
 
 The planner prompt for flow E has a section `# Reproduce the bug first`, before the front matter rules.
 

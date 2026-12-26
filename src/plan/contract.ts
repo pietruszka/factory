@@ -112,7 +112,7 @@ function readRepro(raw: JsonValue | undefined): PlanRepro | string {
   const bad = unknownKey(entry, REPRO_KEYS);
   if (bad !== undefined) return `plan.md repro has an unknown key ${bad}.`;
   const { test, approach, expected_failure } = entry;
-  if (!nonEmpty(test) || !TEST_REF.test(test)) return 'plan.md repro test must be "<file>::<name>".';
+  if (!nonEmpty(test) || !TEST_REF.test(test) || test.trimEnd().endsWith('::')) return 'plan.md repro test must be "<file>::<name>".';
   if (!nonEmpty(approach)) return 'plan.md repro must have an approach.';
   if (!nonEmpty(expected_failure)) return 'plan.md repro must have an expected_failure.';
   return { test, approach, expected_failure };
@@ -264,6 +264,8 @@ export function validatePlan(input: {
     if (!isUsablePath(file)) {
       return fail(`plan.md repro test file "${file}" must be a relative path with no ".." segment and no "*" or "?".`);
     }
+    const problem = globProblem(file);
+    if (problem !== undefined) return fail(`plan.md repro test file ${problem}.`);
     if (!matchesAnyGlob(file, plan.allowed_paths)) return fail(`plan.md repro test file ${file} is not in allowed_paths.`);
     if (matchesAnyGlob(file, plan.deny_paths)) return fail(`plan.md repro test file ${file} is in deny_paths.`);
     if (matchesAnyGlob(file, input.protectedGlobs)) return fail(`plan.md repro test file ${file} matches a protected glob.`);

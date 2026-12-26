@@ -299,6 +299,9 @@ describe('the repro block of a flow E plan', () => {
     ['repro:\n  test: "test/a.test.ts::a"\n  approach: "b"\n', 'plan.md repro must have an expected_failure.'],
     [`${repro()}  steps: "x"\n`, 'plan.md repro has an unknown key steps.'],
     [repro('test/../a.test.ts::a'), 'plan.md repro test file "test/../a.test.ts" must be a relative path with no ".." segment and no "*" or "?".'],
+    [repro('test/./todos.test.ts::a'), 'plan.md repro test file "test/./todos.test.ts" has a "." segment; write it relative to the worktree.'],
+    [repro('test//todos.test.ts::a'), 'plan.md repro test file "test//todos.test.ts" has an empty segment; write it relative to the worktree.'],
+    [repro('test/todos.test.ts:: '), 'plan.md repro test must be "<file>::<name>".'],
     [repro('e2e/todos.test.ts::a'), 'plan.md repro test file e2e/todos.test.ts is not in allowed_paths.'],
   ])('rejects %j', (block, error) => {
     expect(bug(block)).toEqual({ ok: false, error, approvable: false, questions: [] });

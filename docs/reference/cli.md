@@ -326,6 +326,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `ticket_unreadable` | 2 | The `acli` response was not a ticket factory can map; nothing was started | check that `acli` can show the ticket, then run `factory plan <ticket>` again |
 | `route_refused` | 2 | `plan` refused the route: `risk_tiers` is empty or missing, tier T2, or a flow M2 does not run; no worktree was made | the line in `next`; for `risk_tiers`, run `factory init` |
 | `route_questions` | 1 | `plan` found empty acceptance criteria; the message holds three questions | answer them on the ticket, then plan again |
+| `base_unreadable` | 2 | git could not read the reproduction test file of a flow E plan at the base commit, during `plan`, `run`, `revise` or `approve` | check that the base commit is still in the repo, then run the command again |
 | `plan_invalid` | 1 | `plan.md` failed the plan contract twice; the message names the key, path or criterion. `factory approve` and the build of `factory run` refuse an invalid plan with the same code and exit 2 | read the error, then run `factory plan <ticket>` (or `factory revise <ticket>`) again |
 | `plan_stopped` | 1 | The plan step stopped before approval. A tool refusal on the captured output adds `The agent refused` to the message | `factory status <ticket>` |
 | `plan_breach` | 3 | The plan step stopped as `breach` | `factory status <ticket>` |
