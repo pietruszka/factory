@@ -79,6 +79,30 @@ describe('acli ticket source: mapping', () => {
     ]);
   });
 
+  test('URLs that nodeText drops, smart links and link marks, are kept in links', async () => {
+    const description = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'inlineCard', attrs: { url: 'https://github.com/acme/web/pull/1' } },
+            { type: 'text', text: 'the API', marks: [{ type: 'link', attrs: { href: 'https://github.com/acme/api' } }] },
+          ],
+        },
+      ],
+    };
+    const { run } = scriptedRun([
+      { stdout: '', exitCode: 0 },
+      { stdout: viewBody({ description }), exitCode: 0 },
+    ]);
+
+    const ticket = await createAcliTicketSource({ run }).fetchTicket(KEY);
+
+    expect(ticket.description).toBe('the API');
+    expect(ticket.links).toEqual(['https://github.com/acme/web/pull/1', 'https://github.com/acme/api']);
+  });
+
   test('a string description stays as it is and its criteria come from the heading', async () => {
     const { run, calls } = scriptedRun([
       { stdout: '', exitCode: 0 },

@@ -244,3 +244,47 @@ describe('router docs', () => {
     expect(readFileSync(join(root, 'sandbox.md'), 'utf8')).toContain('risk_tiers');
   });
 });
+
+describe('route: a bug that needs a deployed app or other repositories (FAC-126)', () => {
+  const bug = (overrides: Partial<Ticket> = {}) => at('src/todos.ts', { labels: ['bug'], ...overrides });
+
+  test.each([
+    [{ labels: ['bug', 'needs-env'] }, 'deployed-only:label:needs-env'],
+    [{ labels: ['bug', ' Deployed-Only '] }, 'deployed-only:label:deployed-only'],
+    [{ labels: ['cross-repo', 'bug'] }, 'deployed-only:label:cross-repo'],
+    [{ description: 'Fails Only On\nStaging.' }, 'deployed-only:phrase:only on staging'],
+    [{ summary: 'Broken only in production' }, 'deployed-only:phrase:only in production'],
+    [{ description: 'Seen only when deployed.' }, 'deployed-only:phrase:only when deployed'],
+    [{ description: 'The backend repo returns 500.' }, 'deployed-only:phrase:backend repo'],
+    [{ acceptanceCriteria: 'Needs the API change.' }, 'deployed-only:phrase:needs the api change'],
+    [{ links: ['https://github.com/acme/web/pull/1', 'https://github.com/acme/api/issues/2'] }, 'deployed-only:links:repos'],
+    [{ description: 'See https://github.com/acme/web and git@gitlab.com:acme/api.git' }, 'deployed-only:links:repos'],
+  ])('%o stops as needs_human', (overrides, rule) => {
+    expect(route(bug(overrides), STARTER_RISK_TIERS)).toMatchObject({ flow: 'E', decision: 'needs_human', rule });
+  });
+
+  test('the reason names the signal and the next action names both ways out', () => {
+    expect(route(bug({ description: 'Fails only on staging.' }), STARTER_RISK_TIERS)).toMatchObject({
+      reason: 'This bug needs a deployed app or another repository (phrase `only on staging`), which factory cannot reach.',
+      next: 'Attach evidence of the bug, or handle it by hand and run factory abandon FE-123.',
+    });
+  });
+
+  test('the signal comes before the T2 and empty-criteria stops', () => {
+    const result = route(ticket({ labels: ['bug', 'needs-env'], acceptanceCriteria: '' }), STARTER_RISK_TIERS);
+    expect(result).toMatchObject({ tier: 'T2', decision: 'needs_human', rule: 'deployed-only:label:needs-env' });
+  });
+
+  test.each([
+    { description: '`src/todos.ts` fails on a reload.' },
+    { links: ['FE-456', 'https://github.com/acme/web/pull/1', 'https://github.com/Acme/web.git'] },
+    { description: '`src/todos.ts` https://github.com/acme/web https://github.com/user-attachments/assets/abc' },
+  ])('no signal in %o leaves the route unchanged', (overrides) => {
+    expect(route(bug(overrides), STARTER_RISK_TIERS)).toMatchObject({ decision: 'accept', rule: 'label:bug+tier:T1' });
+  });
+
+  test('a signal on a ticket that is not a bug changes nothing', () => {
+    const result = route(at('src/todos.ts', { labels: ['needs-env'], summary: 'only on staging' }), STARTER_RISK_TIERS);
+    expect(result).toMatchObject({ flow: 'A', decision: 'accept', rule: 'default:A+tier:T1' });
+  });
+});

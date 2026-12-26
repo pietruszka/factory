@@ -336,6 +336,30 @@ describe('factory plan routes before planning', () => {
     expect(existsSync(runFolderPath(process.env, 'todo-app', 'FE-123'))).toBe(false);
   });
 
+  test('a deployed-only bug stops before preflight, worktree and worker, and status says why (FAC-126)', async () => {
+    const box = await arrangeBox();
+    const tickets = [
+      ticket('FE-501', { labels: ['bug', 'deployed-only'] }),
+      ticket('FE-502', { labels: ['bug'], description: 'Fails only on staging.' }),
+    ];
+    const next = 'Attach evidence of the bug, or handle it by hand and run factory abandon FE-501.';
+
+    const planned = await plan(box, tickets, 'FE-501');
+    expect(planned.exitCode, planned.stderr).toBe(1);
+    expect(errorOf(planned).errors[0]).toMatchObject({ code: 'route_deployed_only', next });
+    expect(runRow('FE-501')).toMatchObject({ flow: 'E', status: 'needs_human' });
+    expect(routePayload('FE-501').rule).toBe('deployed-only:label:deployed-only');
+    expectNoWorktreeOrWorker(box, 'FE-501');
+    expect(existsSync(runFolderPath(process.env, 'todo-app', 'FE-501'))).toBe(false);
+
+    expect(errorOf(await plan(box, tickets, 'FE-502')).errors[0]?.message).toContain('`only on staging`');
+
+    const status = await capture(['status', 'FE-501'], { cwd: box.checkout });
+    for (const text of ['needs_human', 'deployed-only:label:deployed-only', next]) {
+      expect(status.stdout).toContain(text);
+    }
+  });
+
   test('status shows the rule and the next action for one ticket', async () => {
     const box = await arrangeBox();
     const tickets = [
