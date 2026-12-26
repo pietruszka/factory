@@ -228,6 +228,39 @@ A missing `factory.db` starts the server, creates no file, and the run list is e
 
 SSE and websockets are later (ADR-010). The UI files this server sends are the static half of P-10.
 
+## Live-view exit
+
+The live-view exit is a check over a generated log and a fake clock. It does not add a command.
+
+It proves:
+
+- 500 generated runs come back from one `GET /api/list`, and the inspect fake clock has not moved
+- a new event is on the open run after 1000 ms of fake page time
+- the listen address is `127.0.0.1`, and a non-loopback host is refused before listen
+- a browse of the list, the run and the step leaves `factory.db` and the per-run folder `runs/<repo>/<ticket>/runs/<runId>/` byte-for-byte unchanged
+- after `killRun`, the page status is `killed`, the process pid is absent, and the page has no kill control
+
+```mermaid
+flowchart TD
+  seed500["insert 500 runs"] --> listRead["GET /api/list"]
+  listRead --> clockStill["fake Deps clock unmoved"]
+  fixture["Flow A run_0001 building"] --> inspect["factory inspect"]
+  inspect --> bind{"host 127.0.0.1?"}
+  bind -->|no| refuse["inspect_host_refused before listen"]
+  bind -->|yes| hashBefore["hash factory.db and runs/run_0001"]
+  hashBefore --> browse["browse /runs, run, step"]
+  browse --> hashAfter["hashes equal"]
+  hashAfter --> insert["insert new event"]
+  insert --> tick["advance 1000 ms"]
+  tick --> eventOnPage["event id on open run"]
+  eventOnPage --> kill["killRun"]
+  kill --> pageAgain["status killed, pid absent, no kill control"]
+```
+
+The diagram is that exit path: the 500-run list read, loopback bind or refusal, the browse hashes, the 1 s poll, then `killRun`.
+
+It does not prove a baseline run with the inspector open, the FR-22 noise rule, gate evidence, event-log filters, deep links, eval, the release gate, the contract suite, or FR-25.
+
 ## Dev server
 
 `npm run ui:dev` serves `ui/` with reload. It does not write `inspector-ui/`. `factory inspect` still serves the built page from that directory.
