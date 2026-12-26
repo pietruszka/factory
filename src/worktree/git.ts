@@ -59,6 +59,12 @@ export function runGit(
   };
 }
 
+/** The text of `path` at `commit`, or undefined when git cannot read it there. `cwd` is the checkout or worktree root. */
+export function textAtCommit(env: NodeJS.ProcessEnv, cwd: string, commit: string, path: string): string | undefined {
+  const shown = runGit(env, cwd, ['show', `${commit}:${path}`], { profile: 'user', maxBuffer: 64 * 1024 * 1024 });
+  return shown.ok ? shown.stdout : undefined;
+}
+
 /** The worktree's origin URL, or undefined when git fails or the value is empty. */
 export function worktreeOriginUrl(env: NodeJS.ProcessEnv, path: string): string | undefined {
   const origin = runGit(env, path, ['config', '--get', 'remote.origin.url'], { profile: 'user' });

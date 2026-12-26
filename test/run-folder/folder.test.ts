@@ -59,7 +59,7 @@ describe('openRunFolder', () => {
     expect(readFileSync(kept, 'utf8')).toBe('still here\n');
   });
 
-  test('a context pack round-trips criteria and protected globs through the handle', () => {
+  test('a context pack round-trips criteria, protected globs and flow through the handle', () => {
     const sb = eventLogSandbox();
     const folder = openRunFolder(sb.env, { repo: 'example-frontend', ticket: 'FE-123' });
     folder.create();
@@ -90,6 +90,7 @@ describe('openRunFolder', () => {
         { ac: 2, text: 'Second criterion' },
       ],
       protectedGlobs: ['README.md', 'src/secret.ts'],
+      flow: 'A',
     });
   });
 });

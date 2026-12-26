@@ -97,6 +97,8 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     approvable: z.boolean(),
     error: text.optional(),
     questions: z.array(text),
+    /** Flow E only. */
+    repro: z.strictObject({ test: text, approach: text, expected_failure: text }).optional(),
   }),
   frozen_tests: z.strictObject({
     files: z.array(

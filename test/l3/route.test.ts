@@ -121,7 +121,7 @@ async function plan(box: Box, tickets: Ticket[], key: string): Promise<CliRun> {
         runtime: ({ deps, log, spawner, processTable }) => {
           box.runtimes.count += 1;
           return createFakeWorkerRuntime({
-            scenario: loadScenario(join(SCENARIOS, 'plan-only.json')),
+            scenario: loadScenario(join(SCENARIOS, tickets.some((t) => t.labels?.includes('bug')) ? 'plan-only-bug.json' : 'plan-only.json')),
             spawner,
             processTable,
             deps,

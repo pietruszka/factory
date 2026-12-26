@@ -172,6 +172,7 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
     markdown: readFileSync(planPath, 'utf8'),
     criteria: pack.criteria,
     protectedGlobs: pack.protectedGlobs,
+    flow,
   });
   if (!verdict.ok) {
     throw refused({

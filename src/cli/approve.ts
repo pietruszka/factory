@@ -11,6 +11,7 @@ import { openRunFolder } from '../run-folder/folder.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { withRun, type Run } from '../session/session.js';
+import { textAtCommit } from '../worktree/git.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
 
@@ -140,8 +141,14 @@ export function runApprove({ ticket, cwd, packageVersion, client = 'cli', deps }
     });
   }
   return withTicketRun({ command: 'approve', ticket, cwd, packageVersion, deps }, (opened) => {
-    const { repo, runId, markdown, pack } = opened;
-    const verdict = validatePlan({ markdown, criteria: pack.criteria, protectedGlobs: pack.protectedGlobs });
+    const { env, checkout, repo, runId, markdown, pack, run } = opened;
+    const verdict = validatePlan({
+      markdown,
+      criteria: pack.criteria,
+      protectedGlobs: pack.protectedGlobs,
+      flow: run.flow,
+      baseText: (path) => textAtCommit(env, checkout, run.baseCommit(), path),
+    });
     if (!verdict.ok) {
       throw refused({
         code: 'plan_invalid',

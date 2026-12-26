@@ -16,11 +16,19 @@ export interface AcCheck {
   manual?: string;
 }
 
+/** Flow E only: the new test that must fail on the base commit, and how it gets there. */
+interface PlanRepro {
+  test: string;
+  approach: string;
+  expected_failure: string;
+}
+
 interface PlanContract {
   allowed_paths: string[];
   deny_paths: string[];
   ac_checks: AcCheck[];
   open_questions: Array<{ question: string; blocking: boolean }>;
+  repro?: PlanRepro;
 }
 
 type PlanValidation =
@@ -48,6 +56,7 @@ function isUsablePath(path: string): boolean {
 }
 
 const KEYS = ['allowed_paths', 'deny_paths', 'ac_checks', 'open_questions'];
+const REPRO_KEYS = ['test', 'approach', 'expected_failure'] as const;
 
 /** Numbers the acceptance criteria of a ticket from 1, one per bullet; text with no bullet is one criterion. */
 export function splitCriteria(acceptanceCriteria: string): PlanCriterion[] {
@@ -74,7 +83,7 @@ export function splitCriteria(acceptanceCriteria: string): PlanCriterion[] {
 }
 
 const nonEmpty = (value: JsonValue | undefined): value is string => jsonText.safeParse(value).success && value !== '';
-const isError = (plan: PlanContract | string): plan is string => jsonText.safeParse(plan).success;
+const isError = (value: PlanContract | PlanRepro | string): value is string => jsonText.safeParse(value).success;
 const unknownKey = (value: JsonRecord, allowed: readonly string[]) =>
   Object.keys(value).find((key) => !allowed.includes(key));
 
@@ -96,8 +105,30 @@ export function splitPlanFrontMatter(markdown: string): PlanFrontMatterSplit {
   };
 }
 
-/** The front matter of `markdown` as a contract, or the first error (rows 1 to 16 of the contract). */
-function readContract(markdown: string): PlanContract | string {
+/** The `repro` block of a flow E plan, or the first error. */
+function readRepro(raw: JsonValue | undefined): PlanRepro | string {
+  if (raw === undefined) return 'plan.md front matter key repro is required for flow E.';
+  const entry = isJsonRecord(raw) ? raw : {};
+  const bad = unknownKey(entry, REPRO_KEYS);
+  if (bad !== undefined) return `plan.md repro has an unknown key ${bad}.`;
+  const { test, approach, expected_failure } = entry;
+  if (!nonEmpty(test) || !TEST_REF.test(test)) return 'plan.md repro test must be "<file>::<name>".';
+  if (!nonEmpty(approach)) return 'plan.md repro must have an approach.';
+  if (!nonEmpty(expected_failure)) return 'plan.md repro must have an expected_failure.';
+  return { test, approach, expected_failure };
+}
+
+/**
+ * True when `source` holds `name` as a whole quoted string.
+ * shortcut: a name built at run time (test.each) or joined from describe titles is not seen, upgrade when the reproduce step can list test names.
+ */
+function namesTest(source: string, name: string): boolean {
+  const plain = source.replaceAll(/\\(['"`])/g, '$1');
+  return ["'", '"', '`'].some((quote) => plain.includes(`${quote}${name}${quote}`));
+}
+
+/** The front matter of `markdown` as a contract, or the first error (rows 1 to 16 of the contract, then `repro`). */
+function readContract(markdown: string, flow: string): PlanContract | string {
   if (!markdown.startsWith('---\n')) {
     return 'plan.md is missing front matter.';
   }
@@ -114,7 +145,7 @@ function readContract(markdown: string): PlanContract | string {
   if (!isJsonRecord(front)) {
     return 'plan.md front matter is not valid YAML.';
   }
-  const extra = unknownKey(front, KEYS);
+  const extra = unknownKey(front, flow === 'E' ? [...KEYS, 'repro'] : KEYS);
   if (extra !== undefined) {
     return `plan.md front matter has an unknown key ${extra}.`;
   }
@@ -187,20 +218,29 @@ function readContract(markdown: string): PlanContract | string {
     }
     questions.push({ question: entry.question, blocking: parsedBlocking.data });
   }
-  return { allowed_paths, deny_paths, ac_checks: checks, open_questions: questions };
+  const plan: PlanContract = { allowed_paths, deny_paths, ac_checks: checks, open_questions: questions };
+  if (flow === 'E') {
+    const repro = readRepro(front.repro);
+    if (isError(repro)) return repro;
+    plan.repro = repro;
+  }
+  return plan;
 }
 
 /**
- * Checks `plan.md` against the plan contract: YAML front matter with exactly four keys, no allowed path
- * that matches a protected glob, and one check for every criterion. Pure; the first failure is the only error.
+ * Checks `plan.md` against the plan contract: YAML front matter with exactly four keys (flow E adds `repro`), no allowed
+ * path that matches a protected glob, and one check for every criterion. The first failure is the only error.
  */
 export function validatePlan(input: {
   markdown: string;
   criteria: readonly PlanCriterion[];
   protectedGlobs: readonly string[];
+  flow: string;
+  /** Text of a file at the base commit, or undefined when it is not there. Absent skips the "test is new" check. */
+  baseText?: (path: string) => string | undefined;
 }): PlanValidation {
   const fail = (error: string): PlanValidation => ({ ok: false, error, approvable: false, questions: [] });
-  const plan = readContract(input.markdown);
+  const plan = readContract(input.markdown, input.flow);
   if (isError(plan)) {
     return fail(plan);
   }
@@ -217,6 +257,20 @@ export function validatePlan(input: {
   if (protectedPath !== undefined) {
     return fail(`plan.md allowed_paths includes ${protectedPath}, which matches a protected glob.`);
   }
+  if (plan.repro !== undefined) {
+    const { test } = plan.repro;
+    const splitAt = test.indexOf('::');
+    const file = test.slice(0, splitAt);
+    if (!isUsablePath(file)) {
+      return fail(`plan.md repro test file "${file}" must be a relative path with no ".." segment and no "*" or "?".`);
+    }
+    if (!matchesAnyGlob(file, plan.allowed_paths)) return fail(`plan.md repro test file ${file} is not in allowed_paths.`);
+    if (matchesAnyGlob(file, plan.deny_paths)) return fail(`plan.md repro test file ${file} is in deny_paths.`);
+    if (matchesAnyGlob(file, input.protectedGlobs)) return fail(`plan.md repro test file ${file} matches a protected glob.`);
+    if (namesTest(input.baseText?.(file) ?? '', test.slice(splitAt + 2).trim())) {
+      return fail(`plan.md repro test ${test} already exists at the base commit. Name a new test.`);
+    }
+  }
   const missing = input.criteria.find(({ ac }) => !plan.ac_checks.some((check) => check.ac === ac));
   if (missing !== undefined) {
     return fail(`plan.md ac_checks has no entry for criterion ${missing.ac} (${missing.text}).`);
@@ -230,10 +284,32 @@ export function validatePlan(input: {
   return { ok: true, plan, approvable: questions.length === 0, questions };
 }
 
-export function plannerPrompt(packPath: string): string {
+const REPRO_PROMPT = [
+  '# Reproduce the bug first',
+  '',
+  'This ticket is a bug. Before you plan the fix, work out how to trigger it and which new test will fail because of it.',
+  'Do not write the test now. Describe it in one more front matter key, which is required:',
+  'repro: { test: "<file>::<name>", approach: "<text>", expected_failure: "<text>" }.',
+  'repro.test: a test that does not exist yet and must fail on the current code. The file may exist. It must be inside allowed_paths, outside deny_paths, and must not match a protected glob.',
+  'repro.approach: one short paragraph with the steps that trigger the bug.',
+  'repro.expected_failure: what the failing assertion shows.',
+  'When repro.test proves a criterion, use the same "<file>::<name>" as the test of its ac_checks entry. Every other criterion needs its own check.',
+  '',
+];
+
+const REPRO_EXAMPLE = [
+  'repro:',
+  '  test: "test/todos.test.ts::ticks only the chosen todo"',
+  '  approach: "Add two todos, then tick the second one."',
+  '  expected_failure: "The first todo is done and the second is not."',
+];
+
+export function plannerPrompt(packPath: string, flow: string): string {
+  const bug = flow === 'E';
   return [
     `Read the context pack at ${packPath}. It is the only source for the ticket, the gates, the tier and the protected globs.`,
     'Write plan.md in the worktree root. Change no other file.',
+    ...(bug ? REPRO_PROMPT : []),
     'Start the file with YAML front matter between a line --- and a line ---. The front matter has these keys and no others:',
     'allowed_paths: a non-empty list of paths this plan may change.',
     'deny_paths: a list of paths this plan must not change. An empty list is allowed.',
@@ -245,10 +321,12 @@ export function plannerPrompt(packPath: string): string {
     '---',
     'allowed_paths:',
     '  - src/todos.ts',
+    ...(bug ? ['  - test/todos.test.ts'] : []),
     'deny_paths: []',
     'ac_checks:',
     '  - ac: 1',
-    '    test: "test/todos.test.ts::adds a todo"',
+    `    test: "test/todos.test.ts::${bug ? 'ticks only the chosen todo' : 'adds a todo'}"`,
+    ...(bug ? REPRO_EXAMPLE : []),
     'open_questions: []',
     '---',
     '',
@@ -258,9 +336,9 @@ export function plannerPrompt(packPath: string): string {
   ].join('\n');
 }
 
-export function plannerRevisePrompt(packPath: string, changes: string): string {
+export function plannerRevisePrompt(packPath: string, flow: string, changes: string): string {
   return [
-    plannerPrompt(packPath),
+    plannerPrompt(packPath, flow),
     '',
     'The current plan.md is already in the worktree. Revise it in place. Apply these changes and no others:',
     changes,
@@ -268,6 +346,6 @@ export function plannerRevisePrompt(packPath: string, changes: string): string {
   ].join('\n');
 }
 
-export function plannerRetryPrompt(packPath: string, error: string): string {
-  return `${plannerPrompt(packPath)}\n\nThe previous plan.md was rejected: ${error}\nWrite plan.md again and fix that. Change no other file.`;
+export function plannerRetryPrompt(packPath: string, flow: string, error: string): string {
+  return `${plannerPrompt(packPath, flow)}\n\nThe previous plan.md was rejected: ${error}\nWrite plan.md again and fix that. Change no other file.`;
 }

@@ -58,7 +58,7 @@ export interface RunScopedFolder {
   };
   readonly pack: {
     readonly path: string;
-    read(): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[] } | undefined;
+    read(): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[]; flow: string } | undefined;
     write(input: ContextPackInput): { path: string; criteria: PlanCriterion[] };
   };
   readonly diff: {
@@ -87,6 +87,7 @@ export interface RunScopedFolder {
 const contextPackSchema = z.object({
   criteria: z.array(z.object({ ac: z.number().int(), text: z.string() })),
   protected_globs: z.array(z.string()),
+  flow: z.string().default('A'),
 });
 
 function readText(path: string): string | undefined {
@@ -109,7 +110,7 @@ function requireFolder(path: string): string {
   return path;
 }
 
-function readPack(path: string): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[] } | undefined {
+function readPack(path: string): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[]; flow: string } | undefined {
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(path, 'utf8'));
@@ -117,7 +118,7 @@ function readPack(path: string): { path: string; criteria: PlanCriterion[]; prot
     return undefined;
   }
   const result = contextPackSchema.safeParse(raw);
-  return result.success ? { path, criteria: result.data.criteria, protectedGlobs: result.data.protected_globs } : undefined;
+  return result.success ? { path, criteria: result.data.criteria, protectedGlobs: result.data.protected_globs, flow: result.data.flow } : undefined;
 }
 
 function writePack(path: string, input: ContextPackInput) {
