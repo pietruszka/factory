@@ -308,6 +308,10 @@ describe('flow-aware phases', () => {
     });
 
     expect(ran.exitCode, ran.stderr).toBe(0);
+    const opened = host.calls.find((call) => call.method === 'openDraftPr')?.args as { title: string; body: string } | undefined;
+    expect(opened?.title).toBe('FE-123: Example summary');
+    expect(opened?.body).not.toContain('## Root cause');
+    expect(opened?.body).not.toContain('## Regression test');
     expect(['preflight', ...statusTos().filter((status) => (A_ORDER as readonly string[]).includes(status))]).toEqual([...A_ORDER]);
     expect(query("SELECT item FROM check_rows WHERE item LIKE 'repro-%'")).toEqual([]);
   });

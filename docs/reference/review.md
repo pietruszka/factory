@@ -41,4 +41,15 @@ The third return is `review_failed` (exit 1). The run is `needs_human`, and the 
 
 A consistent approve moves the run to `opening_pr`. Factory then commits, pushes, and opens one draft pull request. The run becomes `passed` and `factory run` exits 0. See [Ports](/reference/ports#code-host).
 
+### The draft pull request
+
+The title is `<ticket>: <summary>`. The body has the first paragraph of the plan, the acceptance criteria with the verifier and review result, the gates and the review.
+
+On flow E the title and the commit are `fix(<ticket>): <summary>`, and the body starts with two more sections (`src/run/opening-pr.ts`):
+
+- **Root cause.** The `root_cause` from the builder's reply.
+- **Regression test.** The `repro.test` reference, the exit code and attempt when it failed on the base commit, and the result of `repro-green` with the fix.
+
+The build step of flow E must end its reply with JSON that holds `root_cause`: one paragraph, 1 to 600 characters, no line break. `rootCauseRuntime` (`src/run/root-cause.ts`) reads it. A missing or bad value sends the step back once. A second one stops the run `needs_human` as `root_cause_missing`, and `factory resume` asks again. A good value is stored as a `root_cause` event. A later fix step does not change it.
+
 `factory resume` re-enters the review when the run stopped in `reviewing`. See [factory resume](/reference/resume).

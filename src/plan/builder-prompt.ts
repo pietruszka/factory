@@ -46,6 +46,13 @@ export function builderPrompt(options: BuilderPromptOptions): string {
     lines.push(`Fix the bug that ${options.failing.test} reproduces. Its failing output is in ${options.failing.path}.`);
   }
   lines.push('Change only allowed paths, write no plan.md in the worktree.');
+  if (options.failing !== undefined) {
+    lines.push(
+      'When the fix is done, end your reply with JSON only:',
+      '{"root_cause":"why the bug happened"}',
+      'root_cause is one paragraph of 1 to 600 characters with no line break.',
+    );
+  }
   return lines.join('\n');
 }
 

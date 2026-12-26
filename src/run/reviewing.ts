@@ -167,7 +167,7 @@ function widestObject(text: string): JsonValue | undefined {
 }
 
 /** The reply as a JSON value: the adapter's parsed value, else the raw text, including a trailing object. Undefined when it is not JSON. */
-function replyValue(result: StepResult): JsonValue | undefined {
+export function replyValue(result: StepResult): JsonValue | undefined {
   if (result.parsed !== undefined) return isJsonValue(result.parsed) ? result.parsed : undefined;
   const direct = parseJson(result.rawText.trim());
   if (direct !== undefined) return direct;

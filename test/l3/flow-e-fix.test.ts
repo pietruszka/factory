@@ -3,7 +3,9 @@ import { describe, expect, test } from 'vitest';
 import type { WorkerScenario } from '../support/fake-worker.js';
 import { BUG_PLAN, errorOf, PASS, query, RED, runFile, status, TEST_ONE, useFlowE, WRITE } from '../support/flow-e.js';
 
-const FIX: WorkerScenario = { edits: [{ path: 'src/todos.ts', content: 'export const fixed = 1;\n' }], costUsd: 0.5 };
+const CAUSE = 'The toggle compared the index and not the id.';
+const EDIT: WorkerScenario = { edits: [{ path: 'src/todos.ts', content: 'export const fixed = 1;\n' }], costUsd: 0.5 };
+const FIX: WorkerScenario = { ...EDIT, final: { json: { root_cause: CAUSE } } };
 const REPRO_SHA = 'ec9f8aad09a99e574393cd73be7952489fa85de897ed3a83b1e24062ca417e6f';
 const FAILED = { exitCode: 1, output: 'another test failed\n', timedOut: false };
 
@@ -110,5 +112,46 @@ describe('freezing the reproduction and fixing the bug', () => {
 
     expect(promptOf('write_repro')).toContain('Also write these acceptance tests in the same file. The file is frozen afterwards.\ncriterion 1: src/todos.test.ts::other');
     expect(steps()).not.toContain('write_tests');
+  });
+
+  test('the pull request of a passed run shows the root cause and the regression test', async () => {
+    await run({ write_repro: WRITE, build: FIX }, { testOne: [RED, PASS] });
+
+    const opened = hostCalls().find((call) => call.method === 'openDraftPr')?.args as { title: string; body: string };
+    expect(opened.title).toBe('fix(FE-123): Example summary');
+    expect(opened.body).toContain(`## Root cause\n\n${CAUSE}\n\n## Regression test\n\n\`src/todos.test.ts::ticks only the chosen todo\`\n`);
+    expect(opened.body).toContain('- Before the fix: failed on the base commit (exit 1, attempt 1)\n- With the fix: passes now (exit 0)\n');
+    expect(opened.body).toContain('| 1 | src/todos.test.ts::ticks only the chosen todo | met | met |');
+    const report = runFile('report.md');
+    expect(report).toContain(`## Root cause\n\n${CAUSE}\n`);
+    for (const path of ['plan.md', 'plan.approved', 'evidence/diff.patch', 'report.md']) {
+      expect(report).toContain(`- \`${path}\` (required): present`);
+      expect(runFile(path)).not.toBe('');
+    }
+    expect(status()).toBe('passed');
+  });
+
+  test.each<[string, WorkerScenario, string]>([
+    ['no root_cause', { ...EDIT, final: { json: { done: true } } }, 'root_cause is missing'],
+    ['an empty root_cause', { ...EDIT, final: { json: { root_cause: ' ' } } }, 'root_cause must be one paragraph of 1 to 600 characters with no line break'],
+    ['a line break', { ...EDIT, final: { json: { root_cause: 'a\nb' } } }, 'root_cause must be one paragraph of 1 to 600 characters with no line break'],
+    ['601 characters', { ...EDIT, final: { json: { root_cause: 'x'.repeat(601) } } }, 'root_cause must be one paragraph of 1 to 600 characters with no line break'],
+  ])('a build reply with %s goes back once and then stops the run', async (_, build, problem) => {
+    const ran = await run({ write_repro: WRITE, build }, { testOne: [RED, PASS] });
+
+    expect(ran.exitCode).toBe(1);
+    expect(errorOf(ran)).toMatchObject({
+      code: 'root_cause_missing',
+      message: `The build step for FE-123 gave no root cause: ${problem}.`,
+      where: 'root_cause',
+    });
+    expect(status()).toBe('needs_human');
+    expect(steps()).toEqual(['write_repro', 'build', 'build']);
+    expect(requests.at(-1)?.prompt).toContain(`Your previous reply could not be parsed: ${problem}`);
+    expect(hostCalls()).toEqual([]);
+
+    const resumed = await resume({ build: FIX }, { testOne: [PASS] });
+    expect(resumed.exitCode, resumed.stdout).toBe(0);
+    expect(status()).toBe('passed');
   });
 });

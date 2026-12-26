@@ -105,6 +105,7 @@ The run folder holds no checkout. No writer copies a worktree, a `.git` director
 | `## Workspace` | `Worktree` (the path passed in), `Base commit` (from `runs.base_commit`) |
 | `## Artifacts` | One line per required path, `present` or `missing`, then one line per optional path that exists |
 | `## Reproduction` | Only when the run has `repro` events: one line per attempt with its result and file |
+| `## Root cause` | Only when a flow E build gave one: the builder's paragraph |
 | `## Next action` | Only when the run's current status is a cap or `cost_missing` stop that was recorded: what was spent or elapsed and what to do next. See [Caps and cost](/reference/caps). |
 
 Later tickets add sections; they do not rename these fields.
