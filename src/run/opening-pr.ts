@@ -12,7 +12,7 @@ import type { CodeHost, PullRequest } from '../ports/code-host.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
-import { writeReport } from '../run-folder/report.js';
+import { rootCauseOf, writeReport } from '../run-folder/report.js';
 import { stop as stopRun, type Run } from '../session/run.js';
 import { runGit } from '../worktree/git.js';
 import { requireWorktree } from '../worktree/handle.js';
@@ -89,6 +89,25 @@ function reviewLines(reader: EventLogReadOnly, runId: string): string[] {
   return [`Verdict: ${review.verdict}`, `Outcome: ${review.outcome}`, `Problems: ${review.problems.length === 0 ? 'none' : review.problems.join(', ')}`];
 }
 
+/** Flow E: why the bug happened, and the test that failed before the fix and passes after it. */
+function bugLines(reader: EventLogReadOnly, runId: string, green: StoredCheck | undefined): string[] {
+  const row = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'repro' AND status = 'ok' ORDER BY id DESC LIMIT 1", runId)[0];
+  const red = row === undefined ? undefined : readPayload(row, 'repro');
+  return [
+    '## Root cause',
+    '',
+    rootCauseOf(reader, runId) ?? 'missing',
+    '',
+    '## Regression test',
+    '',
+    `\`${red?.test ?? 'missing'}\``,
+    '',
+    red === undefined ? '- Before the fix: missing' : `- Before the fix: failed on the base commit (exit ${red.exit_code}, attempt ${red.attempt})`,
+    green?.ok === true ? `- With the fix: passes now (${green.note})` : `- With the fix: ${cellOf(green)}`,
+    '',
+  ];
+}
+
 function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string, summary: string): string {
   const reader = run.context.reader;
   const runId = run.runId;
@@ -108,6 +127,7 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
     '',
     planSummary(readFileSync(planPath, 'utf8'), summary),
     '',
+    ...(run.flow === 'E' ? bugLines(reader, runId, latest('repro', 'repro-green')) : []),
     '## Acceptance criteria',
     '',
     '| ac | check | verifier | review |',
@@ -164,7 +184,7 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
     stop('pr_commit_failed', `Ticket ${ticket} has an empty summary, so nothing was committed and branch ${branch} was not pushed.`, 'commit');
   }
 
-  const committed = tree.commitAll(`feat(${ticket}): ${summary}`);
+  const committed = tree.commitAll(`${run.flow === 'E' ? 'fix' : 'feat'}(${ticket}): ${summary}`);
   if (!committed.ok) {
     const command = committed.step === 'add' ? 'git add' : 'git commit';
     stop('pr_commit_failed', `${command} failed for ${ticket} on ${branch}: ${committed.stderr}`, 'commit');
@@ -190,7 +210,7 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
   let pullRequest: PullRequest;
   try {
     const body = redactText(pullRequestBody(run, input.checks, planPath, summary), collectSecretValues(env));
-    pullRequest = await input.codeHost.openDraftPr({ repo: slug, branch, base: input.config.base_branch, title: `${ticket}: ${summary}`, body });
+    pullRequest = await input.codeHost.openDraftPr({ repo: slug, branch, base: input.config.base_branch, title: run.flow === 'E' ? `fix(${ticket}): ${summary}` : `${ticket}: ${summary}`, body });
   } catch (error) {
     const code = error instanceof FactoryError ? error.code : 'error';
     const text = error instanceof Error ? error.message : String(error);

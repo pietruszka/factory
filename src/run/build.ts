@@ -33,6 +33,7 @@ import type { OpenedPullRequest } from './opening-pr.js';
 import { runOpeningPr } from './opening-pr.js';
 import { failingRepro, runReproducing } from './reproducing.js';
 import { runReviewing } from './reviewing.js';
+import { BUILD_OUTPUT_SCHEMA, rootCauseRuntime } from './root-cause.js';
 import { runVerifying } from './verifying.js';
 
 interface RunBuildInput {
@@ -133,6 +134,20 @@ function buildStopped(run: Run, outcome: RunStepsOutcome, step: 'build' | 'write
     next: `Check the run with \`factory status ${ticket}\`.`,
     nextCommand: `factory status ${ticket}`,
     exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
+  });
+}
+
+/** The builder gave no valid root cause twice. The next line names the field, so status and the report do too. */
+function stopNoRootCause(run: Run, problem: string): never {
+  const next = `The builder's reply was refused twice: ${problem}. Run factory resume ${run.ticket} to ask again.`;
+  stop(run, 'needs_human', { next });
+  throw new FactoryError({
+    code: 'root_cause_missing',
+    message: `The build step for ${run.ticket} gave no root cause: ${problem}.`,
+    where: 'root_cause',
+    next,
+    nextCommand: `factory status ${run.ticket}`,
+    exitCode: EXIT_CODES.needsAttention,
   });
 }
 
@@ -386,9 +401,11 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     readOnly: false,
   };
   if (session !== undefined) step.resumeSessionId = session;
+  const reading = loaded.repro === undefined ? undefined : rootCauseRuntime(loaded.bindings.runtime, run.context.log);
+  if (reading !== undefined) step.outputSchema = BUILD_OUTPUT_SCHEMA;
   const outcome = await runSteps({
     run,
-    runtime: loaded.bindings.runtime,
+    runtime: reading?.runtime ?? loaded.bindings.runtime,
     phase: 'building',
     cwd: loaded.worktree,
     writeScope: scope,
@@ -396,6 +413,8 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     rerun: input.rerun,
     steps: [step],
   });
+  const problem = reading?.problem();
+  if (outcome.status === 'needs_human' && problem !== undefined) stopNoRootCause(run, problem);
   if (outcome.status !== 'building') buildStopped(run, outcome);
   saveEvidence(run, loaded.bindings.writeScope);
   return runTail(run, input, loaded, scope, 'gating');

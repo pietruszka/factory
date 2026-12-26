@@ -109,6 +109,8 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     result: text,
     path: text,
   }),
+  /** Flow E: why the bug happened, from the builder's reply. */
+  root_cause: z.strictObject({ text }),
   frozen_tests: z.strictObject({
     files: z.array(
       z.strictObject({

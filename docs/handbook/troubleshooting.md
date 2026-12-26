@@ -42,7 +42,7 @@ A ticket is refused, before any worktree, when the acceptance criteria are missi
 
 `factory clean` is not how you repair a live run. It removes eligible worktrees when you run it: after the pull request merged, after an abandon, or after a breach or a refused run ended. There is no age wait. A run that is still in a phase is left alone. Run folders stay.
 
-`test_one_missing` means a bug run needs `gates.test_one` in the repo config. Set it, then `factory resume <ticket>`.
+`test_one_missing` means a bug run needs `gates.test_one` in the repo config. Set it, then `factory resume <ticket>`. `root_cause_missing` means the builder fixed a bug and twice did not say why it happened. `factory resume <ticket>` asks again.
 
 Two limits are current, and they are not bugs to work around. Flow A or E at T0 or T1 can plan. Factory saves the prompt it sent and does not save the model's raw reply. `factory review`, `factory baseline` and `factory compare` are not commands.
 

@@ -182,6 +182,12 @@ function outcomeLines(log: EventLogReadOnly, runId: string): string[] {
   ];
 }
 
+/** The builder's latest root cause of a flow E run. */
+export function rootCauseOf(log: EventLogReadOnly, runId: string): string | undefined {
+  const row = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'root_cause' ORDER BY id DESC LIMIT 1", runId)[0];
+  return row === undefined ? undefined : readPayload(row, 'root_cause').text;
+}
+
 /** One line per reproduction attempt of a flow E run; empty when it has none. */
 function reproLines(log: EventLogReadOnly, runId: string): string[] {
   const rows = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'repro' ORDER BY id", runId);
@@ -245,6 +251,7 @@ function artifactLines(folder: string, flow: string): string[] {
 
 function renderReport(run: Row, flow: string, folder: string, worktreePath: string, log: EventLogReadOnly, runId: string): string {
   const hash = asText(run.config_hash) ?? '';
+  const rootCause = rootCauseOf(log, runId);
   return [
     `# Run report: ${String(run.ticket)}`,
     '',
@@ -281,6 +288,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     ...artifactLines(folder, flow),
     '',
     ...reproLines(log, runId),
+    ...(rootCause === undefined ? [] : ['## Root cause', '', rootCause, '']),
     ...outcomeLines(log, runId),
     ...nextActionLines(log, runId),
   ].join('\n');
