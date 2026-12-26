@@ -9,8 +9,10 @@ import { createPlanCommand, type PlanCommandOptions } from '../../src/cli/plan.j
 import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
+import { planOf } from '../../src/inspect/step.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource, type Ticket } from '../../src/ports/ticket-source.js';
+import { openRunFolder } from '../../src/run-folder/folder.js';
 import { transition } from '../../src/run-state/transition.js';
 import type { WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { parseEnvelope, type CliRun } from '../support/cli-harness.js';
@@ -22,6 +24,11 @@ import { scopeConfig } from '../support/write-scope.js';
 
 const SCENARIOS = join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios');
 const PLAN_ONLY = loadScenario(join(SCENARIOS, 'plan-only.json'));
+const BUG_PLAN = loadScenario(join(SCENARIOS, 'plan-only-bug.json'));
+/** `toggles only the todo with the given id` is in src/todos.test.ts at the todo-v0 commit. */
+const OLD_TEST = 'src/todos.test.ts::toggles only the todo with the given id';
+const OLD_TEST_ERROR = `plan.md repro test ${OLD_TEST} already exists at the base commit. Name a new test.`;
+const OLD_TEST_PLAN = (BUG_PLAN.edits?.[0]?.content ?? '').replaceAll('src/todos.test.ts::ticks only the chosen todo', OLD_TEST);
 const MANUAL_PLAN: WorkerScenario = {
   edits: [
     {
@@ -180,12 +187,21 @@ function statusTos(): string[] {
   });
 }
 
+const planContracts = () =>
+  query("SELECT payload_json FROM events WHERE type = 'plan_contract' ORDER BY id").map((row): unknown => JSON.parse(String(row.payload_json)));
+
+const planBug = (box: Box, scenarioFor: (stepId: string) => WorkerScenario) =>
+  capture(['plan', 'FE-123', '--json'], {
+    cwd: box.checkout,
+    commands: { plan: createPlanCommand(planOptions(box, [ticket({ labels: ['bug'] })], scenarioFor)) },
+  });
+
 describe('flow-aware phases', () => {
   test('a bug ticket at T1 records flow E, tier T1 and rule label:bug+tier:T1', async () => {
     const box = await arrangeBox();
     const planned = await capture(['plan', 'FE-123', '--json'], {
       cwd: box.checkout,
-      commands: { plan: createPlanCommand(planOptions(box, [ticket({ labels: ['bug'] })], () => PLAN_ONLY)) },
+      commands: { plan: createPlanCommand(planOptions(box, [ticket({ labels: ['bug'] })], () => BUG_PLAN)) },
     });
 
     expect(planned.exitCode, planned.stderr).toBe(0);
@@ -198,10 +214,68 @@ describe('flow-aware phases', () => {
     });
   });
 
+  test('a flow E plan stores its repro block on the plan_contract event and stays readable in the inspector', async () => {
+    const box = await arrangeBox();
+    const planned = await planBug(box, () => BUG_PLAN);
+
+    expect(planned.exitCode, planned.stderr).toBe(0);
+    expect(planContracts()).toEqual([
+      {
+        valid: true,
+        approvable: true,
+        questions: [],
+        repro: {
+          test: 'src/todos.test.ts::ticks only the chosen todo',
+          approach: 'Add two todos, then tick the second.',
+          expected_failure: 'The first todo is done.',
+        },
+      },
+    ]);
+    const { run_id, repo } = query('SELECT run_id, repo FROM runs')[0] ?? {};
+    expect(planOf(process.env, String(repo), 'FE-123', String(run_id))).toMatchObject({ gap: false, rows: [{ ac: 1 }] });
+  });
+
+  test('a flow E plan with no repro is retried once and then stops needs_human', async () => {
+    const box = await arrangeBox();
+    const planned = await planBug(box, () => PLAN_ONLY);
+
+    const error = 'plan.md front matter key repro is required for flow E.';
+    expect(planned.exitCode).toBe(1);
+    expect(errorOf(planned).errors[0]).toMatchObject({ code: 'plan_invalid', message: error });
+    expect(planContracts()).toEqual([
+      { valid: false, approvable: false, error, questions: [] },
+      { valid: false, approvable: false, error, questions: [] },
+    ]);
+    expect(runRow()?.status).toBe('needs_human');
+  });
+
+  test('a flow E plan that names a test of the base commit is refused', async () => {
+    const box = await arrangeBox();
+    const planned = await planBug(box, () => ({ edits: [{ path: 'plan.md', content: OLD_TEST_PLAN }], costUsd: 1 }));
+
+    expect(planned.exitCode).toBe(1);
+    expect(errorOf(planned).errors[0]).toMatchObject({ code: 'plan_invalid', message: OLD_TEST_ERROR });
+  });
+
+  test('approve refuses a hand edit that names a test of the base commit', async () => {
+    const box = await arrangeBox();
+    expect((await planBug(box, () => BUG_PLAN)).exitCode).toBe(0);
+    const { run_id, repo } = query('SELECT run_id, repo FROM runs')[0] ?? {};
+    writeFileSync(openRunFolder(process.env, { repo: String(repo), ticket: 'FE-123' }).run(String(run_id)).plan.path, OLD_TEST_PLAN);
+
+    const approved = await capture(['approve', 'FE-123', '--json'], {
+      cwd: box.checkout,
+      commands: { approve: createApproveCommand({ deps: box.deps }) },
+    });
+
+    expect(approved.exitCode).toBe(2);
+    expect(errorOf(approved).errors[0]).toMatchObject({ code: 'plan_invalid', message: OLD_TEST_ERROR });
+  });
+
   test('an approved flow E run enters reproducing and not building', async () => {
     const box = await arrangeBox();
     const tickets = [ticket({ labels: ['bug'] })];
-    const options = planOptions(box, tickets, () => PLAN_ONLY);
+    const options = planOptions(box, tickets, () => BUG_PLAN);
     expect((await capture(['plan', 'FE-123', '--json'], { cwd: box.checkout, commands: { plan: createPlanCommand(options) } })).exitCode).toBe(0);
     expect(
       (
@@ -297,7 +371,7 @@ describe('flow-aware phases', () => {
     const box = await arrangeBox();
     const planned = await capture(['plan', 'FE-123', '--json'], {
       cwd: box.checkout,
-      commands: { plan: createPlanCommand(planOptions(box, [ticket({ labels: ['bug'] })], () => PLAN_ONLY)) },
+      commands: { plan: createPlanCommand(planOptions(box, [ticket({ labels: ['bug'] })], () => BUG_PLAN)) },
     });
     expect(planned.exitCode, planned.stderr).toBe(0);
     const runId = String(runRow()?.run_id);

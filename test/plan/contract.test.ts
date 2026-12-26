@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
-import { plannerPrompt, plannerRetryPrompt, splitCriteria, validatePlan } from '../../src/plan/contract.js';
+import { plannerPrompt, plannerRetryPrompt, plannerRevisePrompt, splitCriteria, validatePlan } from '../../src/plan/contract.js';
 
 const PATH_LINES = 'allowed_paths:\n  - src/todos.ts\n';
 const DENY_LINE = 'deny_paths: []\n';
@@ -25,7 +25,7 @@ const TWO = [
   { ac: 2, text: 'Another criterion.' },
 ];
 const check = (markdown: string, criteria = ONE, protectedGlobs: string[] = []) =>
-  validatePlan({ markdown, criteria, protectedGlobs });
+  validatePlan({ markdown, criteria, protectedGlobs, flow: 'A' });
 
 const PROMPT = [
   'Read the context pack at context/pack.json. It is the only source for the ticket, the gates, the tier and the protected globs.',
@@ -86,7 +86,7 @@ describe('validatePlan accepts a contract', () => {
   });
 
   test('the planner prompt names the pack and the front matter keys', () => {
-    expect(plannerPrompt('context/pack.json')).toBe(PROMPT);
+    expect(plannerPrompt('context/pack.json', 'A')).toBe(PROMPT);
   });
 });
 
@@ -111,7 +111,7 @@ describe('validatePlan rejects a plan that is not a contract', () => {
   });
 
   test('the retry prompt is the prompt, a blank line and the two retry lines', () => {
-    expect(plannerRetryPrompt('context/pack.json', 'plan.md front matter is missing allowed_paths.')).toBe(
+    expect(plannerRetryPrompt('context/pack.json', 'A', 'plan.md front matter is missing allowed_paths.')).toBe(
       `${PROMPT}\n\nThe previous plan.md was rejected: plan.md front matter is missing allowed_paths.\nWrite plan.md again and fix that. Change no other file.`,
     );
   });
@@ -261,6 +261,93 @@ describe('validatePlan reads blocking questions', () => {
   test('a question without blocking is not blocking', () => {
     const body = plan(PATH_LINES, DENY_LINE, CHECKS, questions('  - question: "Is the heading level 2?"\n'));
     expect(check(body)).toMatchObject({ ok: true, approvable: true, questions: [] });
+  });
+});
+
+describe('the repro block of a flow E plan', () => {
+  const PATHS = 'allowed_paths:\n  - src/todos.ts\n  - test/\n';
+  const repro = (testRef = 'test/todos.test.ts::ticks only the chosen todo') =>
+    `repro:\n  test: "${testRef}"\n  approach: "Add two todos, then tick the second."\n  expected_failure: "The first todo is done."\n`;
+  const bug = (block: string, options: { paths?: string; deny?: string; protectedGlobs?: string[]; base?: string } = {}) =>
+    validatePlan({
+      markdown: plan(options.paths ?? PATHS, options.deny ?? DENY_LINE, CHECKS, block, QUESTIONS_LINE),
+      criteria: ONE,
+      protectedGlobs: options.protectedGlobs ?? [],
+      flow: 'E',
+      baseText: (path) => (path === 'test/todos.test.ts' ? options.base : undefined),
+    });
+
+  test('a valid block is kept as its three fields', () => {
+    expect(bug(repro())).toMatchObject({
+      ok: true,
+      approvable: true,
+      plan: {
+        repro: {
+          test: 'test/todos.test.ts::ticks only the chosen todo',
+          approach: 'Add two todos, then tick the second.',
+          expected_failure: 'The first todo is done.',
+        },
+      },
+    });
+  });
+
+  test.each([
+    ['', 'plan.md front matter key repro is required for flow E.'],
+    ['repro: soon\n', 'plan.md repro test must be "<file>::<name>".'],
+    [repro('test/todos.test.ts'), 'plan.md repro test must be "<file>::<name>".'],
+    ['repro:\n  test: "test/a.test.ts::a"\n  expected_failure: "b"\n', 'plan.md repro must have an approach.'],
+    ['repro:\n  test: "test/a.test.ts::a"\n  approach: "b"\n', 'plan.md repro must have an expected_failure.'],
+    [`${repro()}  steps: "x"\n`, 'plan.md repro has an unknown key steps.'],
+    [repro('test/../a.test.ts::a'), 'plan.md repro test file "test/../a.test.ts" must be a relative path with no ".." segment and no "*" or "?".'],
+    [repro('test/./todos.test.ts::a'), 'plan.md repro test file "test/./todos.test.ts" has a "." segment; write it relative to the worktree.'],
+    [repro('test//todos.test.ts::a'), 'plan.md repro test file "test//todos.test.ts" has an empty segment; write it relative to the worktree.'],
+    [repro('test/todos.test.ts:: '), 'plan.md repro test must be "<file>::<name>".'],
+    [repro('e2e/todos.test.ts::a'), 'plan.md repro test file e2e/todos.test.ts is not in allowed_paths.'],
+  ])('rejects %j', (block, error) => {
+    expect(bug(block)).toEqual({ ok: false, error, approvable: false, questions: [] });
+  });
+
+  test('a denied or protected test file is refused', () => {
+    expect(bug(repro(), { deny: 'deny_paths:\n  - test/todos.test.ts\n' })).toMatchObject({
+      error: 'plan.md repro test file test/todos.test.ts is in deny_paths.',
+    });
+    expect(bug(repro(), { protectedGlobs: ['test/**/*.test.ts'] })).toMatchObject({
+      error: 'plan.md repro test file test/todos.test.ts matches a protected glob.',
+    });
+  });
+
+  test('a test name that is already in the file at the base commit is refused', () => {
+    const error = 'plan.md repro test test/todos.test.ts::ticks only the chosen todo already exists at the base commit. Name a new test.';
+    expect(bug(repro(), { base: "test('ticks only the chosen todo', () => {});" })).toMatchObject({ ok: false, error });
+    expect(bug(repro("test/todos.test.ts::doesn't tick"), { base: String.raw`test('doesn\'t tick', () => {});` })).toMatchObject({ ok: false });
+  });
+
+  test('a new name in an existing file is accepted, also when a longer name or a comment holds it', () => {
+    const base = "// ticks only the chosen todo\ntest('ticks only the chosen todo twice', () => {});";
+    expect(bug(repro(), { base })).toMatchObject({ ok: true });
+  });
+
+  test('flow A refuses the key as unknown', () => {
+    expect(check(plan(PATHS, DENY_LINE, CHECKS, repro(), QUESTIONS_LINE))).toMatchObject({
+      ok: false,
+      error: 'plan.md front matter has an unknown key repro.',
+    });
+  });
+
+  test('every flow E prompt asks for the reproduction first, and no flow A prompt does', () => {
+    const heading = '# Reproduce the bug first';
+    const first = plannerPrompt('context/pack.json', 'E');
+    expect(first).toContain(heading);
+    expect(first.indexOf(heading)).toBeLessThan(first.indexOf('allowed_paths:'));
+    expect(plannerRetryPrompt('context/pack.json', 'E', 'x')).toContain(heading);
+    expect(plannerRevisePrompt('context/pack.json', 'E', 'x')).toContain(heading);
+    expect(plannerRevisePrompt('context/pack.json', 'A', 'x')).not.toContain(heading);
+  });
+
+  test('the example in the flow E prompt is itself a valid flow E plan', () => {
+    const prompt = plannerPrompt('context/pack.json', 'E');
+    const markdown = prompt.slice(prompt.indexOf('---\nallowed_paths:'));
+    expect(validatePlan({ markdown, criteria: ONE, protectedGlobs: [], flow: 'E' })).toMatchObject({ ok: true, approvable: true });
   });
 });
 

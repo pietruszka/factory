@@ -22,12 +22,12 @@ interface ReadContextPackOptions {
   runId: string;
 }
 
-/** The pack's path, criteria and protected globs, or undefined when the file is missing, unreadable or not a pack. */
+/** The pack's path, criteria, protected globs and flow, or undefined when the file is missing, unreadable or not a pack. */
 export function readContextPack({
   env,
   repo,
   ticket,
   runId,
-}: ReadContextPackOptions): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[] } | undefined {
+}: ReadContextPackOptions): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[]; flow: string } | undefined {
   return openRunFolder(env, { repo, ticket }).run(runId).pack.read();
 }

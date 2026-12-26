@@ -151,7 +151,7 @@ function planSlice(markdown: string | undefined, pack: ReturnType<typeof readCon
   if (markdown === undefined) gaps.push('plan.md missing');
   if (pack === undefined) gaps.push('pack.json missing');
   if (markdown === undefined || pack === undefined) return { rows: [], gap: true, gaps, entries: [] };
-  const verdict = validatePlan({ markdown, criteria: pack.criteria, protectedGlobs: pack.protectedGlobs });
+  const verdict = validatePlan({ markdown, criteria: pack.criteria, protectedGlobs: pack.protectedGlobs, flow: pack.flow });
   if (!verdict.ok) return { rows: [], gap: true, gaps: ['plan.md'], entries: [] };
   return {
     rows: verdict.plan.ac_checks.map((entry) => ({

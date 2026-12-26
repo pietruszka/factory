@@ -11,6 +11,7 @@ import { writeSecureFile } from '../run-folder/files.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { stop, tierOf, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
+import { textAtCommit } from '../worktree/git.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { type RunStatus } from './context.js';
 import { readPlanFile, restorePlanFile, snapshotPlanFile } from './plan-handoff.js';
@@ -128,7 +129,7 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
       writeFileSync(scratch, revise.markdown);
     }
     let outcome = await attempt(
-      revise === undefined ? plannerPrompt(packPath) : plannerRevisePrompt(packPath, revise.changes),
+      revise === undefined ? plannerPrompt(packPath, run.flow) : plannerRevisePrompt(packPath, run.flow, revise.changes),
       revise === undefined ? undefined : ['plan'],
     );
     let verdict: ReturnType<typeof validatePlan>;
@@ -153,24 +154,31 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
         return { status: 'needs_human' };
       }
       markdown = taken.bytes.toString('utf8');
-      verdict = validatePlan({ markdown, criteria, protectedGlobs });
-      type ContractError = { error: string };
-      const errorField: Partial<ContractError> = {};
-      if (!verdict.ok) errorField.error = verdict.error;
+      verdict = validatePlan({
+        markdown,
+        criteria,
+        protectedGlobs,
+        flow: run.flow,
+        baseText: (path) => textAtCommit(context.env, worktree, run.baseCommit(), path),
+      });
+      type ContractFields = { error: string; repro: NonNullable<Extract<typeof verdict, { ok: true }>['plan']['repro']> };
+      const extraFields: Partial<ContractFields> = {};
+      if (!verdict.ok) extraFields.error = verdict.error;
+      else if (verdict.plan.repro !== undefined) extraFields.repro = verdict.plan.repro;
       context.log.appendEvent({
         run_id: runId,
         type: 'plan_contract',
         payload: {
           valid: verdict.ok,
           approvable: verdict.approvable,
-          ...errorField,
+          ...extraFields,
           questions: [...verdict.questions],
         },
       });
       if (verdict.ok || retried) {
         break;
       }
-      outcome = await attempt(plannerRetryPrompt(packPath, verdict.error), steps.map((step) => step.stepId));
+      outcome = await attempt(plannerRetryPrompt(packPath, run.flow, verdict.error), steps.map((step) => step.stepId));
     }
     if (!verdict.ok) {
       stop(run, 'needs_human', { next: verdict.error });

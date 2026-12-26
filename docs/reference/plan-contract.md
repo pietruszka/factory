@@ -1,6 +1,6 @@
 ---
 title: Plan contract (FAC-71)
-description: The context pack, the four front matter keys of plan.md, how a plan is validated, the retry of one invalid plan, blocking questions and the protected-glob limit (FAC-71).
+description: The context pack, the four front matter keys of plan.md, the repro block of a bug plan, how a plan is validated, the retry of one invalid plan, blocking questions and the protected-glob limit (FAC-71).
 ---
 
 # Plan contract (FAC-71)
@@ -15,7 +15,7 @@ The prompt names the context pack by its absolute path and does not copy it into
 
 ## Front matter
 
-`plan.md` starts with a line `---`, then YAML with exactly these keys, then a line `---`. The body is free text.
+`plan.md` starts with a line `---`, then YAML with exactly these keys, then a line `---`. The body is free text. A flow E plan has one more required key, [`repro`](#the-repro-block-of-a-flow-e-plan).
 
 | Key | Rule |
 | --- | --- |
@@ -27,6 +27,29 @@ The prompt names the context pack by its absolute path and does not copy it into
 Any other key, including `ticket`, is refused. An `ac_checks` entry for a criterion that does not exist is ignored. A test file that is absolute, ends in `/`, or has a `..` segment or a `*` or `?` is refused with `plan.md ac_checks entry for criterion 1 test file "../x.test.ts" must be a relative path with no ".." segment and no "*" or "?".` The criterion number and the file are the ones from the entry. `validatePlan` is pure and returns the first error only, for example `plan.md front matter is missing allowed_paths.`
 
 A question with `blocking: true` means the plan cannot be approved: the run stops at `awaiting_approval`, `factory plan` exits 0 with `approvable: false` and no `next_command`, and `factory status <ticket>` says so. `factory approve` checks the plan again with `validatePlan`, using `criteria` and `protected_globs` from `context/pack.json`, and the approval rule is on [Run folder](/reference/run-folder#approval-integrity).
+
+## The repro block of a flow E plan
+
+A bug plan says how the bug will be reproduced before any code is written. `repro` is required on flow E, and on every other flow it is refused as an unknown key. A flow E plan without it fails with `plan.md front matter key repro is required for flow E.`
+
+```yaml
+repro:
+  test: "test/todos.test.ts::ticks only the chosen todo"
+  approach: "Add two todos, then tick the second one."
+  expected_failure: "The first todo is done and the second is not."
+```
+
+| Key | Rule |
+| --- | --- |
+| `test` | `<file>::<name>` with a name that is not blank, the new test that must fail on the base commit. The file follows the `ac_checks` file rule, has no `.` or empty segment and no `\`, matches `allowed_paths`, matches neither `deny_paths` nor a protected glob, and may already exist. The test name may not. |
+| `approach` | Non-empty text: the steps that trigger the bug |
+| `expected_failure` | Non-empty text: what the failing assertion shows |
+
+An `ac_checks` entry maps a criterion to the reproduction by naming the same `<file>::<name>`. Every other criterion needs its own check, as in flow A.
+
+`factory plan`, `factory revise` and `factory approve` read the file at the run's base commit with `git show` and refuse a name that is there as a whole quoted string. A name built at run time, such as with `test.each`, or one joined from `describe` titles is not seen. When git cannot read the base commit, the command stops with `base_unreadable` and does not take the test as new. The inspector and `factory run` check the rest of the block and skip that read. The three fields are stored as `repro` on the `plan_contract` event. Nothing runs the test yet.
+
+The planner prompt for flow E has a section `# Reproduce the bug first`, before the front matter rules.
 
 ## Retry and failure
 

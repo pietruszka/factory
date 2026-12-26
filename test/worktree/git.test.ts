@@ -3,8 +3,9 @@ import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { runGit } from '../../src/worktree/git.js';
+import { runGit, textAtCommit } from '../../src/worktree/git.js';
 import { cleanupTempHomes, makeTempHome } from '../support/temp-home.js';
+import { makeWorkRepo } from '../support/work-repo.js';
 
 afterEach(cleanupTempHomes);
 
@@ -98,5 +99,20 @@ describe('runGit profiles', () => {
     expect(runGit(env, repo, show, { profile: 'isolated', maxBuffer: 32 }).ok).toBe(false);
     expect(runGit(env, repo, show, { profile: 'isolated', maxBuffer: 1024 })).toEqual({ ok: true, stdout: body, stderr: '' });
     expect(runGit(env, repo, show, { profile: 'isolated' })).toEqual({ ok: true, stdout: body, stderr: '' });
+  });
+});
+
+describe('textAtCommit', () => {
+  test('reads the committed text, and undefined only for a path the commit does not have', () => {
+    const home = makeTempHome();
+    const env = { PATH: process.env.PATH, HOME: home };
+    const path = join(home, 'work');
+    const { baseCommit } = makeWorkRepo(path);
+
+    expect(textAtCommit(env, path, baseCommit, 'src/app.ts')).toBe('export const app = 1;');
+    expect(textAtCommit(env, path, baseCommit, 'src/later.ts')).toBeUndefined();
+    expect(() => textAtCommit(env, path, '0'.repeat(40), 'src/app.ts')).toThrow(
+      expect.objectContaining({ code: 'base_unreadable', where: path }),
+    );
   });
 });

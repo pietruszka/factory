@@ -1,5 +1,7 @@
 import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from 'node:child_process';
 
+import { refused } from '../platform/errors.js';
+
 export interface GitResult {
   ok: boolean;
   stdout: string;
@@ -57,6 +59,25 @@ export function runGit(
     stdout: result.stdout.trim(),
     stderr: (result.error?.message ?? result.stderr).trim(),
   };
+}
+
+/**
+ * The text of `path` at `commit`, or undefined when the commit has no such path. Any other git failure is thrown.
+ * `cwd` is the checkout or worktree root.
+ */
+export function textAtCommit(env: NodeJS.ProcessEnv, cwd: string, commit: string, path: string): string | undefined {
+  const listed = runGit(env, cwd, ['ls-tree', '--name-only', commit, '--', path], { profile: 'user' });
+  if (listed.ok && listed.stdout === '') return undefined;
+  const shown = listed.ok
+    ? runGit(env, cwd, ['show', `${commit}:${path}`], { profile: 'user', maxBuffer: 64 * 1024 * 1024 })
+    : listed;
+  if (shown.ok) return shown.stdout;
+  throw refused({
+    code: 'base_unreadable',
+    message: `git could not read ${path} at the base commit ${commit}: ${shown.stderr}`,
+    where: cwd,
+    next: 'Check that the base commit is still in this repo, then run the command again.',
+  });
 }
 
 /** The worktree's origin URL, or undefined when git fails or the value is empty. */
