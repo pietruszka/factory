@@ -5,7 +5,7 @@ description: Allowed M1 surfaces, the failure-detection loop and the stop limits
 
 # Agent runbook
 
-This page is for a coding agent that debugs the factory against the sandbox only. It lists the surfaces that ship in M1, how to detect a failure, and the stop limits. It is not a way to approve a real plan. `factory approve` is not in M1.
+This page is for a coding agent that debugs the factory against the sandbox only. It lists the surfaces that ship in M1, how to detect a failure, and the stop limits. It is not a way to approve a real plan.
 
 ## Boundaries
 
@@ -102,15 +102,13 @@ A dollar cap on a run is a different limit. Hitting it stops that run as `budget
 
 ## Not in M1
 
+Flows E and F shipped after M1, so `factory plan`, `factory approve`, `factory run` and `factory review` exist ([CLI reference](/reference/cli)). This runbook does not cover driving them. Do not use `factory approve` to approve a real plan.
+
 These commands are not in M1. They are designed for a later milestone. Do not run them and do not treat a missing command as a factory bug:
 
-- `factory plan` is not in M1
-- `factory run` is not in M1
-- `factory approve` is not in M1
 - `factory revise` is not in M1
 - `factory outcome` is not in M1
 - `factory inspect` is not in M1
-- `factory review` is not in M1
 - `factory baseline` is not in M1
 - `factory compare` is not in M1
 
