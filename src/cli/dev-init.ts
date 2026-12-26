@@ -9,7 +9,7 @@ import { resolveFactoryHome } from '../dev/home.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
-import { SAMPLE_TAGS, unpackTodoSandbox } from '../sandbox/todo-sandbox.js';
+import { SAMPLE_TAGS, unpackTodoSandbox, writePrivateSeed } from '../sandbox/todo-sandbox.js';
 import type { CommandDef } from './router.js';
 
 const KNOWN_TAGS = SAMPLE_TAGS.join(', ');
@@ -118,6 +118,8 @@ export const devInitCommand: CommandDef = {
 
     const home = throwawayHome(env);
     const { reposDir } = resolveFactoryPaths(env);
+    // The output does not name the private folder: an agent may read it.
+    if (tag === 'todo-v1') writePrivateSeed(env);
     const { path: sandboxPath } = unpackTodoSandbox({ env, sample: tag });
 
     mkdirSync(reposDir, { recursive: true });

@@ -41,6 +41,10 @@ await host.push({
 // host.openDraftPr(...) still throws write_not_allowed
 ```
 
+## The sample
+
+In the unpacked to-do sample, `factory plan`, `run` and `review` use `createSandboxTicketSource`, which serves two scripted tickets from a file and passes any other key to `acli`. `factory review` of the sample's own pull request uses `createSandboxCodeHost`, which reads the local branch and refuses every write with `write_not_allowed`. Both are in `src/sandbox/sandbox-ports.ts`. See [Sandbox](/reference/sandbox#the-bug-task-and-the-review-task-fac-132).
+
 ## Ticket source
 
 `createAcliTicketSource({ run? })` reads a ticket with two fixed `acli` calls and no shell: `acli jira auth status`, then `acli jira workitem view <key> --json --fields <list>`. The CLI has already accepted the key, and this source does not check it again. It has no write call, never runs `acli jira auth login` and never reads a token. Errors are chosen by exit code only; see [The factory command](/reference/cli#error-codes). `run` defaults to the real runner; tests inject a fake one, so nothing in `npm test` starts `acli`.

@@ -1,9 +1,10 @@
-import { existsSync, lstatSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { refused } from '../platform/errors.js';
 import { assertNotProtectedFolder, resolveFactoryPaths } from '../platform/paths.js';
+import { writeSecureFile } from '../run-folder/files.js';
 import { runGit } from '../worktree/git.js';
 import { unzipSafely } from './unzip.js';
 
@@ -22,22 +23,24 @@ export interface TodoSandbox {
   path: string;
 }
 
-const SANDBOX_DIR = 'todo-app';
+export const SANDBOX_DIR = 'todo-app';
 const STAGING_DIR = `${SANDBOX_DIR}.unpacking`;
 const ZIP_RELATIVE = join('test', 'fixtures', 'sandbox', 'todo-app.zip');
+/** The pack inputs. The scripted tickets and the private files are read from here and are not in the zip. */
+export const SAMPLE_INPUTS = join('scripts', 'sandbox', 'todo-app');
 
-/** The checked-in zip, found by walking up from this file (it sits in `src/` when run from source, `dist/src/` when built). */
-function fixtureZipPath(): string {
+/** A checked-in file or folder of the sample, found by walking up from this file (it sits in `src/` when run from source, `dist/src/` when built). */
+export function checkoutFile(relative: string): string {
   let dir = dirname(fileURLToPath(import.meta.url));
   for (let depth = 0; depth < 6; depth += 1) {
-    const candidate = join(dir, ZIP_RELATIVE);
+    const candidate = join(dir, relative);
     if (existsSync(candidate)) return candidate;
     dir = dirname(dir);
   }
   throw refused({
     code: 'sample_fixture_missing',
-    message: `The sample fixture ${ZIP_RELATIVE} was not found next to this checkout.`,
-    where: ZIP_RELATIVE,
+    message: `The sample fixture ${relative} was not found next to this checkout.`,
+    where: relative,
     next: 'Run from a full factory checkout. `npm run sandbox:pack` rebuilds the zip.',
   });
 }
@@ -93,7 +96,7 @@ export function unpackTodoSandbox(options: UnpackTodoSandboxOptions): TodoSandbo
   for (const folder of [cacheRoot, sandboxRoot, path, staging]) {
     assertNoSymlink(folder);
   }
-  const zipPath = fixtureZipPath();
+  const zipPath = checkoutFile(ZIP_RELATIVE);
 
   rmSync(staging, { recursive: true, force: true });
   mkdirSync(sandboxRoot, { recursive: true });
@@ -109,4 +112,17 @@ export function unpackTodoSandbox(options: UnpackTodoSandboxOptions): TodoSandbo
     rmSync(staging, { recursive: true, force: true });
   }
   return { path };
+}
+
+/**
+ * Writes the planted-defect list and the hidden check of todo-v1 to `<private sibling>/todo-v1` (D-13), mode 0600.
+ * Nothing in the factory reads them back, so they reach no prompt, sandbox or worktree.
+ */
+export function writePrivateSeed(env: NodeJS.ProcessEnv): void {
+  const { privateHome } = resolveFactoryPaths(env);
+  const inputs = checkoutFile(join(SAMPLE_INPUTS, 'private'));
+  const folder = join(privateHome, 'todo-v1');
+  const names = readdirSync(inputs);
+  for (const path of [privateHome, folder, ...names.map((name) => join(folder, name))]) assertNoSymlink(path);
+  for (const name of names) writeSecureFile(join(folder, name), readFileSync(join(inputs, name), 'utf8'));
 }

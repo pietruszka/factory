@@ -46,6 +46,8 @@ interface EnterReviewOptions {
   /** `owner/repo` */
   slug: string;
   number: number;
+  /** Where git fetches the head and the base from: `origin`, or `.` for the sample, which has no remote. */
+  remote: 'origin' | '.';
   /** `--ticket`. Without it the key is read from the pull request. */
   ticket: TicketKey | undefined;
   packageVersion: string;
@@ -115,9 +117,9 @@ function passedReview({ env, repo, url }: EnterReviewOptions, session: Session, 
   return undefined;
 }
 
-/** `git fetch origin pull/<n>/head` in the owner's checkout: it adds objects and moves no branch. */
-function fetchHead({ env, checkout, number }: EnterReviewOptions): void {
-  const fetched = runGit(env, checkout, ['fetch', '--quiet', '--no-tags', 'origin', `pull/${number}/head`], { profile: 'user' });
+/** `git fetch <remote> pull/<n>/head` in the owner's checkout: it adds objects and moves no branch. */
+function fetchHead({ env, checkout, number, remote }: EnterReviewOptions): void {
+  const fetched = runGit(env, checkout, ['fetch', '--quiet', '--no-tags', remote, `pull/${number}/head`], { profile: 'user' });
   if (fetched.ok) return;
   throw refused({
     code: 'pull_request_fetch_failed',
@@ -216,7 +218,7 @@ async function intake(options: EnterReviewOptions, session: Session) {
     const worktree = openWorktree({ env, deps, log: session.log, reader: session.reader, config }, { repo, ticket: url, runId });
     worktree.create({ repoPath: checkout, baseCommit: pull.headSha });
     await worktree.install({ repoPath: checkout, run: options.installRun });
-    const diffPath = writeReviewDiff({ env, checkout, worktree: worktree.path, baseRef, headSha, diff: folder.diff });
+    const diffPath = writeReviewDiff({ env, checkout, remote: options.remote, worktree: worktree.path, baseRef, headSha, diff: folder.diff });
 
     const reviewed = await runReviewChecks(run, {
       config,

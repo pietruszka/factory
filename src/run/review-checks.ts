@@ -30,6 +30,7 @@ import { readingRuntime, EVIDENCE_REVIEW_OUTPUT_SCHEMA, replyValue, storeReview 
 interface ReviewDiffInput {
   env: NodeJS.ProcessEnv;
   checkout: string;
+  remote: 'origin' | '.';
   worktree: string;
   baseRef: string;
   headSha: string;
@@ -39,7 +40,7 @@ interface ReviewDiffInput {
 const DIFF_MAX_BUFFER = 256 * 1024 * 1024;
 
 /** `git diff <base>...<head>` written to `evidence/diff.patch`. The base fetch adds objects and moves no ref. */
-export function writeReviewDiff({ env, checkout, worktree, baseRef, headSha, diff }: ReviewDiffInput): string {
+export function writeReviewDiff({ env, checkout, remote, worktree, baseRef, headSha, diff }: ReviewDiffInput): string {
   const failed = (stderr: string) =>
     refused({
       code: 'pull_request_diff_failed',
@@ -48,7 +49,7 @@ export function writeReviewDiff({ env, checkout, worktree, baseRef, headSha, dif
       next: 'Check that git can fetch the base branch from origin, then run factory review again.',
     });
   // --refmap= keeps git from updating origin/<base> in the owner's checkout.
-  const fetched = runGit(env, checkout, ['fetch', '--quiet', '--no-tags', '--refmap=', 'origin', `refs/heads/${baseRef}`], {
+  const fetched = runGit(env, checkout, ['fetch', '--quiet', '--no-tags', '--refmap=', remote, `refs/heads/${baseRef}`], {
     profile: 'user',
   });
   if (!fetched.ok) throw failed(fetched.stderr);

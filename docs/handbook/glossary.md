@@ -17,7 +17,7 @@ A **cap** is the dollar limit and the time limit on one run. Hitting either stop
 
 A **gate** is one of your own commands: lint, typecheck, test, and build or e2e when you set them. A **verifier** is a code check after the gates, with no model: the diff stays inside the plan, and every acceptance criterion is covered. The **reviewer** is a read-only model that reads the plan and the diff after the verifiers. It may change nothing.
 
-The **sandbox** is the to-do sample that `factory dev-init --sample` unpacks under a throwaway home. It is not a work repo. It has no GitHub remote and no Jira project.
+The **sandbox** is the to-do sample that `factory dev-init --sample` unpacks under a throwaway home. It is not a work repo. It has no GitHub remote and no Jira project. `todo-v1` brings two scripted tickets and one local pull request of its own.
 
 ## Can I run two tickets at once?
 

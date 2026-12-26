@@ -14,6 +14,7 @@ import type { ProcessTable } from '../ports/process-table.js';
 import { runCommand, type RunCommand } from '../ports/run-command.js';
 import type { Spawner } from '../ports/spawner.js';
 import type { TicketSource } from '../ports/ticket-source.js';
+import { createSandboxTicketSource, isSandboxCheckout } from '../sandbox/sandbox-ports.js';
 import { enterTicket } from '../run/enter.js';
 import { readEvidenceInput } from '../run-folder/evidence-input.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -47,6 +48,12 @@ interface TicketEnterInput {
   packageVersion: string;
 }
 
+/** acli, except that the unpacked sample serves its own scripted tickets. */
+export function defaultTicketSource(env: NodeJS.ProcessEnv, checkout: string, run: RunCommand = runCommand): TicketSource {
+  const live = createAcliTicketSource({ run });
+  return isSandboxCheckout(env, checkout) ? createSandboxTicketSource(live) : live;
+}
+
 /**
  * Everything `enterTicket` needs: the process environment, the checkout and its config, and the defaults for the
  * ports the options leave out. The one place `factory plan` and `factory run` resolve them, so they cannot drift.
@@ -73,7 +80,7 @@ export function ticketEnterOptions(
     // Read here, so a refused file stops the command before `--replace` abandons a run.
     evidence: evidenceFile === undefined ? undefined : readEvidenceInput(cwd, evidenceFile),
     packageVersion,
-    source: options.source ?? createAcliTicketSource({ run: options.run ?? runCommand }),
+    source: options.source ?? defaultTicketSource(env, checkout, options.run),
     runtime: options.runtime,
     model: options.model,
     probe: options.probe ?? { processVersion: process.version, runGitVersion },
