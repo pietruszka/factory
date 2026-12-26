@@ -1,0 +1,87 @@
+import { loadConfig } from '../config/load.js';
+import { normaliseOrigin } from '../config/origin.js';
+import { createSystemDeps } from '../platform/deps.js';
+import { refused } from '../platform/errors.js';
+import { jsonText } from '../platform/json.js';
+import { parsePullRequestUrl } from '../platform/run-key.js';
+import { parseTicketKey } from '../platform/ticket-key.js';
+import { loadModelCatalogFromCli } from '../preflight/models.js';
+import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
+import type { CodeHost } from '../ports/code-host.js';
+import { createGhCodeHost } from '../ports/gh-code-host.js';
+import { runCommand } from '../ports/run-command.js';
+import { runShellCommand } from '../ports/shell-command.js';
+import { enterReview } from '../run/review-intake.js';
+import { runGit } from '../worktree/git.js';
+import type { CommandRunner } from '../worktree/install.js';
+import { checkoutRoot, repoNameFromFile } from './checkout.js';
+import type { PlanCommandOptions } from './plan.js';
+import type { CommandDef } from './router.js';
+import { runGitVersion } from './version-check.js';
+
+type ReviewCommandOptions = Pick<PlanCommandOptions, 'deps' | 'source' | 'run' | 'probe' | 'loadCatalog'> & {
+  /** Reads the pull request. Without it the command goes through gh. */
+  codeHost?: CodeHost;
+  /** Runs the repo's install command. Without it the command goes through the shell. */
+  installRun?: CommandRunner;
+};
+
+const EXAMPLE = 'factory review https://github.com/owner/repo/pull/7';
+
+/** `factory review <url>`: reads a pull request and its ticket and checks out the PR head in its own worktree. */
+export function createReviewCommand(options: ReviewCommandOptions = {}): CommandDef {
+  return {
+    description: 'Review a pull request: read it and its ticket, check out its head.',
+    positionals: ['url'],
+    options: { ticket: { type: 'string' } },
+    run: async ({ positionals, values, cwd, packageVersion }) => {
+      const given = positionals[0] ?? '';
+      const pull = parsePullRequestUrl(given);
+      if (pull === undefined) {
+        throw refused({
+          code: 'pull_request_url_invalid',
+          message: `"${given}" is not a GitHub pull request URL.`,
+          where: 'url',
+          next: `Pass the URL of the pull request, for example \`${EXAMPLE}\`.`,
+        });
+      }
+      const override = jsonText.safeParse(values.ticket).data;
+      const ticket = override === undefined ? undefined : parseTicketKey(override, `${EXAMPLE} --ticket FE-123`);
+
+      const env = process.env;
+      const checkout = checkoutRoot(env, cwd, 'review');
+      const loaded = loadConfig({ env, repoPath: checkout });
+      const remote = runGit(env, checkout, ['remote', 'get-url', 'origin'], { profile: 'isolated' });
+      const origin = remote.ok ? normaliseOrigin(remote.stdout) : undefined;
+      // GitHub owner and repo names ignore case. The URL takes the origin's spelling, so one PR has one run key.
+      if (origin?.toLowerCase() !== `github.com/${pull.slug}`.toLowerCase()) {
+        throw refused({
+          code: 'pull_request_repo_mismatch',
+          message: `The pull request is in ${pull.slug}, and the origin of ${checkout} is ${origin ?? 'not set'}.`,
+          where: checkout,
+          next: `Run \`factory review\` from a checkout of ${pull.slug}.`,
+        });
+      }
+      return enterReview({
+        env,
+        deps: options.deps ?? createSystemDeps(),
+        checkout,
+        repo: repoNameFromFile(loaded.files.repo),
+        config: loaded.config,
+        configHash: loaded.hash.digest,
+        url: `https://${origin}/pull/${pull.number}`,
+        slug: origin.slice('github.com/'.length),
+        number: pull.number,
+        ticket,
+        packageVersion,
+        source: options.source ?? createAcliTicketSource({ run: options.run ?? runCommand }),
+        codeHost: options.codeHost ?? createGhCodeHost({ run: options.run ?? runCommand }),
+        probe: options.probe ?? { processVersion: process.version, runGitVersion },
+        loadCatalog: options.loadCatalog ?? ((clis, wanted) => loadModelCatalogFromCli(clis, wanted, env)),
+        installRun: options.installRun ?? runShellCommand,
+      });
+    },
+  };
+}
+
+export const reviewCommand: CommandDef = createReviewCommand();

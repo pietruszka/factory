@@ -47,7 +47,7 @@ await host.push({
 
 ## Code host
 
-`createGhCodeHost({ run? })` reads one pull request with a fixed `gh` call and no shell: `gh pr view <number> --repo <repo> --json number,title,url,headRefName,mergedAt`. `repo` must already be `owner/name` or `host/owner/name`. A bare name, a flag-like name, or a git URL is refused before `gh` starts. [`factory clean`](/reference/clean) passes the worktree origin when it has one (`github.com/owner/name` after the usual origin normalisation), and the bare repo name when it does not.
+`createGhCodeHost({ run? })` reads one pull request with a fixed `gh` call and no shell: `gh pr view <number> --repo <repo> --json number,title,url,headRefName,headRefOid,baseRefName,body,mergedAt`. `repo` must already be `owner/name` or `host/owner/name`. A bare name, a flag-like name, or a git URL is refused before `gh` starts. [`factory clean`](/reference/clean) passes the worktree origin when it has one (`github.com/owner/name` after the usual origin normalisation), and the bare repo name when it does not.
 
 The result carries `number`, `title`, `url`, `headBranch` and `mergedAt`. `mergedAt` is the merge time, or null when the pull request is not merged. The number in the response has to be the number that was asked for; anything else is `pull_request_unreadable` and the merge time is not used.
 

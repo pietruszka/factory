@@ -16,6 +16,8 @@ export interface IntakeTicketOptions {
   env: NodeJS.ProcessEnv;
   repo: string;
   ticket: TicketKey;
+  /** The run's key when it is not the ticket, so it names the run folder: the PR URL of a review. */
+  runKey?: string;
   runId: string;
   source: TicketSource;
   /** Copied, redacted, to `evidence/input/`. */
@@ -142,8 +144,9 @@ export function assertTicketUnchanged(snapshot: { hash: { digest: string } }, ti
  */
 export async function intakeTicket(options: IntakeTicketOptions): Promise<string> {
   const { env, repo, ticket, runId, source, evidence } = options;
-  openRunFolder(env, { repo, ticket }).require();
-  const path = openRunFolder(env, { repo, ticket }).run(runId).ticket.path;
+  const folder = openRunFolder(env, { repo, ticket: options.runKey ?? ticket });
+  folder.require();
+  const path = folder.run(runId).ticket.path;
   const fetched = await source.fetchTicket(ticket);
   const snapshot: TicketSnapshot = { ticket: fetched, hash: { algorithm: 'sha256', digest: countedDigest(fetched) } };
   if (evidence !== undefined) {

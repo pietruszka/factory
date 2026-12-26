@@ -4,7 +4,7 @@ import { FactoryError, refused } from '../platform/errors.js';
 import type { CodeHost, DraftPrInput, PullRequest, PushInput } from './code-host.js';
 import { runCommand, type CommandResult, type RunCommand } from './run-command.js';
 
-const FIELDS = 'number,title,url,headRefName,mergedAt';
+const FIELDS = 'number,title,url,headRefName,headRefOid,baseRefName,body,mergedAt';
 const RETRY = 'factory clean';
 /** gh's own status when the command needs authentication. */
 const AUTH_EXIT = 4;
@@ -26,6 +26,9 @@ const GhViewSchema = z.strictObject({
   title: z.string(),
   url: z.string().min(1),
   headRefName: z.string().min(1),
+  headRefOid: z.string().regex(/^[0-9a-f]{40,64}$/),
+  baseRefName: z.string().min(1),
+  body: z.string(),
   mergedAt: z.union([time, z.null()]),
 });
 
@@ -118,6 +121,9 @@ function viewOf(repo: string, number: number, stdout: string): PullRequest {
     title: view.data.title,
     url: view.data.url,
     headBranch: view.data.headRefName,
+    headSha: view.data.headRefOid,
+    baseRef: view.data.baseRefName,
+    body: view.data.body,
     mergedAt: view.data.mergedAt,
   };
 }
@@ -200,7 +206,7 @@ function openFailure(repo: string, branch: string, result: CommandResult): Facto
 }
 
 /**
- * GitHub code host: one `gh pr view` for the merge time, one `git push` of HEAD to a `factory/` branch, one
+ * GitHub code host: one `gh pr view` for the pull request, one `git push` of HEAD to a `factory/` branch, one
  * `git push :refs/heads/<branch>` to delete that branch, and one `gh pr create --draft`. No force flag, merge, review, comment or approve exists here.
  * `run` defaults to the real runner; tests inject one, so nothing in `npm test` starts git or gh.
  */

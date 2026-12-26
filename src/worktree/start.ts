@@ -31,7 +31,7 @@ function activeRuns(reader: EventLogReadOnly, runId: string): ActiveRun[] {
               WHERE e.run_id = r.run_id AND e.type = 'worktree_created'
               ORDER BY e.id DESC LIMIT 1) AS payload_json
        FROM runs r
-      WHERE r.status NOT IN (${NON_ACTIVE_SQL}) AND r.run_id <> ?
+      WHERE r.status NOT IN (${NON_ACTIVE_SQL}) AND r.run_id <> ? AND r.flow <> 'F'
       ORDER BY r.started_at, r.run_id`,
     runId,
   );
@@ -45,8 +45,10 @@ function activeRuns(reader: EventLogReadOnly, runId: string): ActiveRun[] {
 /**
  * Refuses a third active run as `worktree_busy`, and a second one whose allowed paths may overlap
  * the first as `worktree_overlap`. There is no queue (P-5, NFR-21). Reads the event log only.
+ * A review (flow F) changes nothing, so it neither takes a slot nor waits for one.
  */
 export function assertCanStart(options: AssertCanStartOptions): void {
+  if (options.runId !== undefined && options.reader.query('SELECT flow FROM runs WHERE run_id = ?', options.runId)[0]?.flow === 'F') return;
   const active = activeRuns(options.reader, options.runId ?? '');
 
   if (active.length >= MAX_ACTIVE_RUNS) {

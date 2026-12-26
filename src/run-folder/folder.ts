@@ -73,6 +73,10 @@ export interface RunScopedFolder {
   readonly ticket: {
     readonly path: string;
   };
+  /** The pull request a review run was started from. */
+  readonly pullRequest: {
+    readonly path: string;
+  };
   readonly report: {
     readonly path: string;
   };
@@ -204,6 +208,7 @@ function openScoped(ticketPath: string, runId: string): RunScopedFolder {
     },
     frozenTests: { path: join(path, 'frozen-tests.json') },
     ticket: { path: join(path, 'ticket.json') },
+    pullRequest: { path: join(path, 'pull_request.json') },
     report: { path: join(path, 'report.md') },
     review: { path: join(path, 'review.md') },
     gates: { dir: join(path, 'evidence', 'gates') },

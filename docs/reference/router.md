@@ -81,7 +81,7 @@ A run with [`--evidence`](/reference/cli#factory-plan-ticket) skips this check. 
 4. Empty acceptance criteria (whitespace counts as empty): `needs_human`, with three questions. This comes before T2 and before the flow refusals.
 5. Tier T2: refused.
 6. Flow B, C, D or G: refused.
-7. Flow F: refused. The next action is `factory review <PR>`.
+7. Flow F: refused. The next action is `factory review <PR>`. That command does not ask the router to accept: it records flow F with rule `command:review` and keeps the tier the ticket gives ([factory review](/reference/cli#factory-review-url)).
 8. Flow H: refused as not available yet. Flow H at T1 adds: H runs only at T0.
 9. Flow A or E at T0 or T1: accepted.
 

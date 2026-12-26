@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { runDirName } from '../platform/run-key.js';
 import { isSlug } from '../run-folder/path.js';
 import { refused } from '../platform/errors.js';
 
@@ -23,7 +24,8 @@ function assertWorktreeSlug(kind: string, value: string): void {
  */
 export function worktreePath(env: NodeJS.ProcessEnv, repo: string, ticket: string, runId: string): string {
   assertWorktreeSlug('repo', repo);
-  assertWorktreeSlug('ticket', ticket);
+  const name = runDirName(ticket);
+  assertWorktreeSlug('ticket', name);
   assertWorktreeSlug('run', runId);
-  return join(resolveFactoryPaths(env).worktreesRoot, repo, ticket, runId);
+  return join(resolveFactoryPaths(env).worktreesRoot, repo, name, runId);
 }
