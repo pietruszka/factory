@@ -19,7 +19,7 @@ import type { PlanCommandOptions } from './plan.js';
 interface PlannerModelOptions {
   config: Config;
   model?: string;
-  role?: 'planner' | 'builder' | 'reviewer';
+  role?: 'planner' | 'builder' | 'reviewer' | 'filter';
 }
 
 interface PlannerBindingsOptions {

@@ -31,6 +31,8 @@ let replies: string[] = [];
 let redGates: string[] = [];
 /** A file the scripted reviewer writes into its worktree. */
 let reviewerWrites = '';
+let filterWrites = '';
+let costs: number[] = [];
 
 const APPROVE = '{"verdict":"approve","criteria":[{"ac":1,"status":"met"}],"findings":[]}';
 const UNMET_SECOND =
@@ -44,9 +46,10 @@ const runtime: WorkerRuntime = {
   start: (request) => {
     requests.push(request);
     if (reviewerWrites !== '') write(join(request.cwd, reviewerWrites), 'written\n');
+    if (filterWrites !== '' && request.stepId === 'filter-1') write(join(request.cwd, filterWrites), 'written\n');
     return {
       events: (async function* () {})(),
-      result: Promise.resolve({ exitReason: 'ok', rawText: replies.shift() ?? APPROVE, durationMs: 1, processes: [] }),
+      result: Promise.resolve({ exitReason: 'ok', rawText: replies.shift() ?? APPROVE, durationMs: 1, processes: [], costUsd: costs.shift() }),
       kill: async () => {},
     };
   },
@@ -79,6 +82,8 @@ beforeEach(() => {
   git(checkout, 'push', '-q', origin, 'main');
   git(checkout, 'checkout', '-q', '-b', 'pr');
   write(join(checkout, 'src/due.ts'), 'export const due = 1;\n');
+  // 30 lines, the last three empty.
+  write(join(checkout, 'src/todos.ts'), `${Array.from({ length: 30 }, (_, i) => (i < 27 ? `// ${i}` : '')).join('\n')}\n`);
   git(checkout, 'add', '.');
   git(checkout, 'commit', '-q', '-m', 'second');
   headSha = git(checkout, 'rev-parse', 'HEAD');
@@ -96,6 +101,8 @@ beforeEach(() => {
   replies = [];
   redGates = [];
   reviewerWrites = '';
+  filterWrites = '';
+  costs = [];
   deps = createFakeDeps();
 });
 
@@ -307,7 +314,7 @@ describe('factory review: gates and the criteria check', () => {
 
   test('an unmet criterion is a failed ac-2 row, and the finding keeps its file and line', async () => {
     script({}, 'FE-123', THREE);
-    replies = [UNMET_SECOND];
+    replies = [UNMET_SECOND, '{"findings":[{"finding":1,"decision":"keep","reason":"Real."}]}'];
     expect((await review(URL_7)).exitCode).toBe(0);
     expect(reviewRows()).toEqual([
       { item: 'ac-1', ok: 1, note: null },
@@ -347,6 +354,94 @@ describe('factory review: gates and the criteria check', () => {
     expect(errorOf(result)?.code).toBe('review_stopped');
     expect(query('SELECT exit_reason FROM steps ORDER BY attempt')).toEqual([{ exit_reason: 'malformed' }, { exit_reason: 'schema_invalid' }]);
     expect(runs()).toMatchObject([{ status: 'needs_human' }]);
+  });
+});
+
+describe('factory review: the second-model filter', () => {
+  const findings = (...places: Array<[string, number]>) =>
+    JSON.stringify({
+      verdict: 'changes_requested',
+      criteria: [{ ac: 1, status: 'unmet' }],
+      findings: places.map(([file, line], index) => ({ severity: 'blocking', file, line, text: `Problem ${index + 1}.` })),
+    });
+  const decisions = (...rows: Array<[number, string, string]>) =>
+    JSON.stringify({ findings: rows.map(([finding, decision, reason]) => ({ finding, decision, reason })) });
+  const filtered = () => JSON.parse(String(query("SELECT payload_json FROM events WHERE type = 'review_filter'")[0]?.payload_json)).findings;
+  const report = () => readFileSync(folderOf(runs()[0]?.run_id).report.path, 'utf8');
+
+  test('keeps, marks and drops findings as filter-1 says, and report.md lists only the dropped one', async () => {
+    script();
+    replies = [
+      findings(['src/due.ts', 1], ['src/todos.ts', 30], ['src/todos.ts', 2]),
+      decisions([1, 'keep', 'The line shows it.'], [2, 'low_confidence', 'Hard to tell.'], [3, 'drop', 'The code is fine.']),
+    ];
+    const result = await review(URL_7);
+    expect(result.exitCode, result.stdout).toBe(0);
+    expect(requests[1]).toMatchObject({ stepId: 'filter-1', role: 'filter', model: 'gpt-5.3-codex-high', readOnly: true });
+    expect(requests[1]?.prompt).toContain('2. src/todos.ts:30 [blocking] Problem 2.');
+    expect(requests[1]?.prompt).toContain('diff.patch');
+    expect(filtered()).toMatchObject([
+      { text: 'Problem 1.', decision: 'keep', reason: 'The line shows it.' },
+      { text: 'Problem 2.', decision: 'low_confidence', reason: 'Hard to tell.' },
+      { text: 'Problem 3.', decision: 'drop', reason: 'The code is fine.' },
+    ]);
+    expect(report()).toContain('## Dropped findings\n\n- [blocking] src/todos.ts:2 Problem 3. (dropped: The code is fine.)\n');
+    expect(report()).not.toContain('Problem 1.');
+  });
+
+  test('code drops a line past the end, a missing file and a directory, whatever the filter says', async () => {
+    script();
+    replies = [
+      findings(['src/todos.ts', 999], ['src/due.ts', 1], ['src/gone.ts', 1], ['src', 1], ['src/todos.ts', 31]),
+      decisions([1, 'keep', 'Real.'], [2, 'keep', 'Real.'], [3, 'keep', 'Real.'], [9, 'keep', 'No such finding.']),
+    ];
+    expect((await review(URL_7)).exitCode).toBe(0);
+    expect(requests[1]?.prompt).not.toContain('src/todos.ts:999');
+    expect(filtered().map((row: { decision: string; reason: string }) => [row.decision, row.reason])).toEqual([
+      ['drop', 'no such line'],
+      ['keep', 'Real.'],
+      ['drop', 'no such line'],
+      ['drop', 'no such line'],
+      ['drop', 'no such line'],
+    ]);
+  });
+
+  test('a reply without a decision for a finding is asked for once more', async () => {
+    script();
+    replies = [findings(['src/due.ts', 1]), decisions([7, 'keep', 'Other.']), decisions([1, 'keep', 'Real.'])];
+    expect((await review(URL_7)).exitCode).toBe(0);
+    expect(query("SELECT exit_reason FROM steps WHERE step = 'filter-1' ORDER BY attempt")).toEqual([
+      { exit_reason: 'malformed' },
+      { exit_reason: 'ok' },
+    ]);
+    expect(filtered()).toMatchObject([{ decision: 'keep' }]);
+  });
+
+  test('a filter step that writes a file ends the run as breach', async () => {
+    script();
+    replies = [findings(['src/due.ts', 1]), decisions([1, 'keep', 'Real.'])];
+    filterWrites = 'src/sneaky.ts';
+    expect((await review(URL_7)).exitCode).toBe(3);
+    expect(runs()).toMatchObject([{ status: 'breach' }]);
+  });
+
+  test('the costs of review-1 and filter-1 together reach the $2 cap of flow F', async () => {
+    script();
+    replies = [findings(['src/due.ts', 1]), decisions([1, 'keep', 'Real.'])];
+    costs = [1.5, 0.6];
+    const result = await review(URL_7);
+    expect(result.exitCode).toBe(1);
+    expect(runs()).toMatchObject([{ status: 'budget' }]);
+  });
+
+  test('refuses a filter model equal to the reviewer model', async () => {
+    script();
+    const config = renderModelsSectionYaml().replace(/(filter:\n.*\n\s+model: )"[^"]+"\n\s+family: "gpt"/, '$1"claude-opus-5-5-high"\n    family: "claude"');
+    write(join(home, 'config.yaml'), `version: 1\n\n${config}\n`);
+    const result = await review(URL_7);
+    expect(result.exitCode).toBe(2);
+    expect(errorOf(result)?.code).toBe('filter_equals_reviewer');
+    expect(requests).toEqual([]);
   });
 });
 
