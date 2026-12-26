@@ -1,5 +1,7 @@
 import { loadConfig } from '../config/load.js';
 import { normaliseOrigin } from '../config/origin.js';
+import type { CostOptions } from '../cost/types.js';
+import type { GateRunner } from '../gates/gate.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
@@ -10,7 +12,7 @@ import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { createGhCodeHost } from '../ports/gh-code-host.js';
 import { runCommand } from '../ports/run-command.js';
-import { runShellCommand } from '../ports/shell-command.js';
+import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
 import { enterReview } from '../run/review-intake.js';
 import { runGit } from '../worktree/git.js';
 import type { CommandRunner } from '../worktree/install.js';
@@ -19,19 +21,23 @@ import type { PlanCommandOptions } from './plan.js';
 import type { CommandDef } from './router.js';
 import { runGitVersion } from './version-check.js';
 
-type ReviewCommandOptions = Pick<PlanCommandOptions, 'deps' | 'source' | 'run' | 'probe' | 'loadCatalog'> & {
+type ReviewCommandOptions = Pick<PlanCommandOptions, 'deps' | 'source' | 'run' | 'probe' | 'loadCatalog' | 'runtime'> & {
   /** Reads the pull request. Without it the command goes through gh. */
   codeHost?: CodeHost;
   /** Runs the repo's install command. Without it the command goes through the shell. */
   installRun?: CommandRunner;
+  /** Runs one gate command. Without it the command goes through the shell with a timeout. */
+  gateRun?: GateRunner;
+  /** For a test; production uses the flow F caps from the config. */
+  cost?: CostOptions;
 };
 
 const EXAMPLE = 'factory review https://github.com/owner/repo/pull/7';
 
-/** `factory review <url>`: reads a pull request and its ticket and checks out the PR head in its own worktree. */
+/** `factory review <url>`: reads a pull request and its ticket, runs the gates on the PR head and reviews it. */
 export function createReviewCommand(options: ReviewCommandOptions = {}): CommandDef {
   return {
-    description: 'Review a pull request: read it and its ticket, check out its head.',
+    description: 'Review a pull request: run the gates on its head and check the ticket criteria.',
     positionals: ['url'],
     options: { ticket: { type: 'string' } },
     run: async ({ positionals, values, cwd, packageVersion }) => {
@@ -62,9 +68,10 @@ export function createReviewCommand(options: ReviewCommandOptions = {}): Command
           next: `Run \`factory review\` from a checkout of ${pull.slug}.`,
         });
       }
+      const deps = options.deps ?? createSystemDeps();
       return enterReview({
         env,
-        deps: options.deps ?? createSystemDeps(),
+        deps,
         checkout,
         repo: repoNameFromFile(loaded.files.repo),
         config: loaded.config,
@@ -79,6 +86,9 @@ export function createReviewCommand(options: ReviewCommandOptions = {}): Command
         probe: options.probe ?? { processVersion: process.version, runGitVersion },
         loadCatalog: options.loadCatalog ?? ((clis, wanted) => loadModelCatalogFromCli(clis, wanted, env)),
         installRun: options.installRun ?? runShellCommand,
+        gateRun: options.gateRun ?? createGateCommandRunner(deps),
+        runtime: options.runtime,
+        cost: options.cost,
       });
     },
   };

@@ -55,7 +55,7 @@ const FAILED_NEXT = 'The run is needs_human. The draft PR is not built yet.';
 const FIX_LINE = 'Fix the review findings. Change only allowed paths. Do not edit a frozen test.';
 const REVIEW_STEPS: readonly string[] = ['review-1', 'review-2', 'review-3'];
 
-const REVIEW_OUTPUT_SCHEMA: JsonRecord = {
+export const REVIEW_OUTPUT_SCHEMA: JsonRecord = {
   type: 'object',
   additionalProperties: false,
   required: ['verdict', 'criteria', 'findings'],
@@ -206,7 +206,7 @@ function judgeReply(result: StepResult, stored: ReviewVerdict[]): StepResult {
 }
 
 /** The runtime, except that a reply to `review-1` to `review-3` is read as a verdict before the step runner sees it. */
-function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]): WorkerRuntime {
+export function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]): WorkerRuntime {
   return {
     id: runtime.id,
     capabilities: () => runtime.capabilities(),
@@ -217,6 +217,63 @@ function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]): Worker
       return { events: running.events, result: running.result.then((result) => judgeReply(result, stored)), kill: () => running.kill() };
     },
   };
+}
+
+function attemptOf(run: Run, stepId: string): number {
+  const raw = run.context.reader.query('SELECT MAX(attempt) AS n FROM steps WHERE run_id = ? AND step = ?', run.runId, stepId)[0]?.n;
+  const asNumber = z.number().safeParse(raw);
+  const asBig = z.bigint().safeParse(raw);
+  const n = asNumber.success ? asNumber.data : asBig.success ? Number(asBig.data) : Number.NaN;
+  if (!Number.isInteger(n) || n < 1) {
+    throw internal({
+      code: 'internal_error',
+      message: `The review step ${stepId} for ${run.ticket} has no attempt.`,
+      where: stepId,
+      next: `Check the run with \`factory status ${run.ticket}\`.`,
+    });
+  }
+  return n;
+}
+
+/** The verdict as a `review` event, with a check row per criterion. */
+export function storeReview(
+  run: Run,
+  stepId: string,
+  verdict: ReviewVerdict,
+  check: ReviewCheck,
+  criteria: readonly { ac: number }[],
+): void {
+  const { id } = run.context.log.appendEvent({
+    run_id: run.runId,
+    type: 'review',
+    step: stepId,
+    attempt: attemptOf(run, stepId),
+    status: check.outcome === 'approve' ? 'ok' : 'failed',
+    payload: {
+      verdict: verdict.verdict,
+      outcome: check.outcome,
+      problems: [...check.problems],
+      findings: verdict.findings.map((finding) => {
+        if (finding.file !== undefined && finding.line !== undefined) {
+          return { severity: finding.severity, file: finding.file, line: finding.line, text: finding.text };
+        }
+        if (finding.file !== undefined) return { severity: finding.severity, file: finding.file, text: finding.text };
+        if (finding.line !== undefined) return { severity: finding.severity, line: finding.line, text: finding.text };
+        return { severity: finding.severity, text: finding.text };
+      }),
+    },
+  });
+  if (criteria.length === 0) return;
+  run.context.log.appendCheckRows(
+    id,
+    criteria.map((criterion) => {
+      const row = verdict.criteria.find((item) => item.ac === criterion.ac);
+      const stored: CheckRowInput = { gate: 'review', item: `ac-${criterion.ac}`, ok: row !== undefined && row.status === 'met' };
+      if (row === undefined) stored.note = 'missing';
+      else if (row.status === 'unmet') stored.note = 'unmet';
+      return stored;
+    }),
+  );
 }
 
 /**
@@ -273,60 +330,9 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     });
   }
 
-  function attemptOf(stepId: string): number {
-    const raw = run.context.reader.query(
-      'SELECT MAX(attempt) AS n FROM steps WHERE run_id = ? AND step = ?',
-      run.runId,
-      stepId,
-    )[0]?.n;
-    const asNumber = z.number().safeParse(raw);
-    const asBig = z.bigint().safeParse(raw);
-    const n = asNumber.success ? asNumber.data : asBig.success ? Number(asBig.data) : Number.NaN;
-    if (!Number.isInteger(n) || n < 1) {
-      throw internal({
-        code: 'internal_error',
-        message: `The review step ${stepId} for ${run.ticket} has no attempt.`,
-        where: stepId,
-        next,
-      });
-    }
-    return n;
-  }
-
   /** The verdict is stored as an event, a row per plan criterion, and `review.md`. */
   function record(stepId: string, verdict: ReviewVerdict, check: ReviewCheck): void {
-    const { id } = run.context.log.appendEvent({
-      run_id: run.runId,
-      type: 'review',
-      step: stepId,
-      attempt: attemptOf(stepId),
-      status: check.outcome === 'approve' ? 'ok' : 'failed',
-      payload: {
-        verdict: verdict.verdict,
-        outcome: check.outcome,
-        problems: [...check.problems],
-        findings: verdict.findings.map((finding) => {
-          if (finding.file !== undefined && finding.line !== undefined) {
-            return { severity: finding.severity, file: finding.file, line: finding.line, text: finding.text };
-          }
-          if (finding.file !== undefined) return { severity: finding.severity, file: finding.file, text: finding.text };
-          if (finding.line !== undefined) return { severity: finding.severity, line: finding.line, text: finding.text };
-          return { severity: finding.severity, text: finding.text };
-        }),
-      },
-    });
-    if (input.plan.checks.length > 0) {
-      run.context.log.appendCheckRows(
-        id,
-        input.plan.checks.map((criterion) => {
-          const row = verdict.criteria.find((item) => item.ac === criterion.ac);
-          const stored: CheckRowInput = { gate: 'review', item: `ac-${criterion.ac}`, ok: row !== undefined && row.status === 'met' };
-          if (row === undefined) stored.note = 'missing';
-          else if (row.status === 'unmet') stored.note = 'unmet';
-          return stored;
-        }),
-      );
-    }
+    storeReview(run, stepId, verdict, check, input.plan.checks);
     writeSecureFile(folder.review.path, reviewMarkdown(verdict, check, shown));
   }
 

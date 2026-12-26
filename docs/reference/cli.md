@@ -22,7 +22,7 @@ factory <command> [arguments] [--json]
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
 | `plan <ticket>` | Classifies the ticket, then for flow A or E at T0 or T1 runs preflight, reads the ticket into a snapshot, makes a new worktree folder named after the run id and runs the plan step, and stops at `awaiting_approval`. Flow F is refused and the next action names `factory review <PR>`. `--replace` first abandons an open run of that ticket, then plans. `--evidence <file>` attaches what was seen on a deployed app (flow E). Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
 | `run <ticket>` | Plans a ticket that has no run. On an `awaiting_approval` run it checks the approval, re-reads the ticket, runs preflight, installs once and runs one builder step, then stops `needs_human`. A `passed` run is refused with its draft PR number. Takes `--evidence <file>` too. See [factory run](#factory-run-ticket). | yes |
-| `review <url>` | Reads a GitHub pull request and its ticket and checks out the PR head in its own worktree (flow F). It writes nothing to any host. Gates and the review itself are not built yet. See [factory review](#factory-review-url). | yes |
+| `review <url>` | Reads a GitHub pull request and its ticket runs the gates on the PR head and checks the ticket's criteria with the reviewer (flow F). It writes nothing to any host. The `review.md` draft is not built yet. See [factory review](#factory-review-url). | yes |
 | `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>`, `--cap +$N`, and `--minutes +N`; `--approve` and `--changes` are aliases of `approve` and `revise`. See [factory resume](/reference/resume). | yes |
@@ -237,13 +237,26 @@ Run it from a checkout whose origin is the pull request's repository. In order, 
 3. Refuses as `review_exists` (exit 2) when this head commit already has a `passed` review, and names its `review.md`.
 4. Takes the ticket key from `--ticket`, or the first key in the title, then the head branch, then the body. With none, the run stops `needs_human` (exit 1, `ticket_not_linked`) before any worktree or agent call.
 5. Reads the ticket, runs preflight, and writes `ticket.json` and `pull_request.json`.
-6. Runs `git fetch origin pull/<n>/head`, makes a worktree at the head commit and runs `install` there once. Your checkout's files and branches do not change.
+6. With empty acceptance criteria, stops `needs_human` (exit 1, `criteria_empty`) with the three questions, before any model call.
+7. Runs `git fetch origin pull/<n>/head`, makes a worktree at the head commit and runs `install` there once. Then it fetches the base branch and writes `git diff <base>...<head>` to `evidence/diff.patch`. Your checkout's files and branches do not change.
+8. In `gating`, runs every configured gate in the worktree. A red gate does not stop the review, and nothing is fixed. Each gate stores its check row and log.
+9. In `reviewing`, runs one read-only step, `review-1`, with `models.reviewer`. It gets the numbered criteria, the diff and the gate results, and no plan. No step may write a file, whatever `role_write_globs` says; a write ends the run as `breach` (exit 3). The verdict is stored as a `review` event with a row `ac-<n>` per criterion. A finding without a file and line makes the outcome `changes_requested`. A malformed reply is asked for once more; the second stops the run `needs_human` (`review_stopped`).
 
-`install` runs the pull request's own code on your machine, so review only pull requests you would check out yourself.
+```mermaid
+flowchart LR
+  I["src/run/review-intake.ts<br/>routing"] --> D["writeReviewDiff<br/>evidence/diff.patch"]
+  D --> G["gating<br/>src/gates/suite.ts runEvery"]
+  G --> R["reviewing<br/>review-1"]
+  R --> V["src/review/verdict.ts<br/>checkReview"]
+```
+
+`runReviewChecks` in `src/run/review-checks.ts` runs the gates and the reviewer. There is no loop back.
+
+`install` and the gates run the pull request's own code on your machine with your permissions, so review only pull requests you would check out yourself.
 
 The run is flow `F` with route rule `command:review`. `runs.ticket` holds the PR URL, and the run folder and worktree are under `pr-<n>`. An unfinished earlier run of the same PR is abandoned as `superseded`. Reviews do not count toward the two-run worktree limit.
 
-The run stays in `routing`: gates, the acceptance-criteria check and `review.md` are not built yet.
+The run stays in `reviewing`: the `review.md` draft is not built yet. `factory resume` does not continue a review; run `factory review` again.
 
 ### `factory resume <ticket>`
 

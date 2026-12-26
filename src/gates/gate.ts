@@ -34,7 +34,7 @@ interface GateJudgement {
   ok: boolean;
 }
 
-interface GateResult {
+export interface GateResult {
   gate: GateName;
   status: 'pass' | 'fail' | 'inspected_nothing';
   ok: boolean;
