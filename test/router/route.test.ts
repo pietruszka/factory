@@ -266,7 +266,7 @@ describe('route: a bug that needs a deployed app or other repositories (FAC-126)
   test('the reason names the signal and the next action names both ways out', () => {
     expect(route(bug({ description: 'Fails only on staging.' }), STARTER_RISK_TIERS)).toMatchObject({
       reason: 'This bug needs a deployed app or another repository (phrase `only on staging`), which factory cannot reach.',
-      next: 'Attach evidence of the bug, or handle it by hand and run factory abandon FE-123.',
+      next: 'Attach evidence with factory plan FE-123 --replace --evidence <file>, or handle it by hand and run factory abandon FE-123.',
     });
   });
 

@@ -34,7 +34,7 @@ A refusal is exit 2 and the run often stays where it was.
 
 `approval_missing` means you have not approved this plan. The next step is `factory approve <ticket>`. `plan_changed_since_approval` means `plan.md` no longer matches the approval. Approve the current file. `run_active` means this ticket already has an open run that is not waiting for approval. After building, the next command is `factory resume <ticket>`. A planning `timeout` with no `plan.md` names `factory resume <ticket> --minutes +15`. Any other stop that has not reached building names `factory abandon <ticket>`. `run_passed` means the draft pull request is already recorded. The message names the number. Do not start another run for that result.
 
-`ticket_changed` means the summary, description, acceptance criteria or status no longer match `ticket.json`. The message names the fields and says to re-plan. The run is still `awaiting_approval`, so it still holds the slot and `factory plan` is refused as `run_already_active`. Abandon first, then plan, or run `factory plan <ticket> --replace`. Resume would build the old snapshot. It does not re-read the ticket.
+`ticket_changed` means the summary, description, acceptance criteria, status or evidence file no longer match `ticket.json`. The message names the fields and says to re-plan. The run is still `awaiting_approval`, so it still holds the slot and `factory plan` is refused as `run_already_active`. Abandon first, then plan, or run `factory plan <ticket> --replace`. Resume would build the old snapshot. It does not re-read the ticket.
 
 `revision_limit` means the two revises are used. The run is `needs_human` and nothing was revised. Read the plan you have, or abandon and start again. `inspect_port_busy` means the inspector port is taken. Nothing was written. Set `inspector.port` to `0`, or stop the other process. `plan_not_started` means resume was asked of a run still in `preflight`, `routing` or `planning`, or of a stop that left `preflight` or `routing`. Abandon it, then plan again.
 
@@ -42,7 +42,7 @@ A ticket is refused, before any worktree, when the acceptance criteria are missi
 
 `factory clean` is not how you repair a live run. It removes eligible worktrees when you run it: after the pull request merged, after an abandon, or after a breach or a refused run ended. There is no age wait. A run that is still in a phase is left alone. Run folders stay.
 
-`route_deployed_only` means the ticket is a bug that needs a deployed app or another repository. The message names the signal. Handle it by hand and run `factory abandon <ticket>`, or remove the signal from the ticket and `factory plan <ticket> --replace` if it was wrong. The full list of signals is in the [router reference](/reference/router#deployed-only-bugs-fac-126).
+`route_deployed_only` means the ticket is a bug that needs a deployed app or another repository. The message names the signal. Attach what you saw with `factory plan <ticket> --replace --evidence <file>`, after you removed cookies, passwords and access tokens from it. Or handle it by hand and run `factory abandon <ticket>`, or remove the signal from the ticket and `factory plan <ticket> --replace` if it was wrong. The full list of signals is in the [router reference](/reference/router#deployed-only-bugs-fac-126).
 
 `test_one_missing` means a bug run needs `gates.test_one` in the repo config. Set it, then `factory resume <ticket>`. `root_cause_missing` means the builder fixed a bug and twice did not say why it happened. `factory resume <ticket>` asks again.
 

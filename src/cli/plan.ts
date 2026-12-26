@@ -4,6 +4,7 @@ import type { EventLog } from '../event-log/open.js';
 import type { GateRunner } from '../gates/gate.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
+import { jsonText } from '../platform/json.js';
 import { parseTicketKey, type TicketKey } from '../platform/ticket-key.js';
 import { loadModelCatalogFromCli, type ModelCatalogLoader } from '../preflight/models.js';
 import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
@@ -14,6 +15,7 @@ import { runCommand, type RunCommand } from '../ports/run-command.js';
 import type { Spawner } from '../ports/spawner.js';
 import type { TicketSource } from '../ports/ticket-source.js';
 import { enterTicket } from '../run/enter.js';
+import { readEvidenceInput } from '../run-folder/evidence-input.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { CommandRunner } from '../worktree/install.js';
 import { runGitVersion, type EnvironmentProbe } from './version-check.js';
@@ -39,6 +41,8 @@ export interface PlanCommandOptions {
 interface TicketEnterInput {
   command: 'plan' | 'run';
   ticket: TicketKey;
+  /** The value of `--evidence`. */
+  evidence: unknown;
   cwd: string;
   packageVersion: string;
 }
@@ -49,8 +53,9 @@ interface TicketEnterInput {
  */
 export function ticketEnterOptions(
   options: PlanCommandOptions & { installRun?: CommandRunner; gateRun?: GateRunner; cost?: CostOptions; codeHost?: CodeHost },
-  { command, ticket, cwd, packageVersion }: TicketEnterInput,
+  { command, ticket, evidence, cwd, packageVersion }: TicketEnterInput,
 ) {
+  const evidenceFile = jsonText.safeParse(evidence).data;
   const env = process.env;
   const deps = options.deps ?? createSystemDeps();
   const checkout = checkoutRoot(env, cwd, command);
@@ -65,6 +70,8 @@ export function ticketEnterOptions(
     config: loaded.config,
     configHash: loaded.hash.digest,
     ticket,
+    // Read here, so a refused file stops the command before `--replace` abandons a run.
+    evidence: evidenceFile === undefined ? undefined : readEvidenceInput(cwd, evidenceFile),
     packageVersion,
     source: options.source ?? createAcliTicketSource({ run: options.run ?? runCommand }),
     runtime: options.runtime,
@@ -84,10 +91,10 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
   return {
     description: 'Plan a ticket: snapshot it, write plan.md and wait for approval.',
     positionals: ['ticket'],
-    options: { replace: { type: 'boolean' } },
+    options: { replace: { type: 'boolean' }, evidence: { type: 'string' } },
     run: async ({ positionals, values, cwd, packageVersion }) => {
       const ticket = parseTicketKey(positionals[0] ?? '', 'factory plan FE-123');
-      const enter = ticketEnterOptions(options, { command: 'plan', ticket, cwd, packageVersion });
+      const enter = ticketEnterOptions(options, { command: 'plan', ticket, evidence: values.evidence, cwd, packageVersion });
       if (values.replace === true) {
         try {
           await abandonOpenRun({

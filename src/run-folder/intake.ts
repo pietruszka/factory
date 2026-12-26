@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { z } from 'zod';
 
 import { FactoryError } from '../platform/errors.js';
 import type { TicketKey } from '../platform/ticket-key.js';
+import type { PlanEvidence } from '../plan/contract.js';
 import type { Ticket, TicketSource } from '../ports/ticket-source.js';
+import { collectSecretValues, redactText } from '../redaction/redact.js';
+import { sha256Of, type EvidenceInput } from './evidence-input.js';
 import { writeSecureFile } from './files.js';
 import { openRunFolder } from './folder.js';
 
@@ -14,6 +18,8 @@ export interface IntakeTicketOptions {
   ticket: TicketKey;
   runId: string;
   source: TicketSource;
+  /** Copied, redacted, to `evidence/input/`. */
+  evidence?: EvidenceInput | undefined;
 }
 
 interface ReadTicketSnapshotOptions {
@@ -23,7 +29,7 @@ interface ReadTicketSnapshotOptions {
   runId: string;
 }
 
-// Not strict: `intakeTicket` also writes `hash.algorithm`.
+// Not strict: a key another version wrote is dropped.
 const ticketSnapshotSchema = z.object({
   ticket: z.object({
     key: z.string(),
@@ -34,8 +40,15 @@ const ticketSnapshotSchema = z.object({
     labels: z.array(z.string()).optional(),
     links: z.array(z.string()).optional(),
   }),
-  hash: z.object({ digest: z.string() }),
+  hash: z.object({ algorithm: z.string().optional(), digest: z.string() }),
+  /** `sha256` is of the file the person gave, `copy_sha256` of the redacted copy the prompts name. */
+  evidence: z.object({ name: z.string(), path: z.string(), sha256: z.string(), copy_sha256: z.string() }).optional(),
 });
+
+type TicketSnapshot = z.infer<typeof ticketSnapshotSchema>;
+
+/** The start of the evidence that goes into a prompt. The whole prompt is one process argument, so it stays short. */
+const EXCERPT_LENGTH = 4000;
 
 /** The four fields `countedDigest` hashes. */
 const COUNTED_FIELDS = ['summary', 'description', 'acceptanceCriteria', 'status'] as const;
@@ -51,7 +64,7 @@ export function readTicketSnapshot({
   repo,
   ticket,
   runId,
-}: ReadTicketSnapshotOptions): { ticket: Ticket; hash: { digest: string } } | undefined {
+}: ReadTicketSnapshotOptions): TicketSnapshot | undefined {
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(openRunFolder(env, { repo, ticket }).run(runId).ticket.path, 'utf8'));
@@ -59,6 +72,43 @@ export function readTicketSnapshot({
     return undefined;
   }
   return ticketSnapshotSchema.safeParse(raw).data;
+}
+
+const evidenceCopy = ({ env, repo, ticket, runId }: ReadTicketSnapshotOptions, name: string): string =>
+  join(openRunFolder(env, { repo, ticket }).run(runId).evidenceInput.dir, name);
+
+function readBytes(path: string): Buffer | undefined {
+  try {
+    return readFileSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The evidence of a run as its prompts name it, or undefined when the run has none. */
+export function evidenceOf(ids: ReadTicketSnapshotOptions): PlanEvidence | undefined {
+  const stored = readTicketSnapshot(ids)?.evidence;
+  if (stored === undefined) return undefined;
+  const path = evidenceCopy(ids, stored.name);
+  return { name: stored.name, path, excerpt: readBytes(path)?.toString('utf8').slice(0, EXCERPT_LENGTH) ?? '' };
+}
+
+/**
+ * True when the evidence is no longer what the plan was made from: the copy was edited or removed, or the person's
+ * file (`given` now, else the path it came from) differs. A person's file that is gone is not a change.
+ */
+export function evidenceChanged(
+  ids: ReadTicketSnapshotOptions,
+  stored: TicketSnapshot['evidence'],
+  given: EvidenceInput | undefined,
+): boolean {
+  if (stored === undefined) return given !== undefined;
+  const digest = (path: string): string | undefined => {
+    const bytes = readBytes(path);
+    return bytes && sha256Of(bytes);
+  };
+  const source = given?.sha256 ?? digest(stored.path) ?? stored.sha256;
+  return source !== stored.sha256 || digest(evidenceCopy(ids, stored.name)) !== stored.copy_sha256;
 }
 
 /** Hashes the counted fields only: sorted keys, no whitespace, strings untouched (as `canonicalJson` in config). */
@@ -87,14 +137,21 @@ export function assertTicketUnchanged(snapshot: { hash: { digest: string } }, ti
 /**
  * Fetches the ticket and writes `ticket.json` (mode 0600) into the existing run folder:
  * the full ticket plus a sha256 of `summary`, `description`, `acceptanceCriteria` and `status`.
+ * With `evidence`, also writes its redacted copy and records both digests.
  * Returns the path.
  */
 export async function intakeTicket(options: IntakeTicketOptions): Promise<string> {
-  const { env, repo, ticket, runId, source } = options;
+  const { env, repo, ticket, runId, source, evidence } = options;
   openRunFolder(env, { repo, ticket }).require();
   const path = openRunFolder(env, { repo, ticket }).run(runId).ticket.path;
   const fetched = await source.fetchTicket(ticket);
-  const snapshot = { ticket: fetched, hash: { algorithm: 'sha256', digest: countedDigest(fetched) } };
+  const snapshot: TicketSnapshot = { ticket: fetched, hash: { algorithm: 'sha256', digest: countedDigest(fetched) } };
+  if (evidence !== undefined) {
+    const { name, path: from, sha256 } = evidence;
+    const text = redactText(evidence.text, collectSecretValues(env));
+    writeSecureFile(evidenceCopy(options, name), text);
+    snapshot.evidence = { name, path: from, sha256, copy_sha256: sha256Of(text) };
+  }
   writeSecureFile(path, `${JSON.stringify(snapshot, null, 2)}\n`);
   return path;
 }

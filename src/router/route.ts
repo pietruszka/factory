@@ -157,8 +157,8 @@ function decide(key: string, flow: FlowId, tier: TierId, clear: boolean): Pick<R
 const isComplete = (tiers: RiskTiers | undefined): tiers is RiskTiers & Record<TierId, readonly string[]> =>
   TIER_IDS.every((id) => Array.isArray(tiers?.[id]) && (tiers?.[id]?.length ?? 0) > 0);
 
-/** Pure: the same ticket and tier lists give the same result. */
-export function route(ticket: Ticket, riskTiers: RiskTiers | undefined): RouteResult {
+/** Pure: the same input gives the same result. With evidence attached, a deployed-only signal does not stop a bug. */
+export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, hasEvidence = false): RouteResult {
   const clear = ticket.acceptanceCriteria.trim() !== '';
   const clarity = clear ? 'clear' : 'vague';
   if (!isComplete(riskTiers)) {
@@ -179,7 +179,7 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined): RouteRe
   const { flow, rule } = classify(ticket, text);
   const { tier, suffix } = tierOf(paths, riskTiers);
   // Before the empty-criteria and T2 checks: such a ticket often has no path, and the signal is the real blocker.
-  const signal = flow === 'E' ? deployedSignal(ticket, text) : undefined;
+  const signal = flow === 'E' && !hasEvidence ? deployedSignal(ticket, text) : undefined;
   return {
     flow,
     tier,
@@ -193,7 +193,7 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined): RouteRe
           rule: `deployed-only:${signal.id}`,
           decision: 'needs_human',
           reason: `This bug needs a deployed app or another repository (${signal.named}), which factory cannot reach.`,
-          next: `Attach evidence of the bug, or handle it by hand and run factory abandon ${ticket.key}.`,
+          next: `Attach evidence with factory plan ${ticket.key} --replace --evidence <file>, or handle it by hand and run factory abandon ${ticket.key}.`,
         }),
     paths,
   };

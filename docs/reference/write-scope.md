@@ -60,6 +60,8 @@ A step with a retry after malformed output is checked once per attempt. A step t
 
 When a path is out of scope, the step is recorded as `failed` with `exit_reason` `breach`, whatever the worker reported. The run moves to `breach` through `transition` and `runSteps` returns. `breach` is not resumable, and the process exit code for it is 3. A verifier step that changes nothing does not cause a breach.
 
+A run with `--evidence` also protects `package.json`, `package-lock.json`, `pnpm-lock.yaml` and `yarn.lock` at any depth, from the plan to the last fix. A replay that adds a package is a breach.
+
 ## Frozen acceptance tests
 
 `runBuild` calls `runSteps` twice when the plan has a `test` check. The first step is `write_tests`, role `builder`. Its builder write globs are the test paths from the plan and replace the builder default. `runSteps` and this directory are unchanged.

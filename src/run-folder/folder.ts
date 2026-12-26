@@ -82,6 +82,9 @@ export interface RunScopedFolder {
   readonly gates: {
     readonly dir: string;
   };
+  readonly evidenceInput: {
+    readonly dir: string;
+  };
 }
 
 const contextPackSchema = z.object({
@@ -204,6 +207,7 @@ function openScoped(ticketPath: string, runId: string): RunScopedFolder {
     report: { path: join(path, 'report.md') },
     review: { path: join(path, 'review.md') },
     gates: { dir: join(path, 'evidence', 'gates') },
+    evidenceInput: { dir: join(path, 'evidence', 'input') },
   };
 }
 
