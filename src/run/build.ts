@@ -89,6 +89,21 @@ interface LoadedPlan {
 
 const EARLY_PHASES: readonly RunStatus[] = ['preflight', 'routing', 'planning'];
 
+/** Flow E enters `reproducing` after approval; the reproduce step is a later story, so the run stops here. */
+function stopReproducePending(run: Run): never {
+  if (run.status() === 'awaiting_approval') run.transition('reproducing');
+  const next = `The reproduce step is not in this build. Check the run with \`factory status ${run.ticket}\`.`;
+  stop(run, 'needs_human', { next });
+  throw new FactoryError({
+    code: 'build_stopped',
+    message: `The reproduce step for ${run.ticket} is not in this build.`,
+    where: 'reproducing',
+    next,
+    nextCommand: `factory status ${run.ticket}`,
+    exitCode: EXIT_CODES.needsAttention,
+  });
+}
+
 /** The resume line stored when a build step stops and no `run_stop` for that status exists yet. */
 function resumeHint(run: Run, status: string): string {
   const ticket = run.ticket;
@@ -321,6 +336,9 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
   const loaded = loadApproved(run, input);
   const tree = requireWorktree({ ...run.context, config: input.config }, run.runId, run.ticket);
   assertCanStart({ reader, runId: run.runId, allowedPaths: loaded.allowedPaths });
+  if (run.flow === 'E' && (run.status() === 'awaiting_approval' || run.status() === 'reproducing')) {
+    stopReproducePending(run);
+  }
   if (!alreadyInstalled(reader, run.runId, loaded.worktree)) {
     await tree.install({ repoPath: input.checkout, run: input.installRun });
   }
@@ -450,6 +468,7 @@ export async function continueRun(run: Run, input: ContinueRunInput): Promise<Co
   if (phase === 'planning' && !existsSync(openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId).plan.path)) {
     return replan(run, input);
   }
+  if (phase === 'reproducing') return runBuild(run, input);
   if (phase === 'building' || phase === 'awaiting_approval' || EARLY_PHASES.includes(phase)) {
     if (EARLY_PHASES.includes(phase)) advanceRunTo(run, 'awaiting_approval');
     return runBuild(run, input);

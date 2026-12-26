@@ -1,12 +1,12 @@
 import { readPayload } from '../event-log/payloads.js';
-import { NON_RESUMABLE_RUN_STATUSES, PHASES } from '../event-log/schema.js';
+import { ALL_PHASES, NON_RESUMABLE_RUN_STATUSES, phasesOf } from '../event-log/schema.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { canPassFromReport } from '../run-folder/report.js';
 import { isoNow, readRun, type RunStateContext, type RunStatus } from './context.js';
 
-export { PHASES };
+export { ALL_PHASES, phasesOf };
 
 /** Statuses a run can stop in from any phase. */
 const STOP_STATUSES = [
@@ -26,8 +26,8 @@ const STOP_STATUSES = [
 const EVENT_TYPE = 'run_status';
 
 function isPhase(status: RunStatus): boolean {
-  // SAFETY: PHASES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
-  return (PHASES as readonly RunStatus[]).includes(status);
+  // SAFETY: ALL_PHASES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
+  return (ALL_PHASES as readonly RunStatus[]).includes(status);
 }
 
 function isFinal(status: RunStatus): boolean {
@@ -58,18 +58,20 @@ export function phaseToResume(context: RunStateContext, runId: string): RunStatu
   return isPhase(status) ? status : phaseLeft(context, runId, status);
 }
 
-/** The statuses a run can move to from `from`. A stopped run goes back to the phase it left, or to any phase when that is not known. */
-function legalTargets(from: RunStatus, left: RunStatus | undefined): readonly RunStatus[] {
+/** The statuses a run can move to from `from`. A stopped run goes back to the phase it left, or to any phase of its flow when that is not known. */
+function legalTargets(from: RunStatus, left: RunStatus | undefined, flow: string): readonly RunStatus[] {
+  const phases = phasesOf(flow);
   if (isPhase(from)) {
-    // SAFETY: the isPhase(from) check above proved from is one of PHASES.
-    const next = PHASES[PHASES.indexOf(from as (typeof PHASES)[number]) + 1] ?? 'passed';
+    // SAFETY: phasesOf returns a tuple of RunStatus values; widening it only lets indexOf accept any RunStatus.
+    const index = (phases as readonly RunStatus[]).indexOf(from);
+    const next = (index < 0 ? undefined : phases[index + 1]) ?? 'passed';
     // A revision sends an awaiting plan back to planning; building cannot go back.
     return from === 'awaiting_approval' ? ['planning', next, ...STOP_STATUSES] : [next, ...STOP_STATUSES];
   }
   if (isFinal(from)) {
     return [];
   }
-  const back = left === undefined ? PHASES : [left];
+  const back = left === undefined ? phases : [left];
   return [...back, 'abandoned'];
 }
 
@@ -129,7 +131,7 @@ export function transition(context: RunStateContext, runId: string, to: RunStatu
     return;
   }
   const stoppedAndResumable = !isPhase(run.status) && !isFinal(run.status);
-  const targets = legalTargets(run.status, stoppedAndResumable ? phaseLeft(context, runId, run.status) : undefined);
+  const targets = legalTargets(run.status, stoppedAndResumable ? phaseLeft(context, runId, run.status) : undefined, run.flow);
   if (!targets.includes(to)) {
     throw illegal(runId, run.status, to, targets);
   }

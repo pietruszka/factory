@@ -20,7 +20,7 @@ factory <command> [arguments] [--json]
 | `init` | Writes a starter `config.yaml` and a starter repo config for the current checkout, never over an existing file. See [factory init](#factory-init). | yes |
 | `abandon <ticket>` | Ends the open run of a ticket, keeps its worktree and frees its slot. See [factory abandon](#factory-abandon-ticket). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
-| `plan <ticket>` | Classifies the ticket, then for flow A at T0 or T1 runs preflight, reads the ticket into a snapshot, makes a new worktree folder named after the run id and runs the plan step, and stops at `awaiting_approval`. `--replace` first abandons an open run of that ticket, then plans. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
+| `plan <ticket>` | Classifies the ticket, then for flow A or E at T0 or T1 runs preflight, reads the ticket into a snapshot, makes a new worktree folder named after the run id and runs the plan step, and stops at `awaiting_approval`. Flow F is refused and the next action names `factory review <PR>`. `--replace` first abandons an open run of that ticket, then plans. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
 | `run <ticket>` | Plans a ticket that has no run. On an `awaiting_approval` run it checks the approval, re-reads the ticket, runs preflight, installs once and runs one builder step, then stops `needs_human`. A `passed` run is refused with its draft PR number. See [factory run](#factory-run-ticket). | yes |
 | `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
@@ -102,7 +102,7 @@ factory plan FE-123
 factory plan FE-123 --replace
 ```
 
-`plan` finds the repo from the current folder the same way `kill` does. A repo config whose name is not a slug is refused as `repo_name_invalid` before the ticket is read and before a run row is written. It then reads the ticket. It then classifies the ticket, records the flow and tier on the run, and continues only for flow A at T0 or T1: anything else is refused, and empty acceptance criteria stop with three questions, before preflight, a run folder or a worktree exists. See [Router](/reference/router). For an accepted ticket it runs the preflight checks and writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), writes `context/pack.json`, moves the run to `routing`, makes a new worktree folder at `<worktrees root>/<repo>/<ticket>/<run-id>` and runs the planner. A failure while creating that worktree ends the run as `refused` and the error is the one from the worktree, so the ticket's slot is free for the next `factory plan`. An ended run's folder is left in place. The planner may change worktree `plan.md` and nothing else. The command validates `plan.md`, sends one invalid plan back once, copies a valid plan into the run folder and removes the worktree file. The plan step runs under the flow A caps, 5 dollars and 30 minutes. It runs no install and no build step. See [Plan contract](/reference/plan-contract).
+`plan` finds the repo from the current folder the same way `kill` does. A repo config whose name is not a slug is refused as `repo_name_invalid` before the ticket is read and before a run row is written. It then reads the ticket. It then classifies the ticket, records the flow and tier on the run, and continues only for flow A or E at T0 or T1: flow F is refused toward `factory review <PR>`, flow H stays unavailable, and empty acceptance criteria stop with three questions, before preflight, a run folder or a worktree exists. See [Router](/reference/router). For an accepted ticket it runs the preflight checks and writes the run folder `ticket.json` (the ticket and a sha256 of its summary, description, acceptance criteria and status), writes `context/pack.json`, moves the run to `routing`, makes a new worktree folder at `<worktrees root>/<repo>/<ticket>/<run-id>` and runs the planner. A failure while creating that worktree ends the run as `refused` and the error is the one from the worktree, so the ticket's slot is free for the next `factory plan`. An ended run's folder is left in place. The planner may change worktree `plan.md` and nothing else. The command validates `plan.md`, sends one invalid plan back once, copies a valid plan into the run folder and removes the worktree file. The plan step runs under that flow's caps (flow A is 5 dollars and 30 minutes; flow E uses the E caps). It runs no install and no build step. See [Plan contract](/reference/plan-contract).
 
 `--replace` first ends any open run of that ticket the same way `factory abandon` does: default reason `superseded`, worktree kept, slot freed. A ticket with no open run still plans. Without `--replace`, a second `factory plan` while a run is open is still `run_already_active`, and a worktree destination that already exists is still `worktree_invalid`.
 
@@ -129,12 +129,12 @@ flowchart TB
   H --> I{"Route decision"}
   I -->|"stop"| J["Move to routing, set refused or needs_human, write run_stop"]
   J --> K["Exit 2 route_refused or exit 1 route_questions. No preflight, run folder, context pack, worktree or worker"]
-  I -->|"flow A at T0 or T1"| L{"Preflight passes?"}
+  I -->|"flow A or E at T0 or T1"| L{"Preflight passes?"}
   L -->|"yes"| N["Create the run folder and write ticket.json"]
   N --> O["Write context/pack.json"]
   O --> P["Move to routing"]
   P --> Q["Create the worktree"]
-  Q --> R["Planner step, write scope on, flow A caps 30 minutes and 5 dollars, usage recorded"]
+  Q --> R["Planner step, write scope on, that flow's caps, usage recorded"]
   R -->|"breach"| Sb["Exit 3 plan_breach"]
   R -->|"budget, timeout, killed, cost_missing or other stop"| Sx["Exit 1 plan_stopped. The run status is the stop reason"]
   R -->|"clean"| T{"Worktree plan.md exists?"}
@@ -190,7 +190,7 @@ factory run FE-123
 | Latest run | What `run` does |
 | --- | --- |
 | none, `refused`, `breach` or `abandoned` | Plans, as `factory plan` does, and stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. |
-| `awaiting_approval` | Checks the approval, re-reads the ticket, runs preflight, then builds once (below). Time spent in `awaiting_approval` does not count toward the flow minutes cap. |
+| `awaiting_approval` | Checks the approval, re-reads the ticket, runs preflight, then builds once (below). Flow E enters `reproducing` and stops `needs_human` because the reproduce step is not in this build. Time spent in `awaiting_approval` does not count toward the flow minutes cap. |
 | `passed` | Refuses as `run_passed` (exit 2) and names the draft pull request number, and its url when the `draft_pr` row has one. It starts no worker and writes no run. |
 | any other open status | Refuses as `run_active` (exit 2). After building, `next_command` is `factory resume <ticket>`. A `timeout` with no run-folder `plan.md` names `factory resume <ticket> --minutes +15`. Any other stop that has not reached building names `factory abandon <ticket>`. |
 
@@ -216,7 +216,7 @@ factory resume FE-123 --minutes +15
 
 | Flag | Meaning |
 | --- | --- |
-| `--from <step>` | Enter at this step or phase. `write_tests` and `build` are step ids (`build` reruns only that step). `building` reruns `write_tests` and `build`. `gate`, `verify`, `review` and the phase names `gating`, `verifying`, `reviewing` and `opening_pr` enter that phase. A fix or review step id is `step_unknown`. A phase the run already left is `from_behind`. |
+| `--from <step>` | Enter at this step or phase. `write_tests` and `build` are step ids (`build` reruns only that step). `building` reruns `write_tests` and `build`. `gate`, `verify`, `review` and the phase names `reproducing`, `gating`, `verifying`, `reviewing` and `opening_pr` enter that phase. A fix or review step id is `step_unknown`. A phase the run already left is `from_behind`. |
 | `--cap +$N` | Add N dollars (`+$2`, `+$0.50`) to the run's dollar cap. Use single quotes, `--cap '+$2'`, because `$` is special in a shell. Nothing raises the cap automatically. |
 | `--minutes +N` | Add N whole minutes above zero (`+15`) to the wall-clock allowance. `--cap +$N` does not add minutes. Dollars do not extend minutes. A `timeout` resume needs this flag. |
 | `--approve` | The same as `factory approve <ticket>`, with the same message and `data`. `--client <name>` goes with it and with nothing else. |

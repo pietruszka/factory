@@ -112,13 +112,14 @@ const refusal = (reason: string, next: string) => ({ decision: 'refused' as cons
 
 function decide(key: string, flow: FlowId, tier: TierId, clear: boolean): Pick<RouteResult, 'decision' | 'reason' | 'next'> {
   if (!clear) return { decision: 'needs_human', reason: QUESTIONS, next: QUESTIONS };
-  if (tier === 'T2') return refusal('Tier T2 is refused.', 'M2 accepts flow A at T0 or T1 only.');
+  if (tier === 'T2') return refusal('Tier T2 is refused.', 'M2 accepts flow A or E at T0 or T1 only.');
   if ('BCDG'.includes(flow)) return refusal(`Flow ${flow} is refused.`, 'M2 does not run this flow.');
-  if (flow !== 'A') {
-    const only = flow === 'H' && tier === 'T1' ? ' H runs only at T0.' : '';
-    return refusal(`Flow ${flow} is not available yet.${only}`, 'This flow is not available yet.');
+  if (flow === 'F') return refusal('Flow F is refused.', 'factory review <PR>');
+  if (flow === 'H') {
+    const only = tier === 'T1' ? ' H runs only at T0.' : '';
+    return refusal(`Flow H is not available yet.${only}`, 'This flow is not available yet.');
   }
-  return { decision: 'accept', reason: `Flow A at ${tier}.`, next: `factory approve ${key}` };
+  return { decision: 'accept', reason: `Flow ${flow} at ${tier}.`, next: `factory approve ${key}` };
 }
 
 const isComplete = (tiers: RiskTiers | undefined): tiers is RiskTiers & Record<TierId, readonly string[]> =>

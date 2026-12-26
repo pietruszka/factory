@@ -14,6 +14,8 @@ import { runCapture, type CliRun } from './cli-harness.js';
 import {
   injectApproval,
   PHASE_ORDER,
+  PHASE_ORDER_E,
+  PHASE_ORDER_F,
   putFile,
   type InstrumentedRuntime,
   type RunStateFixture,
@@ -30,7 +32,7 @@ interface SeededStep {
 
 export interface StoppedRunOptions {
   /** The phase the run was in when it stopped. */
-  left: (typeof PHASE_ORDER)[number];
+  left: (typeof PHASE_ORDER)[number] | (typeof PHASE_ORDER_E)[number] | (typeof PHASE_ORDER_F)[number];
   /** The status it stopped in. `undefined` leaves it in the phase, as a crashed orchestrator does. */
   stop?: 'killed' | 'interrupted' | 'budget' | 'timeout' | 'needs_human' | 'cost_missing' | 'passed' | 'refused' | 'breach';
   steps?: readonly SeededStep[];
@@ -43,7 +45,8 @@ export interface StoppedRunOptions {
  */
 export function stoppedRun(state: RunStateFixture, options: StoppedRunOptions): void {
   createWorktree(state.fx.options());
-  for (const phase of PHASE_ORDER) {
+  const order = state.run.flow === 'E' ? PHASE_ORDER_E : state.run.flow === 'F' ? PHASE_ORDER_F : PHASE_ORDER;
+  for (const phase of order) {
     transition(state.context, 'run-1', phase);
     if (phase === options.left) break;
   }

@@ -11,7 +11,7 @@ import { isJsonRecord, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { stoppedMs } from '../run-state/stopped-ms.js';
-import { PHASES } from '../run-state/transition.js';
+import { ALL_PHASES } from '../run-state/transition.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
 import { countFixLoops } from './fix-loops.js';
 import { laneOf, type Lane } from './lanes.js';
@@ -86,7 +86,7 @@ function asStatus(value: SQLOutputValue | undefined): RunStatus | null {
 }
 
 function isPhase(status: RunStatus): boolean {
-  for (const phase of PHASES) {
+  for (const phase of ALL_PHASES) {
     if (phase === status) return true;
   }
   return false;

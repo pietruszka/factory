@@ -6,7 +6,7 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import type { ProcessTable } from '../ports/process-table.js';
-import { PHASES } from '../run-state/transition.js';
+import { ALL_PHASES } from '../run-state/transition.js';
 import { costByRun, hasLiveProcess, statusCost } from './run-facts.js';
 
 /** One run as `factory status` shows it. */
@@ -88,7 +88,7 @@ type Row = Record<string, SQLOutputValue>;
 type ShadowFields = Pick<StatusRow, 'shadow_would_approve' | 'shadow_plan_hash' | 'approval' | 'approval_plan_hash'>;
 
 const sqlList = (values: readonly string[]): string => values.map((value) => `'${value}'`).join(', ');
-const PHASES_SQL = sqlList(PHASES);
+const PHASES_SQL = sqlList(ALL_PHASES);
 
 const groupBy = (rows: readonly Row[]): Map<string, Row[]> => {
   const groups = new Map<string, Row[]>();
@@ -211,8 +211,8 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
     ticket ?? null,
     ticket ?? null,
   );
-  // SAFETY: status is a string column, and the cast only lets PHASES.includes test whether it is one of the phases.
-  const active = runs.filter((run) => PHASES.includes(run.status as (typeof PHASES)[number]));
+  // SAFETY: status is a string column, and the cast only lets ALL_PHASES.includes test whether it is one of the phases.
+  const active = runs.filter((run) => ALL_PHASES.includes(run.status as (typeof ALL_PHASES)[number]));
   const finished = runs.filter((run) => !active.includes(run)).slice(0, RECENT_RUNS);
   const shown = [...active, ...finished];
 

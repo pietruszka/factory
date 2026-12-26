@@ -1,6 +1,6 @@
 import type { ProcessTable } from '../ports/process-table.js';
 import type { RunStateContext } from './context.js';
-import { PHASES, transition } from './transition.js';
+import { ALL_PHASES, transition } from './transition.js';
 
 export interface MarkStaleRunsOptions extends RunStateContext {
   processTable: ProcessTable;
@@ -14,7 +14,7 @@ interface RecordedProcess {
 }
 
 function openProcesses({ reader }: RunStateContext): RecordedProcess[] {
-  const phases = PHASES.map((phase) => `'${phase}'`).join(', ');
+  const phases = ALL_PHASES.map((phase) => `'${phase}'`).join(', ');
   return reader
     .query(
       `SELECT p.id, p.run_id, p.pid, p.command FROM processes p

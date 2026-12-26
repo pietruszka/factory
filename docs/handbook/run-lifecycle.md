@@ -14,7 +14,9 @@ stateDiagram-v2
   routing --> planning
   planning --> awaiting_approval
   awaiting_approval --> planning: factory revise
-  awaiting_approval --> building: factory run, after factory approve
+  awaiting_approval --> building: factory run, after factory approve, flow A
+  awaiting_approval --> reproducing: factory run, after factory approve, flow E
+  reproducing --> building
   building --> gating
   gating --> verifying
   verifying --> reviewing
@@ -31,6 +33,7 @@ The diagram shows the happy path. Any phase can also end in a stop status. `fact
 | --- | --- | --- |
 | `preflight`, `routing`, `planning` | Factory checks the tools, picks the flow and writes `plan.md`. | Wait. |
 | `awaiting_approval` | The plan is ready. | Read `plan.md`, then `factory approve <ticket>` or `factory revise <ticket> --changes "..."`. |
+| `reproducing` | Flow E after approval. The reproduce step is not in this build, so `factory run` stops `needs_human`. | Read `factory status <ticket>`. |
 | `building` | The builder writes the acceptance tests when the plan names tests, then the code. | Nothing. Watch it in the inspector. |
 | `gating` | Your lint, typecheck, test and, when set, build and e2e commands run. A failure goes back to the builder, at most twice. | Nothing. |
 | `verifying` | Code checks that the change stays inside the plan and covers every acceptance criterion. | Nothing. |

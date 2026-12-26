@@ -119,7 +119,7 @@ describe('listRuns: active and recent runs', () => {
 
   test('every run in a phase is listed, awaiting_approval included, even when there are more than ten', async () => {
     const fx = statusFixture();
-    const phases = ['preflight', 'routing', 'planning', 'awaiting_approval', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr'];
+    const phases = ['preflight', 'routing', 'planning', 'awaiting_approval', 'reproducing', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr', 'drafting'];
     for (let n = 0; n < 12; n += 1) {
       fx.addRun({
         runId: `run-${400 + n}`,
@@ -136,6 +136,17 @@ describe('listRuns: active and recent runs', () => {
     expect(rows).toHaveLength(13);
     expect(rows.slice(0, 12).every((row) => row.ticket !== 'FE-501')).toBe(true);
     expect(rows[12]?.ticket).toBe('FE-501');
+  });
+
+  test('a reproducing run is active and listed ahead of a finished run', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-e', ticket: 'FE-123', flow: 'E', status: 'reproducing', lastEventAgoMs: 2 * HOUR, process: 'live' });
+    fx.addRun({ runId: 'run-done', ticket: 'FE-101', status: 'passed', lastEventAgoMs: MINUTE });
+
+    const rows = await list(fx);
+
+    expect(rows.map((row) => row.ticket)).toEqual(['FE-123', 'FE-101']);
+    expect(rows[0]).toMatchObject({ ticket: 'FE-123', flow: 'E', status: 'reproducing' });
   });
 
   test('current step follows the latest attempt of each step, not an older done row', async () => {

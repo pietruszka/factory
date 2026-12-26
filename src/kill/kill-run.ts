@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
 import { isoNow, type RunStateContext, type RunStatus } from '../run-state/context.js';
-import { PHASES } from '../run-state/transition.js';
+import { ALL_PHASES } from '../run-state/transition.js';
 import type { Run } from '../session/run.js';
 
 export interface KillRunOptions {
@@ -129,8 +129,8 @@ export async function killRun(options: KillRunOptions): Promise<KillRunResult> {
   const context = run.context;
   const runId = run.runId;
   const previousStatus = run.status();
-  // SAFETY: PHASES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
-  const inPhase = (PHASES as readonly RunStatus[]).includes(previousStatus);
+  // SAFETY: ALL_PHASES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
+  const inPhase = (ALL_PHASES as readonly RunStatus[]).includes(previousStatus);
   if (previousStatus !== 'killed' && !inPhase) {
     run.transition('killed'); // throws illegal_transition; nothing has been signalled yet
   }

@@ -14,7 +14,7 @@ import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { abandonThenPlan } from '../run-state/pre-approval-next.js';
 import { isStepDone, refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
-import { PHASES, phaseToResume } from '../run-state/transition.js';
+import { phasesOf, phaseToResume } from '../run-state/transition.js';
 import { advanceRunTo, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -88,8 +88,8 @@ export const resumeNotFound = {
   next: 'Check the ticket and run the command from the checkout of the repo the run belongs to.',
 } as const;
 
-// SAFETY: PHASES is a tuple of RunStatus values; widening it to readonly RunStatus[] only lets indexOf accept any RunStatus.
-const phaseIndex = (phase: RunStatus): number => (PHASES as readonly RunStatus[]).indexOf(phase);
+// SAFETY: phasesOf returns a tuple of RunStatus values; widening it only lets indexOf accept any RunStatus.
+const phaseIndex = (flow: string, phase: RunStatus): number => (phasesOf(flow) as readonly RunStatus[]).indexOf(phase);
 
 interface Flat {
   stage: ResumeStage;
@@ -108,7 +108,7 @@ interface FromTarget {
  * Resolves `--from`: a step id (that step and every later one), else a phase by its name or a short name (every
  * step of that phase and later ones; a phase with no work of its own is still a valid place to restart from).
  */
-function findFrom(stages: readonly ResumeStage[], flat: readonly Flat[], from: string): FromTarget | undefined {
+function findFrom(flow: string, stages: readonly ResumeStage[], flat: readonly Flat[], from: string): FromTarget | undefined {
   const entry = flat.find((each) => each.spec.stepId === from);
   if (entry !== undefined) {
     return { phase: entry.stage.phase, stepId: from, redo: flat.slice(flat.indexOf(entry)).map((each) => each.spec.stepId) };
@@ -117,7 +117,7 @@ function findFrom(stages: readonly ResumeStage[], flat: readonly Flat[], from: s
   if (stage === undefined) return undefined;
   const redo: string[] = [];
   for (const each of flat) {
-    if (phaseIndex(each.stage.phase) >= phaseIndex(stage.phase)) redo.push(each.spec.stepId);
+    if (phaseIndex(flow, each.stage.phase) >= phaseIndex(flow, stage.phase)) redo.push(each.spec.stepId);
   }
   return { phase: stage.phase, stepId: undefined, redo };
 }
@@ -146,6 +146,7 @@ function realPhase(from: string): RunStatus | undefined {
   if (from === 'verify' || from === 'verifying') return 'verifying';
   if (from === 'review' || from === 'reviewing') return 'reviewing';
   if (from === 'opening_pr') return 'opening_pr';
+  if (from === 'reproducing') return 'reproducing';
   return undefined;
 }
 
@@ -162,7 +163,7 @@ function unknownReal(from: string): FactoryError {
     code: 'step_unknown',
     message: `There is no step "${from}" in this pipeline.`,
     where: '--from',
-    next: 'Pass one of the steps (write_tests, build) or a phase (building, gating, verifying, reviewing, opening_pr).',
+    next: 'Pass one of the steps (write_tests, build) or a phase (reproducing, building, gating, verifying, reviewing, opening_pr).',
   });
 }
 
@@ -225,7 +226,7 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
   const flat: Flat[] = stages.flatMap((stage) => stage.steps.map((spec) => ({ stage, spec })));
   const named = real && from !== undefined ? resolveRealFrom(from) : undefined;
   if (real && from !== undefined && named === undefined) throw unknownReal(from);
-  const first = real || from === undefined ? undefined : findFrom(stages, flat, from);
+  const first = real || from === undefined ? undefined : findFrom(run.flow, stages, flat, from);
   if (!real && from !== undefined && first === undefined) throw unknownFrom(from, stages, flat);
   const rerun = real ? (named?.rerun ?? []) : (first?.redo ?? []);
 
@@ -236,7 +237,7 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
     : (left ?? (flat.find((entry) => pending(entry.spec.stepId) || rerun.includes(entry.spec.stepId))?.stage ?? stages[0])?.phase);
   if (startPhase === undefined) throw new Error(real ? 'resumeRun needs a phase to resume.' : 'resumeRun needs at least one stage.');
   const fromPhase = real ? named?.phase : first?.phase;
-  if (fromPhase !== undefined && phaseIndex(fromPhase) < phaseIndex(startPhase)) {
+  if (fromPhase !== undefined && phaseIndex(run.flow, fromPhase) < phaseIndex(run.flow, startPhase)) {
     throw refused({
       code: 'from_behind',
       message: `${from} belongs to ${fromPhase}, but run ${runId} is already past it (${startPhase}). A run only goes forward.`,
@@ -324,7 +325,7 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
   const ran: string[] = [];
   const skipped: string[] = [];
   const outcome = (status: RunStatus): ResumeRunOutcome => ({ runId, previousStatus, status, ran, skipped });
-  for (const stage of stages.filter((each) => phaseIndex(each.phase) >= phaseIndex(startPhase))) {
+  for (const stage of stages.filter((each) => phaseIndex(run.flow, each.phase) >= phaseIndex(run.flow, startPhase))) {
     advanceRunTo(run, stage.phase);
     for (const spec of stage.steps) {
       const resumeSessionId = latestSessionId(context, runId, spec);

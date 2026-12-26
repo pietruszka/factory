@@ -71,6 +71,19 @@ test('advanceRunTo from building to verifying walks gating then verifying', () =
   ]);
 });
 
+test('advanceRunTo on flow E from awaiting_approval to building walks reproducing then building', () => {
+  const state = runStateFixture({ run: { flow: 'E' } });
+  state.arrange('awaiting_approval');
+
+  advanceRunTo(state.run, 'building');
+
+  expect(state.run.status()).toBe('building');
+  expect(state.rows("SELECT status, payload_json FROM events WHERE run_id = 'run-1' AND type = 'run_status' ORDER BY id")).toEqual([
+    { status: 'reproducing', payload_json: '{"from":"awaiting_approval","to":"reproducing"}' },
+    { status: 'building', payload_json: '{"from":"reproducing","to":"building"}' },
+  ]);
+});
+
 test('advanceRunTo with an earlier or current phase writes nothing', () => {
   const state = runStateFixture();
   state.arrange('verifying');

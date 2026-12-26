@@ -36,6 +36,23 @@ export const PHASE_ORDER = [
   'opening_pr',
 ] as const;
 
+/** Flow E happy-path order, written out as literals. */
+export const PHASE_ORDER_E = [
+  'preflight',
+  'routing',
+  'planning',
+  'awaiting_approval',
+  'reproducing',
+  'building',
+  'gating',
+  'verifying',
+  'reviewing',
+  'opening_pr',
+] as const;
+
+/** Flow F happy-path order, written out as literals. */
+export const PHASE_ORDER_F = ['preflight', 'routing', 'gating', 'reviewing', 'drafting'] as const;
+
 /** Every status that is neither a phase nor `passed`, written out as literals. */
 export const STOP_STATUSES = [
   'refused',

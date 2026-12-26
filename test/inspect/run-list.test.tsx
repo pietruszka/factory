@@ -43,6 +43,8 @@ const VARIANTS: Record<(typeof RUN_STATUSES)[number], string> = {
   reviewing: 'live',
   opening_pr: 'live',
   awaiting_approval: 'human',
+  reproducing: 'live',
+  drafting: 'live',
   passed: 'ok',
   needs_human: 'attention',
   breach: 'solid',
@@ -457,7 +459,7 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
       host: '127.0.0.1',
       port,
       factory_version: '0.1.0',
-      db_schema_version: 2,
+      db_schema_version: 3,
       poll_interval_ms: 1000,
     },
   });

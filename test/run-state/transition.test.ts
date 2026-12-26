@@ -8,6 +8,8 @@ import {
   driveStubPipeline,
   makePassable,
   PHASE_ORDER,
+  PHASE_ORDER_E,
+  PHASE_ORDER_F,
   runStateFixture,
   STOP_STATUSES,
 } from '../support/run-state.js';
@@ -24,6 +26,35 @@ describe('only legal transitions are allowed and every run ends in a terminal or
 
       expect(state.status()).toBe(to);
     }
+  });
+
+  test('a flow E happy-path transition walks reproducing after awaiting_approval', () => {
+    const state = runStateFixture({ run: { flow: 'E' } });
+
+    for (const to of PHASE_ORDER_E.slice(1)) {
+      transition(state.context, 'run-1', to);
+
+      expect(state.status()).toBe(to);
+    }
+  });
+
+  test('a flow F happy-path transition walks gating, reviewing and drafting', () => {
+    const state = runStateFixture({ run: { flow: 'F' } });
+
+    for (const to of PHASE_ORDER_F.slice(1)) {
+      transition(state.context, 'run-1', to);
+
+      expect(state.status()).toBe(to);
+    }
+  });
+
+  test('flow E awaiting_approval to building is illegal_transition and the stored status stays awaiting_approval', () => {
+    const state = runStateFixture({ run: { flow: 'E' } });
+    state.arrange('awaiting_approval');
+
+    expectRefusal(() => transition(state.context, 'run-1', 'building'), ['illegal_transition']);
+
+    expect(state.status()).toBe('awaiting_approval');
   });
 
   test('an out-of-order or terminal-to-phase transition is refused as illegal_transition (or the planned code), exit 2, and the stored status is unchanged', () => {

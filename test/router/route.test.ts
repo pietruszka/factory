@@ -59,7 +59,7 @@ describe('route: tier of a path', () => {
       rule: 'default:A+tier:T2',
       decision: 'refused',
       reason: 'Tier T2 is refused.',
-      next: 'M2 accepts flow A at T0 or T1 only.',
+      next: 'M2 accepts flow A or E at T0 or T1 only.',
     });
   });
 
@@ -137,15 +137,23 @@ describe('route: flow', () => {
     });
   });
 
-  test.each([
-    ['flow-e', 'E'],
-    ['flow-f', 'F'],
-  ])('label %s is not available yet', (label, flow) => {
-    expect(route(at('src/todos.ts', { labels: [label] }), STARTER_RISK_TIERS)).toMatchObject({
-      flow,
+  test('label flow-e is accepted at T1', () => {
+    expect(route(at('src/todos.ts', { labels: ['flow-e'] }), STARTER_RISK_TIERS)).toMatchObject({
+      flow: 'E',
+      tier: 'T1',
+      rule: 'label:flow-e+tier:T1',
+      decision: 'accept',
+      reason: 'Flow E at T1.',
+      next: 'factory approve FE-123',
+    });
+  });
+
+  test('label flow-f is refused toward factory review', () => {
+    expect(route(at('src/todos.ts', { labels: ['flow-f'] }), STARTER_RISK_TIERS)).toMatchObject({
+      flow: 'F',
       decision: 'refused',
-      reason: `Flow ${flow} is not available yet.`,
-      next: 'This flow is not available yet.',
+      reason: 'Flow F is refused.',
+      next: 'factory review <PR>',
     });
   });
 

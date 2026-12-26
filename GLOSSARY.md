@@ -9,7 +9,7 @@ One pass over a ticket, from preflight until `passed` or a stop status.
 One worker call inside a run. A finished step is not started again when the run continues.
 
 **Phase**:
-Where a run sits while it is still going: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`.
+Where a run sits while it is still going. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E adds `reproducing` after `awaiting_approval`. Flow F uses `preflight`, `routing`, `gating`, `reviewing`, `drafting`.
 
 **Flow**:
 The kind of work. A is a small story, E a bug, F a read-only review, H a small chore.

@@ -11,11 +11,33 @@ A run is always in exactly one status. This page covers the code that moves it b
 
 ## Statuses
 
-- **Phases**, in happy-path order: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`.
+- **Phases**, in happy-path order. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E inserts `reproducing` after `awaiting_approval`. Flow F is `preflight`, `routing`, `gating`, `reviewing`, `drafting` (the list is defined; `factory plan` does not start F). An unknown flow uses the A/H list.
 - **Done**: `passed`.
 - **Stop statuses**: `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`, `abandoned`.
 
 A run ends when it is `passed` or in a stop status. It is never left in a phase when a driver returns.
+
+```mermaid
+stateDiagram-v2
+  [*] --> preflight
+  preflight --> routing
+  routing --> planning: A H E
+  routing --> gating: F
+  planning --> awaiting_approval
+  awaiting_approval --> building: A H
+  awaiting_approval --> reproducing: E
+  reproducing --> building
+  building --> gating
+  gating --> verifying: A H E
+  gating --> reviewing: F
+  verifying --> reviewing
+  reviewing --> opening_pr: A H E
+  reviewing --> drafting: F
+  opening_pr --> passed
+  drafting --> passed
+```
+
+The diagram is the legal happy-path edges. A jump from `awaiting_approval` to `building` on flow E is `illegal_transition`. After a flow E approval, `factory run` enters `reproducing` and stops `needs_human` until the reproduce step is in this build.
 
 ## Legal transitions
 
@@ -23,8 +45,8 @@ A run ends when it is `passed` or in a stop status. It is never left in a phase 
 
 | From | To |
 | --- | --- |
-| A phase | The next phase in the order above, or any stop status. `awaiting_approval` may also move back to `planning` (a revision); `building` may not. |
-| `opening_pr` | `passed`, but only when `canPassFromReport` is true, and for flow A an approving `review` event and a `draft_pr` event exist (below). |
+| A phase | The next phase in that flow's order, or any stop status. `awaiting_approval` may also move back to `planning` (a revision); `building` may not. On flow E, `awaiting_approval` moves to `reproducing`, not `building`. |
+| The last phase of that flow (`opening_pr`, or `drafting` on F) | `passed`, but only when `canPassFromReport` is true, and for flow A an approving `review` event and a `draft_pr` event exist (below). |
 | A stop status other than `refused`, `breach` and `abandoned` | The phase the run left (library continue), or `abandoned`. |
 | `passed`, `refused`, `breach`, `abandoned` | Nothing. These are not resumable. |
 
@@ -35,7 +57,7 @@ A run ends when it is `passed` or in a stop status. It is never left in a phase 
 
 ### `passed` and the report
 
-`passed` is allowed only from `opening_pr`, and only when `canPassFromReport(runFolder)` is true: the `report.md` in the run folder names a flow with a defined required list, lists every required artifact as present, and each of them is still a file on disk (see [Run folder](/reference/run-folder)). Flow A also needs a `review` event whose `outcome` is `approve` and a `draft_pr` event. Otherwise `transition` throws `passed_refused` (exit 2, with a next action) and the status stays `opening_pr`.
+`passed` is allowed only from the last phase of that flow (`opening_pr`, or `drafting` on F), and only when `canPassFromReport(runFolder)` is true: the `report.md` in the run folder names a flow with a defined required list, lists every required artifact as present, and each of them is still a file on disk (see [Run folder](/reference/run-folder)). Flow A also needs a `review` event whose `outcome` is `approve` and a `draft_pr` event. Otherwise `transition` throws `passed_refused` (exit 2, with a next action) and the status stays `opening_pr`.
 
 ## Steps and checkpoints
 
