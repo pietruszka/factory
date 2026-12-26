@@ -14,21 +14,23 @@ This page captures FAC-6 `[M0-5]` for home-level `config.yaml` `models:` default
 | planner | `cursor-agent` | `gpt-5.3-codex-high` | `gpt` | no | baseline |
 | builder | `cursor-agent` | `gpt-5.3-codex-high` | `gpt` | no | baseline |
 | reviewer | `cursor-agent` | `claude-opus-5-5-high` | `claude` | yes | TEMPORARY per D-37 until Copilot CLI follow-up passes |
+| filter | `cursor-agent` | `gpt-5.3-codex-high` | `gpt` | no | second opinion on review findings; must differ from the reviewer |
 | visionJudge | `null` | `claude-opus-5-5-high` | `claude` | no | still open: Cursor agent has no headless image input path yet; see [CLI facts (FAC-4)](/reference/cli-facts) |
 
 ## Preflight gates (NFR-45)
 
 `npm run preflight` validates:
 
-- required roles exist: `planner`, `builder`, `reviewer`, `visionJudge`
+- required roles exist: `planner`, `builder`, `reviewer`, `filter`, `visionJudge`
 - no disallowed fast variants (`-high-fast` and any ID ending in `-fast`)
 - planner and builder are same family
 - reviewer and vision judge are same family
+- the filter model id differs from the reviewer model id, compared without the provider prefix; the family may be the same
 - each configured CLI is in the usage-reporting allowlist (`cursor-agent`, `opencode`) based on [CLI facts (FAC-4)](/reference/cli-facts) row 2
 - each non-null CLI model ID exists in that CLI's model list (`agent models` parsing the `  - id` / `  * id (default)` lines after the `Available models:` header; `opencode models` parsing one `provider/model` id per line). For OpenCode 2.x the list comes from the background service, never `--standalone`. Preflight runs it from the system temp folder, because the service cannot read `~/Documents`. It polls up to 10 times, 2 s apart, until the configured ids appear, because plugin models load a few seconds after the first request.
 - provider prefixes such as `cursor-acp/` are stripped before the family and fast checks, so `cursor-acp/gpt-5.3-codex-high-fast` is rejected and `cursor-acp/claude-…` derives `claude`
 
-A different family for the reviewer and vision judge than for the planner and builder is recommended. It is not a preflight error. One model for every role is valid, including `grok-4.7` for budget or testing. Defaults stay on two families.
+A different family for the reviewer and vision judge than for the planner and builder is recommended. It is not a preflight error. One model for every role except `filter` is valid, including `grok-4.7` for budget or testing. Defaults stay on two families.
 
 `npm run m2:exit` refuses unless planner, builder and reviewer are `cursor-agent` / `grok-4.7` / `grok`, and visionJudge is `cli: null` / `grok-4.7` / `grok`. It also refuses unless the throwaway home `rate_table` has finite numeric `inputPer1M`, `outputPer1M`, `cacheReadPer1M` and `cacheWritePer1M` for `grok-4.7` (zero is allowed). No grok-4.7 price is shipped in `src/cost/price-table.ts`. FAC-40 is not a dependency of this script. See [M2 exit report (FAC-81)](/reference/m2-exit-report).
 

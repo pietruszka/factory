@@ -188,6 +188,19 @@ export function rootCauseOf(log: EventLogReadOnly, runId: string): string | unde
   return row === undefined ? undefined : readPayload(row, 'root_cause').text;
 }
 
+/** The review findings the filter or code dropped, which appear nowhere else; empty when there are none. */
+function droppedLines(log: EventLogReadOnly, runId: string): string[] {
+  const row = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'review_filter' ORDER BY id DESC LIMIT 1", runId)[0];
+  if (row === undefined) return [];
+  const dropped = readPayload(row, 'review_filter').findings.filter((finding) => finding.decision === 'drop');
+  if (dropped.length === 0) return [];
+  const lines = dropped.map((finding) => {
+    const place = finding.file !== undefined && finding.line !== undefined ? `${finding.file}:${finding.line} ` : '';
+    return `- [${finding.severity}] ${place}${finding.text.replace(/\s+/g, ' ')} (dropped: ${finding.reason})`;
+  });
+  return ['## Dropped findings', '', ...lines, ''];
+}
+
 /** One line per reproduction attempt of a flow E run; empty when it has none. */
 function reproLines(log: EventLogReadOnly, runId: string): string[] {
   const rows = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'repro' ORDER BY id", runId);
@@ -288,6 +301,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     ...artifactLines(folder, flow),
     '',
     ...reproLines(log, runId),
+    ...droppedLines(log, runId),
     ...(rootCause === undefined ? [] : ['## Root cause', '', rootCause, '']),
     ...outcomeLines(log, runId),
     ...nextActionLines(log, runId),

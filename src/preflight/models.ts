@@ -32,7 +32,8 @@ export type ModelsPreflightErrorCode =
   | 'cli_without_usage'
   | 'model_not_accepted_by_cli'
   | 'planner_builder_family_mismatch'
-  | 'reviewer_vision_family_mismatch';
+  | 'reviewer_vision_family_mismatch'
+  | 'filter_equals_reviewer';
 
 export interface ModelsPreflightError {
   code: ModelsPreflightErrorCode;
@@ -207,6 +208,16 @@ export function checkModelsPreflight(
     errors.push({
       code: 'reviewer_vision_family_mismatch',
       message: 'Reviewer and vision judge must use the same family.',
+    });
+  }
+
+  const filter = config.filter;
+  if (filter && reviewer && normalizeModelIdForFamily(filter.model) === normalizeModelIdForFamily(reviewer.model)) {
+    errors.push({
+      code: 'filter_equals_reviewer',
+      role: 'filter',
+      model: filter.model,
+      message: `filter and reviewer must use different models; both name ${stripProviderPrefix(filter.model)}.`,
     });
   }
 

@@ -15,6 +15,7 @@ describe('runModelsPreflight', () => {
         planner: { cli: 'cursor-agent', model: 'gpt-5.3-codex-high', family: 'gpt' },
         builder: { cli: 'cursor-agent', model: 'gpt-5.3-codex-high', family: 'gpt' },
         reviewer: { cli: 'cursor-agent', model: 'claude-opus-5-5-high', family: 'claude' },
+        filter: { cli: 'cursor-agent', model: 'gpt-5.3-codex-high', family: 'gpt' },
         visionJudge: {
           cli: null,
           model: 'claude-opus-5-5-high',
@@ -36,6 +37,7 @@ describe('runModelsPreflight', () => {
         planner: { cli: 'cursor-agent', model: 'gpt-5.3-codex-high', family: 'gpt' },
         builder: { cli: 'cursor-agent', model: 'gpt-5.3-codex-high', family: 'gpt' },
         reviewer: { cli: 'cursor-agent', model: 'claude-opus-5-5-high', family: 'claude' },
+        filter: { cli: 'cursor-agent', model: 'gpt-5.3-codex-high', family: 'gpt' },
         visionJudge: {
           cli: null,
           model: 'claude-opus-5-5-high',

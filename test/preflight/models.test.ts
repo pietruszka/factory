@@ -28,6 +28,11 @@ function makeConfig(overrides: Partial<HomeModelsConfig> = {}): HomeModelsConfig
       temporary: true,
       note: 'TEMPORARY per D-37 until Copilot CLI follow-up passes.',
     },
+    filter: {
+      cli: 'cursor-agent',
+      model: 'gpt-5.3-codex-high',
+      family: 'gpt',
+    },
     visionJudge: {
       cli: null,
       model: 'claude-opus-5-5-high',
@@ -64,6 +69,24 @@ describe('checkModelsPreflight', () => {
       ]),
     );
   });
+
+  test.each(['claude-opus-5-5-high', 'cursor-acp/claude-opus-5-5-high'])(
+    'refuses a filter model equal to the reviewer model (%s), naming both roles',
+    (model) => {
+      const result = checkModelsPreflight(
+        makeConfig({ filter: { cli: 'cursor-agent', model, family: 'claude' } }),
+        makeCatalog({ 'cursor-agent': ['gpt-5.3-codex-high', 'claude-opus-5-5-high', model] }),
+      );
+      expect(result).toEqual([
+        {
+          code: 'filter_equals_reviewer',
+          role: 'filter',
+          model,
+          message: 'filter and reviewer must use different models; both name claude-opus-5-5-high.',
+        },
+      ]);
+    },
+  );
 
   test('rejects a model containing -high-fast', () => {
     const result = checkModelsPreflight(
@@ -113,9 +136,10 @@ describe('checkModelsPreflight', () => {
     );
   });
 
-  test('allows every role on one model id', () => {
+  test('allows every role except filter on one model id', () => {
     const result = checkModelsPreflight(
       makeConfig({
+        filter: { cli: 'cursor-agent', model: 'claude-opus-5-5-high', family: 'claude' },
         reviewer: {
           cli: 'cursor-agent',
           model: 'gpt-5.3-codex-high',
@@ -134,16 +158,17 @@ describe('checkModelsPreflight', () => {
     expect(result).toEqual([]);
   });
 
-  test('allows every role on grok-4.7', () => {
+  test('allows every role except filter on grok-4.7', () => {
     const grok = { cli: 'cursor-agent' as const, model: 'grok-4.7', family: 'grok' };
     const result = checkModelsPreflight(
       makeConfig({
         planner: grok,
         builder: grok,
         reviewer: grok,
+        filter: { cli: 'cursor-agent', model: 'grok-4.7-high', family: 'grok' },
         visionJudge: { cli: null, model: 'grok-4.7', family: 'grok', note: 'still open' },
       }),
-      makeCatalog({ 'cursor-agent': ['grok-4.7'] }),
+      makeCatalog({ 'cursor-agent': ['grok-4.7', 'grok-4.7-high'] }),
     );
 
     expect(result).toEqual([]);
@@ -459,6 +484,7 @@ describe('provider-prefixed model ids (OpenCode cursor-acp/)', () => {
     const result = checkModelsPreflight(
       makeConfig({
         reviewer: { cli: 'opencode', model: 'cursor-acp/gpt-5.3-codex-high', family: 'gpt' },
+        filter: { cli: 'cursor-agent', model: 'claude-opus-5-5-high', family: 'claude' },
         visionJudge: { cli: null, model: 'gpt-5.3-codex-high', family: 'gpt', note: 'still open' },
       }),
       acpCatalog,

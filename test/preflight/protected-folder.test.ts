@@ -24,7 +24,7 @@ const OPENCODE_MODELS: CompleteModelsSection = {
 };
 const OPENCODE_CATALOG = {
   opencode: ['cursor-acp/gpt-5.3-codex-high'],
-  'cursor-agent': ['claude-opus-5-5-high'],
+  'cursor-agent': ['claude-opus-5-5-high', 'gpt-5.3-codex-high'],
 };
 
 describe('OpenCode and a protected folder', () => {

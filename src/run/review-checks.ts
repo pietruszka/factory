@@ -7,13 +7,24 @@ import type { CostOptions } from '../cost/types.js';
 import type { GateRunner } from '../gates/gate.js';
 import { openGateSuite } from '../gates/suite.js';
 import type { PlanCriterion } from '../plan/contract.js';
+import {
+  applyFilter,
+  FILTER_OUTPUT_SCHEMA,
+  findingsAtHead,
+  parseFilterReply,
+  type FilteredFinding,
+  type FilterReply,
+  type NumberedFinding,
+} from '../review/filter.js';
 import { FactoryError, internal, refused } from '../platform/errors.js';
 import { checkReview, type ReviewCheck, type ReviewVerdict } from '../review/verdict.js';
 import type { RunScopedFolder } from '../run-folder/folder.js';
-import { refusalSuffix, runSteps } from '../run-state/step-runner.js';
+import { writeReport } from '../run-folder/report.js';
+import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import type { Run } from '../session/run.js';
+import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { runGit } from '../worktree/git.js';
-import { readingRuntime, REVIEW_OUTPUT_SCHEMA, storeReview } from './reviewing.js';
+import { readingRuntime, replyValue, REVIEW_OUTPUT_SCHEMA, storeReview } from './reviewing.js';
 
 interface ReviewDiffInput {
   env: NodeJS.ProcessEnv;
@@ -56,6 +67,7 @@ interface ReviewChecksInput {
   ticket: string;
   criteria: readonly PlanCriterion[];
   worktree: string;
+  headSha: string;
   diffPath: string;
   gateRun: GateRunner;
   runtime: PlanCommandOptions['runtime'];
@@ -71,6 +83,8 @@ interface ReviewedGate {
 export interface ReviewChecks {
   outcome: ReviewCheck['outcome'];
   gates: ReviewedGate[];
+  /** Every reviewer finding with the filter's decision. */
+  findings: FilteredFinding[];
 }
 
 function reviewPrompt(input: ReviewChecksInput, gates: readonly ReviewedGate[]): string {
@@ -88,10 +102,44 @@ function reviewPrompt(input: ReviewChecksInput, gates: readonly ReviewedGate[]):
   ].join('\n');
 }
 
+function filterPrompt(input: ReviewChecksInput, findings: readonly NumberedFinding[]): string {
+  return [
+    `Another model reviewed the pull request ${input.url}. The worktree is at the pull request head.`,
+    `Read the diff at ${input.diffPath}. It is outside the worktree.`,
+    'Check each finding against the code. Change no file.',
+    'Findings:',
+    ...findings.map(({ number, severity, file, line, text }) => `${number}. ${file}:${line} [${severity}] ${text}`),
+    'Reply with JSON only:',
+    '{"findings":[{"finding":1,"decision":"keep","reason":"one sentence"}]}',
+    'One entry per finding above. Use "keep" when the code supports it, "low_confidence" when you cannot tell, "drop" when it is wrong or has no evidence.',
+  ].join('\n');
+}
+
+/** The runtime, except that a `filter-1` reply is checked before the step runner sees it. */
+function filteringRuntime(runtime: WorkerRuntime, asked: readonly NumberedFinding[], stored: FilterReply[]): WorkerRuntime {
+  const judge = (result: StepResult): StepResult => {
+    if (result.exitReason !== 'ok') return result;
+    const value = replyValue(result);
+    const parsed = value === undefined ? { ok: false as const, parseError: 'the filter reply was not valid JSON' } : parseFilterReply(value, asked);
+    if (!parsed.ok) return { ...result, exitReason: 'malformed', parseError: parsed.parseError };
+    stored.push(parsed.reply);
+    return result;
+  };
+  return {
+    id: runtime.id,
+    capabilities: () => runtime.capabilities(),
+    detectVersion: () => runtime.detectVersion(),
+    start: (request) => {
+      const running = runtime.start(request);
+      return { events: running.events, result: running.result.then(judge), kill: () => running.kill() };
+    },
+  };
+}
+
 /**
  * Flow F after intake: every configured gate in `gating` (a red gate does not stop the review), then one
- * read-only `review-1` step in `reviewing`. No fix or revision loop: the verdict is stored and the run stays
- * in `reviewing`.
+ * read-only `review-1` step in `reviewing`, then `filter-1` on its findings. No fix or revision loop: the
+ * verdict and the filtered findings are stored, `report.md` is written and the run stays in `reviewing`.
  */
 export async function runReviewChecks(run: Run, input: ReviewChecksInput): Promise<ReviewChecks> {
   const { config, worktree } = input;
@@ -104,27 +152,31 @@ export async function runReviewChecks(run: Run, input: ReviewChecksInput): Promi
   run.transition('gating');
   const gates = (await suite.runEvery()).map(({ gate, ok, note }) => ({ gate, ok, note }));
 
-  const stored: ReviewVerdict[] = [];
-  const outcome = await runSteps({
-    run,
-    runtime: readingRuntime(bindings.runtime, stored),
-    phase: 'reviewing',
-    cwd: worktree,
-    // No role_write_globs: a flow F step writes nothing, whatever the config allows the role elsewhere.
-    writeScope: { ...bindings.writeScope, config: { ...bindings.writeScope.config, role_write_globs: {} } },
-    budget,
-    steps: [{ stepId: 'review-1', role: 'reviewer', model, prompt: reviewPrompt(input, gates), readOnly: true, outputSchema: REVIEW_OUTPUT_SCHEMA }],
-  });
-  if (outcome.status !== 'reviewing') {
+  // No role_write_globs: a flow F step writes nothing, whatever the config allows the role elsewhere.
+  const writeScope = { ...bindings.writeScope, config: { ...bindings.writeScope.config, role_write_globs: {} } };
+
+  async function readOnlyStep(runtime: WorkerRuntime, step: StepSpec): Promise<void> {
+    const outcome = await runSteps({ run, runtime, phase: 'reviewing', cwd: worktree, writeScope, budget, steps: [step] });
+    if (outcome.status === 'reviewing') return;
     const breach = outcome.status === 'breach';
     throw new FactoryError({
       code: breach ? 'review_breach' : 'review_stopped',
-      message: `The review step for ${input.url} stopped as ${outcome.status}.${refusalSuffix(reader, run.runId)}`,
-      where: 'review-1',
+      message: `The ${step.stepId} step for ${input.url} stopped as ${outcome.status}.${refusalSuffix(reader, run.runId)}`,
+      where: step.stepId,
       next: `Run factory review ${input.url} again.`,
       exitCode: breach ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
     });
   }
+
+  const stored: ReviewVerdict[] = [];
+  await readOnlyStep(readingRuntime(bindings.runtime, stored), {
+    stepId: 'review-1',
+    role: 'reviewer',
+    model,
+    prompt: reviewPrompt(input, gates),
+    readOnly: true,
+    outputSchema: REVIEW_OUTPUT_SCHEMA,
+  });
   const verdict = stored[0];
   if (verdict === undefined) {
     throw internal({
@@ -136,5 +188,22 @@ export async function runReviewChecks(run: Run, input: ReviewChecksInput): Promi
   }
   const check = checkReview(verdict, input.criteria);
   storeReview(run, 'review-1', verdict, check, input.criteria);
-  return { outcome: check.outcome, gates };
+
+  const atHead = findingsAtHead(env, worktree, input.headSha, verdict.findings);
+  const replies: FilterReply[] = [];
+  // Nothing left to judge means no model call.
+  if (atHead.length > 0) {
+    await readOnlyStep(filteringRuntime(bindings.runtime, atHead, replies), {
+      stepId: 'filter-1',
+      role: 'filter',
+      model: plannerModel({ config, role: 'filter' }),
+      prompt: filterPrompt(input, atHead),
+      readOnly: true,
+      outputSchema: FILTER_OUTPUT_SCHEMA,
+    });
+  }
+  const findings = applyFilter(verdict.findings, atHead, replies[0] ?? []);
+  log.appendEvent({ run_id: run.runId, type: 'review_filter', payload: { findings } });
+  writeReport({ env, log: reader, runId: run.runId, worktreePath: worktree });
+  return { outcome: check.outcome, gates, findings };
 }

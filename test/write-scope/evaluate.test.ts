@@ -50,7 +50,7 @@ describe('role defaults and overrides', () => {
   });
 
   test('reviewer, visionJudge, verifier and an unknown role write nothing by default', () => {
-    for (const role of ['reviewer', 'visionJudge', 'verifier', 'somebody-else']) {
+    for (const role of ['reviewer', 'filter', 'visionJudge', 'verifier', 'somebody-else']) {
       expect(okOf(role, scopeConfig(), 'plan.md', 'src/a.ts')).toEqual([false, false]);
     }
   });

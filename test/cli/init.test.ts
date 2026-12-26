@@ -393,7 +393,7 @@ describe('factory init', () => {
 
     // Preflight: every role that is missing says how to add it. No live catalog is read.
     const roleErrors = checkModelsPreflight({}, {}).filter((error) => error.code === 'missing_role');
-    expect(roleErrors).toHaveLength(4);
+    expect(roleErrors).toHaveLength(5);
     for (const error of roleErrors) {
       expect(error.next).toBe('Run `factory init` from the work-repo checkout to add the missing models section.');
     }

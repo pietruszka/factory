@@ -221,6 +221,7 @@ async function intake(options: EnterReviewOptions, session: Session) {
       ticket: read.ticket,
       criteria,
       worktree: worktree.path,
+      headSha: pull.headSha,
       diffPath,
       gateRun: options.gateRun,
       runtime: options.runtime,

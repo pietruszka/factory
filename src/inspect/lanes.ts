@@ -8,7 +8,7 @@ export function laneOf(row: {
   if (row.type === 'route' || row.type === 'draft_pr') return 'router';
   if (row.type === 'gate') return 'gates';
   if (row.type === 'verifier') return 'verifiers';
-  if (row.type === 'review') return 'reviewer';
+  if (row.type === 'review' || row.type === 'review_filter') return 'reviewer';
   if (row.type === 'loop') {
     if (row.kind === 'revision') return 'planner';
     if (row.kind === 'review') return 'reviewer';
@@ -18,7 +18,7 @@ export function laneOf(row: {
   }
   if (row.role === 'planner') return 'planner';
   if (row.role === 'builder') return 'builder';
-  if (row.role === 'reviewer') return 'reviewer';
+  if (row.role === 'reviewer' || row.role === 'filter') return 'reviewer';
   if (row.role === 'verifier') return 'verifiers';
   return null;
 }

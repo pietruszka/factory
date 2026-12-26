@@ -207,6 +207,7 @@ function grokModels(plannerModel = 'grok-4.7'): CompleteModelsSection {
     planner,
     builder: GROK_ROLE,
     reviewer: GROK_ROLE,
+    filter: { cli: 'cursor-agent', model: 'gpt-5.3-codex-high', family: 'gpt' },
     visionJudge: { cli: null, model: 'grok-4.7', family: 'grok' },
   };
 }

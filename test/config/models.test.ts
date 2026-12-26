@@ -57,6 +57,11 @@ describe('renderModelsSectionYaml', () => {
         model: 'claude-opus-5-5-high',
         family: 'claude',
       },
+      filter: {
+        cli: 'cursor-agent',
+        model: 'gpt-5.3-codex-high',
+        family: 'gpt',
+      },
       visionJudge: {
         cli: null,
         model: 'claude-opus-5-5-high',

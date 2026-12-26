@@ -142,6 +142,17 @@ export const EVENT_PAYLOAD_SCHEMAS = {
       text: z.string().min(1),
     })).optional(),
   }),
+  /** Flow F: every reviewer finding with the second model's (or code's) decision. */
+  review_filter: z.strictObject({
+    findings: z.array(z.strictObject({
+      severity: z.enum(['blocking', 'minor']),
+      file: z.string().min(1).optional(),
+      line: z.number().int().min(1).optional(),
+      text: z.string().min(1),
+      decision: z.enum(['keep', 'low_confidence', 'drop']),
+      reason: z.string().min(1),
+    })),
+  }),
   usage: z.undefined(),
   step_refusal: z.strictObject({
     tool: z.string().min(1).nullable(),
