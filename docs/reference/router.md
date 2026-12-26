@@ -5,7 +5,7 @@ description: How factory plan classifies a ticket into a flow and a tier, which 
 
 # Router
 
-`route(ticket, riskTiers)` in `src/router/route.ts` is a pure function: no I/O, no git, no model call. `factory plan` calls it once after the ticket is read and before any preflight, run folder or worktree. It records the flow and tier on the run and writes one `route` event (flow, tier, size, clarity, `ui_involvement`, `contract_need`, rule, decision, reason, next, paths). See [factory plan](/reference/cli#factory-plan-ticket).
+`route(ticket, riskTiers, hasEvidence)` in `src/router/route.ts` is a pure function: no I/O, no git, no model call. `factory plan` calls it once after the ticket is read and before any preflight, run folder or worktree. It records the flow and tier on the run and writes one `route` event (flow, tier, size, clarity, `ui_involvement`, `contract_need`, rule, decision, reason, next, paths). See [factory plan](/reference/cli#factory-plan-ticket).
 
 The Developer confirms the route by approving the plan. There is no separate confirmation step.
 
@@ -71,13 +71,13 @@ A flow E ticket that needs a deployed app, or changes in more than one repositor
 | phrase `only on staging`, `only in production`, `only when deployed`, `backend repo` or `needs the api change` in the summary, description or criteria | `deployed-only:phrase:<phrase>` |
 | URLs of more than one repository on `github.com`, `gitlab.com` or `bitbucket.org`, in the text or the ticket's links | `deployed-only:links:repos` |
 
-The rule replaces the usual `<flow rule>+tier:<tier>`. A ticket of another flow is not checked. The command exits 1 as `route_deployed_only`. The open run holds the ticket until `factory abandon <ticket>` or `factory plan <ticket> --replace`.
+A run with [`--evidence`](/reference/cli#factory-plan-ticket) skips this check. The rule replaces the usual `<flow rule>+tier:<tier>`. A ticket of another flow is not checked. The command exits 1 as `route_deployed_only`. The open run holds the ticket until `factory abandon <ticket>` or `factory plan <ticket> --replace`.
 
 ## Decision order
 
 1. Incomplete `risk_tiers`: refused.
 2. Classify the flow and the tier.
-3. Flow E with a deployed-only signal: `needs_human`.
+3. Flow E with a deployed-only signal and no evidence: `needs_human`.
 4. Empty acceptance criteria (whitespace counts as empty): `needs_human`, with three questions. This comes before T2 and before the flow refusals.
 5. Tier T2: refused.
 6. Flow B, C, D or G: refused.

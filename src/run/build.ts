@@ -13,9 +13,10 @@ import { FactoryError, refused } from '../platform/errors.js';
 import { jsonNumber } from '../platform/json.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt, testsPrompt } from '../plan/builder-prompt.js';
-import { testFile, validatePlan, type AcCheck, type PlanCriterion, type PlanRepro } from '../plan/contract.js';
+import { MANIFEST_GLOBS, testFile, validatePlan, type AcCheck, type PlanCriterion, type PlanEvidence, type PlanRepro } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import { evidenceOf } from '../run-folder/intake.js';
 import type { RunStatus } from '../run-state/context.js';
 import { runPlan } from '../run-state/plan.js';
 import { isStepDone, refusalSuffix, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
@@ -86,6 +87,8 @@ interface LoadedPlan {
   checks: readonly AcCheck[];
   /** Flow E only. */
   repro: PlanRepro | undefined;
+  /** The `--evidence` file of a flow E run. */
+  evidence: PlanEvidence | undefined;
   model: string;
   bindings: ReturnType<typeof plannerBindings>;
   budget: Budget;
@@ -215,6 +218,7 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
     denyPaths: verdict.plan.deny_paths,
     checks: verdict.plan.ac_checks,
     repro: verdict.plan.repro,
+    evidence: evidenceOf({ env, repo, ticket, runId }),
     model: plannerModel({ config, model: input.model, role: 'builder' }),
     bindings,
     budget: openBudget(run, bindings.cost),
@@ -224,9 +228,10 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
 
 function scopeWith(loaded: LoadedPlan, frozenPaths: readonly string[]): WriteScopeOptions {
   const { writeScope } = loaded.bindings;
+  const manifests = loaded.evidence === undefined ? [] : MANIFEST_GLOBS;
   return {
     ...writeScope,
-    config: { ...writeScope.config, protected_globs: [...writeScope.config.protected_globs, ...frozenPaths] },
+    config: { ...writeScope.config, protected_globs: [...writeScope.config.protected_globs, ...manifests, ...frozenPaths] },
   };
 }
 
@@ -365,6 +370,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
       planPath: loaded.planPath,
       packPath: loaded.packPath,
       repro: loaded.repro,
+      evidence: loaded.evidence,
       checks: loaded.checks,
       runtime: loaded.bindings.runtime,
       writeScope: loaded.bindings.writeScope,
@@ -394,7 +400,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
       planPath: loaded.planPath,
       packPath: loaded.packPath,
       allowedPaths: loaded.allowedPaths,
-      denyPaths: loaded.denyPaths,
+      denyPaths: loaded.evidence === undefined ? loaded.denyPaths : [...loaded.denyPaths, ...MANIFEST_GLOBS],
       frozenTests: frozen.paths,
       failing: failingRepro(run),
     }),

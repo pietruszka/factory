@@ -39,7 +39,7 @@ const OPTIONAL_FILES = ['ticket.json', 'decisions.md', 'plan.md', PLAN_APPROVED_
 /** Optional directories listed when present, even if empty. */
 const OPTIONAL_DIRECTORIES = ['context', 'evidence/gates', 'evidence/repro', 'verify'];
 /** Folders whose files are all listed when present. */
-const OPTIONAL_FOLDERS = ['context', 'evidence/gates', 'evidence/repro', 'verify', 'prompts'];
+const OPTIONAL_FOLDERS = ['context', 'evidence/input', 'evidence/gates', 'evidence/repro', 'verify', 'prompts'];
 
 const COST_LABELS = ['reported', 'estimated', 'unlabelled'] as const;
 const REQUIRED_LINE = /^- `([^`]+)` \(required\): (present|missing)$/;

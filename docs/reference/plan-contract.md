@@ -42,7 +42,7 @@ repro:
 | Key | Rule |
 | --- | --- |
 | `test` | `<file>::<name>` with a name that is not blank, the new test that must fail on the base commit. The file follows the `ac_checks` file rule, has no `.` or empty segment and no `\`, matches `allowed_paths`, matches neither `deny_paths` nor a protected glob, and may already exist. The test name may not. |
-| `approach` | Non-empty text: the steps that trigger the bug |
+| `approach` | Non-empty text: the steps that trigger the bug. In a run with `--evidence` it must name the evidence file and say how the test replays it |
 | `expected_failure` | Non-empty text: what the failing assertion shows |
 
 An `ac_checks` entry maps a criterion to the reproduction by naming the same `<file>::<name>`. Every other criterion needs its own check, as in flow A.

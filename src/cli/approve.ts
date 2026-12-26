@@ -8,6 +8,7 @@ import { parseTicketKey } from '../platform/ticket-key.js';
 import { validatePlan } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import { evidenceOf } from '../run-folder/intake.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { withRun, type Run } from '../session/session.js';
@@ -147,6 +148,7 @@ export function runApprove({ ticket, cwd, packageVersion, client = 'cli', deps }
       criteria: pack.criteria,
       protectedGlobs: pack.protectedGlobs,
       flow: run.flow,
+      evidence: evidenceOf({ env, repo, ticket, runId })?.name,
       baseText: (path) => textAtCommit(env, checkout, run.baseCommit(), path),
     });
     if (!verdict.ok) {

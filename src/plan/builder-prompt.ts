@@ -1,4 +1,4 @@
-import type { PlanRepro } from './contract.js';
+import { evidenceLines, type PlanEvidence, type PlanRepro } from './contract.js';
 
 interface BuilderPromptOptions {
   planPath: string;
@@ -30,6 +30,7 @@ interface ReproPromptOptions {
   others: readonly TestsPromptCriterion[];
   /** The attempt before this one, when it did not reproduce the bug. `path` holds its command and output. */
   previous?: { result: string; path: string } | undefined;
+  evidence?: PlanEvidence | undefined;
 }
 
 /** The builder's one prompt. The plan file is the run-folder `plan.md`, outside the worktree. */
@@ -69,7 +70,7 @@ export function testsPrompt({ planPath, packPath, tests }: TestsPromptOptions): 
 }
 
 /** The `write_repro` prompt: one new test that must fail on the unchanged source. */
-export function reproPrompt({ planPath, packPath, repro, file, others, previous }: ReproPromptOptions): string {
+export function reproPrompt({ planPath, packPath, repro, file, others, previous, evidence }: ReproPromptOptions): string {
   const lines = [
     `Read the approved plan at ${planPath}. It is outside the worktree.`,
     `Read the context pack at ${packPath}.`,
@@ -78,6 +79,7 @@ export function reproPrompt({ planPath, packPath, repro, file, others, previous 
     `Change only ${file}. Do not fix the bug, change no existing test and write no plan.md.`,
     'The test must compile and must fail on the current code because of the bug.',
   ];
+  if (evidence !== undefined) lines.push(...evidenceLines(evidence));
   if (others.length > 0) {
     lines.push('Also write these acceptance tests in the same file. The file is frozen afterwards.');
     for (const other of others) lines.push(`criterion ${other.ac}: ${other.ref}`);

@@ -342,7 +342,7 @@ describe('factory plan routes before planning', () => {
       ticket('FE-501', { labels: ['bug', 'deployed-only'] }),
       ticket('FE-502', { labels: ['bug'], description: 'Fails only on staging.' }),
     ];
-    const next = 'Attach evidence of the bug, or handle it by hand and run factory abandon FE-501.';
+    const next = 'Attach evidence with factory plan FE-501 --replace --evidence <file>, or handle it by hand and run factory abandon FE-501.';
 
     const planned = await plan(box, tickets, 'FE-501');
     expect(planned.exitCode, planned.stderr).toBe(1);

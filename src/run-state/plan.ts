@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import type { Config } from '../config/schema.js';
 import { jsonText } from '../platform/json.js';
 import type { Budget } from '../cost/budget.js';
-import { plannerPrompt, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
+import { MANIFEST_GLOBS, plannerPrompt, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
 import { evaluateShadowVerdict } from '../plan/shadow-verdict.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import { evidenceOf } from '../run-folder/intake.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { stop, tierOf, type Run } from '../session/run.js';
@@ -104,9 +105,11 @@ export interface PlanResult {
  * attempt passes `rerun: ['plan']` because the plan step is already done.
  */
 export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
-  const { worktree, runtime, model, writeScope, packPath, criteria, protectedGlobs, riskTiers, revise, budget } = input;
+  const { worktree, runtime, model, writeScope, packPath, criteria, riskTiers, revise, budget } = input;
   const context = run.context;
   const runId = run.runId;
+  const evidence = evidenceOf({ env: context.env, repo: run.repo, ticket: run.ticket, runId });
+  const protectedGlobs = evidence === undefined ? input.protectedGlobs : [...input.protectedGlobs, ...MANIFEST_GLOBS];
   const { phase, steps, output, stopAt } = FLOW_A_PLANNING;
   const attempt = (prompt: string, rerun?: readonly string[]) => {
     const stepOptions: RunStepsOptions = {
@@ -129,7 +132,7 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
       writeFileSync(scratch, revise.markdown);
     }
     let outcome = await attempt(
-      revise === undefined ? plannerPrompt(packPath, run.flow) : plannerRevisePrompt(packPath, run.flow, revise.changes),
+      revise === undefined ? plannerPrompt(packPath, run.flow, evidence) : plannerRevisePrompt(packPath, run.flow, revise.changes, evidence),
       revise === undefined ? undefined : ['plan'],
     );
     let verdict: ReturnType<typeof validatePlan>;
@@ -159,6 +162,7 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
         criteria,
         protectedGlobs,
         flow: run.flow,
+        evidence: evidence?.name,
         baseText: (path) => textAtCommit(context.env, worktree, run.baseCommit(), path),
       });
       type ContractFields = { error: string; repro: NonNullable<Extract<typeof verdict, { ok: true }>['plan']['repro']> };
@@ -178,7 +182,7 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
       if (verdict.ok || retried) {
         break;
       }
-      outcome = await attempt(plannerRetryPrompt(packPath, run.flow, verdict.error), steps.map((step) => step.stepId));
+      outcome = await attempt(plannerRetryPrompt(packPath, run.flow, verdict.error, evidence), steps.map((step) => step.stepId));
     }
     if (!verdict.ok) {
       stop(run, 'needs_human', { next: verdict.error });

@@ -14,6 +14,7 @@ import { FactoryError, refused } from '../platform/errors.js';
 import type { TicketKey } from '../platform/ticket-key.js';
 import { jsonText } from '../platform/json.js';
 import { writeContextPack } from '../plan/context-pack.js';
+import { MANIFEST_GLOBS } from '../plan/contract.js';
 import { preflight } from '../preflight/preflight.js';
 import type { ModelCatalogLoader } from '../preflight/models.js';
 import type { CodeHost } from '../ports/code-host.js';
@@ -21,7 +22,8 @@ import { createGateCommandRunner, runShellCommand } from '../ports/shell-command
 import type { TicketSource } from '../ports/ticket-source.js';
 import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
-import { assertTicketUnchanged, changedTicketFields, intakeTicket, readTicketSnapshot } from '../run-folder/intake.js';
+import type { EvidenceInput } from '../run-folder/evidence-input.js';
+import { assertTicketUnchanged, changedTicketFields, evidenceChanged, intakeTicket, readTicketSnapshot } from '../run-folder/intake.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { runPlan } from '../run-state/plan.js';
@@ -46,6 +48,8 @@ interface EnterTicketOptions {
   config: Config;
   configHash: string;
   ticket: TicketKey;
+  /** The `--evidence` file. A plan stores it, and a build compares it with the stored one. */
+  evidence?: EvidenceInput | undefined;
   packageVersion: string;
   source: TicketSource;
   runtime?: PlanCommandOptions['runtime'];
@@ -62,7 +66,7 @@ interface EnterTicketOptions {
 
 /** The planning sequence of `factory plan`, and of `factory run` when there is no run to continue. */
 async function planTicket(options: EnterTicketOptions, session: Session) {
-  const { env, deps, checkout, repo, config, ticket, packageVersion, source } = options;
+  const { env, deps, checkout, repo, config, ticket, evidence, packageVersion, source } = options;
   const model = plannerModel({ config, model: options.model });
   const head = runGit(env, checkout, ['rev-parse', 'HEAD'], { profile: 'user' });
   if (!head.ok) {
@@ -77,9 +81,18 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
 
   const fetched = await source.fetchTicket(ticket);
   const routeStartedAt = deps.toIso(deps.now());
-  const result = route(fetched, config.risk_tiers);
+  const result = route(fetched, config.risk_tiers, evidence !== undefined);
   // The route row needs the run id, so these times are taken around route() and written once that id exists.
   const routeEndedAt = deps.toIso(deps.now());
+
+  if (evidence !== undefined && result.decision === 'accept' && result.flow !== 'E') {
+    throw refused({
+      code: 'evidence_not_bug',
+      message: `${ticket} is routed as flow ${result.flow}. Only a bug (flow E) takes --evidence.`,
+      where: '--evidence',
+      next: `Label ${ticket} as bug, or run factory plan ${ticket} without --evidence.`,
+    });
+  }
 
   const log = session.log;
   const reader = session.reader;
@@ -131,7 +144,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     createRunFolder({ env, repo, ticket, workRepoPath: checkout });
     openRunFolder(env, { repo, ticket }).run(runId).create();
     // Intake fetches again; this returns the ticket already read, so the source is read once.
-    await intakeTicket({ env, repo, ticket, runId, source: { fetchTicket: () => Promise.resolve(fetched) } });
+    await intakeTicket({ env, repo, ticket, runId, source: { fetchTicket: () => Promise.resolve(fetched) }, evidence });
     pack = writeContextPack({
       env,
       repo,
@@ -143,7 +156,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
       baseCommit,
       gates: config.gates,
       gatesCwd: config.gates_cwd,
-      protectedGlobs: config.protected_globs,
+      protectedGlobs: evidence === undefined ? config.protected_globs : [...config.protected_globs, ...MANIFEST_GLOBS],
       forbiddenGlobs: config.forbidden_globs,
     });
   }
@@ -255,23 +268,30 @@ async function assertTicketCurrent(options: EnterTicketOptions, log: EventLog, r
     });
   }
   const fresh = await options.source.fetchTicket(ticket);
+  const evidence = evidenceChanged({ env, repo, ticket, runId }, snapshot.evidence, options.evidence) ? ['evidence'] : [];
+  let digestDiffers = false;
   try {
     assertTicketUnchanged({ hash: { digest: snapshot.hash.digest } }, fresh);
   } catch (error) {
     if (!(error instanceof FactoryError) || error.code !== 'ticket_changed') throw error;
-    const changed = changedTicketFields(snapshot.ticket, fresh);
-    // No counted field differs, so the stored digest itself does not match the stored fields.
-    const detail = changed.length === 0 ? 'the stored digest does not match its stored fields' : changed.join(', ');
-    log.appendEvent({ run_id: runId, type: 'ticket_check', payload: { ok: false, changed } });
-    throw new FactoryError({
-      code: 'ticket_changed',
-      message: `Ticket changed since the snapshot (${detail}). Re-plan with factory plan ${ticket}.`,
-      where: 'ticket.json',
-      next: `Re-plan with factory plan ${ticket}.`,
-      nextCommand: `factory plan ${ticket}`,
-      exitCode: 2,
-    });
+    digestDiffers = true;
   }
+  if (!digestDiffers && evidence.length === 0) return;
+  const changed = [...changedTicketFields(snapshot.ticket, fresh), ...evidence];
+  // No counted field differs, so the stored digest itself does not match the stored fields.
+  const detail = changed.length === 0 ? 'the stored digest does not match its stored fields' : changed.join(', ');
+  log.appendEvent({ run_id: runId, type: 'ticket_check', payload: { ok: false, changed } });
+  // With evidence there is no ready command: `factory plan <ticket>` alone would plan without the file.
+  const withEvidence = snapshot.evidence !== undefined || options.evidence !== undefined;
+  const next = `Re-plan with factory plan ${ticket}${withEvidence ? ' --replace --evidence <file>' : ''}.`;
+  throw new FactoryError({
+    code: 'ticket_changed',
+    message: `Ticket changed since the snapshot (${detail}). ${next}`,
+    where: 'ticket.json',
+    next,
+    nextCommand: withEvidence ? undefined : `factory plan ${ticket}`,
+    exitCode: 2,
+  });
 }
 
 /** The approval, ticket and preflight gates of an `awaiting_approval` run, then one builder step. */

@@ -9,7 +9,7 @@ import type { GateRunner } from '../gates/gate.js';
 import { GATE_TIMEOUT_MS } from '../gates/suite.js';
 import { FactoryError } from '../platform/errors.js';
 import { reproPrompt } from '../plan/builder-prompt.js';
-import { testFile, type AcCheck, type PlanRepro } from '../plan/contract.js';
+import { testFile, type AcCheck, type PlanEvidence, type PlanRepro } from '../plan/contract.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
@@ -27,6 +27,7 @@ interface RunReproducingInput {
   planPath: string;
   packPath: string;
   repro: PlanRepro;
+  evidence: PlanEvidence | undefined;
   checks: readonly AcCheck[];
   runtime: WorkerRuntime;
   writeScope: WriteScopeOptions;
@@ -213,6 +214,7 @@ export async function runReproducing(run: Run, input: RunReproducingInput): Prom
               packPath: input.packPath,
               repro: input.repro,
               file,
+              evidence: input.evidence,
               others: input.checks.flatMap((check) =>
                 check.test !== undefined && check.test !== input.repro.test && testFile(check) === file ? [{ ac: check.ac, ref: check.test }] : [],
               ),

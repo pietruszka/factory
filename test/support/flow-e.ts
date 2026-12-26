@@ -109,7 +109,7 @@ export function useFlowE() {
     };
   }
 
-  function options(steps: Steps): PlanCommandOptions {
+  function options(steps: Steps, description = '`src/todos.ts`'): PlanCommandOptions {
     const tempDir = join(home, 'scratch');
     mkdirSync(tempDir, { recursive: true });
     return {
@@ -119,7 +119,7 @@ export function useFlowE() {
           'FE-123': {
             key: 'FE-123',
             summary: 'Example summary',
-            description: '`src/todos.ts`',
+            description,
             acceptanceCriteria: 'Example criteria',
             status: 'To Do',
             labels: ['bug'],
@@ -151,8 +151,11 @@ export function useFlowE() {
   const building = (gateRun: GateRunner) => ({ codeHost: host, installRun: () => Promise.resolve({ exitCode: 0 }), gateRun });
   const runnerOf = (answers: Answers | GateRunner): GateRunner => (answers instanceof Function ? answers : gates(answers));
 
-  async function approvePlan(plan: WorkerScenario): Promise<void> {
-    const planned = await cli(['plan', 'FE-123', '--replace'], { plan: createPlanCommand(options({ plan })) });
+  const plan = (scenario: WorkerScenario, args: string[] = [], description?: string): Promise<CliRun> =>
+    cli(['plan', 'FE-123', '--replace', ...args], { plan: createPlanCommand(options({ plan: scenario }, description)) });
+
+  async function approvePlan(scenario: WorkerScenario, args?: string[]): Promise<void> {
+    const planned = await plan(scenario, args);
     expect(planned.exitCode, planned.stdout).toBe(0);
     expect((await cli(['approve', 'FE-123'], { approve: createApproveCommand({ deps }) })).exitCode).toBe(0);
   }
@@ -195,13 +198,15 @@ export function useFlowE() {
     requests,
     commands,
     cli,
+    home: () => home,
+    plan,
     approvePlan,
     editConfig,
     deps: () => deps,
     /** The calls the code host saw. */
     hostCalls: () => host.calls,
-    run: (steps: Steps, answers: Answers | GateRunner) =>
-      cli(['run', 'FE-123'], { run: createRunCommand({ ...options(steps), ...building(runnerOf(answers)) }) }),
+    run: (steps: Steps, answers: Answers | GateRunner, args: string[] = []) =>
+      cli(['run', 'FE-123', ...args], { run: createRunCommand({ ...options(steps), ...building(runnerOf(answers)) }) }),
     resume: (steps: Steps, answers: Answers | GateRunner) =>
       cli(['resume', 'FE-123'], { resume: createResumeCommand({ deps, runtime: worker(steps), ...building(runnerOf(answers)) }) }),
   };
