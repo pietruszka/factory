@@ -46,6 +46,14 @@ Pass `--json` when you need one document on stdout. A successful command leaves 
 | exit code 3 | A safety limit was breached |
 | exit code 4 | Internal error |
 
+A flow E run (a bug) can also stop with a status of its own:
+
+| Status | Exit code | Next action |
+| --- | --- | --- |
+| `cannot_reproduce` | exit code 1 | Add the exact steps, the data and the expected result to the ticket, then `factory plan <ticket> --replace`. |
+
+No attempt gave a test that fails because of the bug. `report.md` lists the attempts. In `--json` output, `errors[0].next` holds the next action and `next_command` is `factory status <ticket>`. A resume does not add attempts.
+
 `next_command` is a string such as `factory resume FE-123`, or null when there is no next step. On success, `factory kill` sets `next_command` to `factory resume FE-123`.
 
 ### Read-only database queries

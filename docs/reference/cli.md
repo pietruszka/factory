@@ -43,11 +43,11 @@ A command accepts only its own flags, its declared positional arguments and the 
 
 ### Front-door skill for agent clients
 
-`skills/factory/SKILL.md` teaches an agent client (OpenCode or Cursor agent) to turn a sentence such as "work on FE-123" into the matching `factory` command and to pass on what the command prints. The phrase-to-command table lives in that file. The skill never plans, builds or approves by itself, and it never states an approval that `factory approve` did not record; the CLI is the only implementation.
+`skills/factory/SKILL.md` teaches an agent client (OpenCode or Cursor agent) to turn a sentence such as "work on FE-123" or "review" followed by a pull request URL into the matching `factory` command and to pass on what the command prints. The phrase-to-command table lives in that file. The skill never plans, builds or approves by itself, and it never states an approval that `factory approve` did not record; the CLI is the only implementation.
 
 Install it with `npm run skill:install`. With no argument it writes `<home>/.agents/skills/factory/SKILL.md`; `npm run skill:install -- <absolute folder>` uses another skills folder. It writes that one file, changes nothing in a work repo, and a second run prints `Already up to date`. OpenCode and Cursor both list `<home>/.agents/skills` as a global skills folder in their own docs (read on 2 Dec 2026). Loading it in each client is not yet tested live.
 
-Tests check every command and `--json` field the skill names against the real CLI, check that the install writes one file, and run the core once the CLI way and once the client way to compare the run records.
+Tests check every command and `--json` field the skill names against the real CLI, check that the install writes one file, and run a small story, a bug and a review once the CLI way and once the client way to compare the run records. The skill also says that the factory never posts a review, and what to do after `cannot_reproduce`.
 
 Manual smoke check (not part of `npm test`; it starts a client and spends model money, so it needs the owner's approval each time): in two throwaway factory homes, plan the sample ticket once with `factory plan FE-123 --json` and once through the client with the skill installed, then compare the route, flow and event types in `factory status FE-123 --json`. Two homes are needed because a ticket may have only one active run. How to start the client non-interactively is still open for OpenCode 2.x (`run --command` was removed). The script for this check and the repeated live chat check are a separate ticket.
 
@@ -416,7 +416,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `pr_push_failed` | 1 | The push failed. The message includes the host error and the branch. No draft pull request. | `factory status <ticket>` |
 | `pr_open_failed` | 1 | The push succeeded and the open failed, or the pull request body could not be built. The message says so and names the branch. No `draft_pr` row. | `factory status <ticket>` |
 | `test_one_missing` | 1 | A flow E run needs `gates.test_one` and the repo config does not set it; the run is `needs_human` | `factory status <ticket>` |
-| `cannot_reproduce` | 1 | No attempt gave a failing reproduction test; the report lists the attempts | `factory status <ticket>` |
+| `cannot_reproduce` | 1 | No attempt gave a failing reproduction test; the report lists the attempts | `factory status <ticket>`; then add the steps, data and expected result to the ticket and run `factory plan <ticket> --replace` |
 | `repro_stopped` | 1 | The `write_repro` step or its test run stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
 | `repro_breach` | 3 | The `write_repro` step changed a file other than the planned test; the message names it | `factory status <ticket>` |
 | `root_cause_missing` | 1 | The build reply of a flow E run had no valid `root_cause` twice; the run is `needs_human` | `factory status <ticket>` |

@@ -387,7 +387,7 @@ flowchart TB
 
 The draft lists each acceptance criterion as met or not met, with file and line evidence, and includes the lint, typecheck, and test results from the PR head. A second model drops findings it cannot support, or marks them low confidence.
 
-The result is `review.md` in the run folder. Nothing is posted, approved, or pushed. The Developer posts the review.
+The result is `review.md` in the run folder. Nothing is posted, approved, or pushed. The Developer posts the review. The front-door skill runs `factory review <PR>` from a chat and says the same.
 
 <a id="stop-conditions"></a>
 
@@ -398,7 +398,7 @@ The result is `review.md` in the run folder. Nothing is posted, approved, or pus
 | Ticket or PR cannot be read | Stop before any agent call |
 | Not flow A, E, F, or H, or tier T2 | Refused, with a one-line reason |
 | Acceptance criteria are not testable | Stop with the questions to ask. No build |
-| Flow E cannot reproduce the bug within the cap | Status `cannot_reproduce`, with the attempts made |
+| Flow E cannot reproduce the bug within the cap | Status `cannot_reproduce`, exit code 1, with the attempts made. Add more information to the ticket, then plan again |
 | A gate, verifier, or review is still failing after 2 loops | Status `needs_human`. No PR. The report names the failed check and why |
 | Edit to a protected path | Abort as a breach |
 | Dollar, turn, or wall-clock cap | Stop, keep the worktree, `exit_reason: budget` or `timeout` |
