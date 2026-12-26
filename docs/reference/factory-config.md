@@ -115,6 +115,7 @@ A file that holds only a `models:` section, as `factory dev-init` writes it, is 
 | `gates.build` | string | none | Optional. |
 | `gates.e2e` | string or `null` | none | Optional. |
 | `gates.test_report` | relative path or `null` | none | Optional. Relative to `gates_cwd`. Empty, absolute, or a `..` segment is `config_invalid`. `factory init` does not write it. It is not a drift check. A repo that omits it stops at verifying before any verify-fix step when the plan has a test criterion. A manual-only plan does not need it. |
+| `gates.test_one` | string or `null` | none | Optional, needed by flow E. Runs one test. It must contain `{file}` and `{name}`. The file is relative to `gates_cwd`. Both are shell-quoted, and the name is regex-escaped, because test runners read it as a pattern: write no quotes around them. `factory init` does not write it; the sample sets `npx vitest run {file} -t {name}`. It is a drift check. |
 | `protected_globs`, `forbidden_globs`, `pr_labels` | list of strings | `[]` | `protected_globs` entries are worktree-relative globs. `forbidden_globs` and `pr_labels` are plain non-empty strings. |
 | `snapshot_ignore` | list of strings | `node_modules/**`, then any repo entries that are not already that glob | |
 | `role_write_globs.<role>` | list of strings | `{}` | Roles are `planner`, `builder`, `reviewer`, `visionJudge`. Entries are worktree-relative globs. |

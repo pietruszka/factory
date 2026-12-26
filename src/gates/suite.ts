@@ -29,7 +29,7 @@ export interface GateSuite {
 }
 
 /** Ceiling for one gate command, before the run's remaining wall-clock. */
-const GATE_TIMEOUT_MS = 600_000;
+export const GATE_TIMEOUT_MS = 600_000;
 const FIX_OUTPUT_CAP = 8000;
 const CUT_MARKER = '[earlier output cut; last 8000 characters follow]';
 

@@ -103,7 +103,9 @@ describe('factory dev-init --sample todo-v0 writes the repo config', () => {
 
     // Every gate runs a script the sample's package.json really has.
     const pkg = JSON.parse(git(sandboxPath, 'show', 'todo-v0:package.json')) as { scripts: Record<string, string> };
-    for (const gate of Object.values(written.gates ?? {})) {
+    const { test_one: testOne, ...scripts } = written.gates ?? {};
+    expect(testOne).toBe('npx vitest run {file} -t {name}');
+    for (const gate of Object.values(scripts)) {
       const script = /^npm (?:run )?([\w:-]+)$/.exec(gate)?.[1];
       expect(script).toBeDefined();
       expect(Object.keys(pkg.scripts)).toContain(script);

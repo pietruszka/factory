@@ -7,12 +7,13 @@ import type { Config } from '../config/schema.js';
 import { openBudget, spentUsdOf, type Budget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
+import { readPayload } from '../event-log/payloads.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { jsonNumber } from '../platform/json.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt, testsPrompt } from '../plan/builder-prompt.js';
-import { testFile, validatePlan, type AcCheck, type PlanCriterion } from '../plan/contract.js';
+import { testFile, validatePlan, type AcCheck, type PlanCriterion, type PlanRepro } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { RunStatus } from '../run-state/context.js';
@@ -30,6 +31,7 @@ import { runFrozenTests } from './frozen-tests.js';
 import { runGating } from './gating.js';
 import type { OpenedPullRequest } from './opening-pr.js';
 import { runOpeningPr } from './opening-pr.js';
+import { runReproducing } from './reproducing.js';
 import { runReviewing } from './reviewing.js';
 import { runVerifying } from './verifying.js';
 
@@ -81,6 +83,8 @@ interface LoadedPlan {
   allowedPaths: string[];
   denyPaths: string[];
   checks: readonly AcCheck[];
+  /** Flow E only. */
+  repro: PlanRepro | undefined;
   model: string;
   bindings: ReturnType<typeof plannerBindings>;
   budget: Budget;
@@ -88,21 +92,6 @@ interface LoadedPlan {
 }
 
 const EARLY_PHASES: readonly RunStatus[] = ['preflight', 'routing', 'planning'];
-
-/** Flow E enters `reproducing` after approval; the reproduce step is a later story, so the run stops here. */
-function stopReproducePending(run: Run): never {
-  if (run.status() === 'awaiting_approval') run.transition('reproducing');
-  const next = `The reproduce step is not in this build. Check the run with \`factory status ${run.ticket}\`.`;
-  stop(run, 'needs_human', { next });
-  throw new FactoryError({
-    code: 'build_stopped',
-    message: `The reproduce step for ${run.ticket} is not in this build.`,
-    where: 'reproducing',
-    next,
-    nextCommand: `factory status ${run.ticket}`,
-    exitCode: EXIT_CODES.needsAttention,
-  });
-}
 
 /** The resume line stored when a build step stops and no `run_stop` for that status exists yet. */
 function resumeHint(run: Run, status: string): string {
@@ -116,7 +105,16 @@ function resumeHint(run: Run, status: string): string {
   return `factory resume ${ticket} --minutes +15`;
 }
 
-function buildStopped(run: Run, outcome: RunStepsOutcome): never {
+/** The paths the write scope put back at the latest breach, so the message can name them. */
+function breachPaths(run: Run): string {
+  const row = run.context.reader.query(
+    "SELECT payload_json FROM events WHERE run_id = ? AND type = 'write_scope' AND status = 'breach' ORDER BY id DESC LIMIT 1",
+    run.runId,
+  )[0];
+  return row === undefined ? '' : ` It changed ${readPayload(row, 'write_scope').restored.join(', ')}.`;
+}
+
+function buildStopped(run: Run, outcome: RunStepsOutcome, step: 'build' | 'write_repro' = 'build'): never {
   const ticket = run.ticket;
   const already = run.context.reader.query(
     `SELECT 1 AS ok FROM events WHERE run_id = ? AND type = 'run_stop' AND status = ? LIMIT 1`,
@@ -129,9 +127,9 @@ function buildStopped(run: Run, outcome: RunStepsOutcome): never {
       ? ` ${outcome.stop.stepId} (${outcome.stop.model}): ${outcome.stop.rawText}`
       : '';
   throw new FactoryError({
-    code: outcome.status === 'breach' ? 'build_breach' : 'build_stopped',
-    message: `The build step for ${ticket} stopped as ${outcome.status}.${detail}${refusalSuffix(run.context.reader, run.runId)}`,
-    where: 'build',
+    code: `${step === 'build' ? 'build' : 'repro'}_${outcome.status === 'breach' ? 'breach' : 'stopped'}`,
+    message: `The ${step} step for ${ticket} stopped as ${outcome.status}.${detail}${step === 'write_repro' && outcome.status === 'breach' ? breachPaths(run) : ''}${refusalSuffix(run.context.reader, run.runId)}`,
+    where: step,
     next: `Check the run with \`factory status ${ticket}\`.`,
     nextCommand: `factory status ${ticket}`,
     exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
@@ -201,6 +199,7 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
     allowedPaths: verdict.plan.allowed_paths,
     denyPaths: verdict.plan.deny_paths,
     checks: verdict.plan.ac_checks,
+    repro: verdict.plan.repro,
     model: plannerModel({ config, model: input.model, role: 'builder' }),
     bindings,
     budget: openBudget(run, bindings.cost),
@@ -326,6 +325,7 @@ async function runTail(
  * and a failed verifier returns to the builder at most twice. When they pass the reviewer runs, read-only, in
  * `reviewing`; changes requested return to the builder at most twice, and a consistent approve commits, pushes
  * `factory/<ticket>-<run-id>` (the whole run id) and opens one draft pull request: the run is `passed` and the command exits 0.
+ * A flow E plan first proves the bug in `reproducing` (`runReproducing`).
  * A plan with a test check runs write_tests first and freezes those files for the build step.
  * A resume that already installed skips that call. The build step resumes the stored CLI session when the runtime can.
  * Every other exit throws. A failed install leaves the run in
@@ -337,11 +337,23 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
   const loaded = loadApproved(run, input);
   const tree = requireWorktree({ ...run.context, config: input.config }, run.runId, run.ticket);
   assertCanStart({ reader, runId: run.runId, allowedPaths: loaded.allowedPaths });
-  if (run.flow === 'E' && (run.status() === 'awaiting_approval' || run.status() === 'reproducing')) {
-    stopReproducePending(run);
-  }
   if (!alreadyInstalled(reader, run.runId, loaded.worktree)) {
     await tree.install({ repoPath: input.checkout, run: input.installRun });
+  }
+  if (loaded.repro !== undefined && (run.status() === 'awaiting_approval' || run.status() === 'reproducing')) {
+    const stopped = await runReproducing(run, {
+      config: input.config,
+      worktree: loaded.worktree,
+      model: loaded.model,
+      planPath: loaded.planPath,
+      packPath: loaded.packPath,
+      repro: loaded.repro,
+      runtime: loaded.bindings.runtime,
+      writeScope: loaded.bindings.writeScope,
+      budget: loaded.budget,
+      gateRun: input.gateRun,
+    });
+    if (stopped !== undefined) buildStopped(run, stopped, 'write_repro');
   }
   await rerunWriteTests(run, input, loaded);
   const frozen = await runFrozenTests(run, {

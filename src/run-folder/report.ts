@@ -37,9 +37,9 @@ const REQUIRED_ARTIFACTS: ReadonlyMap<string, readonly string[]> = new Map<strin
 /** Known files that are listed when present and not required. */
 const OPTIONAL_FILES = ['ticket.json', 'decisions.md', 'plan.md', PLAN_APPROVED_FILE, 'evidence/diff.patch', 'review.md'];
 /** Optional directories listed when present, even if empty. */
-const OPTIONAL_DIRECTORIES = ['context', 'evidence/gates', 'verify'];
+const OPTIONAL_DIRECTORIES = ['context', 'evidence/gates', 'evidence/repro', 'verify'];
 /** Folders whose files are all listed when present. */
-const OPTIONAL_FOLDERS = ['context', 'evidence/gates', 'verify', 'prompts'];
+const OPTIONAL_FOLDERS = ['context', 'evidence/gates', 'evidence/repro', 'verify', 'prompts'];
 
 const COST_LABELS = ['reported', 'estimated', 'unlabelled'] as const;
 const REQUIRED_LINE = /^- `([^`]+)` \(required\): (present|missing)$/;
@@ -182,6 +182,17 @@ function outcomeLines(log: EventLogReadOnly, runId: string): string[] {
   ];
 }
 
+/** One line per reproduction attempt of a flow E run; empty when it has none. */
+function reproLines(log: EventLogReadOnly, runId: string): string[] {
+  const rows = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'repro' ORDER BY id", runId);
+  if (rows.length === 0) return [];
+  const lines = rows.map((row) => {
+    const { attempt, ok, result, path } = readPayload(row, 'repro');
+    return `- Attempt ${attempt}: ${ok ? 'reproduced' : 'not reproduced'}, ${result} (\`${path}\`)`;
+  });
+  return ['## Reproduction', '', ...lines, ''];
+}
+
 /** The rule of the latest `route` event, or "not recorded". */
 function routeRule(log: EventLogReadOnly, runId: string): string {
   const row = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'route' ORDER BY id DESC LIMIT 1", runId)[0];
@@ -269,6 +280,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     '',
     ...artifactLines(folder, flow),
     '',
+    ...reproLines(log, runId),
     ...outcomeLines(log, runId),
     ...nextActionLines(log, runId),
   ].join('\n');

@@ -84,6 +84,10 @@ const CONFIG_SHAPE = {
     build: nonEmpty.optional(),
     e2e: nonEmpty.nullable().optional(),
     test_report: relativeInsideRepo.nullable().optional(),
+    test_one: nonEmpty
+      .refine((command) => command.includes('{file}') && command.includes('{name}'), 'must contain {file} and {name}')
+      .nullable()
+      .optional(),
   }),
   protected_globs: repoGlobs,
   forbidden_globs: globs,

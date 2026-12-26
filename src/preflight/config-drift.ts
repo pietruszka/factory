@@ -125,7 +125,7 @@ export function checkConfigDrift({ config, repoPath, repoConfigFile }: ConfigDri
   const scripts = readScripts(packageJson);
   const commands: Array<[string, string]> = [
     ['install', config.install],
-    ...(['lint', 'typecheck', 'test', 'build', 'e2e'] as const).flatMap(
+    ...(['lint', 'typecheck', 'test', 'build', 'e2e', 'test_one'] as const).flatMap(
       (gate): Array<[string, string]> => {
         const command = config.gates[gate];
         const parsed = jsonText.safeParse(command);

@@ -19,7 +19,7 @@ flowchart LR
 
 ## Which commands run
 
-The commands come from `gates` in the repo config and run in the worktree at `gates_cwd`, in the order lint, typecheck, test, build, e2e. `build` and `e2e` run only when set to a non-empty string; an omitted or `null` value is skipped. A round stops at the first failure.
+The commands come from `gates` in the repo config and run in the worktree at `gates_cwd`, in the order lint, typecheck, test, build, e2e. `build` and `e2e` run only when set to a non-empty string; an omitted or `null` value is skipped. A round stops at the first failure. `gates.test_one` is not part of a round. The [reproduce step](/reference/run-state#reproducing-flow-e) runs it and `gates.typecheck`, and stores no `gate` event for either.
 
 ## Judgement
 

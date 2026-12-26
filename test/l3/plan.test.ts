@@ -461,7 +461,7 @@ describe('factory plan content', () => {
       flow: 'A',
       tier: 'T1',
       base_commit: pack.base_commit,
-      gates: { lint: 'npm run lint', typecheck: 'npm run typecheck', test: 'npm test' },
+      gates: { lint: 'npm run lint', typecheck: 'npm run typecheck', test: 'npm test', test_one: 'npx vitest run {file} -t {name}' },
       gates_cwd: '.',
       protected_globs: [],
       forbidden_globs: [],

@@ -28,7 +28,7 @@ const repoConfigYaml = (sandboxPath: string): string =>
       base_branch: 'main',
       package_manager: 'npm',
       install: 'npm ci',
-      gates: { lint: 'npm run lint', typecheck: 'npm run typecheck', test: 'npm test' },
+      gates: { lint: 'npm run lint', typecheck: 'npm run typecheck', test: 'npm test', test_one: 'npx vitest run {file} -t {name}' },
       risk_tiers: STARTER_RISK_TIERS,
     }),
   ].join('\n');

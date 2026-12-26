@@ -291,6 +291,17 @@ describe('loadConfig required fields', () => {
     expect(error.message).toContain('gates.test_report');
   });
 
+  test('gates.test_one without both placeholders is refused', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+    box.writeRepo(repoText().replace('  test: npm test', '  test: npm test\n  test_one: vitest run {file}'));
+
+    const error = refusal(() => load(box));
+
+    expect(error.code).toBe('config_invalid');
+    expect(error.message).toContain('gates.test_one');
+  });
+
   test('a repo null clears a global gates.test_report', () => {
     const box = sandbox();
     box.writeGlobal(['version: 1', 'gates:', '  test_report: reports/junit.xml', ''].join('\n'));
