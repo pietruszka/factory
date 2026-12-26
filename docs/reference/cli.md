@@ -22,6 +22,7 @@ factory <command> [arguments] [--json]
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
 | `plan <ticket>` | Classifies the ticket, then for flow A or E at T0 or T1 runs preflight, reads the ticket into a snapshot, makes a new worktree folder named after the run id and runs the plan step, and stops at `awaiting_approval`. Flow F is refused and the next action names `factory review <PR>`. `--replace` first abandons an open run of that ticket, then plans. `--evidence <file>` attaches what was seen on a deployed app (flow E). Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
 | `run <ticket>` | Plans a ticket that has no run. On an `awaiting_approval` run it checks the approval, re-reads the ticket, runs preflight, installs once and runs one builder step, then stops `needs_human`. A `passed` run is refused with its draft PR number. Takes `--evidence <file>` too. See [factory run](#factory-run-ticket). | yes |
+| `review <url>` | Reads a GitHub pull request and its ticket runs the gates on the PR head and checks the ticket's criteria with the reviewer (flow F). It writes nothing to any host. The `review.md` draft is not built yet. See [factory review](#factory-review-url). | yes |
 | `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>`, `--cap +$N`, and `--minutes +N`; `--approve` and `--changes` are aliases of `approve` and `revise`. See [factory resume](/reference/resume). | yes |
@@ -220,6 +221,42 @@ factory run FE-123
 3. [Preflight](/reference/preflight) runs once more, before any worker. A drift is `config_drift`.
 
 The build then reads the plan and the context pack, checks that the run may start (`worktree_busy`, `worktree_overlap`), runs the repo's `install` command once in the worktree (the command comes from the repo config and runs through the shell with the caller's permissions: the repo config is trusted, and the install is not sandboxed), and runs one builder step (step id `build`, role `builder`) under write scope and the run's caps. A clean step writes `evidence/diff.patch` (the worktree against the run's base commit, untracked files included). The configured gates then run in the worktree. A failing gate is sent back to the builder at most twice (fix-1, fix-2); the third failure exits 1 as `gates_failed` and the report names the gate. When the gates pass, verifying starts. If the plan has a test criterion and the merged config has no `gates.test_report`, the run stops at once as `needs_human` (`verify_failed`, `where` `gates.test_report`) before any `verify-fix` step. Otherwise plan conformance and the acceptance-criterion check run. A failing verifier is sent back to the builder at most twice (verify-fix-1, verify-fix-2); the third failure exits 1 as `verify_failed` and the report names every failing row of the check. When the verifiers pass, the reviewer runs in reviewing. The step is read-only and the model is models.reviewer. An approve that fails the consistency check is treated as changes requested. Changes requested go back to the builder at most twice (review-fix-1, review-fix-2); the gates and both verifiers run again in reviewing; the third time exits 1 as review_failed. A consistent approve moves the run to opening_pr. Factory commits, pushes `factory/<ticket>-<run-id>` (the whole run id), opens one draft pull request ([what it shows](/reference/review#the-draft-pull-request)), writes the report, moves the run to passed, and exits 0. The message names the pull request number, the branch, and the url. A failed commit, a missing origin, a failed push, or a failed open exits 1 as pr_commit_failed, pr_remote_missing, pr_remote_invalid, pr_push_failed, or pr_open_failed. The run is needs_human and the message names the branch. No draft_pr row is written. A fix that changed the tree writes `evidence/diff.patch` again before the next check. If the diff cannot be produced, or `evidence/diff.patch` cannot be written, the run still moves to `needs_human` and the command exits 1 as `evidence_diff_failed`. The worktree is kept. That stop's `next` names `factory resume <ticket>`, which re-enters the build, skips the done build step, and can save the diff. A later `factory run` is still `run_active` (the table row above) and that refusal still names `factory resume`. The three git calls buffer at most 256 MiB; a larger diff takes the same stop. A `breach` is `build_breach` (exit 3). Any other stop, `budget` and `timeout` included, is `build_stopped` (exit 1) and keeps the worktree. A failed install is `worktree_install_failed`, and the run stays `awaiting_approval` so the command can be run again.
+
+### `factory review <url>`
+
+```sh
+cd path/to/example-frontend
+factory review https://github.com/owner/repo/pull/7
+factory review https://github.com/owner/repo/pull/7 --ticket FE-123
+```
+
+Run it from a checkout whose origin is the pull request's repository. In order, it:
+
+1. Refuses anything but `https://github.com/<owner>/<repo>/pull/<n>` (`pull_request_url_invalid`), and a PR of another repository (`pull_request_repo_mismatch`), both exit 2.
+2. Reads the pull request with `gh pr view`.
+3. Refuses as `review_exists` (exit 2) when this head commit already has a `passed` review, and names its `review.md`.
+4. Takes the ticket key from `--ticket`, or the first key in the title, then the head branch, then the body. With none, the run stops `needs_human` (exit 1, `ticket_not_linked`) before any worktree or agent call.
+5. Reads the ticket, runs preflight, and writes `ticket.json` and `pull_request.json`.
+6. With empty acceptance criteria, stops `needs_human` (exit 1, `criteria_empty`) with the three questions, before any model call.
+7. Runs `git fetch origin pull/<n>/head`, makes a worktree at the head commit and runs `install` there once. Then it fetches the base branch and writes `git diff <base>...<head>` to `evidence/diff.patch`. Your checkout's files and branches do not change.
+8. In `gating`, runs every configured gate in the worktree. A red gate does not stop the review, and nothing is fixed. Each gate stores its check row and log.
+9. In `reviewing`, runs one read-only step, `review-1`, with `models.reviewer`. It gets the numbered criteria, the diff and the gate results, and no plan. No step may write a file, whatever `role_write_globs` says; a write ends the run as `breach` (exit 3). The verdict is stored as a `review` event with a row `ac-<n>` per criterion. A finding without a file and line makes the outcome `changes_requested`. A malformed reply is asked for once more; the second stops the run `needs_human` (`review_stopped`).
+
+```mermaid
+flowchart LR
+  I["src/run/review-intake.ts<br/>routing"] --> D["writeReviewDiff<br/>evidence/diff.patch"]
+  D --> G["gating<br/>src/gates/suite.ts runEvery"]
+  G --> R["reviewing<br/>review-1"]
+  R --> V["src/review/verdict.ts<br/>checkReview"]
+```
+
+`runReviewChecks` in `src/run/review-checks.ts` runs the gates and the reviewer. There is no loop back.
+
+`install` and the gates run the pull request's own code on your machine with your permissions, so review only pull requests you would check out yourself.
+
+The run is flow `F` with route rule `command:review`. `runs.ticket` holds the PR URL, and the run folder and worktree are under `pr-<n>`. An unfinished earlier run of the same PR is abandoned as `superseded`. Reviews do not count toward the two-run worktree limit.
+
+The run stays in `reviewing`: the `review.md` draft is not built yet. `factory resume` does not continue a review; run `factory review` again.
 
 ### `factory resume <ticket>`
 

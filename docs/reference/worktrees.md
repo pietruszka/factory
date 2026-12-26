@@ -45,6 +45,8 @@ After `createWorktree` and again after `removeWorktree`, the work-repo checkout 
 
 ## Concurrency (ADR-007)
 
+A review run (flow F) changes nothing, so it neither counts toward the limit nor is held by it.
+
 An active run is a row in `runs` whose status is not `passed`, `refused`, `breach` or `abandoned`. The run passed as `runId` is not counted.
 
 - A third active run is refused as `worktree_busy`. There is no queue.

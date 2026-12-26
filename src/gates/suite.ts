@@ -5,7 +5,7 @@ import type { Budget } from '../cost/budget.js';
 import type { AcCheck } from '../plan/contract.js';
 import type { Run } from '../session/run.js';
 import type { StoredTest } from '../verify/verifier.js';
-import { runGate, type GateName, type GateRunner } from './gate.js';
+import { runGate, type GateName, type GateResult, type GateRunner } from './gate.js';
 
 export const GATE_ORDER = ['lint', 'typecheck', 'test', 'build', 'e2e'] as const;
 
@@ -23,6 +23,8 @@ export interface FailedGate {
 export interface GateSuite {
   readonly gates: readonly ConfiguredGate[];
   runAll(): Promise<FailedGate | undefined>;
+  /** Every gate, red or not (flow F). */
+  runEvery(): Promise<GateResult[]>;
   fixPrompt(failed: FailedGate): string;
   latestTestRows(): StoredTest[] | undefined;
   isTestReportMissing(checks: readonly AcCheck[]): boolean;
@@ -51,25 +53,33 @@ export function openGateSuite(
   const gates = configuredGates(input.config);
   const cwd = join(input.worktree, input.config.gates_cwd);
 
+  const runOne = (gate: ConfiguredGate): Promise<GateResult> =>
+    runGate({
+      ...run.context,
+      repo: run.repo,
+      ticket: run.ticket,
+      runId: run.runId,
+      gate: gate.name,
+      command: gate.command,
+      cwd,
+      timeoutMs: Math.min(GATE_TIMEOUT_MS, input.budget.remainingMs()),
+      run: input.gateRun,
+      reportPath: gate.name === 'test' ? (input.config.gates.test_report ?? undefined) : undefined,
+    });
+
   return {
     gates,
     async runAll() {
       for (const gate of gates) {
-        const result = await runGate({
-          ...run.context,
-          repo: run.repo,
-          ticket: run.ticket,
-          runId: run.runId,
-          gate: gate.name,
-          command: gate.command,
-          cwd,
-          timeoutMs: Math.min(GATE_TIMEOUT_MS, input.budget.remainingMs()),
-          run: input.gateRun,
-          reportPath: gate.name === 'test' ? (input.config.gates.test_report ?? undefined) : undefined,
-        });
+        const result = await runOne(gate);
         if (!result.ok) return { name: gate.name, note: result.note, output: result.output };
       }
       return undefined;
+    },
+    async runEvery() {
+      const results: GateResult[] = [];
+      for (const gate of gates) results.push(await runOne(gate));
+      return results;
     },
     fixPrompt(failed) {
       const output = failed.output.length <= FIX_OUTPUT_CAP

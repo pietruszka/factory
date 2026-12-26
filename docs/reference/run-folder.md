@@ -9,7 +9,7 @@ Each run gets one folder for its plan, evidence, saved prompts and report. The c
 
 ## Location
 
-`<factory home>/runs/<repo>/<ticket>/`, for example `runs/example-frontend/FE-123/`. The factory home is `~/.factory`, or `$FACTORY_HOME` when that is set; the code takes it from `resolveFactoryPaths` (see [Configuration](/reference/configuration)).
+`<factory home>/runs/<repo>/<ticket>/`, for example `runs/example-frontend/FE-123/`. A review run is keyed by its PR URL, and its folder is `pr-<n>`. It also holds `runs/<runId>/pull_request.json`. The factory home is `~/.factory`, or `$FACTORY_HOME` when that is set; the code takes it from `resolveFactoryPaths` (see [Configuration](/reference/configuration)).
 
 - The folder is never under the cache root and never inside a work-repo checkout. `createRunFolder` takes an optional `workRepoPath` and refuses when the run folder would be inside it.
 - `repo`, `ticket` and a prompt `step` are slugs: non-empty, matching `^[A-Za-z0-9._-]+$`, and not `.` or `..`. A slash, `~`, a space or an absolute path is refused.
