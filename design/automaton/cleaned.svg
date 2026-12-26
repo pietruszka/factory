@@ -1,0 +1,492 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="420" height="460" viewBox="0 0 420 460">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="139" y1="278" x2="139" y2="333" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="169" y1="279" x2="198.417" y2="287.716" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="130" y1="348" x2="130" y2="398" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-4" x1="170" y1="344" x2="192.871" y2="349.082" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-5" x1="108" y1="398" x2="108" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4d5b74"/>
+      <stop offset="1" stop-color="#344056"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-6" x1="108" y1="414" x2="108" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e2636"/>
+      <stop offset="1" stop-color="#111622"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-7" x1="160" y1="403" x2="188.488" y2="426.577" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-8" x1="199" y1="278" x2="199" y2="333" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-9" x1="230" y1="273" x2="268.466" y2="287.59" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-10" x1="206" y1="348" x2="206" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-11" x1="242" y1="342" x2="280.117" y2="356.975" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-12" x1="194" y1="398" x2="194" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4d5b74"/>
+      <stop offset="1" stop-color="#344056"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-13" x1="194" y1="420" x2="194" y2="435" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e2636"/>
+      <stop offset="1" stop-color="#111622"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-14" x1="244" y1="405" x2="273.695" y2="430.736" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-15" x1="158" y1="258" x2="158" y2="294" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-16" x1="204" y1="251" x2="243.325" y2="276.607" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-17" x1="160" y1="235" x2="160" y2="259" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e2636"/>
+      <stop offset="1" stop-color="#111622"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-18" x1="148" y1="165" x2="148" y2="178" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4d5b74"/>
+      <stop offset="1" stop-color="#344056"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-19" x1="220" y1="174" x2="266.513" y2="195.006" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-20" x1="144" y1="174" x2="144" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-21" x1="156" y1="183" x2="196.273" y2="241.069" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#404e68"/>
+      <stop offset="1" stop-color="#222b3c"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-22" x1="123.383" y1="46.603" x2="129.232" y2="71.937" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4d5b74"/>
+      <stop offset="1" stop-color="#344056"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-23" x1="235.963" y1="45.243" x2="288.093" y2="51.852" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-24" x1="105.847" y1="77.336" x2="127.892" y2="172.824" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-25" x1="128.634" y1="91.575" x2="142.131" y2="150.037" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#101826"/>
+      <stop offset="0.28" stop-color="#06090f"/>
+      <stop offset="1" stop-color="#04060b"/>
+    </linearGradient>
+    <filter id="filter-1" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <linearGradient id="linear-gradient-26" x1="108" y1="167" x2="108" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4d5b74"/>
+      <stop offset="1" stop-color="#344056"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-27" x1="124" y1="174" x2="124" y2="212" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-28" x1="106" y1="184" x2="132.486" y2="202.919" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-29" x1="122" y1="218" x2="122" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-30" x1="110" y1="231.562" x2="110" y2="259.095" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e2636"/>
+      <stop offset="1" stop-color="#111622"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-31" x1="108" y1="233" x2="108" y2="241.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-32" x1="108" y1="242" x2="108" y2="250.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-33" x1="110" y1="250" x2="110" y2="258.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e2636"/>
+      <stop offset="1" stop-color="#111622"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-34" x1="119.189" y1="225.846" x2="119.189" y2="237.744" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-35" x1="142" y1="226" x2="58" y2="226" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3df5ff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#3df5ff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="filter-2" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="filter-3" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <linearGradient id="linear-gradient-36" x1="136" y1="196" x2="136" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4d5b74"/>
+      <stop offset="1" stop-color="#344056"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-37" x1="136" y1="212" x2="136" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-38" x1="178" y1="212" x2="197.89" y2="229.901" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-39" x1="168" y1="228" x2="168" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e2636"/>
+      <stop offset="1" stop-color="#111622"/>
+    </linearGradient>
+    <filter id="filter-4" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <linearGradient id="linear-gradient-40" x1="228" y1="166" x2="228" y2="186" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4d5b74"/>
+      <stop offset="1" stop-color="#344056"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-41" x1="228" y1="172" x2="228" y2="214" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-42" x1="263" y1="182" x2="294.558" y2="203.348" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-43" x1="244" y1="211" x2="244" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-44" x1="269" y1="214" x2="294.6" y2="226.8" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242e40"/>
+      <stop offset="1" stop-color="#141a27"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-45" x1="202" y1="232" x2="202" y2="264" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-46" x1="176.859" y1="230.65" x2="176.859" y2="261.141" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e2636"/>
+      <stop offset="1" stop-color="#111622"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-47" x1="174" y1="234" x2="174" y2="243" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-48" x1="175" y1="243" x2="175" y2="252" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-49" x1="178" y1="252" x2="178" y2="260.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e2636"/>
+      <stop offset="1" stop-color="#111622"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-50" x1="185.75" y1="225.383" x2="185.75" y2="237.688" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#364259"/>
+      <stop offset="0.55" stop-color="#273144"/>
+      <stop offset="1" stop-color="#1c2333"/>
+    </linearGradient>
+  </defs>
+  <title>Factory Automaton — Cleaned</title>
+  <g id="pose-cleaned">
+    <ellipse cx="192" cy="434" rx="90" ry="12" fill="#04060a" opacity="0.55"/>
+    <g id="pose-cleaned-outer-rim">
+      <g>
+        <g>
+          <polygon points="146,278 175,284 169,333 139,331" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="175,284 185,279 180,327 169,333" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M147 330 L166 330 C169.866 330 173 333.134 173 337 L173 342 C173 345.866 169.866 349 166 349 L147 349 C143.134 349 140 345.866 140 342 L140 337 C140 333.134 143.134 330 147 330 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="168" cy="340" r="3.2" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="136,348 171,349 170,398 130,398" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="171,349 182,344 181,392 170,398" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="130,398 170,398 160,416 108,414" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="108,414 160,416 160,432 108,428" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="160,416 184,403 184,418 160,432" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="170,398 181,392 184,403 160,416" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="173" cy="406" r="2.8" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g>
+          <polygon points="199,284 230,278 240,331 206,333" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="230,278 242,273 252,326 240,331" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M213 330 L234 330 C237.866 330 241 333.134 241 337 L241 342 C241 345.866 237.866 349 234 349 L213 349 C209.134 349 206 345.866 206 342 L206 337 C206 333.134 209.134 330 213 330 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="240" cy="339" r="3.5" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="206,349 242,348 252,398 210,400" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="242,348 254,342 264,392 252,398" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="210,400 252,398 244,420 194,420" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="194" y="420" width="50" height="15" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="244,420 270,405 270,420 244,435" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="252,398 264,392 270,405 244,420" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="258" cy="409" r="3" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g>
+        <polygon points="168,156 222,156 218,171 172,171" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <g>
+          <circle cx="158" cy="280" r="13" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="220" cy="280" r="13" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="158,258 218,258 214,276 204,294 172,294 162,276" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="218,258 232,251 226,272 216,288 204,294 214,276" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g>
+          <polygon points="160,235 218,235 214,259 164,259" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="218,235 234,227 229,252 214,259" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M162 244 C180 246.667 198 246.667 216 244" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M163 246 C180.333 248.667 197.667 248.667 215 246" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M164 252 C180.667 254.667 197.333 254.667 214 252" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g>
+          <polygon points="148,174 168,165 232,165 248,178 225,174" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="225,174 248,178 240,226 220,236" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="148,174 225,174 231,190 220,236 158,236 144,190" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="158,183 214,183 218,195 210,226 166,226 156,195" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g>
+        <polygon points="129.232,71.937 150.666,40.305 234.461,20.959 213.028,52.591" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="213.028,52.591 234.461,20.959 263.245,38.945 241.812,70.577" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="241.812,70.577 263.245,38.945 276.742,97.407 253.059,119.296" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="253.059,119.296 276.742,97.407 258.756,126.191 235.073,148.079" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="129.232,71.937 213.028,52.591 241.812,70.577 253.059,119.296 235.073,148.079 151.277,167.425 122.494,149.439 111.246,100.721" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g>
+        <polygon points="150,174 134,167 118,171 108,184 126,184" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="150,174 126,184 124,212 148,210" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="126,184 108,184 106,210 124,212" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="136" cy="222" r="11" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="146,218 150,244 126,256 122,232" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <g>
+          <path d="M124 232 C116 230 110 235 110 244 C110 253 116 260 124 259 C131 258 134 249 133 241 C132 235 128 232 124 232 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M112 233 L122 233 C124.209 233 126 234.791 126 237 L126 237.5 C126 239.709 124.209 241.5 122 241.5 L112 241.5 C109.791 241.5 108 239.709 108 237.5 L108 237 C108 234.791 109.791 233 112 233 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M112 242 L122 242 C124.209 242 126 243.791 126 246 L126 246.5 C126 248.709 124.209 250.5 122 250.5 L112 250.5 C109.791 250.5 108 248.709 108 246.5 L108 246 C108 243.791 109.791 242 112 242 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M114 250 L123 250 C125.209 250 127 251.791 127 254 L127 254.5 C127 256.709 125.209 258.5 123 258.5 L114 258.5 C111.791 258.5 110 256.709 110 254.5 L110 254 C110 251.791 111.791 250 114 250 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M122 226 C128 225 133 229 132 234 C131 238 125 239 121 236 C118 233 119 227 122 226 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+      <g>
+        <polygon points="142,196 184,198 196,212 184,230 144,228 136,212" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="136,212 178,214 184,230 144,228" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="178,214 196,212 192,232 184,230" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="168,228 184,228 190,256 174,256" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g>
+        <polygon points="228,172 246,166 268,170 282,186 263,182" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="228,172 263,182 266,214 238,210" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="263,182 282,186 286,216 266,214" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="244,211 269,214 272,244 247,242" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="269,214 283,216 285,246 272,244" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="266" cy="250" r="12.5" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="270" cy="250" r="4.5" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="262,237 266,264 202,258 204,232" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <g>
+          <path d="M204 232 C194 229 182 231 178 238 C175 245 178 256 186 260 C194 263 204 260 207 252 C210 245 209 235 204 232 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M178 234 L191 234 C193.209 234 195 235.791 195 238 L195 239 C195 241.209 193.209 243 191 243 L178 243 C175.791 243 174 241.209 174 239 L174 238 C174 235.791 175.791 234 178 234 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M179 243 L192 243 C194.209 243 196 244.791 196 247 L196 248 C196 250.209 194.209 252 192 252 L179 252 C176.791 252 175 250.209 175 248 L175 247 C175 244.791 176.791 243 179 243 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M182 252 L193 252 C195.209 252 197 253.791 197 256 L197 256.5 C197 258.709 195.209 260.5 193 260.5 L182 260.5 C179.791 260.5 178 258.709 178 256.5 L178 256 C178 253.791 179.791 252 182 252 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M188 226 C195 224 201 227 201 233 C200 238 193 239 188 236 C185 233 185 227 188 226 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </g>
+    </g>
+    <g id="legs">
+      <g id="leg-right">
+        <polygon points="146,278 175,284 169,333 139,331" fill="url(#linear-gradient-1)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="175,284 185,279 180,327 169,333" fill="url(#linear-gradient-2)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <line x1="150" y1="285" x2="144" y2="327" fill="#000000" stroke="#424f68" stroke-width="1.1"/>
+        <path d="M147 330 L166 330 C169.866 330 173 333.134 173 337 L173 342 C173 345.866 169.866 349 166 349 L147 349 C143.134 349 140 345.866 140 342 L140 337 C140 333.134 143.134 330 147 330 Z" fill="#121722" stroke="#080c13" stroke-width="1.6"/>
+        <line x1="143" y1="339" x2="170" y2="340" fill="#000000" stroke="#45536d" stroke-width="1.2"/>
+        <circle cx="168" cy="340" r="3.2" fill="#222c3e" stroke="#080c13"/>
+        <polygon points="136,348 171,349 170,398 130,398" fill="url(#linear-gradient-3)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="171,349 182,344 181,392 170,398" fill="url(#linear-gradient-4)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="130,398 170,398 160,416 108,414" fill="url(#linear-gradient-5)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="108,414 160,416 160,432 108,428" fill="url(#linear-gradient-6)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="160,416 184,403 184,418 160,432" fill="url(#linear-gradient-7)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="170,398 181,392 184,403 160,416" fill="#202838" stroke="#080c13" stroke-width="1.4" stroke-linejoin="round"/>
+        <line x1="110" y1="424" x2="158" y2="427" fill="#000000" stroke="#3f4d66" stroke-width="1.1"/>
+        <circle cx="173" cy="406" r="2.8" fill="#222c3e" stroke="#080c13"/>
+      </g>
+      <g id="leg-left">
+        <polygon points="199,284 230,278 240,331 206,333" fill="url(#linear-gradient-8)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="230,278 242,273 252,326 240,331" fill="url(#linear-gradient-9)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <line x1="204" y1="288" x2="210" y2="327" fill="#000000" stroke="#424f68" stroke-width="1.1"/>
+        <path d="M213 330 L234 330 C237.866 330 241 333.134 241 337 L241 342 C241 345.866 237.866 349 234 349 L213 349 C209.134 349 206 345.866 206 342 L206 337 C206 333.134 209.134 330 213 330 Z" fill="#121722" stroke="#080c13" stroke-width="1.6"/>
+        <line x1="209" y1="340" x2="238" y2="339" fill="#000000" stroke="#45536d" stroke-width="1.2"/>
+        <circle cx="240" cy="339" r="3.5" fill="#222c3e" stroke="#080c13"/>
+        <polygon points="206,349 242,348 252,398 210,400" fill="url(#linear-gradient-10)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="242,348 254,342 264,392 252,398" fill="url(#linear-gradient-11)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="210,400 252,398 244,420 194,420" fill="url(#linear-gradient-12)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <rect x="194" y="420" width="50" height="15" fill="url(#linear-gradient-13)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="244,420 270,405 270,420 244,435" fill="url(#linear-gradient-14)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="252,398 264,392 270,405 244,420" fill="#202838" stroke="#080c13" stroke-width="1.4" stroke-linejoin="round"/>
+        <line x1="196" y1="430" x2="242" y2="430" fill="#000000" stroke="#3f4d66" stroke-width="1.1"/>
+        <circle cx="258" cy="409" r="3" fill="#222c3e" stroke="#080c13"/>
+      </g>
+    </g>
+    <g id="torso">
+      <g id="neck">
+        <polygon points="168,156 222,156 218,171 172,171" fill="#121722" stroke="#080c13" stroke-width="1.5"/>
+        <line x1="170" y1="162" x2="220" y2="162" fill="#000000" stroke="#39465e" stroke-width="1.2"/>
+        <line x1="171" y1="167" x2="219" y2="167" fill="#000000" stroke="#2d384c"/>
+      </g>
+      <g id="pelvis">
+        <circle cx="158" cy="280" r="13" fill="#121722" stroke="#080c13" stroke-width="1.5"/>
+        <circle cx="220" cy="280" r="13" fill="#121722" stroke="#080c13" stroke-width="1.5"/>
+        <polygon points="158,258 218,258 214,276 204,294 172,294 162,276" fill="url(#linear-gradient-15)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="218,258 232,251 226,272 216,288 204,294 214,276" fill="url(#linear-gradient-16)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <line x1="162" y1="262" x2="215" y2="262" fill="#000000" stroke="#424f68" stroke-width="1.1"/>
+      </g>
+      <g id="waist">
+        <polygon points="160,235 218,235 214,259 164,259" fill="url(#linear-gradient-17)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="218,235 234,227 229,252 214,259" fill="#131824" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M162 244 C180 246.667 198 246.667 216 244" fill="none" stroke="#080c13" stroke-width="1.8"/>
+        <path d="M163 246 C180.333 248.667 197.667 248.667 215 246" fill="none" stroke="#3e4c66"/>
+        <path d="M164 252 C180.667 254.667 197.333 254.667 214 252" fill="none" stroke="#080c13" stroke-width="1.5"/>
+      </g>
+      <g id="chest">
+        <polygon points="148,174 168,165 232,165 248,178 225,174" fill="url(#linear-gradient-18)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="225,174 248,178 240,226 220,236" fill="url(#linear-gradient-19)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="148,174 225,174 231,190 220,236 158,236 144,190" fill="url(#linear-gradient-20)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="158,183 214,183 218,195 210,226 166,226 156,195" fill="url(#linear-gradient-21)" stroke="#080c13" stroke-width="1.3" stroke-linejoin="round"/>
+        <polyline points="159,194 161,185 212,185" fill="none" stroke="#566580" stroke-width="1.1"/>
+        <g id="chest-emblem">
+          <circle cx="215" cy="198" r="6.5" fill="#171e2c" stroke="#4d5c78" stroke-width="1.2"/>
+          <polygon points="215,193.8 218.6,195.9 218.6,200.1 215,202.2 211.4,200.1 211.4,195.9" fill="none" stroke="#7a8aa6"/>
+        </g>
+      </g>
+    </g>
+    <g id="head-tilt">
+      <g id="head">
+        <polygon points="129.232,71.937 150.666,40.305 234.461,20.959 213.028,52.591" fill="url(#linear-gradient-22)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="213.028,52.591 234.461,20.959 263.245,38.945 241.812,70.577" fill="#323d52" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="241.812,70.577 263.245,38.945 276.742,97.407 253.059,119.296" fill="url(#linear-gradient-23)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="253.059,119.296 276.742,97.407 258.756,126.191 235.073,148.079" fill="#151b28" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="129.232,71.937 213.028,52.591 241.812,70.577 253.059,119.296 235.073,148.079 151.277,167.425 122.494,149.439 111.246,100.721" fill="url(#linear-gradient-24)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+        <polyline points="117.542,101.32 133.28,76.134 211.229,58.138 236.415,73.876" fill="none" stroke="#566580" stroke-width="1.3" stroke-linecap="round"/>
+        <g id="visor">
+          <polygon points="136.279,84.678 212.28,67.132 231.469,79.123 240.017,116.149 228.026,135.338 152.025,152.884 132.836,140.893 124.288,103.867" fill="#1a2334" stroke="#080c13" stroke-width="1.5" stroke-linejoin="round"/>
+          <polyline points="135.534,139.244 152.325,149.736 226.377,132.64 236.869,115.849" fill="none" stroke="#364660" stroke-width="1.1"/>
+          <polygon points="141.301,88.65 209.507,72.904 225.098,82.646 232.746,115.775 223.004,131.366 154.798,147.112 139.207,137.37 131.559,104.241" fill="url(#linear-gradient-25)" stroke="#05070b" stroke-width="1"/>
+          <polygon points="143.925,91.123 200.438,78.076 185.599,93.818 137.855,104.84" fill="#324666" opacity="0.22"/>
+          <path d="M220.905 126.719 C221.377 128.764 206.928 133.846 188.631 138.07 C170.335 142.294 155.12 144.061 154.648 142.016 C154.176 139.971 168.625 134.889 186.921 130.665 C205.218 126.441 220.433 124.674 220.905 126.719 Z" fill="#3df5ff" opacity="0.14"/>
+        </g>
+        <g transform="matrix(0.9743700623512268 -0.22495105862617493 0.22495105862617493 0.9743700623512268 -22.625600814819336 45.41765213012695)">
+          <g filter="url(#filter-1)">
+            <g transform="matrix(0.9743700650956664 0.22495105925977874 -0.22495105925977874 0.9743700650956664 32.26245709452828 -39.163947792841604)">
+              <g id="eyes">
+                <path d="M155.064 102.92 L155.161 102.898 C159.036 102.003 162.902 104.419 163.796 108.293 L166.406 119.596 C167.3 123.471 164.884 127.337 161.01 128.231 L160.913 128.254 C157.038 129.148 153.172 126.732 152.277 122.858 L149.668 111.555 C148.773 107.681 151.189 103.815 155.064 102.92 Z" fill="#3df5ff"/>
+                <path d="M154.989 107.042 L154.989 107.042 C156.604 106.67 158.214 107.676 158.587 109.291 L160.612 118.06 C160.984 119.674 159.978 121.285 158.363 121.658 L158.363 121.658 C156.749 122.031 155.138 121.024 154.766 119.41 L152.741 110.64 C152.368 109.026 153.375 107.415 154.989 107.042 Z" fill="#d8feff" opacity="0.9"/>
+                <path d="M197.936 93.022 L198.034 93 C201.908 92.105 205.774 94.521 206.669 98.395 L209.278 109.698 C210.173 113.573 207.757 117.439 203.882 118.333 L203.785 118.356 C199.91 119.25 196.044 116.835 195.15 112.96 L192.54 101.657 C191.646 97.783 194.062 93.917 197.936 93.022 Z" fill="#3df5ff"/>
+                <path d="M197.861 97.145 L197.861 97.145 C199.476 96.772 201.087 97.778 201.459 99.393 L203.484 108.162 C203.857 109.777 202.85 111.387 201.236 111.76 L201.236 111.76 C199.621 112.133 198.011 111.126 197.638 109.512 L195.613 100.743 C195.241 99.128 196.247 97.517 197.861 97.145 Z" fill="#d8feff" opacity="0.9"/>
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g id="arm-right">
+      <polygon points="150,174 134,167 118,171 108,184 126,184" fill="url(#linear-gradient-26)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="150,174 126,184 124,212 148,210" fill="url(#linear-gradient-27)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="126,184 108,184 106,210 124,212" fill="url(#linear-gradient-28)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="136" cy="222" r="11" fill="#121722" stroke="#080c13" stroke-width="1.6"/>
+      <polygon points="146,218 150,244 126,256 122,232" fill="url(#linear-gradient-29)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <g id="hand-right">
+        <g class="hand-local-rim">
+          <path d="M124 232 C116 230 110 235 110 244 C110 253 116 260 124 259 C131 258 134 249 133 241 C132 235 128 232 124 232 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M112 233 L122 233 C124.209 233 126 234.791 126 237 L126 237.5 C126 239.709 124.209 241.5 122 241.5 L112 241.5 C109.791 241.5 108 239.709 108 237.5 L108 237 C108 234.791 109.791 233 112 233 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M112 242 L122 242 C124.209 242 126 243.791 126 246 L126 246.5 C126 248.709 124.209 250.5 122 250.5 L112 250.5 C109.791 250.5 108 248.709 108 246.5 L108 246 C108 243.791 109.791 242 112 242 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M114 250 L123 250 C125.209 250 127 251.791 127 254 L127 254.5 C127 256.709 125.209 258.5 123 258.5 L114 258.5 C111.791 258.5 110 256.709 110 254.5 L110 254 C110 251.791 111.791 250 114 250 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M122 226 C128 225 133 229 132 234 C131 238 125 239 121 236 C118 233 119 227 122 226 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <path d="M124 232 C116 230 110 235 110 244 C110 253 116 260 124 259 C131 258 134 249 133 241 C132 235 128 232 124 232 Z" fill="url(#linear-gradient-30)" stroke="#080c13" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M112 233 L122 233 C124.209 233 126 234.791 126 237 L126 237.5 C126 239.709 124.209 241.5 122 241.5 L112 241.5 C109.791 241.5 108 239.709 108 237.5 L108 237 C108 234.791 109.791 233 112 233 Z" fill="url(#linear-gradient-31)" stroke="#080c13" stroke-width="1.4"/>
+        <path d="M112 242 L122 242 C124.209 242 126 243.791 126 246 L126 246.5 C126 248.709 124.209 250.5 122 250.5 L112 250.5 C109.791 250.5 108 248.709 108 246.5 L108 246 C108 243.791 109.791 242 112 242 Z" fill="url(#linear-gradient-32)" stroke="#080c13" stroke-width="1.4"/>
+        <path d="M114 250 L123 250 C125.209 250 127 251.791 127 254 L127 254.5 C127 256.709 125.209 258.5 123 258.5 L114 258.5 C111.791 258.5 110 256.709 110 254.5 L110 254 C110 251.791 111.791 250 114 250 Z" fill="url(#linear-gradient-33)" stroke="#080c13" stroke-width="1.4"/>
+        <path d="M122 226 C128 225 133 229 132 234 C131 238 125 239 121 236 C118 233 119 227 122 226 Z" fill="url(#linear-gradient-34)" stroke="#080c13" stroke-width="1.4" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g id="prop-empty-folder">
+      <polygon points="142,216 142,226 62,258 58,194" fill="url(#linear-gradient-35)"/>
+      <g filter="url(#filter-2)">
+        <polygon points="22,166 56,171 66,184 126,192 144,308 46,292" fill="#3df5ff" opacity="0.09"/>
+      </g>
+      <g filter="url(#filter-3)">
+        <polygon points="22,166 56,171 66,184 126,192 144,308 46,292" fill="#0b3b4e" fill-opacity="0.22" stroke="#3df5ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 5"/>
+      </g>
+      <line x1="34" y1="184" x2="120" y2="196" fill="#000000" stroke="#3df5ff" stroke-dasharray="5 5" opacity="0.45"/>
+    </g>
+    <g id="prop-scanner">
+      <polygon points="142,196 184,198 196,212 184,230 144,228 136,212" fill="url(#linear-gradient-36)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="136,212 178,214 184,230 144,228" fill="url(#linear-gradient-37)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="178,214 196,212 192,232 184,230" fill="url(#linear-gradient-38)" stroke="#080c13" stroke-width="1.5" stroke-linejoin="round"/>
+      <polygon points="168,228 184,228 190,256 174,256" fill="url(#linear-gradient-39)" stroke="#080c13" stroke-width="1.5" stroke-linejoin="round"/>
+      <g id="scanner-glow">
+        <g filter="url(#filter-4)">
+          <path d="M145 216 L169 216 C170.657 216 172 217.343 172 219 L172 221 C172 222.657 170.657 224 169 224 L145 224 C143.343 224 142 222.657 142 221 L142 219 C142 217.343 143.343 216 145 216 Z" fill="#3df5ff"/>
+        </g>
+        <path d="M147 218 L167 218 C168.105 218 169 218.895 169 220 L169 220 C169 221.105 168.105 222 167 222 L147 222 C145.895 222 145 221.105 145 220 L145 220 C145 218.895 145.895 218 147 218 Z" fill="#d8feff"/>
+      </g>
+    </g>
+    <g id="arm-left">
+      <polygon points="228,172 246,166 268,170 282,186 263,182" fill="url(#linear-gradient-40)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="228,172 263,182 266,214 238,210" fill="url(#linear-gradient-41)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="263,182 282,186 286,216 266,214" fill="url(#linear-gradient-42)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="244,211 269,214 272,244 247,242" fill="url(#linear-gradient-43)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="269,214 283,216 285,246 272,244" fill="url(#linear-gradient-44)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="266" cy="250" r="12.5" fill="#121722" stroke="#080c13" stroke-width="1.6"/>
+      <circle cx="270" cy="250" r="4.5" fill="#222c3e" stroke="#080c13"/>
+      <polygon points="262,237 266,264 202,258 204,232" fill="url(#linear-gradient-45)" stroke="#080c13" stroke-width="1.6" stroke-linejoin="round"/>
+      <line x1="206" y1="237" x2="260" y2="242" fill="#000000" stroke="#424f68" stroke-width="1.1"/>
+      <g id="hand-left-scanner">
+        <g class="hand-local-rim">
+          <path d="M204 232 C194 229 182 231 178 238 C175 245 178 256 186 260 C194 263 204 260 207 252 C210 245 209 235 204 232 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M178 234 L191 234 C193.209 234 195 235.791 195 238 L195 239 C195 241.209 193.209 243 191 243 L178 243 C175.791 243 174 241.209 174 239 L174 238 C174 235.791 175.791 234 178 234 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M179 243 L192 243 C194.209 243 196 244.791 196 247 L196 248 C196 250.209 194.209 252 192 252 L179 252 C176.791 252 175 250.209 175 248 L175 247 C175 244.791 176.791 243 179 243 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M182 252 L193 252 C195.209 252 197 253.791 197 256 L197 256.5 C197 258.709 195.209 260.5 193 260.5 L182 260.5 C179.791 260.5 178 258.709 178 256.5 L178 256 C178 253.791 179.791 252 182 252 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M188 226 C195 224 201 227 201 233 C200 238 193 239 188 236 C185 233 185 227 188 226 Z" fill="#080c13" stroke="#9bb0c8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <path d="M204 232 C194 229 182 231 178 238 C175 245 178 256 186 260 C194 263 204 260 207 252 C210 245 209 235 204 232 Z" fill="url(#linear-gradient-46)" stroke="#080c13" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M178 234 L191 234 C193.209 234 195 235.791 195 238 L195 239 C195 241.209 193.209 243 191 243 L178 243 C175.791 243 174 241.209 174 239 L174 238 C174 235.791 175.791 234 178 234 Z" fill="url(#linear-gradient-47)" stroke="#080c13" stroke-width="1.4"/>
+        <path d="M179 243 L192 243 C194.209 243 196 244.791 196 247 L196 248 C196 250.209 194.209 252 192 252 L179 252 C176.791 252 175 250.209 175 248 L175 247 C175 244.791 176.791 243 179 243 Z" fill="url(#linear-gradient-48)" stroke="#080c13" stroke-width="1.4"/>
+        <path d="M182 252 L193 252 C195.209 252 197 253.791 197 256 L197 256.5 C197 258.709 195.209 260.5 193 260.5 L182 260.5 C179.791 260.5 178 258.709 178 256.5 L178 256 C178 253.791 179.791 252 182 252 Z" fill="url(#linear-gradient-49)" stroke="#080c13" stroke-width="1.4"/>
+        <path d="M188 226 C195 224 201 227 201 233 C200 238 193 239 188 236 C185 233 185 227 188 226 Z" fill="url(#linear-gradient-50)" stroke="#080c13" stroke-width="1.4" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+</svg>
