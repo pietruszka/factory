@@ -14,6 +14,7 @@ const DEFAULT_WRITE_GLOBS: WriteGlobs = {
   planner: ['plan.md'],
   builder: ['**'],
   reviewer: [],
+  filter: [],
   visionJudge: [],
   verifier: [],
 };

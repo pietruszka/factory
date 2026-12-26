@@ -16,7 +16,7 @@ import {
 afterEach(cleanupEventLogTest);
 
 describe('the model preflight inside the unified preflight', () => {
-  test('a unified preflight call refuses a high-fast reviewer and allows one family for every role', async () => {
+  test('a unified preflight call refuses a high-fast reviewer and allows the builder family for reviewer and filter', async () => {
     const highFast = preflightFixture({
       models: {
         ...DEFAULT_MODELS,
@@ -27,6 +27,7 @@ describe('the model preflight inside the unified preflight', () => {
       models: {
         ...DEFAULT_MODELS,
         reviewer: { cli: 'cursor-agent', model: 'gpt-5.3-codex-high', family: 'gpt' },
+        filter: { cli: 'cursor-agent', model: 'claude-opus-5-5-high', family: 'claude' },
         visionJudge: { cli: null, model: 'gpt-5.3-codex-high', family: 'gpt' },
       },
     });

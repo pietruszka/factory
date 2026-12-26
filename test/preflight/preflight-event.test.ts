@@ -69,7 +69,7 @@ describe('the preflight result as an event', () => {
         override: {
           loadCatalog: catalogSpy({
             opencode: ['cursor-acp/gpt-5.3-codex-high'],
-            'cursor-agent': ['claude-opus-5-5-high'],
+            'cursor-agent': ['claude-opus-5-5-high', 'gpt-5.3-codex-high'],
           }).loadCatalog,
         },
       },

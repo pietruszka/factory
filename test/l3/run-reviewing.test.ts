@@ -458,6 +458,7 @@ describe('factory run review', () => {
       models: {
         ...DEFAULT_MODELS,
         reviewer: { cli: 'cursor-agent', model: 'gpt-5.3-codex-high', family: 'gpt' },
+        filter: { cli: 'cursor-agent', model: 'claude-opus-5-5-high', family: 'claude' },
         visionJudge: { cli: null, model: 'gpt-5.3-codex-high', family: 'gpt' },
       },
     });

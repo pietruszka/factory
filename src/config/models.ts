@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const MODEL_ROLES = ['planner', 'builder', 'reviewer', 'visionJudge'] as const;
+export const MODEL_ROLES = ['planner', 'builder', 'reviewer', 'filter', 'visionJudge'] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
 const ModelRoleConfigSchema = z.strictObject({
@@ -15,6 +15,7 @@ export const CompleteModelsSectionSchema = z.strictObject({
   planner: ModelRoleConfigSchema,
   builder: ModelRoleConfigSchema,
   reviewer: ModelRoleConfigSchema,
+  filter: ModelRoleConfigSchema,
   visionJudge: ModelRoleConfigSchema,
 });
 
@@ -41,6 +42,11 @@ export const DEFAULT_MODELS: CompleteModelsSection = {
     family: 'claude',
     temporary: true,
     note: 'TEMPORARY per D-37 until the Copilot CLI follow-up passes.',
+  },
+  filter: {
+    cli: 'cursor-agent',
+    model: 'gpt-5.3-codex-high',
+    family: 'gpt',
   },
   visionJudge: {
     cli: null,
