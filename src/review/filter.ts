@@ -68,7 +68,7 @@ export function parseFilterReply(
 }
 
 /** True when `file` is a file at `commit` with at least `line` lines. */
-function hasLine(env: NodeJS.ProcessEnv, worktree: string, commit: string, file: string, line: number): boolean {
+export function hasLine(env: NodeJS.ProcessEnv, worktree: string, commit: string, file: string, line: number): boolean {
   const counted = runGit(env, worktree, ['--literal-pathspecs', '-c', 'core.quotePath=false', 'grep', '-c', '-e', '', commit, '--', file], {
     profile: 'isolated',
   });

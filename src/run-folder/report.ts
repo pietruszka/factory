@@ -201,6 +201,12 @@ function droppedLines(log: EventLogReadOnly, runId: string): string[] {
   return ['## Dropped findings', '', ...lines, ''];
 }
 
+function warningLines(log: EventLogReadOnly, runId: string): string[] {
+  const rows = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'review_warning' ORDER BY id", runId);
+  if (rows.length === 0) return [];
+  return ['## Warnings', '', ...rows.map((row) => `- ${readPayload(row, 'review_warning').message}`), ''];
+}
+
 /** One line per reproduction attempt of a flow E run; empty when it has none. */
 function reproLines(log: EventLogReadOnly, runId: string): string[] {
   const rows = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'repro' ORDER BY id", runId);
@@ -302,6 +308,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     '',
     ...reproLines(log, runId),
     ...droppedLines(log, runId),
+    ...warningLines(log, runId),
     ...(rootCause === undefined ? [] : ['## Root cause', '', rootCause, '']),
     ...outcomeLines(log, runId),
     ...nextActionLines(log, runId),

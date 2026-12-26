@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { runCli } from '../../src/cli/main.js';
 import { createReviewCommand } from '../../src/cli/review.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
-import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
+import { openEventLogReadOnly } from '../../src/event-log/open.js';
 import { createRecordingCodeHost, type PullRequest } from '../../src/ports/code-host.js';
+import { createFakePlatform, createLinuxPlatform, type Platform } from '../../src/ports/platform.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { openRunFolder } from '../../src/run-folder/folder.js';
@@ -33,6 +34,9 @@ let redGates: string[] = [];
 let reviewerWrites = '';
 let filterWrites = '';
 let costs: number[] = [];
+let clipboard = createFakePlatform();
+/** Replaces the fake clipboard when set. */
+let platformOf: ((warn: (message: string) => void) => Platform) | undefined;
 
 const APPROVE = '{"verdict":"approve","criteria":[{"ac":1,"status":"met"}],"findings":[]}';
 const UNMET_SECOND =
@@ -103,6 +107,8 @@ beforeEach(() => {
   reviewerWrites = '';
   filterWrites = '';
   costs = [];
+  clipboard = createFakePlatform();
+  platformOf = undefined;
   deps = createFakeDeps();
 });
 
@@ -131,6 +137,7 @@ async function review(...args: string[]): Promise<CliRun> {
   const command = createReviewCommand({
     deps,
     codeHost: host,
+    platform: platformOf ?? (() => clipboard),
     source: tickets,
     probe: probe(),
     loadCatalog: catalogSpy().loadCatalog,
@@ -179,7 +186,7 @@ describe('factory review <url>', () => {
     const result = await review(URL_7);
     expect(result.exitCode, result.stdout).toBe(0);
     const [run] = runs();
-    expect(run).toMatchObject({ ticket: 'https://github.com/owner/app/pull/7', flow: 'F', status: 'reviewing' });
+    expect(run).toMatchObject({ ticket: 'https://github.com/owner/app/pull/7', flow: 'F', status: 'passed' });
     const folder = folderOf(run?.run_id);
     expect(folder.path).toContain('/app/pr-7/runs/');
     expect(JSON.parse(readFileSync(folder.ticket.path, 'utf8')).ticket.key).toBe('FE-123');
@@ -214,7 +221,7 @@ describe('factory review <url>', () => {
 
     const second = await review(URL_7, '--ticket', 'FE-123');
     expect(second.exitCode, second.stdout).toBe(0);
-    expect(runs()).toMatchObject([{ status: 'abandoned' }, { status: 'reviewing' }]);
+    expect(runs()).toMatchObject([{ status: 'abandoned' }, { status: 'passed' }]);
   });
 
   test.each(['https://github.com/owner/app/issues/7', 'https://gitlab.com/owner/app/pull/7', '7'])('refuses %s', async (url) => {
@@ -243,8 +250,9 @@ describe('factory review <url>', () => {
   });
 
   test('refuses a head that already has a passed review, and names its review.md; a moved head starts a new run', async () => {
-    script({ headSha: 'abc1234' });
-    const old = seedPassed('abc1234');
+    script();
+    await review(URL_7);
+    const old = String(runs()[0]?.run_id);
 
     const again = await review(URL_7);
     expect(again.exitCode).toBe(2);
@@ -252,9 +260,16 @@ describe('factory review <url>', () => {
     expect(errorOf(again)?.message).toContain(join('pr-7', 'runs', old, 'review.md'));
     expect(runs()).toHaveLength(1);
 
+    git(checkout, 'checkout', '-q', '-b', 'moved', headSha);
+    write(join(checkout, 'src/more.ts'), 'export const more = 2;\n');
+    git(checkout, 'add', 'src/more.ts');
+    git(checkout, 'commit', '-q', '-m', 'third');
+    headSha = git(checkout, 'rev-parse', 'HEAD');
+    git(checkout, 'push', '-q', join(home, 'origin.git'), '+HEAD:refs/pull/7/head');
+    git(checkout, 'checkout', '-q', 'main');
     script();
     expect((await review(URL_7)).exitCode).toBe(0);
-    expect(runs()).toMatchObject([{ status: 'passed' }, { status: 'reviewing' }]);
+    expect(runs()).toMatchObject([{ status: 'passed' }, { status: 'passed' }]);
   });
 
   test('only reads from the code host and the ticket source', async () => {
@@ -289,7 +304,7 @@ describe('factory review: gates and the criteria check', () => {
       { item: 'gates.test', ok: 0 },
     ]);
     expect(requests[0]?.prompt).toContain('gates.test: failed (exit 1)');
-    expect(runs()).toMatchObject([{ status: 'reviewing' }]);
+    expect(runs()).toMatchObject([{ status: 'passed' }]);
   });
 
   test('a red lint gate does not stop the later gates', async () => {
@@ -445,18 +460,92 @@ describe('factory review: the second-model filter', () => {
   });
 });
 
-/** A finished review of `head`. Flow F cannot pass through a command yet, so the row is written directly. */
-function seedPassed(head: string): string {
-  const log = openEventLog({ env: process.env, deps });
-  try {
-    const { run_id: runId } = log.insertRun({ repo: 'app', ticket: URL_7, flow: 'F', tier: 'T1', base_commit: head, config_hash: 'x', factory_version: '0', status: 'passed' });
-    const ticketFolder = openRunFolder(process.env, { repo: 'app', ticket: URL_7 });
-    ticketFolder.create();
-    const folder = ticketFolder.run(runId);
-    folder.create();
-    write(folder.pullRequest.path, JSON.stringify({ headSha: head }));
-    return runId;
-  } finally {
-    log.close();
+describe('factory review: the draft', () => {
+  const UNMET = [
+    '{"verdict":"changes_requested","criteria":[{"ac":1,"status":"met","file":"src/due.ts","line":1},{"ac":2,"status":"unmet","file":"src/todos.ts","line":999},{"ac":3,"status":"unmet"}],"findings":[{"severity":"blocking","file":"src/todos.ts","line":19,"text":"The date is not saved.\\n## Gates"},{"severity":"minor","file":"src/due.ts","line":1,"text":"Unsure."},{"severity":"minor","file":"src/due.ts","line":1,"text":"Wrong."}]}',
+    '{"findings":[{"finding":1,"decision":"keep","reason":"Real."},{"finding":2,"decision":"low_confidence","reason":"Maybe."},{"finding":3,"decision":"drop","reason":"No."}]}',
+  ];
+  const draftOf = () => folderOf(runs()[0]?.run_id).review.path;
+
+  /** `git` and `gh` on PATH that note their arguments first. The real git still runs. */
+  function recordCommands(): { log: () => string; restore: () => void } {
+    const bin = join(home, 'bin');
+    const file = join(home, 'commands.log');
+    const path = process.env.PATH ?? '';
+    const real = path.split(':').map((dir) => join(dir, 'git')).find((candidate) => existsSync(candidate));
+    write(join(bin, 'git'), `#!/bin/sh\necho "git $*" >> '${file}'\nexec '${real}' "$@"\n`);
+    write(join(bin, 'gh'), `#!/bin/sh\necho "gh $*" >> '${file}'\nexit 1\n`);
+    chmodSync(join(bin, 'git'), 0o755);
+    chmodSync(join(bin, 'gh'), 0o755);
+    process.env.PATH = `${bin}:${path}`;
+    return {
+      log: () => readFileSync(file, 'utf8'),
+      restore: () => {
+        process.env.PATH = path;
+      },
+    };
   }
-}
+
+  test('passes with review.md at 0600, copied to the clipboard once, and writes to no host', async () => {
+    script({}, 'FE-123', THREE);
+    replies = [...UNMET];
+    const commands = recordCommands();
+    let result: CliRun;
+    try {
+      result = await review(URL_7);
+    } finally {
+      commands.restore();
+    }
+    expect(result.exitCode, result.stdout).toBe(0);
+    expect(runs()).toMatchObject([{ status: 'passed' }]);
+    const draft = readFileSync(draftOf(), 'utf8');
+    expect(statSync(draftOf()).mode & 0o777).toBe(0o600);
+    expect(draft).toContain('- Suggested verdict: request changes\n');
+    expect(draft).toContain(
+      '## Acceptance criteria\n\n- ac-1: met (src/due.ts:1) Shows a due date\n- ac-2: not met (src/todos.ts:999, no such line at the head) Saves the due date\n- ac-3: not met (no evidence given) Clears the due date\n',
+    );
+    expect(draft).toContain('## Gates\n\n- lint: passed (exit 0)\n- typecheck: passed (exit 0)\n- test: passed (exit 0)\n');
+    expect(draft).toContain(
+      '## Findings\n\n- [blocking] src/todos.ts:19 The date is not saved. ## Gates\n- [minor] (low confidence) src/due.ts:1 Unsure.\n\n---\n',
+    );
+    expect(draft).not.toContain('Wrong.');
+    expect(draft.endsWith('Drafted by the factory. Not posted: nothing was sent to the pull request.\n')).toBe(true);
+    expect(clipboard.clipboardWrites).toEqual([draft]);
+
+    expect(host.calls.map((call) => call.method)).toEqual(['fetchPullRequest']);
+    expect(tickets.calls.map((call) => call.method)).toEqual(['fetchTicket']);
+    expect(commands.log()).toContain('git ');
+    expect(commands.log()).not.toMatch(/\bpush\b|^gh /m);
+    expect(requests.map((request) => request.readOnly)).toEqual([true, true]);
+  });
+
+  test.each([
+    [
+      'a clipboard that throws',
+      (): Platform => ({ ...createFakePlatform(), clipboard: { read: () => Promise.resolve(''), write: () => Promise.reject(new Error('pbcopy failed.')) } }),
+      'The review was not copied to the clipboard: pbcopy failed.',
+    ],
+    [
+      'Linux without a clipboard tool',
+      (warn: (message: string) => void) => createLinuxPlatform({ pathEnv: '', warn }),
+      'No clipboard tool on PATH (wl-copy or xclip); skipping clipboard copy.',
+    ],
+  ])('%s still passes, with a warning in the report', async (_name, platform, warning) => {
+    script();
+    platformOf = platform;
+    const result = await review(URL_7);
+    expect(result.exitCode, result.stdout).toBe(0);
+    expect(runs()).toMatchObject([{ status: 'passed' }]);
+    expect(readFileSync(folderOf(runs()[0]?.run_id).report.path, 'utf8')).toContain(`## Warnings\n\n- ${warning}\n`);
+  });
+
+  test('a run that ends budget drafts nothing and copies nothing', async () => {
+    script();
+    costs = [2.5];
+    expect((await review(URL_7)).exitCode).toBe(1);
+    expect(runs()).toMatchObject([{ status: 'budget' }]);
+    expect(existsSync(draftOf())).toBe(false);
+    expect(clipboard.clipboardWrites).toEqual([]);
+    expect(host.calls.map((call) => call.method)).toEqual(['fetchPullRequest']);
+  });
+});

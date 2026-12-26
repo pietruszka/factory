@@ -153,6 +153,8 @@ export const EVENT_PAYLOAD_SCHEMAS = {
       reason: z.string().min(1),
     })),
   }),
+  /** Flow F: something went wrong that does not stop the run, such as the clipboard copy. */
+  review_warning: z.strictObject({ message: text }),
   usage: z.undefined(),
   step_refusal: z.strictObject({
     tool: z.string().min(1).nullable(),

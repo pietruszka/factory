@@ -55,7 +55,7 @@ const FAILED_NEXT = 'The run is needs_human. The draft PR is not built yet.';
 const FIX_LINE = 'Fix the review findings. Change only allowed paths. Do not edit a frozen test.';
 const REVIEW_STEPS: readonly string[] = ['review-1', 'review-2', 'review-3'];
 
-export const REVIEW_OUTPUT_SCHEMA: JsonRecord = {
+const reviewSchema = (evidence: JsonRecord): JsonRecord => ({
   type: 'object',
   additionalProperties: false,
   required: ['verdict', 'criteria', 'findings'],
@@ -70,6 +70,7 @@ export const REVIEW_OUTPUT_SCHEMA: JsonRecord = {
         properties: {
           ac: { type: 'integer', minimum: 1 },
           status: { type: 'string', enum: ['met', 'unmet'] },
+          ...evidence,
         },
       },
     },
@@ -88,7 +89,10 @@ export const REVIEW_OUTPUT_SCHEMA: JsonRecord = {
       },
     },
   },
-};
+});
+const REVIEW_OUTPUT_SCHEMA = reviewSchema({});
+/** Flow F: each criterion may name the file and line that show it. */
+export const EVIDENCE_REVIEW_OUTPUT_SCHEMA = reviewSchema({ file: { type: 'string' }, line: { type: 'integer', minimum: 1 } });
 
 function reviewPrompt(planPath: string, diffPath: string, shown: readonly ReviewCriterion[], repro: string | undefined): string {
   const lines = [
