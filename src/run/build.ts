@@ -31,7 +31,7 @@ import { runFrozenTests } from './frozen-tests.js';
 import { runGating } from './gating.js';
 import type { OpenedPullRequest } from './opening-pr.js';
 import { runOpeningPr } from './opening-pr.js';
-import { runReproducing } from './reproducing.js';
+import { failingRepro, runReproducing } from './reproducing.js';
 import { runReviewing } from './reviewing.js';
 import { runVerifying } from './verifying.js';
 
@@ -128,7 +128,7 @@ function buildStopped(run: Run, outcome: RunStepsOutcome, step: 'build' | 'write
       : '';
   throw new FactoryError({
     code: `${step === 'build' ? 'build' : 'repro'}_${outcome.status === 'breach' ? 'breach' : 'stopped'}`,
-    message: `The ${step} step for ${ticket} stopped as ${outcome.status}.${detail}${step === 'write_repro' && outcome.status === 'breach' ? breachPaths(run) : ''}${refusalSuffix(run.context.reader, run.runId)}`,
+    message: `The ${step} step for ${ticket} stopped as ${outcome.status}.${detail}${outcome.status === 'breach' ? breachPaths(run) : ''}${refusalSuffix(run.context.reader, run.runId)}`,
     where: step,
     next: `Check the run with \`factory status ${ticket}\`.`,
     nextCommand: `factory status ${ticket}`,
@@ -221,9 +221,10 @@ function scopeWith(loaded: LoadedPlan, frozenPaths: readonly string[]): WriteSco
  */
 async function rerunWriteTests(run: Run, input: RunBuildInput, loaded: LoadedPlan): Promise<void> {
   if (!input.rerun?.includes('write_tests') || !isStepDone(run.context, run.runId, 'write_tests')) return;
+  const repro = openFrozenTests(run).reproPath();
   const tests = loaded.checks.flatMap((check) => {
     const path = testFile(check);
-    return check.test !== undefined && path !== undefined ? [{ ac: check.ac, ref: check.test, path }] : [];
+    return check.test !== undefined && path !== undefined && path !== repro ? [{ ac: check.ac, ref: check.test, path }] : [];
   });
   if (tests.length === 0) return;
   const paths = [...new Set(tests.map((item) => item.path))];
@@ -293,7 +294,7 @@ async function runTail(
   if (from === 'gating' || from === 'verifying') {
     const verified = await runVerifying(run, {
       ...stage,
-      plan: { allowedPaths: loaded.allowedPaths, denyPaths: loaded.denyPaths, checks: loaded.checks },
+      plan: { allowedPaths: loaded.allowedPaths, denyPaths: loaded.denyPaths, checks: loaded.checks, repro: loaded.repro?.test },
     });
     if (verified.fixed) saveEvidence(run, loaded.bindings.writeScope);
   }
@@ -312,6 +313,7 @@ async function runTail(
       allowedPaths: loaded.allowedPaths,
       denyPaths: loaded.denyPaths,
       checks: loaded.checks,
+      repro: loaded.repro?.test,
     },
     criteria: loaded.criteria,
   });
@@ -348,6 +350,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
       planPath: loaded.planPath,
       packPath: loaded.packPath,
       repro: loaded.repro,
+      checks: loaded.checks,
       runtime: loaded.bindings.runtime,
       writeScope: loaded.bindings.writeScope,
       budget: loaded.budget,
@@ -378,6 +381,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
       allowedPaths: loaded.allowedPaths,
       denyPaths: loaded.denyPaths,
       frozenTests: frozen.paths,
+      failing: failingRepro(run),
     }),
     readOnly: false,
   };

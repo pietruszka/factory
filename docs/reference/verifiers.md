@@ -1,6 +1,6 @@
 ---
 title: Verifiers (FAC-76)
-description: Plan conformance and the acceptance-criterion check run as code after the gates, the two fix loops, the stored rows and stops, and the shadow plan-approval verdict shown by factory status.
+description: Plan conformance, the acceptance-criterion check and, for a bug, the reproduction check run as code after the gates, the two fix loops, the stored rows and stops, and the shadow plan-approval verdict shown by factory status.
 ---
 
 # Verifiers (FAC-76)
@@ -18,12 +18,14 @@ flowchart LR
 
 Verifying opens a `GateSuite` for the missing-report stop, the latest test-gate rows, and the gate rerun after each verify fix.
 
-## The two verifiers
+## The verifiers
 
-Both run in phase `verifying`, after the gates. Each stores one `verifier` event ([Event log](/reference/event-log)) and one check row per item; the gate column is the verifier name.
+They run in phase `verifying`, after the gates. Each stores one `verifier` event ([Event log](/reference/event-log)) and one check row per item; the gate column is the verifier name.
 
 - **Plan conformance.** One row per file that differs from the run's base commit, in sorted path order. A path passes when it matches `allowed_paths` or is a frozen test path, and does not match `deny_paths`; deny wins. A build that changed nothing has no rows and fails as `inspected_nothing`.
 - **Acceptance-criterion check.** One row per criterion, item `ac-<n>`. A manual row is ok with the note `manual check`: code cannot verify it. A test row needs the file in the worktree, the frozen sha256 from this run's FrozenTests record (`frozen-tests.json` only when this run logged `frozen_tests`; a leftover file from an earlier run is ignored), and that named test in the latest test gate's report (`gates.test_report` on the repo, read by `src/gates/junit.ts`). `GateSuite.latestTestRows` returns every check row on that latest test-gate event, or `undefined` when the test gate has not run. The name matches the bare test or the suite title joined with ` > `. A missing name, a skip, a failure, an error, or more than one match is not ok. The notes are `<file>::<name> is not in the test report`, `was skipped`, `failed`, `errored` and `is ambiguous`. When the merged config has no `gates.test_report` and the plan has at least one test criterion, `GateSuite.isTestReportMissing` is true and verifying stops at once as `needs_human` (`verify_failed`, `where` `gates.test_report`) before any verifier round or `verify-fix` step. A manual-only plan does not need the key. When the key is set but the file is missing or does not parse, there is no `gates.test_report` row, the note is `not verified per test: no test report`, and that failure still spends the two verify-fix loops, then stops `needs_human`. A named test that passed stays ok when another stored test failed.
+
+- **Reproduction check (flow E only).** Verifier name `repro`, two rows. `repro-unchanged` is ok when the sha256 of the reproduction test equals the one frozen when the test was seen failing. `repro-green` is ok when `gates.test_one` for that test exits 0 on the final tree; its note is `exit <code>` or `the command timed out`. The command runs before the write-scope guard of the round, like a gate, and its output goes to `evidence/repro/verify-<n>.txt`. A failure sends the end of that output to the builder. When `gates.test_one` was removed from the config, verifying stops at once as `needs_human` (`verify_failed`, `where` `gates.test_one`).
 
 ## Failure and fix
 

@@ -30,7 +30,7 @@ interface RunReviewingInput {
   reviewerModel: string;
   runtime: WorkerRuntime;
   gateRun: GateRunner;
-  plan: { path: string; allowedPaths: readonly string[]; denyPaths: readonly string[]; checks: readonly AcCheck[] };
+  plan: { path: string; allowedPaths: readonly string[]; denyPaths: readonly string[]; checks: readonly AcCheck[]; repro?: string | undefined };
   criteria: readonly PlanCriterion[];
   /** WriteScopeOptions until a later ticket can pass the FAC-171 handle. runSteps still opens it. */
   writeScope: WriteScopeOptions;
@@ -90,11 +90,12 @@ const REVIEW_OUTPUT_SCHEMA: JsonRecord = {
   },
 };
 
-function reviewPrompt(planPath: string, diffPath: string, shown: readonly ReviewCriterion[]): string {
+function reviewPrompt(planPath: string, diffPath: string, shown: readonly ReviewCriterion[], repro: string | undefined): string {
   const lines = [
     `Read the approved plan at ${planPath}. It is outside the worktree.`,
     `Read the diff at ${diffPath}. It is outside the worktree.`,
     'Review only. Change no file.',
+    ...(repro === undefined ? [] : [`This is a bug fix. The reproduction test ${repro} failed before the change and passes now. Check that the change fixes the cause.`]),
     'Acceptance criteria:',
   ];
   for (const criterion of shown) lines.push(`ac-${criterion.ac}: ${criterion.text} Check: ${criterion.check}`);
@@ -347,7 +348,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       stepId,
       role: 'reviewer',
       model: input.reviewerModel,
-      prompt: reviewPrompt(input.plan.path, diffPath, shown),
+      prompt: reviewPrompt(input.plan.path, diffPath, shown, input.plan.repro),
       readOnly: true,
       outputSchema: REVIEW_OUTPUT_SCHEMA,
     };
@@ -436,6 +437,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       allowedPaths: input.plan.allowedPaths,
       denyPaths: input.plan.denyPaths,
       checks: input.plan.checks,
+      repro: input.plan.repro,
       round,
     });
     if (failure === undefined) return undefined;

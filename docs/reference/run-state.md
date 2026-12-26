@@ -64,7 +64,8 @@ The builder writes the test and code decides. An attempt counts as a reproductio
 - A confirmed attempt is never repeated on resume. A test that was written but not yet run is only run.
 - When a cap is reached the stop is `budget` or `timeout`, also when the last attempt used up the minutes.
 - With no `gates.test_one` the run stops `needs_human` before the builder starts.
-- The repro file is not frozen yet when it is confirmed. A plan that maps a criterion to it still runs `write_tests` on that file, and the freeze happens after that step.
+- The test file is frozen as soon as it is confirmed: `frozen-tests.json` gets its sha256 with `kind: repro`. A later edit or delete is a `breach`. See [Write scope](/reference/write-scope#frozen-acceptance-tests).
+- When the plan maps a criterion to another test in the same file, `write_repro` is asked to write that test too, because the file is frozen afterwards.
 
 ## Legal transitions
 

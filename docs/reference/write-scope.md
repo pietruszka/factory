@@ -66,20 +66,21 @@ When a path is out of scope, the step is recorded as `failed` with `exit_reason`
 
 Those paths are then appended to `protected_globs` for the build step. A path with no glob character matches only itself. An edit or a delete is a breach and is restored.
 
-`runs/<runId>/frozen-tests.json` stores each sha256. `openFrozenTests(run)` in `src/run/frozen-tests-handle.ts` owns the read, write, hash, and per-run check. `isFrozen()` is true only when this run logged `frozen_tests`. An earlier run's file is in that earlier run's folder, so `paths()` and `hashes()` return `[]` until this run freezes. `runFrozenTests` still runs `write_tests`, then freezes, or, when this run already logged `frozen_tests`, reads the file and does not hash again. `runBuild`, `continueRun`, and `runVerifying` ask the same handle. The files stay visible in the worktree.
+`runs/<runId>/frozen-tests.json` stores each sha256. `openFrozenTests(run)` in `src/run/frozen-tests-handle.ts` owns the read, write, hash, and per-run check. `isFrozen()` is true only when this run logged `frozen_tests`. An earlier run's file is in that earlier run's folder, so `paths()` and `hashes()` return `[]` until this run freezes. `runFrozenTests` still runs `write_tests`, then adds the files that are not in the record yet. A recorded file is not hashed again. On flow E, `runReproducing` freezes the reproduction test first, with `kind: repro`. `runFrozenTests` leaves that file out, and skips `write_tests` when no other file is mapped. `runBuild`, `continueRun`, and `runVerifying` ask the same handle. The files stay visible in the worktree.
 
 ```mermaid
 flowchart TD
-  start["runFrozenTests"] --> step["runSteps write_tests"]
-  step --> frozen["openFrozenTests(run)"]
-  frozen --> gate{"this run has frozen_tests?"}
+  red["runReproducing, flow E"] -->|confirmed| repro["freezeRepro: kind repro"]
+  repro --> start["runFrozenTests"]
+  start --> step["runSteps write_tests, without the repro file"]
+  step --> gate{"every mapped file in this run's record?"}
   gate -->|yes| keep["paths from frozen-tests.json"]
-  gate -->|no| hash["freeze: hash files, overwrite frozen-tests.json, append frozen_tests"]
+  gate -->|no| hash["freeze: hash the new files, write frozen-tests.json, append frozen_tests"]
 ```
 
 A new run takes the hash branch when an earlier run left the file. Resume of the run that already logged `frozen_tests` takes the read branch.
 
-A test file that is not a regular file stops the run `needs_human` (`frozen_test_missing`). An unusable file is refused earlier by `validatePlan`. That stop does not name `factory resume`. A plan with only `manual` checks skips the step. `factory resume` re-enters `runBuild`, skips a done `write_tests` step, and, when this run already logged `frozen_tests`, keeps the frozen file. A resume from `gating` or later asks `paths()` for the protected set, so a leftover file from an earlier run is not protected. A fix step after a failed gate uses this same protected set. A verifier round uses role verifier, which may change nothing. A review step uses role reviewer, which may change nothing. The flow E red run is later.
+A test file that is not a regular file stops the run `needs_human` (`frozen_test_missing`). An unusable file is refused earlier by `validatePlan`. That stop does not name `factory resume`. A plan with only `manual` checks skips the step. `factory resume` re-enters `runBuild`, skips a done `write_tests` step, and, when this run already logged `frozen_tests`, keeps the frozen file. A resume from `gating` or later asks `paths()` for the protected set, so a leftover file from an earlier run is not protected. A fix step after a failed gate uses this same protected set. A verifier round uses role verifier, which may change nothing. A review step uses role reviewer, which may change nothing.
 
 ## Tests
 

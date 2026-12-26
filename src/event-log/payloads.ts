@@ -114,6 +114,8 @@ export const EVENT_PAYLOAD_SCHEMAS = {
       z.strictObject({
         path: text,
         sha256: text,
+        /** The reproduction test of a flow E run, frozen when it was seen failing. */
+        kind: z.literal('repro').optional(),
       }),
     ),
   }),
@@ -124,7 +126,7 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     log_path: text,
   }),
   verifier: z.strictObject({
-    verifier: z.enum(['plan_conformance', 'ac_check']),
+    verifier: z.enum(['plan_conformance', 'ac_check', 'repro']),
     status: z.enum(['pass', 'fail', 'inspected_nothing']),
   }),
   review: z.strictObject({

@@ -7,18 +7,19 @@ import { judgeGate, type GateRunner } from '../gates/gate.js';
 import { openGateSuite, type FailedGate, type GateSuite } from '../gates/suite.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal } from '../platform/errors.js';
-import type { AcCheck } from '../plan/contract.js';
+import { testFile, type AcCheck } from '../plan/contract.js';
 import type { RunStateContext } from '../run-state/context.js';
 import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
-import { acCheck, planConformance } from '../verify/verifier.js';
+import { acCheck, planConformance, reproCheck } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import { openWorktreeAt } from '../worktree/handle.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
 import { openFrozenTests, type HashedFile } from './frozen-tests-handle.js';
+import { greenRun } from './reproducing.js';
 
 /** What one pass of the gates and both verifiers needs. */
 interface VerifyBase {
@@ -37,6 +38,8 @@ interface VerifyBase {
   allowedPaths: readonly string[];
   denyPaths: readonly string[];
   checks: readonly AcCheck[];
+  /** Flow E: the reproduction test, `<file>::<name>`. */
+  repro?: string | undefined;
 }
 
 interface RunVerifyingOptions extends VerifyBase {
@@ -52,7 +55,7 @@ interface RunVerifyingInput {
   writeScope: WriteScopeOptions;
   budget: Budget;
   gateRun: GateRunner;
-  plan: { allowedPaths: readonly string[]; denyPaths: readonly string[]; checks: readonly AcCheck[] };
+  plan: { allowedPaths: readonly string[]; denyPaths: readonly string[]; checks: readonly AcCheck[]; repro?: string | undefined };
 }
 
 interface RecheckOptions extends VerifyBase {
@@ -77,9 +80,11 @@ interface VerifierRow {
 }
 
 interface Verified {
-  verifier: 'plan_conformance' | 'ac_check';
+  verifier: 'plan_conformance' | 'ac_check' | 'repro';
   rows: readonly VerifierRow[];
   ok: boolean;
+  /** Command output for the builder, when the check ran a command. */
+  output?: string;
 }
 
 /** What the round helpers share: the caller's options and what was read once from the run. */
@@ -96,7 +101,8 @@ const FIX_LINE = 'Fix the failure. Change only allowed paths. Do not edit a froz
 
 function section(verified: Verified): string {
   const lines = verified.rows.length === 0 ? ['inspected_nothing'] : verified.rows.filter((row) => !row.ok).map((row) => `${row.item}: ${row.note ?? 'failed'}`);
-  return [`Verifier ${verified.verifier} failed.`, ...lines].join('\n');
+  const output = verified.output === undefined || verified.output === '' ? [] : ['Output:', verified.output];
+  return [`Verifier ${verified.verifier} failed.`, ...lines, ...output].join('\n');
 }
 
 function failureOf(failed: readonly Verified[]): RoundFailure | undefined {
@@ -160,9 +166,13 @@ function store(
   return { verifier, rows, ok: judgement.ok };
 }
 
-/** One pass of both verifiers under role `verifier`, which may change nothing. */
-function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefined {
+/** One pass of the verifiers under role `verifier`, which may change nothing. */
+async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFailure | undefined> {
   const { options, context, frozenFiles, baseCommit } = shared;
+  const reproFile = options.repro === undefined ? undefined : testFile({ ac: 0, test: options.repro });
+  const reproStarted = options.deps.toIso(options.deps.now());
+  // Outside the guard, like a gate: the user's test command may write a report or a cache.
+  const green = options.repro === undefined ? undefined : await greenRun(shared.run, options, options.repro);
   const { env, deps, log, reader, runId, ticket, worktree, writeScope } = options;
   const scope = openWriteScope({ context, runId }, writeScope);
   const outcome = scope.guard({ role: 'verifier', stepId, attempt: 1, cwd: worktree }, () => {
@@ -177,6 +187,10 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
       planConformance({ changedPaths, allowedPaths: options.allowedPaths, denyPaths: options.denyPaths, frozenPaths: frozenFiles.map((file) => file.path) }),
       planStarted,
     );
+    const presentFiles = openFrozenTests(shared.run).presentHashes(
+      worktree,
+      [...options.checks.map(testFile), reproFile].filter((path) => path !== undefined),
+    );
     const acStarted = options.deps.toIso(options.deps.now());
     const criteria = store(
       shared,
@@ -184,12 +198,20 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
       acCheck({
         checks: options.checks,
         frozenFiles,
-        presentFiles: openFrozenTests(shared.run).presentHashes(worktree, options.checks),
+        presentFiles,
         testRows: shared.suite.latestTestRows(),
       }),
       acStarted,
     );
-    return { conformance, criteria };
+    if (green === undefined || reproFile === undefined) return [conformance, criteria];
+    const rows = reproCheck({
+      path: reproFile,
+      frozen: frozenFiles.find((file) => file.path === reproFile && file.kind === 'repro')?.sha256,
+      present: presentFiles.find((file) => file.path === reproFile)?.sha256,
+      green,
+    });
+    const repro = store(shared, 'repro', rows, reproStarted);
+    return [conformance, criteria, green.ok ? repro : { ...repro, output: green.output }];
   });
   if (outcome.breach) {
     shared.run.transition('breach');
@@ -202,11 +224,12 @@ function oneRound(shared: VerifyShared, stepId: string): RoundFailure | undefine
       exitCode: EXIT_CODES.breach,
     });
   }
-  return failureOf([outcome.result.conformance, outcome.result.criteria].filter((verified) => !verified.ok));
+  return failureOf(outcome.result.filter((verified) => !verified.ok));
 }
 
 /**
- * Runs plan conformance and the acceptance-criterion check on the worktree, in `verifying`. A plan with a test
+ * Runs plan conformance and the acceptance-criterion check on the worktree, in `verifying`, and on flow E the check
+ * that the reproduction test is unchanged and passes. A plan with a test
  * criterion and no `gates.test_report` stops at once. Otherwise a failed round goes back to the builder as
  * `verify-fix-1`, then `verify-fix-2`; the gates run again after each fix, in this phase. The third failure
  * leaves the run `needs_human` and throws `verify_failed`. Returns whether a fix step ran, so the caller can
@@ -228,25 +251,29 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     allowedPaths: input.plan.allowedPaths,
     denyPaths: input.plan.denyPaths,
     checks: input.plan.checks,
+    repro: input.plan.repro,
   };
   const { ticket, worktree, writeScope, budget } = options;
   run.transition('verifying');
   const shared = sharedOf(run, options);
 
-  function stopUnconfigured(): never {
-    const next = `The repo config has no gates.test_report, so test acceptance criteria cannot be checked. Set gates.test_report to the JUnit report path, then factory resume ${ticket}.`;
+  function stopUnconfigured(key: string, unchecked: string, value: string): never {
+    const next = `The repo config has no ${key}, so ${unchecked} cannot be checked. Set ${key} to ${value}, then factory resume ${ticket}.`;
     stop(run, 'needs_human', { next, worktreePath: worktree });
     throw new FactoryError({
       code: 'verify_failed',
-      message: `The repo config for ${ticket} has no gates.test_report, so test acceptance criteria cannot be checked.`,
-      where: 'gates.test_report',
+      message: `The repo config for ${ticket} has no ${key}, so ${unchecked} cannot be checked.`,
+      where: key,
       next,
       nextCommand: `factory status ${ticket}`,
       exitCode: EXIT_CODES.needsAttention,
     });
   }
 
-  if (shared.suite.isTestReportMissing(options.checks)) stopUnconfigured();
+  if (shared.suite.isTestReportMissing(options.checks)) stopUnconfigured('gates.test_report', 'test acceptance criteria', 'the JUnit report path');
+  if (options.repro !== undefined && (options.config.gates.test_one ?? null) === null) {
+    stopUnconfigured('gates.test_one', 'the reproduction test', 'the command that runs one test');
+  }
 
   function stopFailed(failure: RoundFailure): never {
     const next = `Check ${failure.name} failed (${failure.reason}). The run is needs_human. Review and PR are not built yet.`;
@@ -295,14 +322,14 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
   }
 
   let fixed = false;
-  const first = oneRound(shared, 'verify-1');
+  const first = await oneRound(shared, 'verify-1');
   if (first === undefined) return { fixed };
   await oneFix(first);
   fixed = true;
-  const second = roundOf(shared.suite, await shared.suite.runAll()) ?? oneRound(shared, 'verify-2');
+  const second = roundOf(shared.suite, await shared.suite.runAll()) ?? await oneRound(shared, 'verify-2');
   if (second === undefined) return { fixed };
   await oneFix(second);
-  const third = roundOf(shared.suite, await shared.suite.runAll()) ?? oneRound(shared, 'verify-3');
+  const third = roundOf(shared.suite, await shared.suite.runAll()) ?? await oneRound(shared, 'verify-3');
   if (third === undefined) return { fixed };
   await oneFix(third);
   throw internal({

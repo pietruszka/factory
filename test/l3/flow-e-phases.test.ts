@@ -309,6 +309,7 @@ describe('flow-aware phases', () => {
 
     expect(ran.exitCode, ran.stderr).toBe(0);
     expect(['preflight', ...statusTos().filter((status) => (A_ORDER as readonly string[]).includes(status))]).toEqual([...A_ORDER]);
+    expect(query("SELECT item FROM check_rows WHERE item LIKE 'repro-%'")).toEqual([]);
   });
 
   test('a review ticket is refused and the next action names factory review', async () => {

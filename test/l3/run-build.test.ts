@@ -201,7 +201,7 @@ describe('factory run build stage', () => {
     expectStop(result, {
       exit: 3,
       code: 'build_breach',
-      message: 'The build step for FE-123 stopped as breach.',
+      message: 'The build step for FE-123 stopped as breach. It changed README.md.',
       nextCommand: 'factory status FE-123',
     });
     expect(state.status()).toBe('breach');
@@ -327,7 +327,7 @@ describe('factory run build stage', () => {
     expectStop(result, {
       exit: 3,
       code: 'build_breach',
-      message: 'The build step for FE-123 stopped as breach.',
+      message: 'The build step for FE-123 stopped as breach. It changed README.md.',
       nextCommand: 'factory status FE-123',
     });
     const stops = state.rows("SELECT id, status, payload_json FROM events WHERE type = 'run_stop' ORDER BY id");

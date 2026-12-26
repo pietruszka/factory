@@ -36,7 +36,7 @@ The diagram shows the happy path. Any phase can also end in a stop status. `fact
 | `reproducing` | Flow E after approval. The builder writes the planned test and factory checks that it fails on the current code, in three attempts at most. | Nothing. |
 | `building` | The builder writes the acceptance tests when the plan names tests, then the code. | Nothing. Watch it in the inspector. |
 | `gating` | Your lint, typecheck, test and, when set, build and e2e commands run. A failure goes back to the builder, at most twice. | Nothing. |
-| `verifying` | Code checks that the change stays inside the plan and covers every acceptance criterion. | Nothing. |
+| `verifying` | Code checks that the change stays inside the plan and covers every acceptance criterion. On flow E also that the reproduction test is unchanged and passes. | Nothing. |
 | `reviewing` | A read-only reviewer reads the plan and the diff. | Nothing. |
 | `opening_pr` | Factory commits, pushes `factory/<ticket>-<run-id>` and opens one draft pull request. | Nothing. |
 

@@ -57,6 +57,7 @@ The writers add these files:
 | `screenshotDir({ env, repo, ticket, runId, stem })` | reads, and does not write. Lives in `src/run-folder/step-artifacts.ts`. Always `runs/<runId>/evidence/screenshots/<stem>` |
 | `writeEvidenceDiff({ env, repo, ticket, runId, diff })` | `runs/<runId>/evidence/diff.patch` |
 | `runReproducing` (`src/run/reproducing.ts`) | `runs/<runId>/evidence/repro/attempt-<n>.txt`: the command, the exit code, the result, and the last 8000 characters of the redacted output |
+| `greenRun` (`src/run/reproducing.ts`) | `runs/<runId>/evidence/repro/verify-<n>.txt`: the same, for the reproduction test on the changed code |
 | `writeReport({ env, log, runId, worktreePath })` | `runs/<runId>/report.md` |
 | `intakeTicket({ env, repo, ticket, runId, source })` | `runs/<runId>/ticket.json` |
 | `writeContextPack({ env, repo, ticket, runId, fetched, ... })` | `runs/<runId>/context/pack.json` |

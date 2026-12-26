@@ -100,3 +100,22 @@ function acRow(check: AcCheck, input: AcCheckInput): VerifierRow {
 export function acCheck(input: AcCheckInput): VerifierRow[] {
   return input.checks.map((check) => acRow(check, input));
 }
+
+interface ReproCheckInput {
+  path: string;
+  /** The hash stored when the test was seen failing. */
+  frozen: string | undefined;
+  present: string | undefined;
+  /** The single-test run on the final tree. */
+  green: { ok: boolean; note: string };
+}
+
+/** Flow E only: the reproduction test is the one that was seen failing, and it passes now. */
+export function reproCheck({ path, frozen, present, green }: ReproCheckInput): VerifierRow[] {
+  const problem =
+    frozen === undefined ? `${path} was not frozen` : present === undefined ? `${path} is missing` : frozen === present ? undefined : `${path} changed since it was frozen`;
+  return [
+    problem === undefined ? { item: 'repro-unchanged', ok: true } : { item: 'repro-unchanged', ok: false, note: problem },
+    { item: 'repro-green', ok: green.ok, note: green.note },
+  ];
+}

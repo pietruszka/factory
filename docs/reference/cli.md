@@ -366,7 +366,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `repro_stopped` | 1 | The `write_repro` step or its test run stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
 | `repro_breach` | 3 | The `write_repro` step changed a file other than the planned test; the message names it | `factory status <ticket>` |
 | `build_stopped` | 1 | The build step stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
-| `build_breach` | 3 | The build step stopped as `breach` | `factory status <ticket>` |
+| `build_breach` | 3 | The build step stopped as `breach`; the message names the files it changed | `factory status <ticket>` |
 | `gates_failed` | 1 | A gate failed after two fix attempts; the run is `needs_human` and the message names the gate | `factory status <ticket>` |
 | `fix_stopped` | 1 | A fix step stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
 | `fix_breach` | 3 | A fix step stopped as `breach` | `factory status <ticket>` |

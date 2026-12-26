@@ -6,6 +6,8 @@ interface BuilderPromptOptions {
   allowedPaths: readonly string[];
   denyPaths: readonly string[];
   frozenTests?: readonly string[];
+  /** Flow E: the confirmed reproduction. `path` holds the command and the failing output. */
+  failing?: { test: string; path: string } | undefined;
 }
 
 interface TestsPromptCriterion {
@@ -24,6 +26,8 @@ interface ReproPromptOptions {
   packPath: string;
   repro: PlanRepro;
   file: string;
+  /** Criteria mapped to other tests in the same file. The file is frozen afterwards, so they are written now. */
+  others: readonly TestsPromptCriterion[];
   /** The attempt before this one, when it did not reproduce the bug. `path` holds its command and output. */
   previous?: { result: string; path: string } | undefined;
 }
@@ -38,6 +42,9 @@ export function builderPrompt(options: BuilderPromptOptions): string {
   ];
   const frozen = options.frozenTests ?? [];
   if (frozen.length > 0) lines.push(`Frozen tests (read-only, make them pass): ${frozen.join(', ')}.`);
+  if (options.failing !== undefined) {
+    lines.push(`Fix the bug that ${options.failing.test} reproduces. Its failing output is in ${options.failing.path}.`);
+  }
   lines.push('Change only allowed paths, write no plan.md in the worktree.');
   return lines.join('\n');
 }
@@ -55,15 +62,19 @@ export function testsPrompt({ planPath, packPath, tests }: TestsPromptOptions): 
 }
 
 /** The `write_repro` prompt: one new test that must fail on the unchanged source. */
-export function reproPrompt({ planPath, packPath, repro, file, previous }: ReproPromptOptions): string {
+export function reproPrompt({ planPath, packPath, repro, file, others, previous }: ReproPromptOptions): string {
   const lines = [
     `Read the approved plan at ${planPath}. It is outside the worktree.`,
     `Read the context pack at ${packPath}.`,
     `Write the test ${repro.test}. It must reproduce the bug: ${repro.approach}`,
     `Expected failure: ${repro.expected_failure}`,
-    `Change only ${file}. Do not fix the bug, change no other test and write no plan.md.`,
+    `Change only ${file}. Do not fix the bug, change no existing test and write no plan.md.`,
     'The test must compile and must fail on the current code because of the bug.',
   ];
+  if (others.length > 0) {
+    lines.push('Also write these acceptance tests in the same file. The file is frozen afterwards.');
+    for (const other of others) lines.push(`criterion ${other.ac}: ${other.ref}`);
+  }
   if (previous !== undefined) {
     lines.push(`The previous attempt did not reproduce the bug: ${previous.result}. Its command and output are in ${previous.path}.`);
   }
