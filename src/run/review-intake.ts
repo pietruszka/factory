@@ -5,8 +5,12 @@ import { abandonRun } from '../abandon/abandon-run.js';
 import type { RepoName } from '../cli/checkout.js';
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { EnvironmentProbe } from '../cli/version-check.js';
+import type { PlanCommandOptions } from '../cli/plan.js';
 import type { Config } from '../config/schema.js';
+import type { CostOptions } from '../cost/types.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
+import type { GateRunner } from '../gates/gate.js';
+import { splitCriteria } from '../plan/contract.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { parseTicketKey, type TicketKey } from '../platform/ticket-key.js';
@@ -16,7 +20,7 @@ import type { CodeHost, PullRequest } from '../ports/code-host.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import type { TicketSource } from '../ports/ticket-source.js';
-import { route } from '../router/route.js';
+import { QUESTIONS, route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
@@ -26,6 +30,7 @@ import { openSession, type Session } from '../session/session.js';
 import { runGit } from '../worktree/git.js';
 import { openWorktree } from '../worktree/handle.js';
 import type { CommandRunner } from '../worktree/install.js';
+import { runReviewChecks, writeReviewDiff } from './review-checks.js';
 
 interface EnterReviewOptions {
   env: NodeJS.ProcessEnv;
@@ -47,6 +52,9 @@ interface EnterReviewOptions {
   probe: EnvironmentProbe;
   loadCatalog: ModelCatalogLoader;
   installRun: CommandRunner;
+  gateRun: GateRunner;
+  runtime: PlanCommandOptions['runtime'];
+  cost: CostOptions | undefined;
 }
 
 type ReviewPullRequest = PullRequest & Required<Pick<PullRequest, 'headSha' | 'baseRef' | 'body'>>;
@@ -194,19 +202,41 @@ async function intake(options: EnterReviewOptions, session: Session) {
 
     run.transition('routing');
 
+    const criteria = splitCriteria(read.fetched.acceptanceCriteria);
+    if (criteria.length === 0) {
+      const next = `Add acceptance criteria to ${read.ticket}, then run factory review ${url}.`;
+      stop(run, 'needs_human', { next: `${QUESTIONS} ${next}` });
+      throw new FactoryError({ code: 'criteria_empty', message: QUESTIONS, where: read.ticket, next, exitCode: EXIT_CODES.needsAttention });
+    }
+
     fetchHead(options);
     const worktree = openWorktree({ env, deps, log: session.log, reader: session.reader, config }, { repo, ticket: url, runId });
     worktree.create({ repoPath: checkout, baseCommit: pull.headSha });
     await worktree.install({ repoPath: checkout, run: options.installRun });
+    const diffPath = writeReviewDiff({ env, checkout, worktree: worktree.path, baseRef, headSha, diff: folder.diff });
+
+    const reviewed = await runReviewChecks(run, {
+      config,
+      url,
+      ticket: read.ticket,
+      criteria,
+      worktree: worktree.path,
+      diffPath,
+      gateRun: options.gateRun,
+      runtime: options.runtime,
+      cost: options.cost,
+    });
 
     return {
-      message: `Read ${url} and ${read.ticket} (run ${runId}). The PR head is checked out at ${worktree.path}. Gates and the review are not built yet.`,
+      message: `Reviewed ${url} against ${read.ticket} (run ${runId}): ${reviewed.outcome}. The PR head is checked out at ${worktree.path}. The review.md draft is not built yet.`,
       data: {
         run_id: runId,
         pull_request: url,
         ticket: read.ticket,
         repo,
         status: run.status(),
+        outcome: reviewed.outcome,
+        gates: reviewed.gates,
         head_sha: pull.headSha,
         worktree: worktree.path,
         run_folder: folder.path,
@@ -221,7 +251,7 @@ async function intake(options: EnterReviewOptions, session: Session) {
   }
 }
 
-/** `factory review <url>`: intake, linked ticket and a worktree at the PR head. Writes nothing to any host. */
+/** `factory review <url>`: intake, a worktree at the PR head, the gates and the reviewer. Writes nothing to any host. */
 export async function enterReview(options: EnterReviewOptions) {
   const session = openSession({ env: options.env, deps: options.deps, factoryVersion: options.packageVersion, create: true });
   try {

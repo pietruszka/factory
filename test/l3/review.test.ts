@@ -9,6 +9,7 @@ import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
 import { createRecordingCodeHost, type PullRequest } from '../../src/ports/code-host.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { openRunFolder } from '../../src/run-folder/folder.js';
 import { parseEnvelope, type CliRun } from '../support/cli-harness.js';
 import { createFakeDeps } from '../support/fake-deps.js';
@@ -25,6 +26,31 @@ let deps = createFakeDeps();
 let host = createRecordingCodeHost({});
 let tickets = createRecordingTicketSource({ tickets: {} });
 const installs: string[] = [];
+const requests: StepRequest[] = [];
+let replies: string[] = [];
+let redGates: string[] = [];
+/** A file the scripted reviewer writes into its worktree. */
+let reviewerWrites = '';
+
+const APPROVE = '{"verdict":"approve","criteria":[{"ac":1,"status":"met"}],"findings":[]}';
+const UNMET_SECOND =
+  '{"verdict":"changes_requested","criteria":[{"ac":1,"status":"met"},{"ac":2,"status":"unmet"},{"ac":3,"status":"met"}],"findings":[{"severity":"blocking","file":"src/todos.ts","line":19,"text":"The date is not saved."}]}';
+const THREE = '- Shows a due date\n- Saves the due date\n- Clears the due date';
+
+const runtime: WorkerRuntime = {
+  id: 'fake-worker',
+  capabilities: () => ({ resume: false, readOnly: true, structuredOutput: true }),
+  detectVersion: async () => '0',
+  start: (request) => {
+    requests.push(request);
+    if (reviewerWrites !== '') write(join(request.cwd, reviewerWrites), 'written\n');
+    return {
+      events: (async function* () {})(),
+      result: Promise.resolve({ exitReason: 'ok', rawText: replies.shift() ?? APPROVE, durationMs: 1, processes: [] }),
+      kill: async () => {},
+    };
+  },
+};
 
 function write(path: string, text: string): void {
   mkdirSync(join(path, '..'), { recursive: true });
@@ -66,6 +92,10 @@ beforeEach(() => {
     'match:\n  origin: https://github.com/owner/app.git\nbase_branch: main\npackage_manager: npm\ninstall: npm ci\ngates_cwd: .\ngates:\n  lint: npm run lint\n  typecheck: npm run typecheck\n  test: npm test\n',
   );
   installs.length = 0;
+  requests.length = 0;
+  replies = [];
+  redGates = [];
+  reviewerWrites = '';
   deps = createFakeDeps();
 });
 
@@ -77,14 +107,14 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-function script(pull: Partial<PullRequest> = {}, key = 'FE-123'): void {
+function script(pull: Partial<PullRequest> = {}, key = 'FE-123', acceptanceCriteria = '- Shows a due date'): void {
   host = createRecordingCodeHost({
     pullRequests: {
       'owner/app#7': { number: 7, title: 'FE-123 Add due dates', url: URL_7, headBranch: 'due-dates', headSha, baseRef: 'main', body: '', ...pull },
     },
   });
   tickets = createRecordingTicketSource({
-    tickets: { [key]: { key, summary: 'Due dates', description: '`src/due.ts`', acceptanceCriteria: '- Shows a due date', status: 'To Do' } },
+    tickets: { [key]: { key, summary: 'Due dates', description: '`src/due.ts`', acceptanceCriteria, status: 'To Do' } },
   });
 }
 
@@ -101,6 +131,9 @@ async function review(...args: string[]): Promise<CliRun> {
       installs.push(cwd);
       return Promise.resolve({ exitCode: 0 });
     },
+    runtime: () => runtime,
+    gateRun: (gate) => Promise.resolve({ exitCode: redGates.includes(gate) ? 1 : 0, output: '', timedOut: false }),
+    cost: { rateTable: {}, minutes: 30, expectedUsage: [] },
   });
   const exitCode = await runCli({
     processVersion: 'v22.13.0',
@@ -139,7 +172,7 @@ describe('factory review <url>', () => {
     const result = await review(URL_7);
     expect(result.exitCode, result.stdout).toBe(0);
     const [run] = runs();
-    expect(run).toMatchObject({ ticket: 'https://github.com/owner/app/pull/7', flow: 'F', status: 'routing' });
+    expect(run).toMatchObject({ ticket: 'https://github.com/owner/app/pull/7', flow: 'F', status: 'reviewing' });
     const folder = folderOf(run?.run_id);
     expect(folder.path).toContain('/app/pr-7/runs/');
     expect(JSON.parse(readFileSync(folder.ticket.path, 'utf8')).ticket.key).toBe('FE-123');
@@ -174,7 +207,7 @@ describe('factory review <url>', () => {
 
     const second = await review(URL_7, '--ticket', 'FE-123');
     expect(second.exitCode, second.stdout).toBe(0);
-    expect(runs()).toMatchObject([{ status: 'abandoned' }, { status: 'routing' }]);
+    expect(runs()).toMatchObject([{ status: 'abandoned' }, { status: 'reviewing' }]);
   });
 
   test.each(['https://github.com/owner/app/issues/7', 'https://gitlab.com/owner/app/pull/7', '7'])('refuses %s', async (url) => {
@@ -214,7 +247,7 @@ describe('factory review <url>', () => {
 
     script();
     expect((await review(URL_7)).exitCode).toBe(0);
-    expect(runs()).toMatchObject([{ status: 'passed' }, { status: 'routing' }]);
+    expect(runs()).toMatchObject([{ status: 'passed' }, { status: 'reviewing' }]);
   });
 
   test('only reads from the code host and the ticket source', async () => {
@@ -232,6 +265,88 @@ describe('factory review <url>', () => {
     expect(errorOf(result)?.code).toBe('pull_request_fetch_failed');
     expect(runs()).toMatchObject([{ status: 'refused' }]);
     expect(existsSync(join(home, 'cache', 'worktrees', 'app', 'pr-7'))).toBe(false);
+  });
+});
+
+describe('factory review: gates and the criteria check', () => {
+  const reviewRows = () => query("SELECT item, ok, note FROM check_rows WHERE gate = 'review' ORDER BY id");
+
+  test('a red test gate stores three gate rows and still reviews', async () => {
+    script();
+    redGates = ['npm test'];
+    const result = await review(URL_7);
+    expect(result.exitCode, result.stdout).toBe(0);
+    expect(query("SELECT item, ok FROM check_rows WHERE item LIKE 'gates.%' ORDER BY id")).toEqual([
+      { item: 'gates.lint', ok: 1 },
+      { item: 'gates.typecheck', ok: 1 },
+      { item: 'gates.test', ok: 0 },
+    ]);
+    expect(requests[0]?.prompt).toContain('gates.test: failed (exit 1)');
+    expect(runs()).toMatchObject([{ status: 'reviewing' }]);
+  });
+
+  test('a red lint gate does not stop the later gates', async () => {
+    script();
+    redGates = ['npm run lint'];
+    await review(URL_7);
+    expect(query("SELECT item FROM check_rows WHERE item LIKE 'gates.%'")).toHaveLength(3);
+  });
+
+  test('one read-only review-1 step gets the numbered criteria and the diff of the pull request', async () => {
+    script({}, 'FE-123', THREE);
+    const result = await review(URL_7);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ stepId: 'review-1', role: 'reviewer', readOnly: true });
+    expect(requests[0]?.prompt).toContain('ac-1: Shows a due date\nac-2: Saves the due date\nac-3: Clears the due date\n');
+    const [run] = runs();
+    const patch = join(folderOf(run?.run_id).path, 'evidence', 'diff.patch');
+    expect(requests[0]?.prompt).toContain(patch);
+    expect(readFileSync(patch, 'utf8')).toContain('+export const due = 1;');
+    expect(git(worktreeOf(result), 'status', '--porcelain')).toBe('');
+  });
+
+  test('an unmet criterion is a failed ac-2 row, and the finding keeps its file and line', async () => {
+    script({}, 'FE-123', THREE);
+    replies = [UNMET_SECOND];
+    expect((await review(URL_7)).exitCode).toBe(0);
+    expect(reviewRows()).toEqual([
+      { item: 'ac-1', ok: 1, note: null },
+      { item: 'ac-2', ok: 0, note: 'unmet' },
+      { item: 'ac-3', ok: 1, note: null },
+    ]);
+    expect(JSON.parse(String(query("SELECT payload_json FROM events WHERE type = 'review'")[0]?.payload_json))).toMatchObject({
+      outcome: 'changes_requested',
+      findings: [{ file: 'src/todos.ts', line: 19 }],
+    });
+  });
+
+  test('a reviewer that writes a file ends the run as breach', async () => {
+    script();
+    reviewerWrites = 'src/sneaky.ts';
+    const result = await review(URL_7);
+    expect(result.exitCode).toBe(3);
+    expect(errorOf(result)?.code).toBe('review_breach');
+    expect(runs()).toMatchObject([{ status: 'breach' }]);
+  });
+
+  test('empty criteria stop needs_human before any model call', async () => {
+    script({}, 'FE-123', '  ');
+    const result = await review(URL_7);
+    expect(result.exitCode).toBe(1);
+    expect(errorOf(result)).toMatchObject({ code: 'criteria_empty' });
+    expect(errorOf(result)?.message).toContain('What should be true when this ticket is done?');
+    expect(runs()).toMatchObject([{ status: 'needs_human' }]);
+    expect(requests).toEqual([]);
+  });
+
+  test('a malformed reply twice stops as needs_human', async () => {
+    script();
+    replies = ['not json', 'still not json'];
+    const result = await review(URL_7);
+    expect(result.exitCode).toBe(1);
+    expect(errorOf(result)?.code).toBe('review_stopped');
+    expect(query('SELECT exit_reason FROM steps ORDER BY attempt')).toEqual([{ exit_reason: 'malformed' }, { exit_reason: 'schema_invalid' }]);
+    expect(runs()).toMatchObject([{ status: 'needs_human' }]);
   });
 });
 

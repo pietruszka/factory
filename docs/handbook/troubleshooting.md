@@ -46,6 +46,6 @@ A ticket is refused, before any worktree, when the acceptance criteria are missi
 
 `test_one_missing` means a bug run needs `gates.test_one` in the repo config. Set it, then `factory resume <ticket>`. `root_cause_missing` means the builder fixed a bug and twice did not say why it happened. `factory resume <ticket>` asks again.
 
-Two limits are current, and they are not bugs to work around. Flow A or E at T0 or T1 can plan. Factory saves the prompt it sent and does not save the model's raw reply. `factory review`, `factory baseline` and `factory compare` are not commands.
+Two limits are current, and they are not bugs to work around. Flow A or E at T0 or T1 can plan. Factory saves the prompt it sent and does not save the model's raw reply. `factory baseline` and `factory compare` are not commands.
 
 Details: [The factory command](/reference/cli), [factory resume](/reference/resume), [factory kill](/reference/kill), [factory clean](/reference/clean).

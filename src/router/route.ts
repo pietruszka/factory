@@ -62,7 +62,7 @@ const PATH_EXTENSION = /\.(?:ts|tsx|js|jsx|mjs|cjs|md|json|yaml|yml|css|scss|htm
 const UI_EXTENSION = /\.(?:css|scss|html|vue)$/;
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
 
-const QUESTIONS =
+export const QUESTIONS =
   'Acceptance criteria are empty. Ask: What should be true when this ticket is done? Which existing behaviour must stay the same? How can a tester see that it worked, without reading the diff?';
 
 function toPath(raw: string, bare: boolean): string | undefined {
