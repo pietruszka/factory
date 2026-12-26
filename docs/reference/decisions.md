@@ -13,6 +13,7 @@ Every `D-`, `P-`, `NFR-` and `ADR-` number cited under `docs/`, `src/` or `AGENT
 | ADR-010 | The inspector binds `127.0.0.1` only. SSE and websockets are later. | [factory inspect](/reference/inspect) |
 | ADR-014 | The 7-day worktree wait and the 30-day artifact wait were removed. `factory clean` is manual worktree cleanup. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | D-6 | Headless image input on Cursor agent is still open. | [Architecture](/architecture), [End-to-end flow](/flow) |
+| D-13 | Planted defects and hidden checks live only in the private sibling of a factory home. They are never passed to an agent. | [Sandbox and factory dev-init](/reference/sandbox) |
 | D-15 | The private sibling of a factory home is `<home>-private`, next to the home. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | D-17 | The checkout may hold the sample fixture zip and its pack inputs, not an unpacked sample tree. Cited together with D-19. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | D-18 | `dev-approve` writes only in a throwaway factory home. | [Architecture](/architecture), [End-to-end flow](/flow) |

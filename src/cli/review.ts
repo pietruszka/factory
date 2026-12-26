@@ -8,17 +8,17 @@ import { jsonText } from '../platform/json.js';
 import { parsePullRequestUrl } from '../platform/run-key.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import { loadModelCatalogFromCli } from '../preflight/models.js';
-import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { createGhCodeHost } from '../ports/gh-code-host.js';
 import { createPlatform, type Platform } from '../ports/platform.js';
 import { runCommand } from '../ports/run-command.js';
 import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
 import { enterReview } from '../run/review-intake.js';
+import { createSandboxCodeHost, isSandboxCheckout, SANDBOX_SLUG } from '../sandbox/sandbox-ports.js';
 import { runGit } from '../worktree/git.js';
 import type { CommandRunner } from '../worktree/install.js';
 import { checkoutRoot, repoNameFromFile } from './checkout.js';
-import type { PlanCommandOptions } from './plan.js';
+import { defaultTicketSource, type PlanCommandOptions } from './plan.js';
 import type { CommandDef } from './router.js';
 import { runGitVersion } from './version-check.js';
 
@@ -61,7 +61,9 @@ export function createReviewCommand(options: ReviewCommandOptions = {}): Command
       const checkout = checkoutRoot(env, cwd, 'review');
       const loaded = loadConfig({ env, repoPath: checkout });
       const remote = runGit(env, checkout, ['remote', 'get-url', 'origin'], { profile: 'isolated' });
-      const origin = remote.ok ? normaliseOrigin(remote.stdout) : undefined;
+      // The sample has no origin. Its one pull request is a local branch.
+      const sandbox = pull.slug === SANDBOX_SLUG && isSandboxCheckout(env, checkout);
+      const origin = sandbox ? `github.com/${SANDBOX_SLUG}` : remote.ok ? normaliseOrigin(remote.stdout) : undefined;
       // GitHub owner and repo names ignore case. The URL takes the origin's spelling, so one PR has one run key.
       if (origin?.toLowerCase() !== `github.com/${pull.slug}`.toLowerCase()) {
         throw refused({
@@ -82,10 +84,11 @@ export function createReviewCommand(options: ReviewCommandOptions = {}): Command
         url: `https://${origin}/pull/${pull.number}`,
         slug: origin.slice('github.com/'.length),
         number: pull.number,
+        remote: sandbox ? '.' : 'origin',
         ticket,
         packageVersion,
-        source: options.source ?? createAcliTicketSource({ run: options.run ?? runCommand }),
-        codeHost: options.codeHost ?? createGhCodeHost({ run: options.run ?? runCommand }),
+        source: options.source ?? defaultTicketSource(env, checkout, options.run),
+        codeHost: options.codeHost ?? (sandbox ? createSandboxCodeHost({ env, checkout }) : createGhCodeHost({ run: options.run ?? runCommand })),
         platform: options.platform ?? ((warn) => createPlatform(process.platform, { run: options.run ?? runCommand, warn })),
         probe: options.probe ?? { processVersion: process.version, runGitVersion },
         loadCatalog: options.loadCatalog ?? ((clis, wanted) => loadModelCatalogFromCli(clis, wanted, env)),

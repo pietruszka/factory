@@ -2,7 +2,7 @@
  * Opt-in: `npm run test:sample-gates` unpacks the to-do sample into a fresh temp folder, installs it once
  * with the committed lockfile (needs network) and runs the sample's own gates:
  *   todo-v0: lint, typecheck and unit tests must pass.
- *   todo-v1 and todo-v2: lint and typecheck must pass, the unit tests must fail (the planted bug).
+ *   todo-v1, todo-v2 and review/todo-v1: lint and typecheck must pass, the unit tests must fail (the planted bug).
  * Never uses a real factory home or cache folder: HOME for the unpack is the temp folder.
  * Not run by `npm test` or `npm run test:l3`, because a cold install can take minutes.
  */
@@ -16,15 +16,17 @@ import { pathToFileURL } from 'node:url';
 import { unpackTodoSandbox } from '../src/sandbox/todo-sandbox.js';
 
 interface Expectation {
-  tag: string;
+  /** A tag or a branch. */
+  ref: string;
   /** Gate script name -> whether it must pass. */
   gates: Record<string, boolean>;
 }
 
 const EXPECTATIONS: readonly Expectation[] = [
-  { tag: 'todo-v0', gates: { lint: true, typecheck: true, test: true } },
-  { tag: 'todo-v1', gates: { lint: true, typecheck: true, test: false } },
-  { tag: 'todo-v2', gates: { lint: true, typecheck: true, test: false } },
+  { ref: 'todo-v0', gates: { lint: true, typecheck: true, test: true } },
+  { ref: 'todo-v1', gates: { lint: true, typecheck: true, test: false } },
+  { ref: 'todo-v2', gates: { lint: true, typecheck: true, test: false } },
+  { ref: 'review/todo-v1', gates: { lint: true, typecheck: true, test: false } },
 ];
 
 function run(cwd: string, command: string, args: readonly string[], quiet: boolean): { ok: boolean; output: string } {
@@ -46,9 +48,9 @@ export function runSampleGates(print: (line: string) => void): boolean {
     print(`install: ${Math.round((performance.now() - installStart) / 1000)} s`);
 
     let allMet = true;
-    for (const { tag, gates } of EXPECTATIONS) {
-      if (!run(path, 'git', ['checkout', '--quiet', '--force', '--detach', `refs/tags/${tag}`], true).ok) {
-        print(`FAIL ${tag}: checkout failed`);
+    for (const { ref, gates } of EXPECTATIONS) {
+      if (!run(path, 'git', ['checkout', '--quiet', '--force', '--detach', ref], true).ok) {
+        print(`FAIL ${ref}: checkout failed`);
         return false;
       }
       for (const [script, mustPass] of Object.entries(gates)) {
@@ -57,7 +59,7 @@ export function runSampleGates(print: (line: string) => void): boolean {
         const met = ok === mustPass;
         allMet &&= met;
         const seconds = ((performance.now() - started) / 1000).toFixed(1);
-        print(`${met ? 'ok  ' : 'FAIL'} ${tag} ${script}: ${ok ? 'passed' : 'failed'}, expected ${mustPass ? 'pass' : 'fail'} (${seconds} s)`);
+        print(`${met ? 'ok  ' : 'FAIL'} ${ref} ${script}: ${ok ? 'passed' : 'failed'}, expected ${mustPass ? 'pass' : 'fail'} (${seconds} s)`);
         if (!met) print(output);
       }
     }

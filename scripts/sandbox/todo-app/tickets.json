@@ -1,0 +1,17 @@
+[
+  {
+    "key": "TODO-1",
+    "summary": "Ticking \"eggs\" ticks \"bread\"",
+    "description": "Add milk, eggs and bread to the list, then tick eggs.\n\nWhat happens: bread is ticked and eggs stays open.\nWhat should happen: eggs is ticked and nothing else changes.\n\nThe list is on the screen in `src/App.tsx`.",
+    "acceptanceCriteria": "- Ticking a todo ticks that todo and no other\n- Ticking it again opens that todo and no other\n- A new test covers ticking one todo in a list of three",
+    "status": "To Do",
+    "labels": ["bug"]
+  },
+  {
+    "key": "TODO-2",
+    "summary": "Clear completed todos",
+    "description": "A long list fills up with done todos. Let people remove them in one click.\n\nThe list is on the screen in `src/App.tsx`.",
+    "acceptanceCriteria": "- A \"Clear completed\" button removes every done todo and keeps the others in order\n- After a clear, a status line says how many todos were removed and how many are left, for example \"Cleared 2, 1 left\", and it stays until the next clear\n- When the list has no todos, the text \"Nothing to do\" is shown in its place\n- A test checks which todos are on the list after a clear",
+    "status": "In Review"
+  }
+]

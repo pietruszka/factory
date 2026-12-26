@@ -29,7 +29,7 @@ factory <command> [arguments] [--json]
 | `status [ticket]` | Lists the active and the 10 most recent runs, or only the runs of one ticket, without writing anything. See [factory status](/reference/status). | no |
 | `inspect` | Serves a read-only page on 127.0.0.1. See [factory inspect](/reference/inspect). | no |
 | `outcome <ticket> <outcome>` | Records an outcomes row for the latest ended run of the ticket in this checkout. See [factory outcome](#factory-outcome). | yes |
-| `dev-init [path]` | Dev only. With a path, creates a throwaway factory home (marker and starter `config.yaml`). With `--sample <tag>`, unpacks the checked-in to-do sample under an existing throwaway home and writes a path-matched repo config. Path and `--sample` together are refused. Installs nothing. See [Sandbox and dev-init](/reference/sandbox). | no |
+| `dev-init [path]` | Dev only. With a path, creates a throwaway factory home (marker and starter `config.yaml`). With `--sample <tag>`, unpacks the checked-in to-do sample under an existing throwaway home and writes a path-matched repo config; `todo-v1` also writes private grading files next to the home. Path and `--sample` together are refused. Installs nothing. See [Sandbox and dev-init](/reference/sandbox). | no |
 | `dev-approve <ticket>` | Dev only. Records an approval of the current `plan.md` for a sandbox run in a throwaway factory home. `FACTORY_LIVE=1` also allows a real worker. Any other value still refuses a non-fake worker. Dev only: `factory approve` is the product command. `dev-approve` stays the throwaway sandbox command (approver `agent-debug`, client `dev-harness`) and records through `PlanApproval.record`. See [Agent runbook](/agent-runbook). | no |
 | `help` | Lists the commands. | no |
 
@@ -244,6 +244,8 @@ Run it from a checkout whose origin is the pull request's repository. In order, 
 10. Runs one read-only step, `filter-1`, with `models.filter`, on the reviewer's findings, the diff and the worktree. Code drops a finding first, with the reason `no such line`, when it names no file and line, when the file is not at the head commit or when the line is past its end; the model is not asked about it and cannot bring it back. For each other finding the reply is `keep`, `low_confidence` or `drop` with a one-line reason. A number that matches no finding is ignored; a reply without a decision for some finding is malformed and asked for once more. With nothing left to judge, the step is skipped. All findings and decisions are stored as a `review_filter` event, and `report.md` lists the dropped ones. The cost of both steps counts against the flow F cap.
 
 11. In `drafting`, writes `review.md`, copies it to the clipboard, writes `report.md` and passes the run (exit 0). See [Review flow](/reference/review-flow).
+
+In the unpacked `todo-v1` sample, `factory review https://github.com/factory-sandbox/todo-app/pull/1` reviews the local branch `review/todo-v1` and needs no remote, `gh` or `acli`. See [Sandbox](/reference/sandbox#the-bug-task-and-the-review-task-fac-132).
 
 `install` and the gates run the pull request's own code on your machine with your permissions, so review only pull requests you would check out yourself.
 

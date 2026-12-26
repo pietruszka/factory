@@ -37,7 +37,7 @@ factory dev-init /tmp/factory-home
 FACTORY_HOME=/tmp/factory-home factory dev-init --sample todo-v0
 ```
 
-That checks out the sample under the home's cache sandbox and writes `repos/todo-app.yaml`. The sample has no GitHub remote and no Jira project, so it cannot finish in a draft pull request. It is there so you can see a repo config and a checkout before you point factory at your own work. `todo-v1` plants a bug. Flow E can plan that ticket and reproduce the bug, and the config it writes already sets `gates.test_one`.
+That checks out the sample under the home's cache sandbox and writes `repos/todo-app.yaml`. The sample has no GitHub remote and no Jira project, so it cannot finish in a draft pull request. It is there so you can see a repo config and a checkout before you point factory at your own work. `todo-v1` plants a bug and comes with two scripted tickets. `factory plan TODO-1` plans the bug, and flow E can reproduce it. `factory review https://github.com/factory-sandbox/todo-app/pull/1` reviews a local branch of the sample for `TODO-2`. The config it writes already sets `gates.test_one`, which the reproduction needs.
 
 On a repository you own, from that checkout, with `FACTORY_HOME` unset so the real home is `~/.factory`:
 

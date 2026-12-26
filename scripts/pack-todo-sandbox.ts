@@ -1,8 +1,9 @@
 /**
  * Dev-only: `npm run sandbox:pack` rebuilds the to-do sample fixture from its inputs in
- * `scripts/sandbox/todo-app/` (base = todo-v0, v1 and v2 = files that replace the earlier ones).
+ * `scripts/sandbox/todo-app/` (base = todo-v0, v1, v2 and review-v1 = files that replace the
+ * earlier ones; `private/` and `tickets.json` are never packed).
  * It builds a git repo with a fixed identity and fixed dates, tags it todo-v0, todo-v1 and todo-v2,
- * and writes `todo-app.zip` and `todo-app.manifest.json` next to each other (default: test/fixtures/sandbox).
+ * adds the branch review/todo-v1 on top of todo-v1, and writes `todo-app.zip` and `todo-app.manifest.json` next to each other (default: test/fixtures/sandbox).
  * It never installs anything and needs no network: the lockfile is a committed input.
  * Not run by `npm test` or `npm run test:l3`.
  *
@@ -35,6 +36,9 @@ const VERSIONS = [
   { tag: 'todo-v2', inputs: 'v2', date: '2024-01-03T12:00:00+01:00', message: 'Planted UI delta: the heading is too pale to read' },
 ] as const;
 
+/** Not a tag. `refs/pull/1/head` is the ref a code host would serve for it, so a fetch from `.` finds it. */
+const REVIEW = { branch: 'review/todo-v1', from: 'todo-v1', inputs: 'review-v1', date: '2024-01-02T15:00:00+01:00', message: 'TODO-2 Clear completed todos' } as const;
+
 /** Fixed content of .git/config: `git init` would add settings that depend on the machine (case rules, unicode form). */
 const GIT_CONFIG = '[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = false\n';
 
@@ -62,18 +66,28 @@ function git(cwd: string, date: string, args: readonly string[]): string {
   }).trim();
 }
 
-/** Builds the repo in `work`: one commit and one annotated tag per version, `main` at the last one. */
+function copyInputs(work: string, inputs: string): void {
+  cpSync(join(INPUTS_DIR, inputs), work, {
+    recursive: true,
+    filter: (source) => !source.endsWith('.DS_Store'),
+  });
+}
+
+/** Builds the repo in `work`: one commit and one annotated tag per version, `main` at the last one, and the review branch. */
 function buildRepo(work: string): void {
   git(work, VERSIONS[0].date, ['init', '--quiet', '--template=', '--initial-branch=main']);
   for (const version of VERSIONS) {
-    cpSync(join(INPUTS_DIR, version.inputs), work, {
-      recursive: true,
-      filter: (source) => !source.endsWith('.DS_Store'),
-    });
+    copyInputs(work, version.inputs);
     git(work, version.date, ['add', '--all']);
     git(work, version.date, ['commit', '--quiet', '--no-verify', '--message', version.message]);
     git(work, version.date, ['tag', '--annotate', '--message', version.message, version.tag]);
   }
+  git(work, REVIEW.date, ['checkout', '--quiet', '-b', REVIEW.branch, REVIEW.from]);
+  copyInputs(work, REVIEW.inputs);
+  git(work, REVIEW.date, ['add', '--all']);
+  git(work, REVIEW.date, ['commit', '--quiet', '--no-verify', '--message', REVIEW.message]);
+  git(work, REVIEW.date, ['update-ref', 'refs/pull/1/head', 'HEAD']);
+  git(work, REVIEW.date, ['checkout', '--quiet', 'main']);
   // Keep only what is the same on every machine: no index (it holds file stat data), no logs, a fixed config.
   writeFileSync(join(work, '.git', 'config'), GIT_CONFIG, 'utf8');
   rmSync(join(work, '.git', 'index'), { force: true });
@@ -190,6 +204,7 @@ export function packTodoSandbox(outDir: string): Record<string, unknown> {
       identity: IDENTITY,
       dates,
       tags,
+      branches: { [REVIEW.branch]: git(work, REVIEW.date, ['rev-parse', `refs/heads/${REVIEW.branch}`]) },
       node: toolchain.node,
       npm: toolchain.npm,
     };
