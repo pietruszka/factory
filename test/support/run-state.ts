@@ -129,7 +129,7 @@ export interface RunStateFixture {
 }
 
 /** Run `run-1` for `example-frontend` / `FE-123` in `preflight`, with a fake clock and a temp factory home. */
-export function runStateFixture(opts: { run?: Partial<RunInput> } = {}): RunStateFixture {
+export function runStateFixture(opts: { run?: Partial<RunInput>; files?: Readonly<Record<string, string>> } = {}): RunStateFixture {
   const fx = worktreeFixture(opts);
   const runFolder = createRunFolder({ env: fx.sb.env, repo: 'example-frontend', ticket: 'FE-123' });
   openRunFolder(fx.sb.env, { repo: 'example-frontend', ticket: 'FE-123' }).run('run-1').create();

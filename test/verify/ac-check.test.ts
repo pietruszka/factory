@@ -99,3 +99,11 @@ test('a test ac with no stored report is not verified per test', () => {
     testRows: undefined,
   })).toEqual([{ item: 'ac-1', ok: false, note: 'not verified per test: no test report' }]);
 });
+
+test('flow H passes no frozen files: the file and its named test still decide (FAC-243)', () => {
+  const chore = { checks: [CHECK], frozenFiles: undefined, presentFiles: [FILE], testRows: [REPORT, named('passed')] };
+
+  expect(acCheck(chore)).toEqual([{ item: 'ac-1', ok: true }]);
+  expect(acCheck({ ...chore, presentFiles: [] })).toEqual([{ item: 'ac-1', ok: false, note: 'test/a.test.ts is missing' }]);
+  expect(acCheck({ ...chore, testRows: [REPORT, named('failed')] })).toEqual([{ item: 'ac-1', ok: false, note: `${REF} failed` }]);
+});

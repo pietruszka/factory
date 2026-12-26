@@ -82,7 +82,7 @@ flowchart TD
 
 A new run takes the hash branch when an earlier run left the file. Resume of the run that already logged `frozen_tests` takes the read branch.
 
-A test file that is not a regular file stops the run `needs_human` (`frozen_test_missing`). An unusable file is refused earlier by `validatePlan`. That stop does not name `factory resume`. A plan with only `manual` checks skips the step. `factory resume` re-enters `runBuild`, skips a done `write_tests` step, and, when this run already logged `frozen_tests`, keeps the frozen file. A resume from `gating` or later asks `paths()` for the protected set, so a leftover file from an earlier run is not protected. A fix step after a failed gate uses this same protected set. A verifier round uses role verifier, which may change nothing. A review step uses role reviewer, which may change nothing.
+A test file that is not a regular file stops the run `needs_human` (`frozen_test_missing`). An unusable file is refused earlier by `validatePlan`. That stop does not name `factory resume`. A plan with only `manual` checks skips the step, and so does every flow H run: its mapped tests are already in the repo, so nothing is written or frozen. `factory resume` re-enters `runBuild`, skips a done `write_tests` step, and, when this run already logged `frozen_tests`, keeps the frozen file. A resume from `gating` or later asks `paths()` for the protected set, so a leftover file from an earlier run is not protected. A fix step after a failed gate uses this same protected set. A verifier round uses role verifier, which may change nothing. A review step uses role reviewer, which may change nothing.
 
 ## Tests
 

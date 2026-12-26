@@ -58,6 +58,8 @@ interface ArrangeOptions {
   run?: Partial<RunInput>;
   plan?: string;
   pack?: string;
+  /** Files the repo already has in the base commit. */
+  files?: Readonly<Record<string, string>>;
 }
 
 interface StepScenarios {
@@ -117,7 +119,7 @@ function readyRepo(state: RunStateFixture): void {
 
 /** An approved plan, an unchanged ticket, a worktree and `awaiting_approval`, ready for `factory run`. */
 function arrange(opts: ArrangeOptions = {}): RunStateFixture {
-  const state = runStateFixture(opts.run === undefined ? {} : { run: opts.run });
+  const state = runStateFixture(opts);
   pointEnvAt(state);
   readyRepo(state);
   writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), opts.plan ?? PLAN_BODY);
@@ -214,7 +216,10 @@ function stopPayloads(state: RunStateFixture): unknown[] {
 const recordPath = (state: RunStateFixture): string => join(state.runFolder, 'runs', 'run-1', 'frozen-tests.json');
 
 /** A parsed report for the two named tests, ignored by git so it is not a plan change. */
-function enableReport(state: RunStateFixture): void {
+function enableReport(
+  state: RunStateFixture,
+  cases = '<testcase name="first criterion" file="test/a.test.ts"/><testcase name="second criterion" file="test/b.test.ts"/>',
+): void {
   const yaml = repoYaml(state);
   writeFileSync(yaml, readFileSync(yaml, 'utf8').replace('  test: npm test\n', '  test: npm test\n  test_report: reports/junit.xml\n'));
   const exclude = git(state.worktree, 'rev-parse', '--git-path', 'info/exclude');
@@ -224,7 +229,7 @@ function enableReport(state: RunStateFixture): void {
   mkdirSync(join(state.worktree, 'reports'), { recursive: true });
   writeFileSync(
     join(state.worktree, 'reports', 'junit.xml'),
-    '<testsuites><testcase name="first criterion" file="test/a.test.ts"/><testcase name="second criterion" file="test/b.test.ts"/></testsuites>',
+    `<testsuites>${cases}</testsuites>`,
   );
 }
 
@@ -405,5 +410,46 @@ describe('frozen acceptance tests', () => {
     expect(worker.requests).toHaveLength(1);
     expect(state.status()).toBe('building');
     expect(readFileSync(recordPath(state), 'utf8')).toBe('not json');
+  });
+});
+
+describe('flow H writes no tests (FAC-243)', () => {
+  const arrangeChore = () =>
+    arrange({
+      run: { flow: 'H', tier: 'T0' },
+      plan: '---\nallowed_paths:\n  - src/app.ts\n  - src/new-file.ts\ndeny_paths: []\nac_checks:\n  - ac: 1\n    test: "src/todos.test.ts::adds a todo"\nopen_questions: []\n---\n\n# Goal\n\nOne chore.\n',
+      pack: '{"criteria":[{"ac":1,"text":"First criterion"}],"protected_globs":[]}\n',
+      files: { 'src/todos.test.ts': '// adds a todo\n' },
+    });
+
+  test('an approved chore starts with the builder and its mapped test is checked, not frozen', async () => {
+    const state = arrangeChore();
+    enableReport(state, '<testcase name="adds a todo" file="src/todos.test.ts"/>');
+
+    const { result, requests } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
+
+    expectOpened(result);
+    expect(state.status()).toBe('passed');
+    expect(requests.map((request) => request.stepId)).toEqual(['build', 'review-1']);
+    expect(state.rows("SELECT step FROM steps WHERE step = 'write_tests'")).toEqual([]);
+    expect(existsSync(recordPath(state))).toBe(false);
+    expect(state.rows("SELECT id FROM events WHERE type = 'frozen_tests'")).toEqual([]);
+    expect(state.rows("SELECT item, ok, note FROM check_rows WHERE gate = 'ac_check'")).toEqual([{ item: 'ac-1', ok: 1, note: null }]);
+  });
+
+  test('a chore whose plan changed after the approval does not build', async () => {
+    const state = arrangeChore();
+    appendFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), '\nA hand edit.\n');
+
+    const { result, requests } = await run(state, { write_tests: 'tests-both', build: 'build-edit' });
+
+    expectStop(result, {
+      exit: 2,
+      code: 'plan_changed_since_approval',
+      message: 'Run run-1 is not approved for the current plan.md, so it cannot start building.',
+      nextCommand: 'factory approve FE-123',
+    });
+    expect(requests).toEqual([]);
+    expect(state.status()).toBe('awaiting_approval');
   });
 });

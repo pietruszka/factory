@@ -87,9 +87,11 @@ function stopMissing(run: Run, labels: readonly string[]): never {
 
 /**
  * Runs `write_tests` when the plan has a `test` check, then freezes those files in `frozen-tests.json`. A reproduction
- * test that is already frozen is left out: `write_repro` wrote that file.
+ * test that is already frozen is left out: `write_repro` wrote that file. Flow H writes and freezes nothing: its mapped
+ * tests are already in the repo.
  */
 export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Promise<FrozenTestsResult> {
+  if (run.flow === 'H') return { paths: [], skipped: [] };
   const frozen = openFrozenTests(run);
   const repro = frozen.reproPath();
   const groups = groupTests(input.acChecks).filter((group) => group.path !== repro);

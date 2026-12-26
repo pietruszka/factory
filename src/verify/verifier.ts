@@ -31,7 +31,8 @@ export type NamedTest =
 
 interface AcCheckInput {
   checks: readonly AcCheck[];
-  frozenFiles: readonly HashedFile[];
+  /** `undefined` on flow H: a mapped test is one the repo already has, so there is no hash to compare. */
+  frozenFiles: readonly HashedFile[] | undefined;
   presentFiles: readonly HashedFile[];
   /** Rows on the latest test-gate event, including `gates.test` and `gates.test_report`. No event: `undefined`. */
   testRows: readonly StoredTest[] | undefined;
@@ -84,9 +85,11 @@ function acRow(check: AcCheck, input: AcCheckInput): VerifierRow {
   if (path === undefined) return { item, ok: true, note: 'manual check' };
   const present = input.presentFiles.find((file) => file.path === path);
   if (present === undefined) return { item, ok: false, note: `${path} is missing` };
-  const frozen = input.frozenFiles.find((file) => file.path === path);
-  if (frozen === undefined) return { item, ok: false, note: `${path} was not frozen` };
-  if (frozen.sha256 !== present.sha256) return { item, ok: false, note: `${path} changed since it was frozen` };
+  if (input.frozenFiles !== undefined) {
+    const frozen = input.frozenFiles.find((file) => file.path === path);
+    if (frozen === undefined) return { item, ok: false, note: `${path} was not frozen` };
+    if (frozen.sha256 !== present.sha256) return { item, ok: false, note: `${path} changed since it was frozen` };
+  }
   const testRows = input.testRows;
   if (testRows === undefined || !testRows.some((row) => row.item === 'gates.test_report')) {
     return { item, ok: false, note: 'not verified per test: no test report' };
@@ -96,7 +99,7 @@ function acRow(check: AcCheck, input: AcCheckInput): VerifierRow {
   return { item, ok: false, note: namedNote(check.test, named.kind) };
 }
 
-/** One row per criterion. A test row needs its file, the frozen hash, and its named test in the latest report. */
+/** One row per criterion. A test row needs its file, the frozen hash (not on flow H), and its named test in the latest report. */
 export function acCheck(input: AcCheckInput): VerifierRow[] {
   return input.checks.map((check) => acRow(check, input));
 }
