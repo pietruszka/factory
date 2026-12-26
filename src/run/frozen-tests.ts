@@ -85,10 +85,15 @@ function stopMissing(run: Run, labels: readonly string[]): never {
   });
 }
 
-/** Runs `write_tests` when the plan has a `test` check, then writes `frozen-tests.json` once for this run. */
+/**
+ * Runs `write_tests` when the plan has a `test` check, then freezes those files in `frozen-tests.json`. A reproduction
+ * test that is already frozen is left out: `write_repro` wrote that file.
+ */
 export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Promise<FrozenTestsResult> {
-  const groups = groupTests(input.acChecks);
-  if (groups.length === 0) return { paths: [], skipped: [] };
+  const frozen = openFrozenTests(run);
+  const repro = frozen.reproPath();
+  const groups = groupTests(input.acChecks).filter((group) => group.path !== repro);
+  if (groups.length === 0) return { paths: frozen.paths(), skipped: [] };
 
   const config: WriteScopeConfig = {
     ...input.writeScope.config,
@@ -126,8 +131,8 @@ export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Prom
     });
   }
 
-  const frozen = openFrozenTests(run);
-  if (frozen.isFrozen()) return { paths: frozen.paths(), skipped: outcome.skipped };
+  const known = frozen.paths();
+  if (groups.every((group) => known.includes(group.path))) return { paths: known, skipped: outcome.skipped };
   const labels = missingLabels(groups, input.cwd);
   if (labels.length > 0) stopMissing(run, labels);
   return { paths: frozen.freeze(input.cwd, input.acChecks), skipped: outcome.skipped };

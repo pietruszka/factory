@@ -12,14 +12,20 @@ import type { Run } from '../session/run.js';
 export interface HashedFile {
   path: string;
   sha256: string;
+  kind?: 'repro' | undefined;
 }
 
 export interface FrozenTests {
   isFrozen(): boolean;
   paths(): readonly string[];
   hashes(): readonly HashedFile[];
+  /** Adds the mapped files that are not in the record yet. A recorded file keeps its hash. */
   freeze(worktree: string, checks: readonly AcCheck[]): readonly string[];
-  presentHashes(worktree: string, checks: readonly AcCheck[]): readonly HashedFile[];
+  /** Adds the reproduction test as `kind: repro`. */
+  freezeRepro(worktree: string, path: string): void;
+  /** The file frozen as `kind: repro`, if any. */
+  reproPath(): string | undefined;
+  presentHashes(worktree: string, paths: readonly string[]): readonly HashedFile[];
 }
 
 function invalidRecord(ticket: string): never {
@@ -69,6 +75,17 @@ export function openFrozenTests(run: Run): FrozenTests {
     return result.data.files;
   };
 
+  const add = (files: readonly HashedFile[]): void => {
+    const known = hashes();
+    const added = files.filter((file) => !known.some((entry) => entry.path === file.path));
+    if (isFrozen() && added.length === 0) return;
+    const all = [...known, ...added];
+    const opened = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId);
+    opened.require();
+    writeSecureFile(opened.frozenTests.path, `${JSON.stringify({ files: all }, null, 2)}\n`);
+    run.context.log.appendEvent({ run_id: run.runId, type: 'frozen_tests', status: 'ok', payload: { files: all } });
+  };
+
   return {
     isFrozen,
     hashes,
@@ -76,19 +93,19 @@ export function openFrozenTests(run: Run): FrozenTests {
       return hashes().map((file) => file.path);
     },
     freeze(worktree, checks) {
-      if (isFrozen()) return hashes().map((file) => file.path);
-      const opened = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId);
-      opened.require();
-      const files = mappedPaths(checks).map((path) => hashFile(worktree, path));
-      writeSecureFile(opened.frozenTests.path, `${JSON.stringify({ files }, null, 2)}\n`);
-      run.context.log.appendEvent({ run_id: run.runId, type: 'frozen_tests', status: 'ok', payload: { files } });
-      return files.map((file) => file.path);
+      const known = hashes().map((file) => file.path);
+      add(mappedPaths(checks).filter((path) => !known.includes(path)).map((path) => hashFile(worktree, path)));
+      return hashes().map((file) => file.path);
     },
-    presentHashes(worktree, checks) {
+    freezeRepro(worktree, path) {
+      add([{ ...hashFile(worktree, path), kind: 'repro' }]);
+    },
+    reproPath() {
+      return hashes().find((file) => file.kind === 'repro')?.path;
+    },
+    presentHashes(worktree, paths) {
       const files: HashedFile[] = [];
-      for (const check of checks) {
-        const path = testFile(check);
-        if (path === undefined) continue;
+      for (const path of paths) {
         try {
           const full = join(worktree, path);
           if (!lstatSync(full).isFile()) continue;
