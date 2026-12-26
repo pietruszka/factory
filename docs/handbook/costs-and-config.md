@@ -29,7 +29,7 @@ The global file is `~/.factory/config.yaml`. It holds `models`, the default `cap
 
 `gates.test_report` is a path, relative to `gates_cwd`, to the test report your test command writes. `factory init` does not write the key. Leave it unset and a plan with a test criterion stops at verifying, before any verify-fix step, until you set the key. A manual criterion does not need it.
 
-`gates.test_one` is the command that runs one test, for example `npx vitest run {file} -t {name}`. Flow E needs it to prove a bug. Factory fills in both placeholders and quotes them, so do not put quotes around them. `factory init` does not write the key. Leave it unset and a bug run stops as `needs_human` in `reproducing`, before the builder starts.
+`gates.test_one` is the command that runs one test, for example `npx vitest run {file} -t {name}`. Flow E needs it to prove a bug. Factory fills in both placeholders and quotes them, so a config that puts quotes around them is refused. `factory init` does not write the key. Leave it unset and a bug run stops as `needs_human` in `reproducing`, before the builder starts.
 
 `secrets` names where a value lives. An entry is `{ env: VARIABLE_NAME }` or `{ keychain: item-name }`, never the value itself. A string that looks like a token, or a key whose name looks like a password, is refused when the file is loaded. Put the value in the environment or the keychain, and name it here.
 

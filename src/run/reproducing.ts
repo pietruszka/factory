@@ -57,7 +57,9 @@ export function testOneCommand(template: string, file: string, name: string): st
  */
 export function namesFailedTest(output: string, name: string): boolean {
   const leaf = escapeRegex(name.split(' > ').at(-1)?.trim() ?? name);
-  const line = new RegExp(`^\\s*(?:×|✕|✗|✖|●|FAIL\\b|not ok\\b|\\d+\\))(?:.*\\s[>›-])?\\s*${leaf}(?:\\s+\\(?[\\d.]+\\s?m?s\\)?)?\\s*$`, 'm');
+  // A duration or a retry note may follow the name. Any other suffix is a different test.
+  const suffix = '(?:\\s+(?:[\\d.]+\\s?m?s|\\([\\d.]+\\s?m?s\\)|\\([^()]*\\b(?:retry|initial run)\\b[^()]*\\)))*';
+  const line = new RegExp(`^\\s*(?:×|✕|✗|✖|●|FAIL\\b|not ok\\b|\\d+\\))(?:.*\\s[>›-])?\\s*${leaf}${suffix}\\s*$`, 'm');
   return line.test(stripVTControlCharacters(output));
 }
 
