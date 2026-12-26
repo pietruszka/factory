@@ -571,7 +571,7 @@ describe('factory run', () => {
       `Warning: foreign key violation already present: events rowid 1\nPlanned FE-123 (run ${runId}); it is awaiting_approval.`,
     );
     const version = openRaw(join(factoryHome, 'factory.db'), { readOnly: true });
-    expect(String(version.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value)).toBe('2');
+    expect(String(version.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value)).toBe('3');
     version.close();
   });
 });

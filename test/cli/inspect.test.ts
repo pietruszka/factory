@@ -134,7 +134,7 @@ describe('inspect socket', () => {
 
   test('a second inspect on a taken port exits without writing, and the db and run folder match the bytes from before either start', async () => {
     const sb = useHome();
-    const dbBefore = writeSchema(sb, '2');
+    const dbBefore = writeSchema(sb, '3');
     const planPath = join(sb.home, 'runs', 'demo', 'FE-101', 'plan.md');
     mkdirSync(join(sb.home, 'runs', 'demo', 'FE-101'), { recursive: true });
     writeFileSync(planPath, 'plan-bytes');
@@ -234,7 +234,7 @@ describe('inspect socket', () => {
 describe('inspect routes', () => {
   test('POST, PUT and DELETE to / each return 405 and the database bytes stay the same', async () => {
     const sb = useHome();
-    writeSchema(sb, '2');
+    writeSchema(sb, '3');
     const run = await inspect([]);
     expect(run.exitCode, run.stderr).toBe(0);
     const server = openInspectServers[0];
@@ -284,7 +284,7 @@ describe('inspect routes', () => {
         host: '127.0.0.1',
         port: bound.port,
         factory_version: '0.1.0',
-        db_schema_version: 2,
+        db_schema_version: 3,
         poll_interval_ms: 1000,
       },
     });
@@ -371,9 +371,9 @@ describe('inspect routes', () => {
     expect(openInspectServers).toEqual([]);
   });
 
-  test('schema version 3 exits db_schema_newer and the file bytes stay the same', async () => {
+  test('schema version 4 exits db_schema_newer and the file bytes stay the same', async () => {
     const sb = useHome();
-    const before = writeSchema(sb, '3');
+    const before = writeSchema(sb, '4');
 
     const run = await inspect(['--json']);
 

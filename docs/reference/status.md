@@ -15,7 +15,7 @@ description: What factory status lists - active and recent runs, the text and JS
 
 ## Which runs
 
-- **Active runs come first.** A run is active when its stored status is a phase: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing` or `opening_pr`. Every active run is listed, however many there are.
+- **Active runs come first.** A run is active when its stored status is a phase: `preflight`, `routing`, `planning`, `awaiting_approval`, `reproducing`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr` or `drafting`. Every active run is listed, however many there are.
 - **Recent runs follow.** Every other run (`passed` and all stop statuses, `interrupted` and `killed` included) counts as recent. The newest last event comes first, and the default is **10**. There is no flag to change it yet.
 - With a ticket, only the runs of that ticket are listed, in every repo, in the same order. The 10 recent runs are counted among those runs.
 

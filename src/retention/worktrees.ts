@@ -8,7 +8,7 @@ import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
-import { PHASES } from '../run-state/transition.js';
+import { ALL_PHASES } from '../run-state/transition.js';
 import { draftBranch } from '../run/opening-pr.js';
 import { openRecordedWorktree, openWorktreeAt } from '../worktree/handle.js';
 import { realPathInside } from './confine.js';
@@ -24,8 +24,8 @@ export interface RetentionRun {
   status: string;
 }
 
-/** True when `status` is a phase (`preflight` through `opening_pr`). Stopped statuses are not. */
-const isActiveRun = (status: string): boolean => PHASES.some((phase) => phase === status);
+/** True when `status` is a phase of any flow. Stopped statuses are not. */
+const isActiveRun = (status: string): boolean => ALL_PHASES.some((phase) => phase === status);
 
 type Outcome = Pick<RetentionResult, 'worktrees_removed' | 'worktrees_skipped'>;
 

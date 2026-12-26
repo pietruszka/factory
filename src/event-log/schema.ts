@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** The schema version this build writes. Bump it together with a new entry in migrations.ts. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** Phase names, the terminal `passed`, and the stop names of the run state machine. */
 export const RUN_STATUSES = [
@@ -14,6 +14,8 @@ export const RUN_STATUSES = [
   'reviewing',
   'opening_pr',
   'awaiting_approval',
+  'reproducing',
+  'drafting',
   'passed',
   'refused',
   'config_drift',
@@ -28,8 +30,8 @@ export const RUN_STATUSES = [
   'abandoned',
 ] as const;
 
-/** Happy-path order. A run that finishes the last phase is `passed`. The live page imports this list. */
-export const PHASES = [
+/** Happy-path order for flows A and H. A run that finishes the last phase is `passed`. */
+const PHASES = [
   'preflight',
   'routing',
   'planning',
@@ -41,8 +43,33 @@ export const PHASES = [
   'opening_pr',
 ] as const satisfies readonly (typeof RUN_STATUSES)[number][];
 
+const PHASES_E = [
+  'preflight',
+  'routing',
+  'planning',
+  'awaiting_approval',
+  'reproducing',
+  'building',
+  'gating',
+  'verifying',
+  'reviewing',
+  'opening_pr',
+] as const satisfies readonly (typeof RUN_STATUSES)[number][];
+
+const PHASES_F = ['preflight', 'routing', 'gating', 'reviewing', 'drafting'] as const satisfies readonly (typeof RUN_STATUSES)[number][];
+
+/** Every phase name of every flow. Membership checks use this list. */
+export const ALL_PHASES = [...PHASES, 'reproducing', 'drafting'] as const satisfies readonly (typeof RUN_STATUSES)[number][];
+
+/** Ordered happy-path phases of `flow`. Unknown flows use the A/H list. */
+export function phasesOf(flow: string): readonly (typeof ALL_PHASES)[number][] {
+  if (flow === 'E') return PHASES_E;
+  if (flow === 'F') return PHASES_F;
+  return PHASES;
+}
+
 export function isPhase(status: string | null): boolean {
-  return PHASES.some((phase) => phase === status);
+  return ALL_PHASES.some((phase) => phase === status);
 }
 
 /**

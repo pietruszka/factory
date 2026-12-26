@@ -37,7 +37,7 @@ factory dev-init /tmp/factory-home
 FACTORY_HOME=/tmp/factory-home factory dev-init --sample todo-v0
 ```
 
-That checks out the sample under the home's cache sandbox and writes `repos/todo-app.yaml`. The sample has no GitHub remote and no Jira project, so it cannot finish in a draft pull request. It is there so you can see a repo config and a checkout before you point factory at your own work. `todo-v1` plants a bug. Flow E, the bug flow, is not available yet, so do not start with that tag.
+That checks out the sample under the home's cache sandbox and writes `repos/todo-app.yaml`. The sample has no GitHub remote and no Jira project, so it cannot finish in a draft pull request. It is there so you can see a repo config and a checkout before you point factory at your own work. `todo-v1` plants a bug. Flow E can plan that ticket, but the reproduce step is not in this build, so `factory run` stops after approval.
 
 On a repository you own, from that checkout, with `FACTORY_HOME` unset so the real home is `~/.factory`:
 
@@ -46,7 +46,7 @@ factory init
 factory plan FE-123
 ```
 
-Use your ticket key. `FE-123` is only the shape of one. `factory init` writes `~/.factory/config.yaml` and `~/.factory/repos/<folder>.yaml` and will not overwrite either file. The repo file's `gates` must name scripts that exist, and `package_manager` must match the lockfile. The starter `risk_tiers` put docs and Markdown on T0, `src/` and tests on T1, and lockfiles plus `.github/` on T2. Edit those lists so a small story lands on T0 or T1. A ticket with no acceptance criteria stops as `needs_human` and asks you to fill them in. A clear flow A ticket at T0 or T1 stops at `awaiting_approval`.
+Use your ticket key. `FE-123` is only the shape of one. `factory init` writes `~/.factory/config.yaml` and `~/.factory/repos/<folder>.yaml` and will not overwrite either file. The repo file's `gates` must name scripts that exist, and `package_manager` must match the lockfile. The starter `risk_tiers` put docs and Markdown on T0, `src/` and tests on T1, and lockfiles plus `.github/` on T2. Edit those lists so a small story lands on T0 or T1. A ticket with no acceptance criteria stops as `needs_human` and asks you to fill them in. A clear flow A or E ticket at T0 or T1 stops at `awaiting_approval`.
 
 Read `plan.md` in the run folder. When it has no blocking question, `factory approve FE-123` records your approval and does not build. `factory run FE-123` then installs once, writes the change, and opens the draft pull request.
 

@@ -2,7 +2,7 @@ import type { RunStatus } from '../src/event-log/schema';
 
 export const DASH = '\u2013';
 
-const LIVE = new Set<RunStatus>(['preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr']);
+const LIVE = new Set<RunStatus>(['preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr', 'reproducing', 'drafting']);
 const AMBER = new Set<RunStatus>(['budget', 'timeout', 'cost_missing', 'cannot_reproduce', 'config_drift']);
 const NEUTRAL = new Set<RunStatus>(['refused', 'killed', 'interrupted', 'abandoned']);
 const COST_LABELS = ['reported + est.', 'reported', 'est.'] as const;

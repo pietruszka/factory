@@ -2,7 +2,7 @@ import { writeReport } from '../run-folder/report.js';
 import { readRun, type RunStateContext, type RunStatus } from '../run-state/context.js';
 import { findLatestRun, findOpenRun } from '../run-state/find-run.js';
 import { enterLoop, type LoopDecision, type LoopKind } from '../run-state/loops.js';
-import { PHASES, transition } from '../run-state/transition.js';
+import { phasesOf, transition } from '../run-state/transition.js';
 
 export interface Run {
   readonly runId: string;
@@ -47,17 +47,18 @@ function bindRun(context: RunStateContext, ids: BoundRun): Run {
   };
 }
 
-function phaseIndex(phase: RunStatus): number {
-  // SAFETY: PHASES is a tuple of RunStatus values; widening it to readonly RunStatus[] only lets indexOf accept any RunStatus.
-  return (PHASES as readonly RunStatus[]).indexOf(phase);
+function phaseIndex(flow: string, phase: RunStatus): number {
+  // SAFETY: phasesOf returns a tuple of RunStatus values; widening it only lets indexOf accept any RunStatus.
+  return (phasesOf(flow) as readonly RunStatus[]).indexOf(phase);
 }
 
 /** Moves the run forward through the phases up to and including `target`. Not a Run member. */
 export function advanceRunTo(run: Run, target: RunStatus): void {
-  const from = phaseIndex(run.status());
-  const to = phaseIndex(target);
+  const phases = phasesOf(run.flow);
+  const from = phaseIndex(run.flow, run.status());
+  const to = phaseIndex(run.flow, target);
   if (from < 0 || to < from) return;
-  for (const phase of PHASES.slice(from + 1, to + 1)) run.transition(phase);
+  for (const phase of phases.slice(from + 1, to + 1)) run.transition(phase);
 }
 
 /** One read of `runs.tier` for the shadow verdict. Not a Run member. */

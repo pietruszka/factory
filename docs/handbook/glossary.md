@@ -7,9 +7,9 @@ description: The words an end user needs, and the short answers to the questions
 
 These are the words the command uses. The same words appear in the requirements page, which also describes flows that are not built. The definitions here are the ones that match the command today.
 
-A **run** is one pass over a ticket, from the first check until `passed` or a stop. A **step** is one worker call inside that run. A finished step is not started again when the run continues. A **phase** is where a run sits while it is still going: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. A stop is a status that is not a phase and is not `passed`. `passed` means the draft pull request is open.
+A **run** is one pass over a ticket, from the first check until `passed` or a stop. A **step** is one worker call inside that run. A finished step is not started again when the run continues. A **phase** is where a run sits while it is still going. Flow A uses `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E adds `reproducing` after `awaiting_approval`. A stop is a status that is not a phase and is not `passed`. `passed` means the draft pull request is open.
 
-A **flow** is the kind of work. A is a small story and the only flow that runs. E would be a bug, F a read-only review, H a small chore. A **tier** is how risky the paths look. T0 and T1 may proceed. T2 is refused. The lists are `risk_tiers` in the repo config.
+A **flow** is the kind of work. A is a small story. E is a bug and is accepted at T0 or T1. F is a read-only review and is refused toward `factory review`. H is a small chore and is still refused as not available yet. A **tier** is how risky the paths look. T0 and T1 may proceed. T2 is refused. The lists are `risk_tiers` in the repo config.
 
 A **cap** is the dollar limit and the time limit on one run. Hitting either stops the run. A **worktree** is the git checkout the run edits, under the cache, from a pinned commit. Your own checkout stays as it was. A **run folder** is the ticket folder under the factory home. Each run keeps its plan, ticket snapshot, prompts, evidence and report under `runs/<runId>/`.
 
@@ -33,6 +33,6 @@ After a valid plan, `plan.md` is in that run's folder: `~/.factory/runs/<repo>/<
 
 ## Why was my ticket refused?
 
-A flow other than A is refused. E, F and H are recognised and refused as not available yet. B, C, D and G are refused as well. Tier T2 is refused, and so is a ticket that names no path, because an unmatched path is T2. Empty `risk_tiers` is refused and the next line tells you to run `factory init` from the checkout. Empty acceptance criteria are not a refusal: the run stops as `needs_human` and prints the questions to answer. A model id the CLI does not list, or Node or git that is too old, is refused before planning gets that far.
+Flow A or E at T0 or T1 is accepted. Flow F is refused and the next action names `factory review`. H is recognised and refused as not available yet. B, C, D and G are refused as well. Tier T2 is refused, and so is a ticket that names no path, because an unmatched path is T2. Empty `risk_tiers` is refused and the next line tells you to run `factory init` from the checkout. Empty acceptance criteria are not a refusal: the run stops as `needs_human` and prints the questions to answer. A model id the CLI does not list, or Node or git that is too old, is refused before planning gets that far.
 
 Details: [End-to-end flow](/flow#glossary), [Run state](/reference/run-state).

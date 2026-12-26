@@ -174,7 +174,7 @@ describe('factory abandon upgrades a version 1 database', () => {
 
     const envelope = parseEnvelope(run);
     expect(run.exitCode, run.stderr).toBe(0);
-    expect(schemaVersion(state)).toBe('2');
+    expect(schemaVersion(state)).toBe('3');
     expect(state.status()).toBe('abandoned');
     expect(envelope.next_command).toBe('factory run FE-123');
     expect(envelope.message).not.toContain('Warning:');
@@ -205,7 +205,7 @@ describe('factory abandon upgrades a version 1 database', () => {
 
     const envelope = parseEnvelope(run);
     expect(run.exitCode, run.stderr).toBe(0);
-    expect(schemaVersion(state)).toBe('2');
+    expect(schemaVersion(state)).toBe('3');
     expect(envelope.message).toContain('Warning: foreign key violation already present: events rowid 1');
     expect(state.rows("SELECT run_id FROM events WHERE run_id = 'missing'")).toEqual([{ run_id: 'missing' }]);
     expect(state.status()).toBe('abandoned');
@@ -253,7 +253,7 @@ describe('factory abandon upgrades a version 1 database', () => {
             : {},
       });
       expect(errorCode(run), `${args[0]} ${run.stderr}`).not.toBe('db_schema_older');
-      expect(schemaVersion(state), args[0]).toBe('2');
+      expect(schemaVersion(state), args[0]).toBe('3');
     }
   });
 });

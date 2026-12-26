@@ -186,6 +186,16 @@ describe('factory status FE-123', () => {
     expect(text.stdout).not.toContain('FE-125');
   });
 
+  test('factory status --json shows a reproducing run as reproducing', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-e', ticket: 'FE-123', flow: 'E', status: 'reproducing', lastEventAgoMs: MINUTE, process: 'live' });
+
+    const json = await statusCli(fx, ['FE-123', '--json']);
+
+    expect(json.exitCode, json.stderr).toBe(0);
+    expect(rowsOf(json)[0]).toMatchObject({ ticket: 'FE-123', flow: 'E', status: 'reproducing' });
+  });
+
   test('a ticket with no runs exits 0 with an empty list', async () => {
     const fx = statusFixture();
     seedThreeRuns(fx);
@@ -285,7 +295,7 @@ describe('factory status is read-only and needs no preflight, CLI or network', (
 
   test('a database with an older schema is refused as db_schema_older and nothing is written', () => refusedForSchema(0));
 
-  test('a database with a newer schema is refused as db_schema_newer and nothing is written', () => refusedForSchema(3));
+  test('a database with a newer schema is refused as db_schema_newer and nothing is written', () => refusedForSchema(4));
 
   test('factory status FE-123 on a breach or abandoned run never prints factory approve', async () => {
     const route = {

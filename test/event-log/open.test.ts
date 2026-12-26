@@ -95,15 +95,15 @@ describe('opening the event log on a fresh home', () => {
     expect(log.pragmas()).toMatchObject({ synchronous: 1, foreign_keys: 1, busy_timeout: 5000 });
   });
 
-  test('SCHEMA_VERSION is 2', () => {
-    expect(SCHEMA_VERSION).toBe(2);
+  test('SCHEMA_VERSION is 3', () => {
+    expect(SCHEMA_VERSION).toBe(3);
   });
 
-  test('meta.schema_version is 2 after a fresh open', () => {
+  test('meta.schema_version is 3 after a fresh open', () => {
     const sb = eventLogSandbox();
     openWritable(sb);
 
-    expect(schemaVersionOf(sb.dbPath)).toBe('2');
+    expect(schemaVersionOf(sb.dbPath)).toBe('3');
   });
 
   test('a fresh database has the runs, steps, events, check_rows, processes, approvals, shadow_verdicts and outcomes tables', () => {
@@ -158,18 +158,18 @@ describe('the read-only handle', () => {
 });
 
 describe('migrating and refusing existing files', () => {
-  test('a valid SQLite file with schema_version 0 is migrated to 2 and has the v1 tables', () => {
+  test('a valid SQLite file with schema_version 0 is migrated to 3 and has the v1 tables', () => {
     const sb = eventLogSandbox();
     writeMetaOnlyDb(sb, 0);
 
     const log = openWritable(sb);
     log.close();
 
-    expect(schemaVersionOf(sb.dbPath)).toBe('2');
+    expect(schemaVersionOf(sb.dbPath)).toBe('3');
     expect(tableNamesOf(sb.dbPath)).toEqual([...V1_TABLES]);
   });
 
-  test('opening the same migrated file again stays at version 2 and does not drop rows', () => {
+  test('opening the same migrated file again stays at version 3 and does not drop rows', () => {
     const sb = eventLogSandbox();
     writeMetaOnlyDb(sb, 0);
     const first = openWritable(sb);
@@ -179,23 +179,23 @@ describe('migrating and refusing existing files', () => {
     const second = openWritable(sb);
     second.close();
 
-    expect(schemaVersionOf(sb.dbPath)).toBe('2');
+    expect(schemaVersionOf(sb.dbPath)).toBe('3');
     const raw = openRaw(sb.dbPath, { readOnly: true });
     expect(raw.prepare('SELECT run_id FROM runs').all()).toEqual([{ run_id: 'run-1' }]);
   });
 
-  test('a database with schema_version 3 is refused as db_schema_newer, exit code 4, naming the path, the file version and the next action', () => {
+  test('a database with schema_version 4 is refused as db_schema_newer, exit code 4, naming the path, the file version and the next action', () => {
     const sb = eventLogSandbox();
-    writeMetaOnlyDb(sb, 3);
+    writeMetaOnlyDb(sb, 4);
 
     const error = errorFields(thrownBy(() => openEventLog({ env: sb.env, deps: createFakeDeps() })));
 
     expect(error.code).toBe('db_schema_newer');
     expect(error.exitCode).toBe(4);
     expect(error.where).toBe(sb.dbPath);
-    expect(error.next).toContain('3');
+    expect(error.next).toContain('4');
     expect(error.next).toMatch(/install|restore/i);
-    expect(schemaVersionOf(sb.dbPath)).toBe('3');
+    expect(schemaVersionOf(sb.dbPath)).toBe('4');
   });
 
   test('a version 1 file gains abandoned and keeps its rows, and a second run of the same ticket can start', () => {
@@ -243,7 +243,7 @@ INSERT INTO events (run_id, type, started_at) VALUES ('run-1', 'kept', '2026-01-
 
     const log = openWritable(sb);
 
-    expect(schemaVersionOf(sb.dbPath)).toBe('2');
+    expect(schemaVersionOf(sb.dbPath)).toBe('3');
     const reader = openReadOnly(sb);
     expect(reader.query('SELECT run_id, status FROM runs')).toEqual([{ run_id: 'run-1', status: 'timeout' }]);
     expect(reader.query('SELECT type FROM events')).toEqual([{ type: 'kept' }]);
@@ -300,7 +300,7 @@ INSERT INTO events (run_id, type, started_at) VALUES ('missing', 'kept', '2026-0
     const log = openWritable(sb);
 
     expect(log.upgradeWarnings).toEqual(['Warning: foreign key violation already present: events rowid 1']);
-    expect(schemaVersionOf(sb.dbPath)).toBe('2');
+    expect(schemaVersionOf(sb.dbPath)).toBe('3');
     const reader = openReadOnly(sb);
     expect(reader.query("SELECT run_id FROM events WHERE run_id = 'missing'")).toEqual([{ run_id: 'missing' }]);
   });

@@ -7,7 +7,7 @@ import { jsonText } from '../platform/json.js';
 import { openRunFolder } from '../run-folder/folder.js';
 
 /** Phases at or after the approved build. A stop that left one of these still resumes. */
-const AFTER_APPROVAL = ['building', 'gating', 'verifying', 'reviewing', 'opening_pr'] as const;
+const AFTER_APPROVAL = ['reproducing', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr', 'drafting'] as const;
 
 /** Minimal read used so this module does not import the event-log opener. */
 export interface RecoveryQuery {

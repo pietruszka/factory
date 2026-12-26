@@ -249,7 +249,7 @@ describe('factory plan routes before planning', () => {
     expect(errorOf(planned).errors[0]).toMatchObject({
       code: 'route_refused',
       message: 'Tier T2 is refused.',
-      next: 'M2 accepts flow A at T0 or T1 only.',
+      next: 'M2 accepts flow A or E at T0 or T1 only.',
     });
     expect(runRow('FE-123')).toMatchObject({ tier: 'T2', status: 'refused' });
     expectNoWorktreeOrWorker(box, 'FE-123');
@@ -273,21 +273,52 @@ describe('factory plan routes before planning', () => {
     expectNoWorktreeOrWorker(box, 'FE-301');
   });
 
-  test('flows E, F and H are not available yet', async () => {
+  test('flow E at T1 plans and reaches awaiting_approval', async () => {
     const box = await arrangeBox();
-    const cases: Array<[string, string, string]> = [
-      ['FE-311', 'flow-e', 'Flow E is not available yet.'],
-      ['FE-312', 'flow-f', 'Flow F is not available yet.'],
-      ['FE-313', 'chore', 'Flow H is not available yet. H runs only at T0.'],
-    ];
-    const tickets = cases.map(([key, label]) => ticket(key, { labels: [label] }));
+    const planned = await plan(box, [ticket('FE-123', { labels: ['bug'] })], 'FE-123');
 
-    for (const [key, , message] of cases) {
-      const planned = await plan(box, tickets, key);
-      expect(planned.exitCode, key).toBe(2);
-      expect(errorOf(planned).errors[0]).toMatchObject({ code: 'route_refused', message, next: 'This flow is not available yet.' });
-    }
-    expectNoWorktreeOrWorker(box, 'FE-311');
+    expect(planned.exitCode, planned.stderr).toBe(0);
+    expect(parseEnvelope(planned)).toMatchObject({
+      ok: true,
+      next_command: 'factory approve FE-123',
+      data: { status: 'awaiting_approval', ticket: 'FE-123' },
+    });
+    expect(runRow('FE-123')).toMatchObject({ flow: 'E', tier: 'T1', status: 'awaiting_approval' });
+    expect(routePayload('FE-123')).toMatchObject({
+      flow: 'E',
+      tier: 'T1',
+      rule: 'label:bug+tier:T1',
+      decision: 'accept',
+      reason: 'Flow E at T1.',
+      next: 'factory approve FE-123',
+    });
+  });
+
+  test('flow F is refused and names factory review', async () => {
+    const box = await arrangeBox();
+    const planned = await plan(box, [ticket('FE-312', { labels: ['review'] })], 'FE-312');
+
+    expect(planned.exitCode, planned.stderr).toBe(2);
+    expect(errorOf(planned).errors[0]).toMatchObject({
+      code: 'route_refused',
+      message: 'Flow F is refused.',
+      next: 'factory review <PR>',
+    });
+    expect(runRow('FE-312')).toMatchObject({ flow: 'F', status: 'refused' });
+    expectNoWorktreeOrWorker(box, 'FE-312');
+  });
+
+  test('flow H is not available yet', async () => {
+    const box = await arrangeBox();
+    const planned = await plan(box, [ticket('FE-313', { labels: ['chore'] })], 'FE-313');
+
+    expect(planned.exitCode, planned.stderr).toBe(2);
+    expect(errorOf(planned).errors[0]).toMatchObject({
+      code: 'route_refused',
+      message: 'Flow H is not available yet. H runs only at T0.',
+      next: 'This flow is not available yet.',
+    });
+    expectNoWorktreeOrWorker(box, 'FE-313');
   });
 
   test('empty acceptance criteria stop with the questions and leave no run folder', async () => {
@@ -318,7 +349,7 @@ describe('factory plan routes before planning', () => {
     for (const text of ['refused', 'default:A+tier:T2', 'Next: factory run FE-401']) {
       expect(refused.stdout).toContain(text);
     }
-    expect(refused.stdout).not.toContain('M2 accepts flow A at T0 or T1 only.');
+    expect(refused.stdout).not.toContain('M2 accepts flow A or E at T0 or T1 only.');
     const questions = await capture(['status', 'FE-402'], { cwd: box.checkout });
     for (const text of ['needs_human', 'default:A+tier:T1', Q1]) {
       expect(questions.stdout).toContain(text);

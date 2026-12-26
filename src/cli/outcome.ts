@@ -9,7 +9,7 @@ import { parseTicketKey } from '../platform/ticket-key.js';
 import { writeReport } from '../run-folder/report.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { withRun } from '../session/session.js';
-import { PHASES } from '../run-state/transition.js';
+import { ALL_PHASES } from '../run-state/transition.js';
 import { openRecordedWorktree } from '../worktree/handle.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
 import type { CommandDef } from './router.js';
@@ -116,7 +116,7 @@ export function createOutcomeCommand(options: Partial<OutcomeCommandOptions> = {
         (run, session) => {
           const { log, reader } = session;
           const status = run.status();
-          if (PHASES.some((phase) => phase === status)) {
+          if (ALL_PHASES.some((phase) => phase === status)) {
             throw refused({
               code: 'run_not_ended',
               message: `Run ${run.runId} of ${ticket} has not ended (it is ${status}). Nothing was recorded.`,

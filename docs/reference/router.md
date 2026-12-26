@@ -68,8 +68,9 @@ No label and no keyword gives flow A with the rule `default:A`.
 3. Empty acceptance criteria (whitespace counts as empty): `needs_human`, with three questions. This comes before T2 and before the flow refusals.
 4. Tier T2: refused.
 5. Flow B, C, D or G: refused.
-6. Flow E, F or H: refused as not available yet. Flow H at T1 adds: H runs only at T0.
-7. Flow A at T0 or T1: accepted.
+6. Flow F: refused. The next action is `factory review <PR>`.
+7. Flow H: refused as not available yet. Flow H at T1 adds: H runs only at T0.
+8. Flow A or E at T0 or T1: accepted.
 
 A `chore` label with a T1 path such as `src/todos.ts` is flow H at T1 with the rule `label:chore+tier:T1`, and the reason is `Flow H is not available yet. H runs only at T0.`
 

@@ -25,7 +25,7 @@ A stop is not a crash you ignore. The run keeps its worktree and its run folder,
 
 Factory never merges a pull request, never approves one, and never writes to Jira. It reads the ticket with `acli` and opens the draft with `gh`. You sign in to both yourself. A run that finishes is `passed`. The draft is open, and a later `factory run` for that ticket refuses and names the pull request.
 
-Only flow A at tier T0 or T1 is accepted. Flow A is a small story. T0 and T1 are path lists in the repo config. A ticket that lands on T2, or on any other flow, is refused before work starts. Flows E, F and H are recognised and then refused as not available yet. Flows B, C, D and G are refused too. Those flows are planned, not built. `factory review`, `factory baseline` and `factory compare` are not commands.
+Flow A or E at tier T0 or T1 is accepted. Flow A is a small story. Flow E is a bug: after approval, `factory run` enters `reproducing` and stops until the reproduce step is built. T0 and T1 are path lists in the repo config. A ticket that lands on T2 is refused before work starts. Flow F is refused and the next action names `factory review <PR>`. Flow H is recognised and then refused as not available yet. Flows B, C, D and G are refused too. `factory review`, `factory baseline` and `factory compare` are not commands.
 
 The inspector is a read-only page on `127.0.0.1`. It shows runs already on disk. It does not start work, stop a run, or approve a plan.
 
