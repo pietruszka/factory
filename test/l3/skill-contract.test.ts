@@ -68,6 +68,7 @@ describe('the front-door skill contract', () => {
       'factory status',
       'factory resume',
       'factory run',
+      'factory review',
     ]);
     for (const row of rows) {
       expect(Object.hasOwn(defaultCommands, commandName(row))).toBe(true);
@@ -108,6 +109,23 @@ describe('the front-door skill contract', () => {
 
     expect(commandFor(rows, 'work on FE-123', 'FE-123')).toBe('factory plan FE-123');
     expect(commandFor(rows, 'approve', 'FE-123')).toBe('factory approve FE-123');
+  });
+
+  test('the skill says a review is never posted and how to leave cannot_reproduce', () => {
+    const text = readFileSync(SKILL_PATH, 'utf8');
+
+    expect(commandFor(parseSkillTable(text), 'review <PR>', 'FE-123')).toBe('factory review <PR>');
+    expect(text).toContain('factory review');
+    expect(text).toContain('A review is never posted by the factory.');
+    expect(text).toContain('`cannot_reproduce` (exit code 1)');
+  });
+
+  test('the runbook lists cannot_reproduce with exit code 1 and its next action', () => {
+    const runbook = readFileSync(join(REPO_ROOT, 'docs', 'agent-runbook.md'), 'utf8');
+
+    expect(runbook).toContain(
+      '| `cannot_reproduce` | exit code 1 | Add the exact steps, the data and the expected result to the ticket, then `factory plan <ticket> --replace`. |',
+    );
   });
 
   test('the skill carries the relay rule and the front matter its clients read', () => {

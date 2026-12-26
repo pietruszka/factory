@@ -5,7 +5,7 @@ description: Allowed M1 surfaces, the failure-detection loop and the stop limits
 
 # Agent runbook
 
-This page is for a coding agent that debugs the factory against the sandbox only. It lists the surfaces that ship in M1, how to detect a failure, and the stop limits. It is not a way to approve a real plan. `factory approve` is not in M1.
+This page is for a coding agent that debugs the factory against the sandbox only. It lists the surfaces that ship in M1, how to detect a failure, and the stop limits. It is not a way to approve a real plan.
 
 ## Boundaries
 
@@ -45,6 +45,14 @@ Pass `--json` when you need one document on stdout. A successful command leaves 
 | exit code 2 | Refused, or the command was used wrongly |
 | exit code 3 | A safety limit was breached |
 | exit code 4 | Internal error |
+
+A flow E run (a bug) can also stop with a status of its own:
+
+| Status | Exit code | Next action |
+| --- | --- | --- |
+| `cannot_reproduce` | exit code 1 | Add the exact steps, the data and the expected result to the ticket, then `factory plan <ticket> --replace`. |
+
+No attempt gave a test that fails because of the bug. `report.md` lists the attempts. In `--json` output, `errors[0].next` holds the next action and `next_command` is `factory status <ticket>`. A resume does not add attempts.
 
 `next_command` is a string such as `factory resume FE-123`, or null when there is no next step. On success, `factory kill` sets `next_command` to `factory resume FE-123`.
 
@@ -94,15 +102,13 @@ A dollar cap on a run is a different limit. Hitting it stops that run as `budget
 
 ## Not in M1
 
+Flows E and F shipped after M1, so `factory plan`, `factory approve`, `factory run` and `factory review` exist ([CLI reference](/reference/cli)). This runbook does not cover driving them. Do not use `factory approve` to approve a real plan.
+
 These commands are not in M1. They are designed for a later milestone. Do not run them and do not treat a missing command as a factory bug:
 
-- `factory plan` is not in M1
-- `factory run` is not in M1
-- `factory approve` is not in M1
 - `factory revise` is not in M1
 - `factory outcome` is not in M1
 - `factory inspect` is not in M1
-- `factory review` is not in M1
 - `factory baseline` is not in M1
 - `factory compare` is not in M1
 
