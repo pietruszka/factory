@@ -156,19 +156,66 @@ describe('route: flow', () => {
       next: 'factory review <PR>',
     });
   });
+});
 
-  test('flow H is refused, with the T0 sentence only above T0, and T2 comes first', () => {
-    const chore = (path: string) => route(at(path, { labels: ['chore'] }), STARTER_RISK_TIERS);
-    expect(chore('src/todos.ts')).toMatchObject({
+describe('route: flow H (FAC-242)', () => {
+  const chore = (description: string, overrides: Partial<Ticket> = {}) =>
+    route(ticket({ description, labels: ['chore'], ...overrides }), STARTER_RISK_TIERS);
+
+  test.each([
+    'Bump the dev dependency `eslint` from `9.39.5` to `9.39.6` in `package.json`.',
+    'Bump `eslint` 9.39.5 -> 9.40.0 in `package.json`, `package-lock.json`, `pnpm-lock.yaml` and `yarn.lock`.',
+    'Bump the dev dependency `eslint` to the latest patch.',
+    'Run lint autofix on `eslint.config.js`.',
+    'Fix `docs/guide.md`. No new dependencies, no major bump, nothing in `dependencies` changes.',
+    'Lint autofix: add the `argsIgnorePattern` option to `eslint.config.js`.',
+  ])('%j is accepted at T0', (description) => {
+    expect(chore(description)).toMatchObject({
       flow: 'H',
+      tier: 'T0',
+      rule: 'label:chore+tier:T0',
+      decision: 'accept',
+      reason: 'Flow H at T0.',
+      next: 'factory approve FE-123',
+    });
+  });
+
+  test.each([
+    ['Bump `eslint` from `9.x` to `10.0.0` in `package.json`.', 'major'],
+    ['Bump `eslint@9.39.5` → `eslint@10.0.0`.', 'major'],
+    ['A major version bump of `eslint`.', 'major'],
+    ['Add `react-query` to `dependencies`.', 'runtime'],
+    ['Bump a runtime dependency in `package.json`.', 'runtime'],
+    ['Add a new package.', 'new-package'],
+    ['Install the dev dependency `zod`.', 'new-package'],
+    ['Add `zod` to devDependencies.', 'new-package'],
+  ])('%j is refused as T2 (%s)', (description, signal) => {
+    const reasons: Record<string, string> = {
+      major: 'A major version bump is T2, so flow H refuses it.',
+      runtime: 'A runtime dependency change is T2, so flow H refuses it.',
+      'new-package': 'A new package is T2, so flow H refuses it.',
+    };
+    expect(chore(description)).toMatchObject({
+      tier: 'T2',
+      rule: `label:chore+chore:${signal}`,
+      decision: 'refused',
+      reason: reasons[signal],
+    });
+  });
+
+  test('a T1 path stays refused, and a T2 path beside the manifest stays T2', () => {
+    expect(chore('`src/todos.ts`')).toMatchObject({
       tier: 'T1',
       rule: 'label:chore+tier:T1',
-      reason: 'Flow H is not available yet. H runs only at T0.',
+      decision: 'refused',
+      reason: 'H runs only at T0.',
     });
-    const docs = chore('docs/guide.md');
-    expect(docs).toMatchObject({ flow: 'H', tier: 'T0', reason: 'Flow H is not available yet.' });
-    expect(docs.reason).not.toContain('only at T0');
-    expect(chore('package.json')).toMatchObject({ rule: 'label:chore+tier:T2', reason: 'Tier T2 is refused.' });
+    expect(chore('`package.json` and `tsconfig.json`')).toMatchObject({ tier: 'T2', reason: 'Tier T2 is refused.' });
+  });
+
+  test('the signals apply to flow H only', () => {
+    const result = route(at('src/todos.ts', { summary: 'Add a new dependency, major bump' }), STARTER_RISK_TIERS);
+    expect(result).toMatchObject({ flow: 'A', decision: 'accept', rule: 'default:A+tier:T1' });
   });
 });
 

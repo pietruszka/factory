@@ -328,17 +328,6 @@ describe('flow-aware phases', () => {
     expect(errorOf(planned).errors[0]?.next).toContain('factory review');
   });
 
-  test('a chore ticket is still refused as flow H not available yet', async () => {
-    const box = await arrangeBox();
-    const planned = await capture(['plan', 'FE-123', '--json'], {
-      cwd: box.checkout,
-      commands: { plan: createPlanCommand(planOptions(box, [ticket({ labels: ['chore'] })], () => PLAN_ONLY)) },
-    });
-
-    expect(planned.exitCode, planned.stderr).toBe(2);
-    expect(errorOf(planned).errors[0]?.message).toBe('Flow H is not available yet. H runs only at T0.');
-  });
-
   test('factory status --json shows a flow E run arranged in reproducing', async () => {
     const box = await arrangeBox();
     const planned = await capture(['plan', 'FE-123', '--json'], {
