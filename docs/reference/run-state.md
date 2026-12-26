@@ -37,7 +37,34 @@ stateDiagram-v2
   drafting --> passed
 ```
 
-The diagram is the legal happy-path edges. A jump from `awaiting_approval` to `building` on flow E is `illegal_transition`. After a flow E approval, `factory run` enters `reproducing` and stops `needs_human` until the reproduce step is in this build.
+The diagram is the legal happy-path edges. A jump from `awaiting_approval` to `building` on flow E is `illegal_transition`. After a flow E approval, `factory run` enters `reproducing` and leaves it for `building` only when the planned test failed.
+
+## Reproducing (flow E)
+
+`runReproducing` (`src/run/reproducing.ts`) runs after the install and before any other builder step.
+
+```mermaid
+flowchart TD
+  Build["runBuild"] --> Done{"last repro event ok"}
+  Done -->|yes| Building["building"]
+  Done -->|no| Write["write_repro, scope: the repro.test file"]
+  Write -->|breach or a cap| Stop["breach, budget, timeout"]
+  Write --> Type["gates.typecheck"]
+  Type -->|fails| Record["attempt-n.txt and a repro event"]
+  Type -->|passes| One["gates.test_one"]
+  One --> Record
+  Record -->|named test failed| Building
+  Record -->|attempts left| Write
+  Record -->|none left| Cannot["cannot_reproduce"]
+```
+
+The builder writes the test and code decides. An attempt counts as a reproduction only when the typecheck gate passes, the one-test command exits non-zero, and its output marks the named test as failed. A file that does not compile or load is not a reproduction. The output marks that are read are those of vitest, jest, mocha and TAP.
+
+- The run gets `1 + caps.E.fix_loops` attempts in total (3 by default). A resume does not add any.
+- A confirmed attempt is never repeated on resume. A test that was written but not yet run is only run.
+- When a cap is reached the stop is `budget` or `timeout`, also when the last attempt used up the minutes.
+- With no `gates.test_one` the run stops `needs_human` before the builder starts.
+- The repro file is not frozen yet when it is confirmed. A plan that maps a criterion to it still runs `write_tests` on that file, and the freeze happens after that step.
 
 ## Legal transitions
 

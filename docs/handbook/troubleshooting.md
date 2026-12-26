@@ -28,7 +28,7 @@ The diagram is the choice after a stop. `passed` is not a new run. The other thr
 | `config_drift` | Fix the named key, or restore the lockfile or script. If the run is still `awaiting_approval`, run `factory run <ticket>` again. If the status is `config_drift`, abandon it, then `factory plan <ticket>`. |
 | `killed`, `interrupted` | After building, `factory resume <ticket>`. Before building, abandon then plan. |
 | `refused`, `breach`, `abandoned` | Fix the cause, then `factory run <ticket>`. `breach` exits 3 and cannot be resumed. |
-| `cannot_reproduce` | Not set by flow A. There is no command for it today. |
+| `cannot_reproduce` | A bug run that never saw its test fail. Read the attempts in `report.md` and `evidence/repro/`. Add the missing steps, data or expected result to the ticket, then `factory plan <ticket> --replace`. A resume does not add attempts. |
 
 A refusal is exit 2 and the run often stays where it was.
 
@@ -42,6 +42,8 @@ A ticket is refused, before any worktree, when the acceptance criteria are missi
 
 `factory clean` is not how you repair a live run. It removes eligible worktrees when you run it: after the pull request merged, after an abandon, or after a breach or a refused run ended. There is no age wait. A run that is still in a phase is left alone. Run folders stay.
 
-Two limits are current, and they are not bugs to work around. Flow A or E at T0 or T1 can plan. After a flow E approval, `factory run` stops in `reproducing` because the reproduce step is not in this build. Factory saves the prompt it sent and does not save the model's raw reply. `factory review`, `factory baseline` and `factory compare` are not commands.
+`test_one_missing` means a bug run needs `gates.test_one` in the repo config. Set it, then `factory resume <ticket>`.
+
+Two limits are current, and they are not bugs to work around. Flow A or E at T0 or T1 can plan. Factory saves the prompt it sent and does not save the model's raw reply. `factory review`, `factory baseline` and `factory compare` are not commands.
 
 Details: [The factory command](/reference/cli), [factory resume](/reference/resume), [factory kill](/reference/kill), [factory clean](/reference/clean).

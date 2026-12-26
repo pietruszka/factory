@@ -56,6 +56,13 @@ const relativeInsideRepo = nonEmpty.refine(
   { error: 'must be a relative path inside the repo' },
 );
 
+/** Quotes around a placeholder would end the quotes factory adds, and the shell would run what is in the value. */
+function placeholdersUnquoted(command: string): boolean {
+  const count = (text: string): number => text.match(/\{(?:file|name)\}/g)?.length ?? 0;
+  const bare = command.replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '');
+  return count(bare) === count(command) && !/['"`\\]/.test(bare);
+}
+
 /** Every key a config file may set, global or per-repo. Required-ness applies to the merged result. */
 const CONFIG_SHAPE = {
   version: z.literal(1),
@@ -84,6 +91,11 @@ const CONFIG_SHAPE = {
     build: nonEmpty.optional(),
     e2e: nonEmpty.nullable().optional(),
     test_report: relativeInsideRepo.nullable().optional(),
+    test_one: nonEmpty
+      .refine((command) => command.includes('{file}') && command.includes('{name}'), 'must contain {file} and {name}')
+      .refine(placeholdersUnquoted, 'must not quote or escape {file} or {name}, because factory quotes them')
+      .nullable()
+      .optional(),
   }),
   protected_globs: repoGlobs,
   forbidden_globs: globs,

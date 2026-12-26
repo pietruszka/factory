@@ -200,6 +200,15 @@ describe('a config that still matches the repo', () => {
     expect(error.message).toContain('gates.e2e');
   });
 
+  test('when gates.test_one names a missing script, preflight fails with config_drift and names gates.test_one', async () => {
+    const { result } = drift({ gates: { test_one: 'npm run one -- {file} -t {name}' } });
+
+    const error = await result;
+
+    expect(error).toMatchObject(refusal('config_drift'));
+    expect(error.message).toContain('gates.test_one');
+  });
+
   test('when gates.build and gates.e2e name scripts that exist, preflight passes', async () => {
     const fx = preflightFixture({
       scripts: { lint: 'eslint .', typecheck: 'tsc --noEmit', test: 'vitest run', build: 'tsc', e2e: 'playwright test' },

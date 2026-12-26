@@ -100,6 +100,15 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     /** Flow E only. */
     repro: z.strictObject({ test: text, approach: text, expected_failure: text }).optional(),
   }),
+  repro: z.strictObject({
+    attempt: z.number().int().min(1),
+    ok: z.boolean(),
+    /** Of the last command run: the typecheck gate when that failed, else the one test. */
+    exit_code: z.number().int().nullable(),
+    test: text,
+    result: text,
+    path: text,
+  }),
   frozen_tests: z.strictObject({
     files: z.array(
       z.strictObject({

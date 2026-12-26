@@ -28,7 +28,7 @@ The result is `{ ok: true, checks }`, where `checks` names the checks that ran a
 The error code is `config_drift`. Its message names the config key (`package_manager`, `install`, `gates.lint`, ...) and its next action says what to change. The repo config file is the `where`.
 
 - **`package_manager`** must have its lockfile at the repo root: `npm` with `package-lock.json`, `pnpm` with `pnpm-lock.yaml`, `yarn` with `yarn.lock`. A missing lockfile, or only another manager's lockfile, is drift.
-- **`install`** and every gate that is set (`gates.lint`, `gates.typecheck`, `gates.test`, and `gates.build` and `gates.e2e` only when set) are checked from `gates_cwd`, one `&&`, `||` or `;` part at a time:
+- **`install`** and every gate that is set (`gates.lint`, `gates.typecheck`, `gates.test`, and `gates.build`, `gates.e2e` and `gates.test_one` only when set) are checked from `gates_cwd`, one `&&`, `||` or `;` part at a time:
   - `<manager> run <script>`, and for pnpm and yarn the shorthand `<manager> <script>`, need `<script>` in the `scripts` of the `package.json` in `gates_cwd`. `npm test` needs a `test` script.
   - A package-manager builtin such as `ci` or `install` is accepted, but only with the configured `package_manager`. Another manager's command is drift.
   - `npx` is accepted when `package_manager` is `npm`.

@@ -190,7 +190,7 @@ factory run FE-123
 | Latest run | What `run` does |
 | --- | --- |
 | none, `refused`, `breach` or `abandoned` | Plans, as `factory plan` does, and stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. |
-| `awaiting_approval` | Checks the approval, re-reads the ticket, runs preflight, then builds once (below). Flow E enters `reproducing` and stops `needs_human` because the reproduce step is not in this build. Time spent in `awaiting_approval` does not count toward the flow minutes cap. |
+| `awaiting_approval` | Checks the approval, re-reads the ticket, runs preflight, then builds once (below). Flow E first proves the bug in `reproducing` ([Run state](/reference/run-state#reproducing-flow-e)) and then builds. Time spent in `awaiting_approval` does not count toward the flow minutes cap. |
 | `passed` | Refuses as `run_passed` (exit 2) and names the draft pull request number, and its url when the `draft_pr` row has one. It starts no worker and writes no run. |
 | any other open status | Refuses as `run_active` (exit 2). After building, `next_command` is `factory resume <ticket>`. A `timeout` with no run-folder `plan.md` names `factory resume <ticket> --minutes +15`. Any other stop that has not reached building names `factory abandon <ticket>`. |
 
@@ -361,6 +361,10 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `pr_remote_invalid` | 1 | The commit was made. The origin is not a code-host URL. Nothing was pushed. | `factory status <ticket>` |
 | `pr_push_failed` | 1 | The push failed. The message includes the host error and the branch. No draft pull request. | `factory status <ticket>` |
 | `pr_open_failed` | 1 | The push succeeded and the open failed, or the pull request body could not be built. The message says so and names the branch. No `draft_pr` row. | `factory status <ticket>` |
+| `test_one_missing` | 1 | A flow E run needs `gates.test_one` and the repo config does not set it; the run is `needs_human` | `factory status <ticket>` |
+| `cannot_reproduce` | 1 | No attempt gave a failing reproduction test; the report lists the attempts | `factory status <ticket>` |
+| `repro_stopped` | 1 | The `write_repro` step or its test run stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
+| `repro_breach` | 3 | The `write_repro` step changed a file other than the planned test; the message names it | `factory status <ticket>` |
 | `build_stopped` | 1 | The build step stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
 | `build_breach` | 3 | The build step stopped as `breach` | `factory status <ticket>` |
 | `gates_failed` | 1 | A gate failed after two fix attempts; the run is `needs_human` and the message names the gate | `factory status <ticket>` |

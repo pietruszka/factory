@@ -38,6 +38,7 @@ runs/<repo>/<ticket>/
     evidence/
       diff.patch
       gates/
+      repro/
       screenshots/
     prompts/
     conversations/
@@ -55,6 +56,7 @@ The writers add these files:
 | `openStepArtifacts({ env, repo, ticket, runId }, stepId, attempt)` | reads, and does not write. Stem, `runs/<runId>/prompts/<stem>.md`, `runs/<runId>/conversations/<stem>.ndjson`, and the screenshot directory for that attempt |
 | `screenshotDir({ env, repo, ticket, runId, stem })` | reads, and does not write. Lives in `src/run-folder/step-artifacts.ts`. Always `runs/<runId>/evidence/screenshots/<stem>` |
 | `writeEvidenceDiff({ env, repo, ticket, runId, diff })` | `runs/<runId>/evidence/diff.patch` |
+| `runReproducing` (`src/run/reproducing.ts`) | `runs/<runId>/evidence/repro/attempt-<n>.txt`: the command, the exit code, the result, and the last 8000 characters of the redacted output |
 | `writeReport({ env, log, runId, worktreePath })` | `runs/<runId>/report.md` |
 | `intakeTicket({ env, repo, ticket, runId, source })` | `runs/<runId>/ticket.json` |
 | `writeContextPack({ env, repo, ticket, runId, fetched, ... })` | `runs/<runId>/context/pack.json` |
@@ -101,6 +103,7 @@ The run folder holds no checkout. No writer copies a worktree, a `.git` director
 | `## Cost and duration` | `Cost (reported)` and `Cost (estimated)` from `events.cost_usd` grouped by `usage_source`; `Cost (total)` when there is more than one group. When no cost was recorded the line is `Cost: missing`; the report never writes a zero total. `Duration` is active time from `runs.started_at` to `runs.ended_at` minus time spent stopped, for example `12m 30s` when there is no stop interval. Time in `awaiting_approval` is included. |
 | `## Workspace` | `Worktree` (the path passed in), `Base commit` (from `runs.base_commit`) |
 | `## Artifacts` | One line per required path, `present` or `missing`, then one line per optional path that exists |
+| `## Reproduction` | Only when the run has `repro` events: one line per attempt with its result and file |
 | `## Next action` | Only when the run's current status is a cap or `cost_missing` stop that was recorded: what was spent or elapsed and what to do next. See [Caps and cost](/reference/caps). |
 
 Later tickets add sections; they do not rename these fields.
@@ -114,7 +117,7 @@ The worktree path must be absolute and strictly inside the cache root, symlinks 
 | A, E, H | `plan.md`, `plan.approved`, `evidence/diff.patch`, `report.md` |
 | F | `review.md`, `report.md` |
 
-Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, the `context/`, `evidence/gates/` and `verify/` directories (even when empty), files under those folders and `prompts/`, and the other flow's files. Paths are relative to `runs/<runId>/`. A later run that has not logged `frozen_tests` reads its own `frozen-tests.json` and does not see an earlier run's file. Resume of a run that has logged `frozen_tests` leaves that run's file.
+Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, the `context/`, `evidence/gates/`, `evidence/repro/` and `verify/` directories (even when empty), files under those folders and `prompts/`, and the other flow's files. Paths are relative to `runs/<runId>/`. A later run that has not logged `frozen_tests` reads its own `frozen-tests.json` and does not see an earlier run's file. Resume of a run that has logged `frozen_tests` leaves that run's file.
 
 `canPassFromReport(runFolder)` takes the per-run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false. The function still sees only files. For flow A, `transition` also requires an approving `review` event and a `draft_pr` event.
 

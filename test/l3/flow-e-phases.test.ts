@@ -272,39 +272,6 @@ describe('flow-aware phases', () => {
     expect(errorOf(approved).errors[0]).toMatchObject({ code: 'plan_invalid', message: OLD_TEST_ERROR });
   });
 
-  test('an approved flow E run enters reproducing and not building', async () => {
-    const box = await arrangeBox();
-    const tickets = [ticket({ labels: ['bug'] })];
-    const options = planOptions(box, tickets, () => BUG_PLAN);
-    expect((await capture(['plan', 'FE-123', '--json'], { cwd: box.checkout, commands: { plan: createPlanCommand(options) } })).exitCode).toBe(0);
-    expect(
-      (
-        await capture(['approve', 'FE-123', '--json'], {
-          cwd: box.checkout,
-          commands: { approve: createApproveCommand({ deps: box.deps }) },
-        })
-      ).exitCode,
-    ).toBe(0);
-
-    const ran = await capture(['run', 'FE-123', '--json'], {
-      cwd: box.checkout,
-      commands: {
-        run: createRunCommand({
-          ...options,
-          codeHost: createRecordingCodeHost({}),
-          installRun: () => Promise.resolve({ exitCode: 0 }),
-          gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
-        }),
-      },
-    });
-
-    expect(ran.exitCode, ran.stderr).toBe(1);
-    const later = statusTos().slice(statusTos().indexOf('awaiting_approval') + 1);
-    expect(later[0]).toBe('reproducing');
-    expect(later).not.toContain('building');
-    expect(runRow()?.status).toBe('needs_human');
-  });
-
   test('a flow A run walks the M2 phase order', async () => {
     const box = await arrangeBox();
     const tickets = [ticket({ acceptanceCriteria: 'Example criteria' })];

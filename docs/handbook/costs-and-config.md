@@ -23,14 +23,16 @@ factory resume FE-123 --minutes +15
 
 Cost on a step is `reported` when the model CLI sent a numeric dollar figure. A reported zero, for a free model, counts as reported. Cost is `estimated` when there is no dollar figure but the CLI reported tokens that `rate_table` can price. A step that was expected to report usage and did not, or whose tokens cannot be priced, stops the run as `cost_missing`. Factory does not invent a price and does not store the gap as zero. The next action names the step and the fields. Fix the model CLI's report, or add a `rate_table` entry for that model. After building, resume. During planning, abandon then plan (`factory plan <ticket> --replace` does both).
 
-The global file is `~/.factory/config.yaml`. It holds `models`, the default `caps`, `rate_table`, `secrets` and `inspector`. The repo file is `~/.factory/repos/<name>.yaml`. It holds how the checkout is matched, `package_manager`, `install`, `gates`, `risk_tiers`, and optionally `gates.test_report`. `factory init` writes both once and never overwrites them. Objects merge key by key, and the repo file wins.
+The global file is `~/.factory/config.yaml`. It holds `models`, the default `caps`, `rate_table`, `secrets` and `inspector`. The repo file is `~/.factory/repos/<name>.yaml`. It holds how the checkout is matched, `package_manager`, `install`, `gates`, `risk_tiers`, and optionally `gates.test_report` and `gates.test_one`. `factory init` writes both once and never overwrites them. Objects merge key by key, and the repo file wins.
 
 `models` names a CLI and a model id for `planner`, `builder`, `reviewer` and `visionJudge`. The CLIs factory will start are `cursor-agent` and `opencode`. Copilot CLI is not used. `visionJudge` may be `cli: null`. A model id has to appear in that CLI's model list, and a fast variant is refused. The defaults and the price table are on the models page. This page does not repeat the sign-in steps, because the existing docs stop at that list check.
 
 `gates.test_report` is a path, relative to `gates_cwd`, to the test report your test command writes. `factory init` does not write the key. Leave it unset and a plan with a test criterion stops at verifying, before any verify-fix step, until you set the key. A manual criterion does not need it.
 
+`gates.test_one` is the command that runs one test, for example `npx vitest run {file} -t {name}`. Flow E needs it to prove a bug. Factory fills in both placeholders and quotes them, so a config that puts quotes around them is refused. `factory init` does not write the key. Leave it unset and a bug run stops as `needs_human` in `reproducing`, before the builder starts.
+
 `secrets` names where a value lives. An entry is `{ env: VARIABLE_NAME }` or `{ keychain: item-name }`, never the value itself. A string that looks like a token, or a key whose name looks like a password, is refused when the file is loaded. Put the value in the environment or the keychain, and name it here.
 
-The config also has caps for flows E, F and H. Those flows are not accepted today, so those numbers do not apply to a run you can start. Change `caps.A` when you want a different default for the flow that does run.
+The config also has caps for flows E, F and H. `caps.E` applies to a bug run, and its `fix_loops` is how many times the reproduction test may be rewritten after the first attempt. F and H are not accepted today, so those numbers do not apply to a run you can start.
 
 Details: [Caps and cost](/reference/caps), [Factory config](/reference/factory-config), [Model IDs by role](/reference/models).

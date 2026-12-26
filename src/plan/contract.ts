@@ -17,7 +17,7 @@ export interface AcCheck {
 }
 
 /** Flow E only: the new test that must fail on the base commit, and how it gets there. */
-interface PlanRepro {
+export interface PlanRepro {
   test: string;
   approach: string;
   expected_failure: string;

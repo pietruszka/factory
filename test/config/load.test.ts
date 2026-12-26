@@ -291,6 +291,41 @@ describe('loadConfig required fields', () => {
     expect(error.message).toContain('gates.test_report');
   });
 
+  test('gates.test_one without both placeholders is refused', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+    box.writeRepo(repoText().replace('  test: npm test', '  test: npm test\n  test_one: vitest run {file}'));
+
+    const error = refusal(() => load(box));
+
+    expect(error.code).toBe('config_invalid');
+    expect(error.message).toContain('gates.test_one');
+  });
+
+  test.each([
+    "vitest run '{file}' -t {name}",
+    'vitest run {file} -t "{name}"',
+    'sh -c "vitest run {file} -t {name}"',
+    'vitest run \\{file} -t {name}',
+  ])('gates.test_one with a quoted placeholder is refused: %s', (command) => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+    box.writeRepo(repoText().replace('  test: npm test', `  test: npm test\n  test_one: ${JSON.stringify(command)}`));
+
+    const error = refusal(() => load(box));
+
+    expect(error.code).toBe('config_invalid');
+    expect(error.message).toContain('gates.test_one');
+  });
+
+  test('gates.test_one may quote other words', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\n');
+    const command = 'MODE="a b" vitest run {file} -t {name}';
+    box.writeRepo(repoText().replace('  test: npm test', `  test: npm test\n  test_one: ${JSON.stringify(command)}`));
+    expect(load(box).config.gates.test_one).toBe(command);
+  });
+
   test('a repo null clears a global gates.test_report', () => {
     const box = sandbox();
     box.writeGlobal(['version: 1', 'gates:', '  test_report: reports/junit.xml', ''].join('\n'));
