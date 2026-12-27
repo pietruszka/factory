@@ -1178,7 +1178,7 @@ const FRAME = [
 ];
 
 interface FindingSeed {
-  severity: 'blocking' | 'minor';
+  severity?: 'blocking' | 'minor';
   text: string;
   file?: string;
   line?: number;
@@ -1193,14 +1193,16 @@ interface ReviewEventSeed {
   step: string | null;
   attempt: number | null;
   checks?: Array<{ item: string; ok: boolean; note?: string }>;
+  raw?: string;
 }
 
 function reviewPayload(event: ReviewEventSeed): string {
+  if (event.raw !== undefined) return event.raw;
   const body: {
     verdict: 'approve' | 'changes_requested';
     outcome: 'approve' | 'changes_requested';
     problems: string[];
-    findings?: Array<{ severity: 'blocking' | 'minor'; text: string; file?: string; line?: number }>;
+    findings?: Array<{ severity?: 'blocking' | 'minor'; text: string; file?: string; line?: number }>;
   } = {
     verdict: event.verdict ?? event.outcome,
     outcome: event.outcome,
@@ -1208,10 +1210,10 @@ function reviewPayload(event: ReviewEventSeed): string {
   };
   if (event.findings !== undefined) {
     body.findings = event.findings.map((finding) => {
-      const stored: { severity: 'blocking' | 'minor'; text: string; file?: string; line?: number } = {
-        severity: finding.severity,
+      const stored: { severity?: 'blocking' | 'minor'; text: string; file?: string; line?: number } = {
         text: finding.text,
       };
+      if (finding.severity !== undefined) stored.severity = finding.severity;
       if (finding.file !== undefined) stored.file = finding.file;
       if (finding.line !== undefined) stored.line = finding.line;
       return stored;
@@ -1221,8 +1223,9 @@ function reviewPayload(event: ReviewEventSeed): string {
 }
 
 interface ReviewOutputsBody {
+  gap: string | null;
   outcome: string | null;
-  findings: Array<{ severity: string; text: string; file: string | null; line: number | null }> | null;
+  findings: Array<{ severity: string | null; text: string; file: string | null; line: number | null }> | null;
   criteria: Array<{ ac: number; status: string }>;
   fix_step: string | null;
   fix_attempt: number | null;
@@ -1360,6 +1363,8 @@ test('review-1 links FIX STEP to review-fix-1', async () => {
   await show(`/runs/${RUN}/steps/review-1/1`, port);
   expect(await see('step-detail.outputs.fix')).toBe('→ review-fix-1');
   expect(screen.getByTestId('step-detail.outputs.fix').getAttribute('href')).toBe('/runs/run-1/steps/review-fix-1/1');
+  expect(text('step-detail.outputs.fix.purpose')).toBe('Fix review findings 1 · started after this review');
+  expect(text('step-detail.outputs.other.approved')).toBe('findings: none · fix step: none');
   const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
   expect(outputs.fix_step).toBe('review-fix-1');
   expect(outputs.fix_attempt).toBe(1);
@@ -1371,8 +1376,8 @@ test('an approve review shows approved, findings none and fix step none', async 
   });
   await show(`/runs/${RUN}/steps/review-1/1`, port);
   expect(await see('step-detail.outputs.outcome')).toBe('approved');
-  expect(text('step-detail.outputs.findings-none')).toBe('findings: none');
-  expect(text('step-detail.outputs.fix')).toBe('none');
+  expect(text('step-detail.outputs.findings-none')).toBe('findings: none · fix step: none');
+  expect(screen.queryByTestId('step-detail.outputs.fix')).toBeNull();
   expect(screen.queryByTestId('step-detail.outputs.count')).toBeNull();
   expect(screen.queryByTestId('step-detail.outputs.finding.1.severity')).toBeNull();
   const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
@@ -1395,7 +1400,7 @@ test('a review step hides the run diff and says none for a review step', async (
   expect(screen.queryByTestId('step-detail.diff')).toBeNull();
 });
 
-test('a finding with no file or line shows a dash', async () => {
+test('a finding with no file or line shows the gap line', async () => {
   const port = await openReview({
     events: [{
       outcome: 'changes_requested',
@@ -1405,7 +1410,65 @@ test('a finding with no file or line shows a dash', async () => {
     }],
   });
   await show(`/runs/${RUN}/steps/review-1/1`, port);
-  expect(await see('step-detail.outputs.finding.1.place')).toBe(DASH);
+  expect(await see('step-detail.outputs.finding.1.place')).toBe('not recorded');
+  expect(text('step-detail.outputs.finding.1.severity')).toBe('minor');
+});
+
+test('a finding with no severity shows the gap line', async () => {
+  const port = await openReview({
+    events: [{
+      outcome: 'changes_requested',
+      step: 'review-1',
+      attempt: 1,
+      findings: [{ text: 'Dialog stays open', file: 'src/todos.ts', line: 19 }],
+    }],
+  });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.finding.1.severity')).toBe('not recorded');
+  expect(text('step-detail.outputs.finding.1.place')).toBe('src/todos.ts:19');
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`)).findings?.[0]?.severity).toBeNull();
+});
+
+test('a review step with no review event shows the empty panel', async () => {
+  const port = await openReview({
+    events: [],
+    steps: [{ step: 'review-1', attempt: 1 }],
+  });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.empty.title')).toBe('No review event yet');
+  expect(screen.queryByTestId('step-detail.error')).toBeNull();
+  expect(screen.queryByTestId('step-detail.outputs.outcome')).toBeNull();
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`)).gap).toBe('missing');
+});
+
+test('a malformed review event shows the empty panel', async () => {
+  const port = await openReview({
+    events: [{ outcome: 'changes_requested', step: 'review-1', attempt: 1, raw: '{not json' }],
+  });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.empty.title')).toBe('Review event malformed');
+  expect(screen.queryByTestId('step-detail.error')).toBeNull();
+  expect(reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`)).gap).toBe('malformed');
+});
+
+test('a changes_requested review shows one blocking finding and the fix link', async () => {
+  const port = await openReview({
+    events: [{
+      outcome: 'changes_requested',
+      step: 'review-1',
+      attempt: 1,
+      findings: [{ severity: 'blocking', file: 'src/todos.ts', line: 19, text: 'The list does not drop a deleted item.' }],
+    }],
+    steps: [{ step: 'review-fix-1', attempt: 1 }],
+  });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.outcome')).toBe('changes_requested');
+  expect(text('step-detail.outputs.finding.1.severity')).toBe('blocking');
+  expect(text('step-detail.outputs.finding.1.place')).toBe('src/todos.ts:19');
+  expect(text('step-detail.outputs.fix')).toBe('→ review-fix-1');
+  expect(screen.queryByRole('button', { name: 'approve' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'rerun' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'post' })).toBeNull();
 });
 
 test('a legacy review event with no step matches review-1 and says findings not recorded', async () => {
@@ -1418,7 +1481,7 @@ test('a legacy review event with no step matches review-1 and says findings not 
   expect(text('step-detail.outputs.findings-missing')).toBe('findings not recorded');
   cleanup();
   await show(`/runs/${RUN}/steps/review-2/1`, port);
-  expect(await see('step-detail.outputs.findings-missing')).toBe('findings not recorded');
+  expect(await see('step-detail.outputs.empty.title')).toBe('No review event yet');
   expect(screen.queryByTestId('step-detail.outputs.outcome')).toBeNull();
 });
 
@@ -1447,7 +1510,7 @@ test('an old review event with review.md present still shows findings not record
   expect(second?.findings).toBeNull();
 });
 
-test('a review page shows the met and unmet criterion rows', async () => {
+test('a review page keeps criterion rows on the plan slice', async () => {
   const port = await openReview({
     events: [{
       outcome: 'changes_requested',
@@ -1459,12 +1522,17 @@ test('a review page shows the met and unmet criterion rows', async () => {
         { item: 'ac-2', ok: false, note: 'unmet' },
       ],
     }],
+    plan: true,
   });
   await show(`/runs/${RUN}/steps/review-1/1`, port);
-  expect(await see('step-detail.outputs.criterion.1.ac')).toBe('AC-1');
-  expect(text('step-detail.outputs.criterion.1.status')).toBe('met');
-  expect(text('step-detail.outputs.criterion.2.ac')).toBe('AC-2');
-  expect(text('step-detail.outputs.criterion.2.status')).toBe('unmet');
+  expect(await see('step-detail.plan.1.ac')).toBe('AC-1');
+  expect(screen.queryByTestId('step-detail.outputs.criterion.1.ac')).toBeNull();
+  expect(screen.queryByTestId('step-detail.outputs.criterion.2.ac')).toBeNull();
+  const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
+  expect(outputs.criteria).toEqual([
+    { ac: 1, status: 'met' },
+    { ac: 2, status: 'unmet' },
+  ]);
 });
 
 test('a plan step and a build step do not show the review outcome', async () => {
