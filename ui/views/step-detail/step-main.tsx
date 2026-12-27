@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 
-import type { ScreenshotShot } from '../../hooks/use-screenshots';
-import type { StepResponse } from '../../hooks/use-run-step';
+import type { ScreenshotsBody } from '../../hooks/use-screenshots';
+import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
+import type { StepFiles } from '../../hooks/use-run-step';
 import { DataTable, TableHead } from '../../components/data-table';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
@@ -17,7 +18,6 @@ import { FilterOutputs } from './filter-outputs';
 import { ReviewOutputs } from './review-outputs';
 import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, kicker, kickerInline, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
 
-type StepFiles = NonNullable<StepResponse['step']>;
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
 type Outputs = StepFiles['outputs'];
 
@@ -279,25 +279,24 @@ function outputsCard(files: StepFiles, step: string, startedAt: string | null, r
   };
 }
 
-export function StepMain({ files, step, attempt, startedAt, runId, strip, planSlice, onViewShots, onOpenShot }: {
+export function StepMain({ run, row, files, strip, onViewShots, onOpenShot }: {
+  run: DetailRun;
+  row: DetailStep;
   files: StepFiles;
-  step: string;
-  attempt: string;
-  startedAt: string | null;
-  runId: string;
-  strip: { dir: string; shots: readonly ScreenshotShot[] } | null;
-  /** False for flow F, which writes no plan.md. */
-  planSlice: boolean;
+  strip: ScreenshotsBody | null;
   onViewShots: () => void;
   onOpenShot: (file: string) => void;
 }) {
+  const { step } = row;
+  const attempt = String(row.attempt);
+  const prompt = promptFile(run.run_id, step, attempt);
   const promptGap = files.gaps.find((gap) => gap === 'missing');
-  const card = outputsCard(files, step, startedAt, runId);
+  const card = outputsCard(files, step, row.started_at, run.run_id);
   return (
     <div className={stack}>
       <section className={stack} id="request">
         <SectionHeader title="Request and prompt" variant="step">
-          <p className={note}>{promptFile(runId, step, attempt)}</p>
+          <p className={note}>{prompt}</p>
         </SectionHeader>
         <Panel>
           {promptGap !== undefined
@@ -316,7 +315,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, planSl
             <Panel pad="stopped" tone="error">
               {card.body}
               {step === 'plan' ? (
-                <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(runId, step, attempt)} />
+                <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={prompt} />
               ) : null}
             </Panel>
           )
@@ -324,7 +323,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, planSl
             <Panel className={outputsPad}>
               {card.body}
               {step === 'plan' ? (
-                <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(runId, step, attempt)} />
+                <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={prompt} />
               ) : null}
             </Panel>
           )}
@@ -338,7 +337,8 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, planSl
           onOpen={onOpenShot}
         />
       )}
-      {planSlice ? (
+      {/* Flow F writes no plan.md. */}
+      {run.flow !== 'F' ? (
         <section className={stack} id="plan-slice">
           <SectionHeader title="Plan slice" variant="step">
             {files.gaps.includes('plan.md')

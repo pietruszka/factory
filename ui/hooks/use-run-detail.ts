@@ -121,6 +121,7 @@ const runDetailSchema = z.object({
 });
 
 export type DetailRun = NonNullable<z.infer<typeof runDetailSchema>['run']>;
+export type DetailStep = DetailRun['steps'][number];
 
 export function useRunDetail(runId: string | null) {
   const interval = usePollInterval();

@@ -1,8 +1,10 @@
-import type { RunStatus } from '../../../src/event-log/schema';
 import { EmptyPanel, QueryState } from '../../components/empty-state';
 import { Panel } from '../../components/panel';
 import { StatusBadge } from '../../components/status-badge';
 import { TextButton } from '../../components/text-button';
+import type { ConversationBody } from '../../hooks/use-conversation';
+import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
+import type { StepFiles } from '../../hooks/use-run-step';
 import type { ScreenshotsBody, ScreenshotShot } from '../../hooks/use-screenshots';
 import { byteSize, DASH, runStatusOf, variant } from '../../format';
 import { AttemptChips } from './attempt-chips';
@@ -74,26 +76,22 @@ function ShotTrail({ shots, onOpen }: { shots: readonly ScreenshotShot[]; onOpen
   );
 }
 
-export function ScreenshotGallery({ body, failed, runId, attempt: current, chips, startedAt, endedAt, outputsState, exitReason, runStatus, conversation, onConversation, onOpen }: {
+export function ScreenshotGallery({ run, row, files, body, failed, chips, conversation, onConversation, onOpen }: {
+  run: DetailRun;
+  row: DetailStep;
+  files: StepFiles;
   body: ScreenshotsBody | null | undefined;
   failed: boolean;
-  runId: string;
-  attempt: string;
   chips: readonly { attempt: number; count: number | null }[];
-  startedAt: string | null;
-  endedAt: string | null;
-  outputsState: 'running' | 'stopped' | 'no_changes' | null;
-  exitReason: string | null;
-  runStatus: RunStatus | null;
-  conversation: { stem: string; linked: boolean } | null;
+  conversation: ConversationBody | null;
   onConversation: () => void;
   onOpen: (file: string) => void;
 }) {
   if (failed) return <QueryState error testId="step-detail.screenshots.error">could not load screenshots</QueryState>;
   if (body === undefined) return null;
   if (body === null || body.state === 'empty') {
-    const label = conversation?.linked === true
-      ? `runs/${runId}/conversations/${conversation.stem}.ndjson \u2192 Conversation`
+    const label = conversation?.empty_reason === null
+      ? `runs/${run.run_id}/conversations/${conversation.stem}.ndjson \u2192 Conversation`
       : 'Conversation \u2192';
     return (
       <EmptyPanel
@@ -109,8 +107,9 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
       </EmptyPanel>
     );
   }
+  const exitReason = files.outputs.exit_reason ?? row.exit_reason;
   const live = body.state === 'running';
-  const partial = !live && outputsState === 'stopped' && body.shots.length > 0;
+  const partial = !live && files.outputs.state === 'stopped' && body.shots.length > 0;
   const first = body.shots[0];
   const last = body.shots[body.shots.length - 1];
   const slotted = live || partial;
@@ -122,11 +121,11 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
         <div className={shotFilters}>
           <span className={shotMeta}>attempt</span>
           <AttemptChips
-            current={current}
+            current={String(row.attempt)}
             chips={chips.map((chip) => ({
               attempt: chip.attempt,
               label: chip.count === null ? `attempt ${chip.attempt}` : `attempt ${chip.attempt} \u00b7 ${chip.count}`,
-              to: `/runs/${runId}/steps/build/${chip.attempt}?tab=screenshots`,
+              to: `/runs/${run.run_id}/steps/build/${chip.attempt}?tab=screenshots`,
               testId: `step-detail.screenshots.attempt.${chip.attempt}`,
             }))}
           />
@@ -140,7 +139,7 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
           <p className={liveLine} data-testid="step-detail.screenshots.live">
             <span className={liveDot} />
             <span className={liveWord}>{'live \u00b7 capturing'}</span>
-            <span className={liveRest}>{`running since ${clock(startedAt)} \u00b7 each browser screenshot is saved as it is taken`}</span>
+            <span className={liveRest}>{`running since ${clock(row.started_at)} \u00b7 each browser screenshot is saved as it is taken`}</span>
           </p>
         ) : null}
         {trail ? <ShotTrail shots={body.shots} onOpen={onOpen} /> : (
@@ -170,16 +169,16 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
         {partial ? (
           <StopBanner
             look="screenshots"
-            tone={variant(runStatus)}
+            tone={variant(run.status)}
             title="STOPPED · PARTIAL SCREENSHOT TRAIL"
             testId="step-detail.screenshots.stopped"
-            at={clock(endedAt)}
+            at={clock(row.ended_at)}
             rows={[
               {
                 label: 'STOP REASON',
                 value: (
                   <span>
-                    <StatusBadge tone={variant(runStatusOf(exitReason) ?? runStatus)} size="step" dot>{exitReason ?? runStatus ?? DASH}</StatusBadge>
+                    <StatusBadge tone={variant(runStatusOf(exitReason) ?? run.status)} size="step" dot>{exitReason ?? run.status ?? DASH}</StatusBadge>
                     {exitReason === null ? null : ` exit_reason ${exitReason}`}
                   </span>
                 ),

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { ConversationView, type ConversationLine } from '../../ui/views/step-detail/conversation';
 import { nextScroll, runningLabel, toolSpan } from '../../ui/views/step-detail/conversation-scroll';
@@ -13,6 +13,7 @@ import { see, text } from '../support/text';
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 const PROMPT = { kind: 'prompt', path: 'prompts/build.md', text: 'Fix the list.', at: '2026-12-18T00:00:00.000Z' };
@@ -294,4 +295,31 @@ test('generic tool content and unparsed error lines stay plain text', async () =
   const error = screen.getByText('not-json <raw>');
   expect(error.textContent).toBe('not-json <raw>');
   expect(error.querySelector('span')).toBeNull();
+});
+
+test('the stream opens on the Conversation tab only and closes when the tab is left', async () => {
+  const opened: string[] = [];
+  let closed = 0;
+  vi.stubGlobal('EventSource', class {
+    constructor(url: URL) {
+      opened.push(url.pathname);
+    }
+    addEventListener(): void {}
+    close(): void {
+      closed += 1;
+    }
+  });
+  const body = conversationBody([PROMPT, ASSISTANT]);
+  stub({ ...body, conversation: { ...body.conversation, live: true } });
+  openAt('/runs/run-1/steps/build/1');
+  expect(await see('step-detail.tabs.conversation.count')).toBe('1');
+  expect(opened).toEqual([]);
+
+  click('step-detail.tabs.conversation');
+  await waitFor(() => expect(opened).toEqual(['/api/runs/run-1/steps/build/1/conversation/stream']));
+  expect(closed).toBe(0);
+
+  click('step-detail.tabs.overview');
+  await waitFor(() => expect(closed).toBe(1));
+  expect(opened).toHaveLength(1);
 });

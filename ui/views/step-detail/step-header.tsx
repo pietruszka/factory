@@ -1,19 +1,16 @@
-import { useSearchParams } from 'react-router';
-
 import { Breadcrumb, MetaItem, PageHeader } from '../../components/page-header';
 import { StatusBadge } from '../../components/status-badge';
-import type { DetailRun } from '../../hooks/use-run-detail';
+import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import { attemptsOf, DASH, fixLoopCount, purposeOf, runTicket, stepTone } from '../../format';
 import { AttemptChips } from './attempt-chips';
 import { loopChip, roleChip, stack } from './step-detail.css';
-
-type StepRow = DetailRun['steps'][number];
+import type { StepTab } from './use-step-tab';
 
 function fixStep(step: string): boolean {
   return step.startsWith('fix-') || step.startsWith('review-fix-') || step.startsWith('verify-fix-');
 }
 
-function attemptLabel(row: StepRow): string {
+function attemptLabel(row: DetailStep): string {
   return `attempt ${row.attempt} \u00b7 ${row.status}`;
 }
 
@@ -28,22 +25,13 @@ export function StepCrumb({ run, step }: { run: DetailRun; step: string }) {
   );
 }
 
-function attemptSearch(step: string, params: URLSearchParams): string {
-  const tab = params.get('tab');
-  const search = new URLSearchParams();
-  if (tab === 'conversation' || (tab === 'screenshots' && step === 'build')) search.set('tab', tab);
-  const query = search.toString();
-  return query === '' ? '' : `?${query}`;
-}
-
-export function StepHeader({ run, row, step, attempt: current }: {
+export function StepHeader({ run, row, tab }: {
   run: DetailRun;
-  row: StepRow;
-  step: string;
-  attempt: string;
+  row: DetailStep;
+  tab: StepTab;
 }) {
-  const [params] = useSearchParams();
-  const search = attemptSearch(step, params);
+  const { step } = row;
+  const search = tab === 'overview' ? '' : `?tab=${tab}`;
   const ticket = runTicket(run);
   const purpose = purposeOf(step, row.purpose);
   return (
@@ -69,7 +57,7 @@ export function StepHeader({ run, row, step, attempt: current }: {
         </MetaItem>
       </PageHeader>
       <AttemptChips
-        current={current}
+        current={String(row.attempt)}
         chips={attemptsOf(run.steps, step).map((item) => ({
           attempt: item.attempt,
           label: attemptLabel(item),

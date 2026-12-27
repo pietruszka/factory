@@ -1,5 +1,5 @@
 import { runSub as sub } from '../../components/kpi-tile.css';
-import type { DetailRun } from '../../hooks/use-run-detail';
+import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import { localClock, viewerZone } from './clock';
 import { DASH, offsetInRun, span, splitCost } from '../../format';
 import { KeyValueRow, RailCard } from './rail-card';
@@ -18,8 +18,7 @@ const TOKENS = [
   ['reasoning', 'reasoning_tokens'],
 ] as const;
 
-type StepRow = DetailRun['steps'][number];
-type Usage = StepRow['usage'];
+type Usage = DetailStep['usage'];
 
 function contextPercent(usage: Usage): number | null {
   const window = usage.context_window;
@@ -35,7 +34,7 @@ function tokenLabel(id: string): string {
   return id;
 }
 
-export function StepRail({ run, row, step }: { run: DetailRun; row: StepRow; step: string }) {
+export function StepRail({ run, row, step }: { run: DetailRun; row: DetailStep; step: string }) {
   const usage = row.usage;
   const cost = splitCost(usage.cost);
   const counted = TOKENS.flatMap(([id, column]) => {

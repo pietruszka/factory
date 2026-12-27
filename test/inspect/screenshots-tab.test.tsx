@@ -267,3 +267,21 @@ test('a plan step has no screenshots tab and a screenshots address falls back to
   await waitFor(() => expect(again.state.location.search).toBe(''));
   expect(calls).toBe(0);
 });
+
+test('back goes from the open shot to the gallery and then to Overview', async () => {
+  stub({ screenshots: () => shotsBody(5) });
+  const router = openAt('/runs/run_0001/steps/build/1');
+  await see('step-detail.screenshots.view-all');
+  click('step-detail.screenshots.view-all');
+  click('step-detail.screenshots.shot.02.png');
+  expect(await see('step-detail.screenshots.viewer.file')).toBe('evidence/screenshots/build/02.png');
+
+  await act(() => router.navigate(-1));
+  expect(router.state.location.search).toBe('?tab=screenshots');
+  expect(screen.queryByTestId('step-detail.screenshots.viewer')).toBeNull();
+  expect(text('step-detail.screenshots.shot.02.png')).toBe('02.png');
+
+  await act(() => router.navigate(-1));
+  expect(router.state.location.search).toBe('');
+  expect(text('step-detail.prompt.body')).toBe('Write the list view.');
+});
