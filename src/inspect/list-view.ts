@@ -15,6 +15,7 @@ import { ALL_PHASES } from '../run-state/transition.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
 import { countFixLoops } from './fix-loops.js';
 import { laneOf, type Lane } from './lanes.js';
+import { refinementLine } from './refinement.js';
 import { textCell } from './sql-cells.js';
 
 const DASH = '\u2013';
@@ -44,6 +45,7 @@ interface ListRun {
   started_at: string | null;
   stale: boolean;
   reason: string | null;
+  refinement_line: string | null;
   cap_usd_effective: number | null;
   spent_usd: number | null;
   pr: { number: number; url?: string } | null;
@@ -377,6 +379,7 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
       started_at: textCell(row.started_at),
       stale: await staleOf(processTable, status, processes.get(runId) ?? []),
       reason: reasonOf(eventRows),
+      refinement_line: flow === 'C' ? refinementLine(status, eventRows) : null,
       cap_usd_effective: asNumber(row.cap_usd_effective),
       spent_usd: spentOf(stop),
       pr: prOf(eventRows),

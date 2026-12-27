@@ -143,6 +143,7 @@ test('returns run_id, repo, tier and started_at and keeps the list fields', asyn
     started_at: '2026-03-09T17:02:00.000Z',
     stale: false,
     reason: null,
+    refinement_line: null,
     cap_usd_effective: null,
     spent_usd: null,
     pr: null,

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { createInspectCommand, openInspectServers } from '../../src/cli/inspect.js';
 import { runCli } from '../../src/cli/main.js';
 import { createPlanCommand } from '../../src/cli/plan.js';
 import { createRefineCommand } from '../../src/cli/refine.js';
@@ -645,5 +646,49 @@ describe('factory plan takes over an approved flow C run at L3 (FAC-259)', () =>
       errors: [{ code: 'ticket_changed', message: expect.stringContaining('(acceptanceCriteria)') }],
     });
     expect(query('SELECT flow, status FROM runs')).toEqual([{ flow: 'C', status: 'approved' }]);
+  });
+});
+
+describe('the paused run in factory inspect at L3 (FAC-260)', () => {
+  test('list, detail and PNG are served for a paused run, every write is refused and no ticket is written', async () => {
+    const refined = await refine(UI_GRILL, { drawings: [TITLE] });
+    expect(refined.result.exitCode, refined.result.stderr).toBe(0);
+    const runId = String(query('SELECT run_id FROM runs')[0]?.run_id);
+    const inspect = await capture(['inspect', '--json'], refined.factoryHome, {
+      inspect: createInspectCommand({ deps: refined.deps, factoryVersion: '0.0.0-test' }),
+    });
+    expect(inspect.exitCode, inspect.stderr).toBe(0);
+    const server = openInspectServers.pop();
+    const address = server?.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    const at = (path: string, method = 'GET') => fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { connection: 'close' } });
+    try {
+      expect(await (await at('/api/list')).json()).toMatchObject({
+        runs: [{ status: 'awaiting_mockup_approval', refinement_line: 'paused \u00b7 0 tokens \u00b7 FE-123 v1' }],
+      });
+      const png = `/api/runs/${runId}/refinement/png/v1-1-empty-list.png`;
+      expect(await (await at(`/api/runs/${runId}/refinement`)).json()).toMatchObject({
+        refinement: {
+          questions: [{ number: 1, question: 'Is the list shared?' }, { number: 2, question: 'What does the empty list say?' }],
+          decisions: [
+            { kind: 'cited', question: 'Where are todos kept?', citations: ['src/todos.ts:1', 'src/todos.ts:4'] },
+            { kind: 'you_decide', outcome: 'Like the other plain text.', citations: ['src/todos.ts:2'] },
+          ],
+          criteria: [{ number: 1, check: 'test', text: 'An empty list shows a text.' }, { number: 2, check: 'manual' }],
+          mockup: { version_name: 'FE-123 v1', version_id: 'version-1', pngs: [{ file: 'v1-1-empty-list.png', url: png }] },
+          approval: null,
+        },
+      });
+      expect(await (await at(png)).text()).toBe('fake png');
+      expect((await at(`/api/runs/${runId}/refinement/png/v1-1-empty-list.pdf`)).status).toBe(404);
+      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+        expect((await at(`/api/runs/${runId}/refinement`, method)).status).toBe(405);
+      }
+    } finally {
+      server?.closeAllConnections();
+      await new Promise((done) => server?.close(done));
+    }
+    expect(status()).toEqual(['awaiting_mockup_approval']);
+    expect(refined.source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
   });
 });

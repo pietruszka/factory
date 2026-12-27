@@ -60,6 +60,7 @@ function ageLabel(delta: number): string {
 
 export function statusLine(run: ListRun): string | null {
   if (run.status === 'budget' && run.cap_usd_effective !== null) return `cap ${formatUsd(run.cap_usd_effective)} reached`;
+  if (run.refinement_line !== null) return run.refinement_line;
   if (run.reason !== null) return run.reason;
   if (run.status !== null && LIVE.has(run.status) && run.step !== null) {
     const attempt = run.attempt === null ? '' : ` #${run.attempt}`;

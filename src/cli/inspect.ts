@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import type { Response } from 'express';
 import { z } from 'zod';
 
 import { loadGlobalConfig } from '../config/load.js';
@@ -11,6 +12,7 @@ import { openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.j
 import { readListView, type ListView } from '../inspect/list-view.js';
 import { readGateEvidence } from '../inspect/gates.js';
 import { readEvents, readRun } from '../inspect/read.js';
+import { readRefinement, readRefinementPng } from '../inspect/refinement.js';
 import { CONVERSATION_POLL_MS, pollConversation, readConversation } from '../inspect/conversation.js';
 import { readScreenshotFile, readScreenshots } from '../inspect/screenshots.js';
 import { readStep } from '../inspect/step.js';
@@ -69,6 +71,16 @@ function inspectorSettings() {
 
 function notFound(res: { status: (code: number) => { type: (value: string) => { send: (body: string) => void } } }): void {
   res.status(404).type('text/plain').send('Not found');
+}
+
+function sendPng(res: Response, path: string): void {
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store');
+  // `send` treats every segment of an absolute path as a dotfile check. A home under `.factory` would 404.
+  res.sendFile(basename(path), { root: dirname(path) }, (error) => {
+    if (error !== undefined && !res.headersSent) notFound(res);
+  });
 }
 
 /** A screenshot file segment that is not `NN.png` is 400 before the route normalizes `..`. */
@@ -237,6 +249,26 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         }
         res.json(readGateEvidence({ reader, runId: id.data, env: process.env }));
       });
+      app.get('/api/runs/:id/refinement', (req, res) => {
+        const id = z.string().min(1).safeParse(req.params.id);
+        if (reader === undefined || !id.success) {
+          res.json({ schema_version: 1, refinement: null });
+          return;
+        }
+        res.json(readRefinement({ reader, env: process.env, runId: id.data }));
+      });
+      app.get('/api/runs/:id/refinement/png/:file', (req, res) => {
+        const id = z.string().min(1).safeParse(req.params.id);
+        const file = z.string().min(1).safeParse(req.params.file);
+        const found = reader === undefined || !id.success || !file.success
+          ? undefined
+          : readRefinementPng({ reader, env: process.env, runId: id.data, file: file.data });
+        if (found === undefined) {
+          notFound(res);
+          return;
+        }
+        sendPng(res, found);
+      });
       app.get('/api/runs/:id/steps/:step/:attempt', (req, res) => {
         if (reader === undefined) {
           res.json({ schema_version: 1, step: null });
@@ -326,13 +358,7 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           notFound(res);
           return;
         }
-        res.setHeader('Content-Type', 'image/png');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Cache-Control', 'no-store');
-        // `send` treats every segment of an absolute path as a dotfile check. A home under `.factory` would 404.
-        res.sendFile(basename(found), { root: dirname(found) }, (error) => {
-          if (error !== undefined && !res.headersSent) notFound(res);
-        });
+        sendPng(res, found);
       });
       app.get('/api/runs/:id/steps/:step/:attempt/conversation/stream', (req, res) => {
         if (req.method === 'HEAD') {

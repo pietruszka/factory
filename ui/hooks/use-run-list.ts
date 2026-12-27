@@ -25,6 +25,7 @@ const listRunSchema = z.object({
   started_at: z.string().nullable(),
   stale: z.boolean(),
   reason: z.string().nullable(),
+  refinement_line: z.string().nullable().default(null),
   cap_usd_effective: z.number().nullable(),
   spent_usd: z.number().nullable(),
   pr: z.object({ number: z.number(), url: z.string().optional() }).nullable(),
