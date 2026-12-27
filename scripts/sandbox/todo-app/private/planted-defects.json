@@ -2,7 +2,7 @@
   "branch": "review/todo-v1",
   "ticket": "TODO-2",
   "defects": [
-    { "id": "left-count", "file": "src/todos.ts", "line": 40, "ac": 2, "text": "clearCompleted reports one todo too few as left: it subtracts an extra 1." },
+    { "id": "left-count", "file": "src/todos.ts", "line": 39, "ac": 2, "text": "clearCompleted reports one todo too few as left: it subtracts an extra 1." },
     { "id": "empty-state", "file": "src/App.tsx", "line": 34, "ac": 3, "text": "The empty-state message for a list with no todos was never added." },
     { "id": "empty-test", "file": "src/App.test.tsx", "line": 41, "ac": 4, "text": "The new clear test has no assertion, so it passes whatever the button does." }
   ]

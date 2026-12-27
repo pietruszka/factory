@@ -21,7 +21,7 @@ import { catalogSpy, probe } from '../support/preflight.js';
 import { listTree, SAMPLE_MANIFEST_PATH } from '../support/todo-sandbox.js';
 import { git } from '../support/work-repo.js';
 
-const REVIEW_HEAD = 'c4c925201549aa366ce3f4e4504a1e561d9a4865';
+const REVIEW_HEAD = '646b513f3fbb2eb93f31f8a28f4b8cc818d55a54';
 const SAMPLE_FIXTURES = dirname(SAMPLE_MANIFEST_PATH);
 const PULL_URL = 'https://github.com/factory-sandbox/todo-app/pull/1';
 
@@ -78,14 +78,14 @@ function filesUnder(folder: string): Record<string, string> {
   return Object.fromEntries(files.map((path) => [path, readFileSync(join(folder, path), 'latin1')]));
 }
 
-test('dev-init --sample todo-v1 gives the review branch and leaves the tag commits as they were', () => {
+test('dev-init --sample todo-v1 gives the review branch and the fixed tag commits', () => {
   expect(git(checkout, 'rev-parse', 'refs/heads/review/todo-v1')).toBe(REVIEW_HEAD);
   expect(JSON.parse(readFileSync(SAMPLE_MANIFEST_PATH, 'utf8'))).toMatchObject({ branches: { 'review/todo-v1': REVIEW_HEAD } });
-  expect(git(checkout, 'rev-parse', 'refs/heads/review/todo-v1^')).toBe('ac4037c2feb80a4d40ed6b4d63f20be9d63a1299');
+  expect(git(checkout, 'rev-parse', 'refs/heads/review/todo-v1^')).toBe('b1fa590cc354b62a144f34100548bc875cc13325');
   expect(git(checkout, 'rev-parse', 'todo-v0^{commit}', 'todo-v1^{commit}', 'todo-v2^{commit}').split('\n')).toEqual([
     '6a4113a0c8ebf1fca6856ec25ef8114c0f9c0bd9',
-    'ac4037c2feb80a4d40ed6b4d63f20be9d63a1299',
-    '0f412a4bf4756edb36fe0a56acc90c086f02ae87',
+    'b1fa590cc354b62a144f34100548bc875cc13325',
+    'e1b96f46d6aadeb7a9150d740c565911fb5007e3',
   ]);
   expect(git(checkout, 'tag', '--list').split('\n')).toEqual(['todo-v0', 'todo-v1', 'todo-v2']);
 });
@@ -196,17 +196,17 @@ test('dev-init --sample todo-v2 keeps the expected region in the private sibling
   expect(statSync(join(root, 'home-private', 'todo-v2', 'expected-region.json')).mode & 0o777).toBe(0o600);
   expect(git(checkout, 'rev-parse', 'todo-v0^{commit}', 'todo-v1^{commit}', 'todo-v2^{commit}').split('\n')).toEqual([
     '6a4113a0c8ebf1fca6856ec25ef8114c0f9c0bd9',
-    'ac4037c2feb80a4d40ed6b4d63f20be9d63a1299',
-    '0f412a4bf4756edb36fe0a56acc90c086f02ae87',
+    'b1fa590cc354b62a144f34100548bc875cc13325',
+    'e1b96f46d6aadeb7a9150d740c565911fb5007e3',
   ]);
-  expect(JSON.parse(readFileSync(SAMPLE_MANIFEST_PATH, 'utf8'))).toMatchObject({ tags: { 'todo-v2': { commit: '0f412a4bf4756edb36fe0a56acc90c086f02ae87' } } });
+  expect(JSON.parse(readFileSync(SAMPLE_MANIFEST_PATH, 'utf8'))).toMatchObject({ tags: { 'todo-v2': { commit: 'e1b96f46d6aadeb7a9150d740c565911fb5007e3' } } });
 
   // A worktree of the sample, as a run opens one. Git objects are compressed, so they are read through git.
   const worktree = join(root, 'worktree');
   git(checkout, 'worktree', 'add', '--quiet', '--detach', worktree, 'todo-v2');
   const places = { ...filesUnder(home), ...filesUnder(worktree), objects: git(checkout, 'cat-file', '--batch-all-objects', '--batch'), output: run.stdout + run.stderr };
   // Names only, so a failure does not print the region or the sentence.
-  const tells = [/expected-region/, /row-\d-col-\d/, /planted (visual|ui) delta/i, /too pale|too faint/i];
+  const tells = [/expected-region/, /row-\d-col-\d/, /planted/i, /too pale|too faint/i, /row below/i];
   expect(Object.entries(places).filter(([, text]) => tells.some((tell) => tell.test(text))).map(([name]) => name)).toEqual([]);
 });
 

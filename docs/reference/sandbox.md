@@ -76,7 +76,7 @@ The private files have one way out of the pack inputs, to the private sibling. N
 - **Code host.** In that same checkout, `factory review` with the URL above reads the head commit from the local branch and fetches from `.`, so it needs no remote. `refs/pull/1/head` in the sample is that same commit. Every write throws `write_not_allowed`. The base is `main`, so the diff is the one review commit.
 - The unit tests fail on `review/todo-v1` too, because the `todo-v1` bug is still there. A red gate does not stop a review.
 
-The files, commit messages and tag messages of `todo-v2` do not name its delta, but `git log -p` in the sample still shows the colour change. The planted bug of `todo-v1` is named in a code comment and in the commit message of that tag. The tags keep their commit ids, so that text stays and an agent on `TODO-1` can read it.
+The files, commit messages and tag messages in the sample name neither the `todo-v1` bug nor the `todo-v2` delta. `git log -p` in the sample still shows both changes.
 
 ### The UI task (FAC-249)
 

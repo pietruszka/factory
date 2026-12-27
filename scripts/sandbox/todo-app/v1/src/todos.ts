@@ -16,7 +16,6 @@ export function addTodo(todos: readonly Todo[], text: string): Todo[] {
 
 /** Returns a new list where the todo with this id is flipped between done and not done. */
 export function toggleTodo(todos: readonly Todo[], id: number): Todo[] {
-  // Planted bug: ids start at 1 but this compares the id with the row index, so the row below is toggled.
   return todos.map((todo, index) => (index === id ? { ...todo, done: !todo.done } : todo));
 }
 
