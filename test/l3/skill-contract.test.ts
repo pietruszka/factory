@@ -128,6 +128,38 @@ describe('the front-door skill contract', () => {
     );
   });
 
+  test('the skill names the flow H refusals and the --mockup input', () => {
+    const text = readFileSync(SKILL_PATH, 'utf8');
+
+    for (const phrase of ['touches a path at T1 or T2', 'major version bump', 'runtime dependency', 'new package', '`--mockup <file>`']) {
+      expect(text).toContain(phrase);
+    }
+  });
+
+  test('the router decision order accepts flow H at T0', () => {
+    const router = readFileSync(join(REPO_ROOT, 'docs', 'reference', 'router.md'), 'utf8');
+
+    expect(router).toContain('9. Flow A or E at T0 or T1, or flow H at T0: accepted.');
+    expect(router).not.toContain('flow H is not available');
+  });
+
+  test(
+    'a flow H chore records the same run on the CLI and the client path',
+    async () => {
+      const viaCli = await driveTicket('cli', 'H');
+      const viaClient = await driveTicket('client', 'H');
+
+      expect([viaCli.plan.exitCode, viaCli.approve.exitCode]).toEqual([0, 0]);
+      expect([viaClient.plan.exitCode, viaClient.approve.exitCode]).toEqual([0, 0]);
+      expect(viaClient.record).toEqual(viaCli.record);
+      expect(viaClient.record.runs).toMatchObject([{ ticket: 'FE-123', flow: 'H', tier: 'T0', status: 'awaiting_approval' }]);
+      expect(viaClient.record.route).toMatchObject([
+        { flow: 'H', tier: 'T0', decision: 'accept', rule: 'label:chore+tier:T0', next: 'factory approve FE-123' },
+      ]);
+    },
+    SLOW,
+  );
+
   test('the skill carries the relay rule and the front matter its clients read', () => {
     const text = readFileSync(SKILL_PATH, 'utf8');
 

@@ -36,3 +36,11 @@ A review is never posted by the factory. `factory review` writes a draft `review
 ## A bug that cannot be reproduced
 
 For a bug, `build` first has to see a new test fail. `cannot_reproduce` (exit code 1) means no attempt gave one, so nothing was built. Show the first entry of `errors`, including its `next`: the user adds the exact steps, the data and the expected result to the ticket, then runs `factory plan <ticket> --replace`.
+
+## Chores (flow H)
+
+A chore is a patch or minor dev dependency bump, or a lint autofix. `factory plan` accepts a chore only at T0. It refuses, with exit code 2 and `route_refused`, a chore that is a major version bump, changes a runtime dependency, adds a new package, or touches a path at T1 or T2. Show the refusal's `message` and stop. Do not edit the ticket to get past it.
+
+## UI tickets and mockups
+
+For a UI ticket with an approved mockup, add `--mockup <file>` to `factory plan` or `factory run`, for example `factory plan FE-123 --mockup mockup.png --json`. The file is a PNG on disk, at most 10 MiB. Never pass a Jira attachment. A missing file, a file that is not a PNG, or one that is too large exits 2 before the ticket is read. A changed mockup is refused as `ticket_changed`, and the next command is `factory plan <ticket> --replace --mockup <file>`.

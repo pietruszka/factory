@@ -1,6 +1,6 @@
 ---
 title: Router (FAC-70)
-description: How factory plan classifies a ticket into a flow and a tier, which rule it records, what M2 refuses, and the order of the decisions.
+description: How factory plan classifies a ticket into a flow and a tier, which rule it records, what each flow refuses, and the order of the decisions.
 ---
 
 # Router

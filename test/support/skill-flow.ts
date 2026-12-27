@@ -33,10 +33,14 @@ const TICKET = {
 };
 const DROPPED_COLUMNS = new Set(['id', 'run_id', 'started_at', 'ended_at']);
 
-/** `A`: a small story. `E`: the same ticket labelled as a bug. */
-type TicketFlow = 'A' | 'E';
+/** `A`: a small story. `E`: the same ticket labelled as a bug. `H`: a T0 chore that bumps a dev dependency. */
+type TicketFlow = 'A' | 'E' | 'H';
 
-const SCENARIO: Record<TicketFlow, string> = { A: 'plan-only.json', E: 'plan-only-bug.json' };
+const SCENARIO: Record<TicketFlow, string> = { A: 'plan-only.json', E: 'plan-only-bug.json', H: 'plan-only.json' };
+const CHORE_DESCRIPTION = 'Bump the dev dependency `eslint` from `9.39.5` to `9.39.6` in `package.json`.';
+
+const ticketFor = (flow: TicketFlow) =>
+  flow === 'E' ? { ...TICKET, labels: ['bug'] } : flow === 'H' ? { ...TICKET, labels: ['chore'], description: CHORE_DESCRIPTION } : TICKET;
 
 /** `cli`: plain commands, text output. `client`: what an agent client sends: `--json` and `approve --client opencode`. */
 type TicketPath = 'cli' | 'client';
@@ -136,7 +140,7 @@ export async function driveTicket(path: TicketPath, flow: TicketFlow = 'A'): Pro
   const commands = {
     plan: createPlanCommand({
       deps: createFakeDeps(),
-      source: createRecordingTicketSource({ tickets: { 'FE-123': flow === 'E' ? { ...TICKET, labels: ['bug'] } : TICKET } }),
+      source: createRecordingTicketSource({ tickets: { 'FE-123': ticketFor(flow) } }),
       runtime: ({ deps, log, spawner, processTable }) =>
         createFakeWorkerRuntime({
           scenario: loadScenario(join(SCENARIOS, SCENARIO[flow])),

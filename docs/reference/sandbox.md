@@ -45,7 +45,7 @@ A local git repo on branch `main` with no remote. It has `package.json` (`engine
 | --- | --- |
 | `todo-v0` | A working app: add a todo, tick it, list the todos. `npm run lint` (ESLint), `npm run typecheck` (`tsc --noEmit`) and `npm test` (Vitest with Testing Library) all pass. Starter for a feature ticket. |
 | `todo-v1` | `todo-v0` plus one planted bug: `toggleTodo` compares the id with the row index, so ticking a todo ticks the row below it. Lint and typecheck pass; two unit tests fail (the `todo-v0` tests for toggling, unchanged). Starter for a bug-fix ticket. |
-| `todo-v2` | `todo-v1` plus a visible UI delta: the heading colour is nearly white on the white page. The bug stays and the same unit tests fail. Nothing in the unit tests sees the delta. The factory has no visual check yet. |
+| `todo-v2` | `todo-v1` plus a visible UI delta: the heading colour is nearly white on the white page. The bug stays and the same unit tests fail. Nothing in the unit tests sees the delta. |
 
 Every commit and tag has the author and committer `Factory Sandbox <factory-sandbox@example.invalid>` and a fixed date (one per tag, recorded in the manifest, with a non-UTC offset). The repo holds no real name, email, home path or token.
 
