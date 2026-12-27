@@ -189,7 +189,8 @@ test('the attempt chip keeps the screenshots tab', async () => {
   });
   const router = openAt('/runs/run_0001/steps/build/2?tab=screenshots');
 
-  expect(await see('step-detail.screenshots.attempt.1')).toBe('attempt 1 \u00b7 2');
+  // The chip is drawn before the count of the other attempt has loaded.
+  await waitFor(() => expect(text('step-detail.screenshots.attempt.1')).toBe('attempt 1 \u00b7 2'));
   click('step-detail.screenshots.attempt.1');
 
   expect(router.state.location.pathname).toBe('/runs/run_0001/steps/build/1');
