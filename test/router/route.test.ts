@@ -329,6 +329,19 @@ describe('route: flow C (FAC-254)', () => {
     expect(refined({ description: '`vite.config.ts`' })).toMatchObject({ rule: 'default:A+tier:unmatched', decision: 'refused' });
   });
 
+  test('slash text in an approved ticket is not a path, and the plan is then checked (FAC-268)', () => {
+    const of = (description: string, refined = true, labels: string[] = []) => route(ticket({ description, labels }), STARTER_RISK_TIERS, { refined });
+    for (const text of ['Show loading/empty/error and/or a hint.', 'Show `loading/empty/error`.', 'See infra/terraform.']) {
+      expect(of(text)).toMatchObject({ tier: 'T1', decision: 'accept', paths: [], checkPlanTier: true });
+    }
+    expect(of('Show loading/empty in `src/todos.ts`.')).toMatchObject({ tier: 'T1', paths: ['src/todos.ts'], checkPlanTier: true });
+    expect(of('Change `src/todos.ts`.')).toMatchObject({ tier: 'T1', checkPlanTier: false });
+    expect(of('Tidy and/or bump.', true, ['chore'])).toMatchObject({ tier: 'T0', checkPlanTier: false });
+    expect(of('Change .github/workflows.')).toMatchObject({ tier: 'T2', decision: 'refused' });
+    expect(of('Change infra/main.tf.')).toMatchObject({ tier: 'T2', decision: 'refused' });
+    expect(of('Show loading/empty/error.', false)).toMatchObject({ tier: 'T2', decision: 'refused', checkPlanTier: false });
+  });
+
   test('stacked flows come in the order C, D, B, then A or E', () => {
     const flowOf = (labels: string[], overrides: Partial<Ticket> = {}) => route(at('src/todos.ts', { labels, ...overrides }), STARTER_RISK_TIERS).flow;
     expect(flowOf(['bug', 'epic', 'contract', 'refinement'])).toBe('C');
