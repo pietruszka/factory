@@ -9,7 +9,7 @@ description: The context pack, the four front matter keys of plan.md, the repro 
 
 ## Context pack
 
-`<run folder>/runs/<runId>/context/pack.json` (mode 0600) is written after the ticket is read and before the worktree exists. Its keys are `schema_version` (the number `1`), `key`, `summary`, `description`, `acceptance_criteria`, `criteria`, `status`, `labels`, `links`, `flow`, `tier`, `base_commit`, `gates`, `gates_cwd`, `protected_globs` and `forbidden_globs`. It holds no `secrets`, `models`, `rate_table` or `caps`. `criteria` is `{ ac, text }` numbered from 1 by `splitCriteria`: one per bullet (`-`, `*`, `1.` or `1)`), or the whole text as criterion 1 when there is no bullet.
+`<run folder>/runs/<runId>/context/pack.json` (mode 0600) is written after the ticket is read and before the worktree exists. Its keys are `schema_version` (the number `1`), `key`, `summary`, `description`, `acceptance_criteria`, `criteria`, `status`, `labels`, `links`, `flow`, `tier`, `base_commit`, `gates`, `gates_cwd`, `protected_globs` and `forbidden_globs`. A run planned from an approved flow C run also has `refinement`, and `risk_tiers` when the ticket names no path. It holds no `secrets`, `models`, `rate_table` or `caps`. `criteria` is `{ ac, text }` numbered from 1 by `splitCriteria`: one per bullet (`-`, `*`, `1.` or `1)`), or the whole text as criterion 1 when there is no bullet.
 
 The prompt names the context pack by its absolute path and does not copy it into the worktree. A planner CLI that cannot read outside the worktree will not see the pack. That check is manual and is not a test.
 
@@ -50,6 +50,12 @@ An `ac_checks` entry maps a criterion to the reproduction by naming the same `<f
 `factory plan`, `factory revise` and `factory approve` read the file at the run's base commit with `git show` and refuse a name that is there as a whole quoted string. A name built at run time, such as with `test.each`, or one joined from `describe` titles is not seen. When git cannot read the base commit, the command stops with `base_unreadable` and does not take the test as new. The inspector and `factory run` check the rest of the block and skip that read. The three fields are stored as `repro` on the `plan_contract` event. Nothing runs the test yet.
 
 The planner prompt for flow E has a section `# Reproduce the bug first`, before the front matter rules. The prompt for flow H says that the tests already in the repo are the spec, that no new test is planned, and that a criterion maps to an existing test or to `manual`. It also asks to name each changed package under `# Goal` and to list each changed manifest and lockfile by its full path ([Verifiers](/reference/verifiers#the-verifiers)).
+
+## Tier of the allowed paths (FAC-268)
+
+A ticket with an approved flow C run may name no path ([Planning from an approved run](/reference/router#planning-from-an-approved-run-fac-259)). Its pack then holds the `risk_tiers` lists, and `validatePlan` refuses an `allowed_paths` entry that is T2 or that no list matches. The message names it: `plan.md allowed_paths includes package.json, which is tier T2. The ticket names no file, so the plan must stay in T0 and T1.` An entry with a wildcard or a trailing `/` is also refused when it may reach a T2 glob that `deny_paths` does not list. That comparison looks only at the folders before the first wildcard, so a T2 glob such as `**/*.sql` rules out every wide entry until it is in `deny_paths`.
+
+`factory plan`, `factory revise`, `factory approve` and the build of `factory run` all make this check. For any other ticket the tier of the allowed paths is only a row of the [shadow verdict](/reference/verifiers).
 
 ## Retry and failure
 

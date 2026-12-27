@@ -26,7 +26,7 @@ The diagram shows the path through the run. The waiting step costs nothing, and 
 3. Decide:
    - `factory resume FE-123 --approve` approves the mockup and accepts the recommended answers. The frames are marked ready for development in FigCraft.
    - `factory resume FE-123 --changes --note "make the empty-state text larger"` makes the next version, `v2`, from your note and any open FigCraft comment, then waits again. `--changes` with no note and no comment starts nothing.
-4. Run `factory plan FE-123` once the run is approved. It plans from `decisions.md`, `refined-acs.md` and the approved PNGs. The mockup check still needs `--mockup <file>`.
+4. Run `factory plan FE-123` once the run is approved. It plans from `decisions.md`, `refined-acs.md` and the approved PNGs. The mockup check still needs `--mockup <file>`. The ticket does not have to name a file. If it names none, a plan that would change a T2 path, such as `package.json`, cannot be approved, and the message names the path.
 
 Add `--json` to any command for a machine-readable result, as in the [daily workflow](/handbook/workflow).
 

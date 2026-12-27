@@ -218,7 +218,11 @@ async function resume(refined: Awaited<ReturnType<typeof refine>>, argv: readonl
 const PLAN_SCENARIO = join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios', 'plan-only.json');
 
 /** `factory plan FE-123` after `refine`, with the ticket as it is `now`. */
-async function plan(refined: Awaited<ReturnType<typeof refine>>, now: { acceptanceCriteria?: string } = {}) {
+async function plan(
+  refined: Awaited<ReturnType<typeof refine>>,
+  now: { acceptanceCriteria?: string; description?: string } = {},
+  scenario: WorkerScenario = loadScenario(PLAN_SCENARIO),
+) {
   const requests: StepRequest[] = [];
   const source = createRecordingTicketSource({
     tickets: {
@@ -230,7 +234,7 @@ async function plan(refined: Awaited<ReturnType<typeof refine>>, now: { acceptan
       deps: refined.deps,
       source,
       runtime: ({ deps, log, spawner, processTable }) => {
-        const fake = createFakeWorkerRuntime({ scenario: loadScenario(PLAN_SCENARIO), spawner, processTable, deps, eventLog: log });
+        const fake = createFakeWorkerRuntime({ scenario, spawner, processTable, deps, eventLog: log });
         return { ...fake, start: (request) => (requests.push(request), fake.start(request)) };
       },
       model: 'test-model',
@@ -690,5 +694,66 @@ describe('the paused run in factory inspect at L3 (FAC-260)', () => {
     }
     expect(status()).toEqual(['awaiting_mockup_approval']);
     expect(refined.source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+  });
+});
+
+describe('factory plan takes an approved flow C run of a ticket that names no file at L3 (FAC-268)', () => {
+  const NO_PATH = { description: 'The list is blank when there are no todos.' };
+  const REACHES_T2 = 'plan.md allowed_paths includes package.json, which is tier T2. The ticket names no file, so the plan must stay in T0 and T1.';
+  const planOf = (...allowed: string[]) =>
+    `---\nallowed_paths:\n${allowed.map((path) => `  - ${path}\n`).join('')}deny_paths: []\nac_checks:\n  - ac: 1\n    manual: "Look."\n  - ac: 2\n    manual: "Look."\n---\n\n# Plan\n`;
+  const approvedRun = async (setup: RefineSetup) => {
+    const refined = await refine(UI_GRILL, { drawings: [TITLE], ...setup });
+    expect((await resume(refined, ['--approve'])).result.exitCode).toBe(0);
+    return refined;
+  };
+
+  test('the planner starts with the refined criteria and the run waits for approval, with no ticket write', async () => {
+    const refined = await approvedRun(NO_PATH);
+
+    const { result, requests, source } = await plan(refined, NO_PATH);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(requests.map(({ stepId }) => stepId)).toEqual(['plan']);
+    expect(requests[0]?.prompt).toContain('Every allowed_paths entry must match a T0 or T1 glob and no T2 glob.');
+    const run = query("SELECT run_id, status, tier FROM runs WHERE flow = 'A'")[0];
+    expect(run).toMatchObject({ status: 'awaiting_approval', tier: 'T1' });
+    const folder = join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'runs', String(run?.run_id));
+    const pack = JSON.parse(readFileSync(join(folder, 'context', 'pack.json'), 'utf8')) as { criteria: unknown };
+    expect(pack.criteria).toEqual([
+      { ac: 1, text: '[test] An empty list shows a text. Check: Render no todos and read the text.' },
+      { ac: 2, text: '[manual] The text is easy to read. Check: Open the page. Check the empty, loading and error states.' },
+    ]);
+    expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+
+    // The same check guards a plan.md that was edited after the planner wrote it.
+    writeFileSync(join(folder, 'plan.md'), planOf('src/todos.ts', 'package.json'));
+    const approved = await capture(['approve', 'FE-123', '--json'], join(refined.factoryHome, 'cache', 'sandbox', 'todo-app'));
+    expect(approved.exitCode).toBe(2);
+    expect(parseEnvelope(approved)).toMatchObject({ errors: [{ code: 'plan_invalid', message: REACHES_T2 }] });
+    expect(query('SELECT id FROM approvals')).toEqual([]);
+  });
+
+  test('a plan that reaches a T2 path is sent back once, then stops with the path in the message', async () => {
+    const refined = await approvedRun(NO_PATH);
+
+    const { result, requests, source } = await plan(refined, NO_PATH, { edits: [{ path: 'plan.md', content: planOf('src/todos.ts', 'package.json') }] });
+
+    expect(result.exitCode).toBe(1);
+    expect(parseEnvelope(result)).toMatchObject({ errors: [{ code: 'plan_invalid', message: REACHES_T2 }] });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.prompt).toContain(`The previous plan.md was rejected: ${REACHES_T2}`);
+    expect(query("SELECT status FROM runs WHERE flow = 'A'")).toEqual([{ status: 'needs_human' }]);
+    expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+  });
+
+  test('an approved ticket that names a T2 path is still refused, before any worker', async () => {
+    const t2 = { description: 'Example `package.json`.' };
+    const { result, requests, source } = await plan(await approvedRun(t2), t2);
+
+    expect(result.exitCode).toBe(2);
+    expect(parseEnvelope(result)).toMatchObject({ errors: [{ code: 'route_refused', message: 'Tier T2 is refused.' }] });
+    expect(requests).toEqual([]);
+    expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
   });
 });

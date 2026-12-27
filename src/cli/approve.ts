@@ -153,6 +153,7 @@ export function runApprove({ ticket, cwd, packageVersion, client: givenClient, d
       markdown,
       criteria: pack.criteria,
       protectedGlobs: pack.protectedGlobs,
+      riskTiers: pack.riskTiers,
       flow: run.flow,
       evidence: evidenceOf({ env, repo, ticket, runId })?.name,
       baseText: (path) => textAtCommit(env, checkout, run.baseCommit(), path),

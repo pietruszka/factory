@@ -90,7 +90,7 @@ Flow C reads the ticket once. `TicketSource` has no write method, so nothing in 
 
 ## Handoff to plan
 
-With an `approved` flow C run, `factory plan <ticket>` reads `decisions.md`, `refined-acs.md`, the approved PNGs and the accepted answers from the run folder, and writes nothing to Jira. It refuses with exit 2 when the run is not approved (`refinement_not_approved`), when the ticket changed since the run read it (`ticket_changed`), or when an approved file is missing (`refinement_incomplete`). The mockup check still needs `--mockup <file>`. See [Planning from an approved run](/reference/router#planning-from-an-approved-run-fac-259).
+With an `approved` flow C run, `factory plan <ticket>` reads `decisions.md`, `refined-acs.md`, the approved PNGs and the accepted answers from the run folder, and writes nothing to Jira. It refuses with exit 2 when the run is not approved (`refinement_not_approved`), when the ticket changed since the run read it (`ticket_changed`), or when an approved file is missing (`refinement_incomplete`). The mockup check still needs `--mockup <file>`. The ticket may name no file: the plan is then refused if its allowed paths reach T2. See [Planning from an approved run](/reference/router#planning-from-an-approved-run-fac-259).
 
 ## Related
 
