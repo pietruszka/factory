@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -14,6 +14,7 @@ import { createPosixProcessTable } from '../../src/ports/process-table.js';
 import { createPosixSpawner } from '../../src/ports/spawner.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { runFolderPath } from '../../src/run-folder/path.js';
+import { readRefinement } from '../../src/inspect/refinement.js';
 import { openSession } from '../../src/session/session.js';
 import type { StepRequest } from '../../src/worker-runtime/types.js';
 import { parseEnvelope, type CliRun } from '../support/cli-harness.js';
@@ -452,6 +453,7 @@ describe('the mockup pause and factory resume at L3 (FAC-258)', () => {
     expect(revised.requests.map((request) => request.stepId)).toEqual(['grill-v2']);
     expect(revised.requests[0]?.prompt).toContain('Note: Keep the list sorted');
     expect(readFileSync(join(runFolder(), 'refined-acs.md'), 'utf8')).toContain('## Open risks\n\nNone.');
+    expect(JSON.parse(readFileSync(join(runFolder(), 'grill.json'), 'utf8'))).toEqual({ ...GRILL, risks: [] });
 
     const approved = await resume(refined, ['--approve']);
     expect(approved.result.exitCode, approved.result.stderr).toBe(0);
@@ -514,6 +516,8 @@ describe('factory refine at L3 (FAC-255)', () => {
     expect(readFileSync(join(folder, 'decisions.md'), 'utf8')).toBe(DECISIONS);
     expect(readFileSync(join(folder, 'refined-acs.md'), 'utf8')).toBe(REFINED_ACS);
     expect(readFileSync(join(folder, 'questions.md'), 'utf8')).toBe(QUESTIONS);
+    expect(JSON.parse(readFileSync(join(folder, 'grill.json'), 'utf8'))).toEqual(GRILL);
+    expect(statSync(join(folder, 'grill.json')).mode & 0o777).toBe(0o600);
     expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
 
     expect(requests).toHaveLength(1);
@@ -539,7 +543,7 @@ describe('factory refine at L3 (FAC-255)', () => {
     expect(requests).toHaveLength(2);
     expect(requests[1]?.prompt).toContain('answers.0.citations');
     expect(query('SELECT status FROM runs')).toEqual([{ status: 'needs_human' }]);
-    for (const file of ['decisions.md', 'refined-acs.md', 'questions.md']) expect(existsSync(join(runFolder(), file)), file).toBe(false);
+    for (const file of ['grill.json', 'decisions.md', 'refined-acs.md', 'questions.md']) expect(existsSync(join(runFolder(), file)), file).toBe(false);
   });
 
   test('a citation the base commit does not hold is sent back once, then stops the run naming it', async () => {
@@ -587,11 +591,61 @@ describe('factory refine at L3 (FAC-255)', () => {
   });
 });
 
+describe('grill.json is what factory reads back (FAC-272)', () => {
+  const readTab = () => {
+    const reader = openEventLogReadOnly({ env: process.env });
+    try {
+      const runId = String(reader.query("SELECT run_id FROM runs WHERE flow = 'C'")[0]?.run_id);
+      return readRefinement({ reader, env: process.env, runId }).refinement;
+    } finally {
+      reader.close();
+    }
+  };
+
+  test('text that holds the markdown separators reaches the Refinement tab whole', async () => {
+    const citations = [{ file: 'src/todos.ts', line: 1 }];
+    await refine({
+      final: {
+        json: {
+          ...GRILL,
+          answers: [{ question: 'Is Answer: a label?', answer: 'Yes. Evidence: none.', citations }],
+          defaults: [{ question: 'Is Default: a label?', choice: 'Keep Precedent: as text.', undo: 'Undo it.', citations }],
+          criteria: [{ text: 'The label Check: is shown.', check: 'manual', how: 'Read the Check: label.' }],
+        },
+      },
+    });
+
+    expect(readTab()).toMatchObject({
+      decisions: [
+        { kind: 'cited', question: 'Is Answer: a label?', outcome: 'Yes. Evidence: none.', citations: ['src/todos.ts:1'] },
+        { kind: 'you_decide', question: 'Is Default: a label?', outcome: 'Keep Precedent: as text.', citations: ['src/todos.ts:1'] },
+      ],
+      criteria: [{ number: 1, check: 'manual', text: 'The label Check: is shown.', how: 'Read the Check: label.' }],
+    });
+  });
+
+  test('an approved run without a usable grill.json is not planned from, and the tab still loads', async () => {
+    const refined = await refine({ final: { json: GRILL } });
+    expect((await resume(refined, ['--approve'])).result.exitCode).toBe(0);
+    const path = join(runFolder(), 'grill.json');
+
+    for (const damage of [() => writeFileSync(path, '{"criteria":[]}'), () => rmSync(path)]) {
+      damage();
+      const { result, requests } = await plan(refined);
+      expect(result.exitCode).toBe(2);
+      expect(parseEnvelope(result)).toMatchObject({ next_command: 'factory refine FE-123', errors: [{ code: 'refinement_incomplete' }] });
+      expect(requests).toEqual([]);
+      expect(readTab()).toMatchObject({ questions: [{ number: 1 }, { number: 2 }], decisions: null, criteria: null });
+    }
+  });
+});
+
 describe('factory plan takes over an approved flow C run at L3 (FAC-259)', () => {
   test('the planner gets the decisions, the refined criteria and the approved PNG, with no ticket write', async () => {
     const refined = await refine(UI_GRILL, { drawings: [TITLE] });
     const folder = runFolder();
     expect((await resume(refined, ['--approve'])).result.exitCode).toBe(0);
+    writeFileSync(join(folder, 'refined-acs.md'), '## Acceptance criteria\n\n1. [test] Edited by hand.\n');
 
     const { result, requests, source } = await plan(refined);
 

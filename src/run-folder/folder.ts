@@ -102,6 +102,10 @@ export interface RunScopedFolder {
   readonly reviewJson: {
     readonly path: string;
   };
+  /** Flow C: the validated grill reply, which the three markdown files are rendered from. */
+  readonly grill: {
+    readonly path: string;
+  };
   /** Flow C: the answers with their citations, and the You Decide defaults. */
   readonly decisions: {
     readonly path: string;
@@ -272,6 +276,7 @@ function openScoped(ticketPath: string, runId: string): RunScopedFolder {
     report: { path: join(path, 'report.md') },
     review: { path: join(path, 'review.md') },
     reviewJson: { path: join(path, 'review.json') },
+    grill: { path: join(path, 'grill.json') },
     decisions: { path: join(path, 'decisions.md') },
     refinedAcs: { path: join(path, 'refined-acs.md') },
     questions: { path: join(path, 'questions.md') },

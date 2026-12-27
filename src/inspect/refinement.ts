@@ -1,16 +1,16 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { SQLOutputValue } from 'node:sqlite';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import { isWithinOrSamePath } from '../platform/path-helpers.js';
-import { QUESTION_KINDS } from '../refine/grill.js';
+import { QUESTION_KINDS, readGrill, type Grill } from '../refine/grill.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { isSlug } from '../run-folder/path.js';
 import { textCell } from './sql-cells.js';
 
-/** Read side of flow C for the inspector: what the latest pause saved, and the two documents of the run folder. */
+/** Read side of flow C for the inspector: what the latest pause saved, and `grill.json` of the run folder. */
 
 interface Decision {
   kind: 'cited' | 'you_decide';
@@ -28,7 +28,7 @@ interface Criterion {
 
 interface RefinementBody {
   questions: { number: number; question: string; recommended: string }[];
-  /** Null when the file cannot be read. */
+  /** Both are null when `grill.json` cannot be read. */
   decisions: Decision[] | null;
   criteria: Criterion[] | null;
   mockup: {
@@ -79,41 +79,13 @@ function folderOf({ reader, env, runId }: Options) {
   return openRunFolder(env, { repo, ticket }).run(runId);
 }
 
-function readText(path: string): string | null {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    return null;
-  }
-}
+const cited = (list: Grill['answers'][number]['citations']): string[] => list.map(({ file, line }) => `${file}:${line}`);
 
-/** The numbered lines of one `## title` section, without the number. */
-function numbered(markdown: string, title: string): string[] {
-  const section = markdown.split(/^## /m).find((part) => part.startsWith(`${title}\n`)) ?? '';
-  return section.split('\n').flatMap((line) => /^\d+\. (.*)$/.exec(line)?.[1] ?? []);
-}
-
-const citations = (text: string): string[] => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
-
-/** Parses what `renderDecisions` writes. A line of another shape is kept whole as the question. */
-function decisionsOf(markdown: string): Decision[] {
-  const cited = numbered(markdown, 'Answered from the repo').map((line): Decision => {
-    const found = /^(.*?) Answer: (.*) Evidence: (.*)$/.exec(line);
-    return { kind: 'cited', question: found?.[1] ?? line, outcome: found?.[2] ?? '', citations: citations(found?.[3] ?? '') };
-  });
-  const chosen = numbered(markdown, 'You Decide').map((line): Decision => {
-    const found = /^(.*?) Default: (.*) Precedent: (.*) Undo: .*$/.exec(line);
-    return { kind: 'you_decide', question: found?.[1] ?? line, outcome: found?.[2] ?? '', citations: citations(found?.[3] ?? '') };
-  });
-  return [...cited, ...chosen];
-}
-
-/** Parses what `renderRefinedAcs` writes. */
-function criteriaOf(markdown: string): Criterion[] {
-  return numbered(markdown, 'Acceptance criteria').map((line, index) => {
-    const found = /^\[(\w+)\] (.*?) Check: (.*)$/.exec(line);
-    return { number: index + 1, check: found?.[1] ?? '', text: found?.[2] ?? line, how: found?.[3] ?? '' };
-  });
+function decisionsOf({ answers, defaults }: Grill): Decision[] {
+  return [
+    ...answers.map((entry): Decision => ({ kind: 'cited', question: entry.question, outcome: entry.answer, citations: cited(entry.citations) })),
+    ...defaults.map((entry): Decision => ({ kind: 'you_decide', question: entry.question, outcome: entry.choice, citations: cited(entry.citations) })),
+  ];
 }
 
 /** `refinement` is null for an unknown run and for a run of another flow. */
@@ -123,8 +95,7 @@ export function readRefinement(options: Options): RefinementPage {
   if (folder === undefined) return { schema_version: 1, refinement: null };
   const pause = latest(reader, runId, 'mockup_pause')?.payload;
   const approved = latest(reader, runId, 'mockup_approved');
-  const decisions = readText(folder.decisions.path);
-  const criteria = readText(folder.refinedAcs.path);
+  const grill = readGrill(folder.grill.path);
   // Numbered as in `questions.md`: grouped by kind.
   const questions = QUESTION_KINDS.flatMap((kind) => pause?.questions.filter((entry) => entry.kind === kind) ?? []);
   const mockup = pause?.mockup ?? null;
@@ -132,8 +103,8 @@ export function readRefinement(options: Options): RefinementPage {
     schema_version: 1,
     refinement: {
       questions: questions.map(({ question, recommended }, index) => ({ number: index + 1, question, recommended })),
-      decisions: decisions === null ? null : decisionsOf(decisions),
-      criteria: criteria === null ? null : criteriaOf(criteria),
+      decisions: grill === undefined ? null : decisionsOf(grill),
+      criteria: grill?.criteria.map(({ check, text, how }, index) => ({ number: index + 1, check, text, how })) ?? null,
       mockup:
         mockup === null
           ? null

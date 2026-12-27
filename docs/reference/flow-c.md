@@ -5,7 +5,7 @@ description: The flow C phases, the local files in the run folder, FigCraft root
 
 # Flow C refinement (FAC-254 to FAC-259)
 
-Flow C turns a ticket that is not ready to build into something a person can approve. `factory refine <ticket>` questions the ticket against the repo and writes three files to the run folder. For a UI ticket it also draws a FigCraft mockup. The run then waits, with no process and no tokens, until `factory resume <ticket> --approve` or `--changes` answers it. `factory plan <ticket>` then plans from the approved files. The router rules that send a ticket here are in [the router](/reference/router#flow-c-refinement-fac-254).
+Flow C turns a ticket that is not ready to build into something a person can approve. `factory refine <ticket>` questions the ticket against the repo and writes `grill.json` and three markdown files to the run folder. For a UI ticket it also draws a FigCraft mockup. The run then waits, with no process and no tokens, until `factory resume <ticket> --approve` or `--changes` answers it. `factory plan <ticket>` then plans from the approved files. The router rules that send a ticket here are in [the router](/reference/router#flow-c-refinement-fac-254).
 
 ## Phases
 
@@ -46,6 +46,7 @@ Every file is written under `runs/<runId>/`, and nowhere else. Mode is `0600`.
 | --- | --- | --- |
 | `ticket.json` | `context` | The ticket as read, with the hash used to detect a change. |
 | `context/pack.json` | `context` | The context pack the model step reads. |
+| `grill.json` | `grilling` | The validated grill reply. The three markdown files are rendered from it, and factory reads this file back, never the markdown. A revision replaces it. |
 | `decisions.md` | `grilling` | Answered questions with `file:line` citations. Low-stakes defaults that follow repo precedent are marked as reversible "You Decide" entries. |
 | `refined-acs.md` | `grilling` | Numbered acceptance criteria, each with a check method, then open risks and out-of-scope items. |
 | `questions.md` | `grilling` | Open questions, grouped, each with a numbered recommended answer. |
@@ -58,12 +59,12 @@ The event log records `mockup_pause`, with the approver, the questions (kind, qu
 
 ## Verifier (FAC-256)
 
-Before the three files are written, a deterministic check reads them as they would be written. No model is involved in it.
+Before any file is written, a deterministic check reads the grill reply. No model is involved in it.
 
 - Every `file:line` citation in `decisions.md` must name a file of the base commit and a line it has. A folder and an empty file have no line.
 - For a UI ticket, the acceptance criteria in `refined-acs.md` must name the empty, loading and error states. Each of those words (or its plural) has to be in at least one criterion. Open risks and out-of-scope items do not count. The check looks for the word, not for what the criterion says about it. A state that cannot happen still needs a criterion that says so.
 
-A failed check goes back to the model once, with each bad citation and each missing state. A second failure stops the run `needs_human` as `refine_unverified` (exit 1). The message names them, and none of the three files is written. A `--changes` revision is checked the same way, and the files of the last version stay.
+A failed check goes back to the model once, with each bad citation and each missing state. A second failure stops the run `needs_human` as `refine_unverified` (exit 1). The message names them, and none of the four files is written. A `--changes` revision is checked the same way, and the files of the last version stay.
 
 ## FigCraft root confinement
 
@@ -90,7 +91,7 @@ Flow C reads the ticket once. `TicketSource` has no write method, so nothing in 
 
 ## Handoff to plan
 
-With an `approved` flow C run, `factory plan <ticket>` reads `decisions.md`, `refined-acs.md`, the approved PNGs and the accepted answers from the run folder, and writes nothing to Jira. It refuses with exit 2 when the run is not approved (`refinement_not_approved`), when the ticket changed since the run read it (`ticket_changed`), or when an approved file is missing (`refinement_incomplete`). The mockup check still needs `--mockup <file>`. The ticket may name no file: the plan is then refused if its allowed paths reach T2. See [Planning from an approved run](/reference/router#planning-from-an-approved-run-fac-259).
+With an `approved` flow C run, `factory plan <ticket>` takes the criteria from `grill.json`, and hands the planner `decisions.md`, `refined-acs.md`, the approved PNGs and the accepted answers from the run folder. It writes nothing to Jira. A hand edit of `refined-acs.md` does not change the criteria: ask for a change with `factory resume <ticket> --changes --note "..."`. It refuses with exit 2 when the run is not approved (`refinement_not_approved`), when the ticket changed since the run read it (`ticket_changed`), or when an approved file is missing or `grill.json` is missing or invalid (`refinement_incomplete`). A run approved before `grill.json` existed is refused the same way: refine the ticket again. The mockup check still needs `--mockup <file>`. The ticket may name no file: the plan is then refused if its allowed paths reach T2. See [Planning from an approved run](/reference/router#planning-from-an-approved-run-fac-259).
 
 ## Related
 

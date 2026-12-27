@@ -24,13 +24,13 @@ Port `0` asks the operating system for a free port. The printed URL is `http://1
 ```mermaid
 flowchart LR
   pause["mockup_pause, mockup_approved"] --> read["src/inspect/refinement.ts"]
-  docs["decisions.md, refined-acs.md, mockup/*.png"] --> read
+  docs["grill.json, mockup/*.png"] --> read
   read --> api["GET /api/runs/:id/refinement"]
   api --> hook["useRefinement"]
   hook --> tab["Refinement tab"]
 ```
 
-The body comes from the latest pause in the event log and the two documents in the run folder. `refinement` is null for an unknown run and for a run of another flow. It holds `questions` (numbered as in `questions.md`), `decisions`, `criteria`, `mockup` (version name and id, file names, PNG URLs) and `approval`. `decisions` or `criteria` is null when the file cannot be read. `mockup` is null for a ticket without UI. The PNG route serves only a file named by the latest pause that lies inside the run folder.
+The body comes from the latest pause in the event log and `grill.json` in the run folder. `refinement` is null for an unknown run and for a run of another flow. It holds `questions` (numbered as in `questions.md`), `decisions`, `criteria`, `mockup` (version name and id, file names, PNG URLs) and `approval`. `decisions` and `criteria` are null when `grill.json` is missing or invalid. `mockup` is null for a ticket without UI. The PNG route serves only a file named by the latest pause that lies inside the run folder.
 
 The tab shows `factory resume <ticket> --approve` and `--changes --note "..."` only in `awaiting_mockup_approval`, and `factory plan <ticket>` in `approved`. While the run is in `changes_requested` no command is shown, because factory refuses an approval then. The note of a change request and the answers to the questions are not stored in the event log, so the page does not show them.
 

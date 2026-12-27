@@ -55,14 +55,14 @@ async function runGrill(run: Run, input: RefinePassInput, folder: RunScopedFolde
   const { env } = run.context;
   const { ticket } = run;
   let unverified: string | undefined;
-  /** The reply as a grill whose two files would pass the verifier. A failure goes back to the model once. */
+  /** The reply as a grill that passes the verifier. A failure goes back to the model once. */
   const read = (value: JsonValue | undefined): ReplyRead<Grill> => {
     unverified = undefined;
     const parsed = parseGrill(value);
     if (!parsed.ok) return parsed;
     const { grill } = parsed;
-    const bad = badCitations(env, input.worktree, run.baseCommit(), renderDecisions(ticket, grill));
-    const missing = grill.ui || revision?.hadMockup === true ? missingUiStates(renderRefinedAcs(ticket, grill)) : [];
+    const bad = badCitations(env, input.worktree, run.baseCommit(), grill);
+    const missing = grill.ui || revision?.hadMockup === true ? missingUiStates(grill) : [];
     const problems = [
       ...(bad.length === 0 ? [] : [`bad citations in decisions.md: ${bad.join(', ')}`]),
       ...(missing.length === 0 ? [] : [`no acceptance criterion in refined-acs.md covers these UI states: ${missing.join(', ')}`]),
@@ -94,7 +94,7 @@ async function runGrill(run: Run, input: RefinePassInput, folder: RunScopedFolde
 }
 
 /**
- * One pass of flow C: question the ticket, write the three files, draw the mockup of a ticket with UI, then pause the run in
+ * One pass of flow C: question the ticket, write its files, draw the mockup of a ticket with UI, then pause the run in
  * `awaiting_mockup_approval`. The pause is only rows in the event log: no process, timer or token is used while it waits.
  */
 export async function refinePass(run: Run, input: RefinePassInput) {
@@ -103,6 +103,7 @@ export async function refinePass(run: Run, input: RefinePassInput) {
   const { config, revision } = input;
   const folder = openRunFolder(env, { repo, ticket }).run(runId);
   const grill = await runGrill(run, input, folder);
+  writeSecureFile(folder.grill.path, `${JSON.stringify(grill, null, 2)}\n`);
   writeSecureFile(folder.decisions.path, renderDecisions(ticket, grill));
   writeSecureFile(folder.refinedAcs.path, renderRefinedAcs(ticket, grill));
   writeSecureFile(folder.questions.path, renderQuestions(ticket, grill));
