@@ -240,6 +240,26 @@ describe('run report', () => {
     expect(fieldValue(text, 'Duration')).toBe('29m 52s');
   });
 
+  test('the report of a resumed run about to pass ends at its last event, not at the earlier stop', () => {
+    const fx = fixture({
+      ticket: 'FE-123',
+      repo: 'example-frontend',
+      status: 'opening_pr',
+      started_at: '2026-06-01T10:00:00.000Z',
+      ended_at: '2026-06-01T10:20:00.000Z',
+    });
+    const moves = [
+      ['2026-06-01T10:20:00.000Z', 'verifying', 'needs_human'],
+      ['2026-06-01T16:00:00.000Z', 'needs_human', 'verifying'],
+      ['2026-06-01T16:05:00.000Z', 'reviewing', 'opening_pr'],
+    ] as const;
+    for (const [started_at, from, to] of moves) {
+      fx.writer.appendEvent({ run_id: 'run-1', type: 'run_status', started_at, payload: { from, to } });
+    }
+
+    expect(fieldValue(report(fx), 'Duration')).toBe('25m 0s');
+  });
+
   test('the report\'s Artifacts section lists each required path and each optional path that is present', () => {
     const fx = fixture({ flow: 'A' });
     put(fx.folder, 'plan.md');

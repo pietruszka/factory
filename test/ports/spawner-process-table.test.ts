@@ -5,6 +5,7 @@ import { createFakeProcessTable, createPosixProcessTable } from '../../src/ports
 import { createMacosPlatform } from '../../src/ports/platform.js';
 import { createPosixSpawner } from '../../src/ports/spawner.js';
 import { cleanupTempHomes, makeTempHome } from '../support/temp-home.js';
+import { descendantsOf, waitFor } from '../support/worker-runtime.js';
 
 afterEach(cleanupTempHomes);
 
@@ -30,6 +31,10 @@ describe('posix stillMatches folds newlines the way ps does', () => {
 
   test('a live pid whose ps output has spaces where the recorded command has newlines still matches', async () => {
     await expect(ps('cursor-agent --print line one line two\n', 0).stillMatches(4242, command)).resolves.toBe(true);
+  });
+
+  test('a live pid whose macOS ps output has \\012 where the recorded command has newlines still matches', async () => {
+    await expect(ps('cursor-agent --print line one\\012line two\n', 0).stillMatches(4242, command)).resolves.toBe(true);
   });
 
   test('a one-line command still matches the ps line', async () => {
@@ -94,6 +99,18 @@ describe('the macOS Spawner killTree', () => {
     await expect(spawner.killTree(child.pid, '/bin/sleep 30')).resolves.toBe('killed');
 
     await expect(child.exit).resolves.toEqual({ code: null, signal: 'SIGKILL' });
+  });
+
+  test('kills a multi-line shell command and the server it started', async () => {
+    const { spawner } = setup();
+    const child = await spawner.spawn({ command: 'sh', args: ['-c', 'sleep 30\nexit $?'] });
+    // killTree lists the tree once, so the shell has to have started its sleep.
+    await waitFor(async () => (await descendantsOf(child.pid)).length === 1, 4_000);
+
+    await expect(spawner.killTree(child.pid, 'sh -c sleep 30\nexit $?')).resolves.toBe('killed');
+
+    // `output` settles only once the sleep has closed the pipes too.
+    await expect(child.output).resolves.toEqual({ stdout: '', stderr: '' });
   });
 
   test('leaves a pid alone when it no longer matches the command, as after pid reuse', async () => {

@@ -316,15 +316,13 @@ async function runTail(
     ui: input.ui,
   };
   if (from === 'gating') {
-    const gated = await runGating(run, stage);
-    if (gated.fixed) saveEvidence(run, loaded.bindings.writeScope);
+    await runGating(run, stage);
   }
   if (from === 'gating' || from === 'verifying') {
-    const verified = await runVerifying(run, {
+    await runVerifying(run, {
       ...stage,
       plan: { allowedPaths: loaded.allowedPaths, denyPaths: loaded.denyPaths, checks: loaded.checks, repro: loaded.repro?.test },
     });
-    if (verified.fixed) saveEvidence(run, loaded.bindings.writeScope);
   }
   return runReviewing(run, {
     config: input.config,

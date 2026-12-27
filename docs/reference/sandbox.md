@@ -72,7 +72,7 @@ flowchart LR
 The private files have one way out of the pack inputs, to the private sibling. No arrow leads from there to a command, a prompt or the sandbox.
 
 - **Private files (D-13).** `dev-init --sample todo-v1` writes the planted-defect list and the hidden check for `TODO-1` to `<home>-private/todo-v1/`, and `dev-init --sample todo-v2` writes the expected differing region to `<home>-private/todo-v2/expected-region.json`, all mode 0600. `todo-v0` writes nothing there. The command does not print the folder, and no code under `src/` reads it back. The opt-in [`m3:exit`](/reference/scripts#m3-exit) script reads the `todo-v1` files after a run has ended, to grade it. Each defect has a file and a range, `line` to `end_line`. A symlink on that path is refused as `sandbox_symlink`. To grade a bug fix by hand, copy `toggle.hidden.test.tsx` into the `src/` of the finished worktree and run it there.
-- **Ticket source.** In the unpacked sample of the current home, `plan`, `run` and `review` read `TODO-1`, `TODO-2` and `TODO-3` from the file. Any other key, and any other checkout, goes to `acli`.
+- **Ticket source.** In the unpacked sample of the current home, `plan`, `run` and `review` read `TODO-1` to `TODO-4` from the file. Any other key, and any other checkout, goes to `acli`.
 - **Code host.** In that same checkout, `factory review` with the URL above reads the head commit from the local branch and fetches from `.`, so it needs no remote. `refs/pull/1/head` in the sample is that same commit. Every write throws `write_not_allowed`. The base is `main`, so the diff is the one review commit.
 - The unit tests fail on `review/todo-v1` too, because the `todo-v1` bug is still there. A red gate does not stop a review.
 
@@ -89,6 +89,10 @@ factory run TODO-3 --mockup <factory checkout>/test/fixtures/sandbox/todo-v2-moc
 It is 480x320, the `mockup` viewport of the generated `ui` config. `todo-v2-screenshot.png` beside it is what `todo-v2` renders at that size; the two are fixtures for tests of the comparison. Both were rendered once with Chromium on Linux, so a machine with other system fonts can differ in text regions too.
 
 The `todo-v1` bug is still in `todo-v2`, so its unit tests fail there as well.
+
+### The chore (FAC-252)
+
+`TODO-4`, `Bump typescript-eslint to 8.74.0`, is a flow H ticket for `todo-v0`, where the unit tests pass. Start it with `factory plan TODO-4`.
 
 ### Manifest and stability
 

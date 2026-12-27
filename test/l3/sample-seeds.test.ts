@@ -155,13 +155,14 @@ test('the sandbox code host reads the review branch and refuses every write', as
   await expect(host.openDraftPr({ ...push, base: 'main', title: 'x', body: 'x' })).rejects.toMatchObject({ code: 'write_not_allowed' });
 });
 
-test('the sample serves its two scripted tickets, and any other key or checkout goes to acli', async () => {
+test('the sample serves its scripted tickets, and any other key or checkout goes to acli', async () => {
   const key = (value: string) => parseTicketKey(value, '');
   const source = defaultTicketSource(process.env, checkout, outside);
   const bug = await source.fetchTicket(key('TODO-1'));
   expect(bug.summary).toBe('Ticking "eggs" ticks "bread"');
   expect(route(bug, STARTER_RISK_TIERS)).toMatchObject({ flow: 'E', tier: 'T1', decision: 'accept' });
   expect((await source.fetchTicket(key('TODO-2'))).summary).toBe('Clear completed todos');
+  expect(route(await source.fetchTicket(key('TODO-4')), STARTER_RISK_TIERS)).toMatchObject({ flow: 'H', tier: 'T0', decision: 'accept' });
   expect(started).toEqual([]);
 
   await expect(source.fetchTicket(key('FE-1'))).rejects.toThrow();

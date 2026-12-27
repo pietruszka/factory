@@ -405,6 +405,8 @@ describe('factory run code gates', () => {
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'fix-1', next: 'Check the run with `factory status FE-123`.' });
     expect(state.status()).toBe('budget');
     expect(stepIds(requests)).toEqual(['build', 'fix-1']);
+    // A resume does not run the finished fix again, so its diff must be saved already.
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch'), 'utf8')).toContain('export const app = 3');
     expect(existsSync(state.worktree)).toBe(true);
   });
 

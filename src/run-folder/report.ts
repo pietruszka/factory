@@ -6,6 +6,7 @@ import { MODEL_ROLES } from '../config/models.js';
 import { formatUsd } from '../cost/format.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
+import { ALL_PHASES } from '../event-log/schema.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
@@ -100,7 +101,7 @@ function assertWorktreeUnderCache(env: NodeJS.ProcessEnv, worktreePath: string):
 
 function readRun(log: EventLogReadOnly, runId: string): Row {
   const row = log.query(
-    'SELECT repo, ticket, flow, tier, base_commit, config_hash, started_at, ended_at FROM runs WHERE run_id = ?',
+    'SELECT repo, ticket, flow, tier, status, base_commit, config_hash, started_at, ended_at FROM runs WHERE run_id = ?',
     runId,
   )[0];
   if (row === undefined) {
@@ -249,7 +250,12 @@ function formatDuration(startedAt: string | undefined, endedAt: string | undefin
   return h > 0 ? `${h}h ${m}m ${s}s` : m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-function activeDuration(log: EventLogReadOnly, runId: string, startedAt: string | undefined, endedAt: string | undefined): string {
+/** `passed` needs the report first, so a run still in a phase ends at its last event; its `ended_at` is empty or from an earlier stop. */
+function activeDuration(log: EventLogReadOnly, runId: string, run: Row): string {
+  const startedAt = asText(run.started_at);
+  const inPhase = ALL_PHASES.some((phase) => phase === run.status);
+  const last = inPhase ? log.query('SELECT started_at FROM events WHERE run_id = ? ORDER BY id DESC LIMIT 1', runId)[0] : undefined;
+  const endedAt = asText(last?.started_at ?? run.ended_at);
   const endMs = endedAt === undefined ? NaN : Date.parse(endedAt);
   const paused = Number.isFinite(endMs)
     ? stoppedMs(
@@ -307,7 +313,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     '## Cost and duration',
     '',
     ...costLines(log, runId),
-    `- **Duration:** ${activeDuration(log, runId, asText(run.started_at), asText(run.ended_at))}`,
+    `- **Duration:** ${activeDuration(log, runId, run)}`,
     '',
     '## Workspace',
     '',
