@@ -50,6 +50,24 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     pngs: z.array(text),
     pdfs: z.array(text),
   }),
+  /** Flow C: what waits for a person. Written before the run enters `awaiting_mockup_approval`; the latest one counts. */
+  mockup_pause: z.strictObject({
+    approver: text,
+    questions: z.array(z.strictObject({ kind: text, question: text, recommended: text })),
+    /** Null for a ticket without UI. */
+    mockup: z
+      .strictObject({
+        version_id: text,
+        version_name: text,
+        file: text,
+        frame_ids: z.array(z.number().int()),
+        pngs: z.array(text),
+        pdfs: z.array(text),
+      })
+      .nullable(),
+  }),
+  /** Flow C: the approval. The event's `started_at` is the time, and `version_id` is null for a ticket without UI. */
+  mockup_approved: z.strictObject({ version_id: text.nullable(), approver: text, client: text }),
   draft_pr: z.strictObject({
     number: z.number().int().min(1),
     url: text.optional(),

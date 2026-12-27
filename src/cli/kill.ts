@@ -53,6 +53,7 @@ export const killCommand: CommandDef = {
           ].join('\n')),
           data: { run_id: runId, ticket, repo, worktree, run_folder: runFolder, processes: result.processes },
           nextCommand:
+            run.flow === 'C' ||
             result.previousStatus === 'preflight' ||
             result.previousStatus === 'routing' ||
             result.previousStatus === 'planning' ||

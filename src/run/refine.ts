@@ -1,8 +1,10 @@
 import type { ticketEnterOptions } from '../cli/plan.js';
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import { FACTORY_INIT_COMMAND } from '../config/init-next.js';
+import type { Config } from '../config/schema.js';
 import { openBudget } from '../cost/budget.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
+import { isPhase } from '../event-log/schema.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { writeContextPack } from '../plan/context-pack.js';
 import { preflight } from '../preflight/preflight.js';
@@ -11,34 +13,42 @@ import { GRILL_OUTPUT_SCHEMA, grillPrompt, parseGrill, renderDecisions, renderQu
 import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
 import { writeSecureFile } from '../run-folder/files.js';
-import { openRunFolder } from '../run-folder/folder.js';
+import { openRunFolder, type RunScopedFolder } from '../run-folder/folder.js';
 import { intakeTicket } from '../run-folder/intake.js';
+import { pauseNext } from '../run-state/pre-approval-next.js';
 import { runSteps } from '../run-state/step-runner.js';
-import { stop, type Run } from '../session/run.js';
+import { advanceRunTo, stop, type Run } from '../session/run.js';
 import { openSession, type Session } from '../session/session.js';
 import { runGit } from '../worktree/git.js';
 import { openWorktree } from '../worktree/handle.js';
 import { checkedRuntime, stepReply } from './checked-step.js';
-import { runMockup, type MockupResult } from './mockup.js';
+import { runMockup, type MockupInput, type MockupResult } from './mockup.js';
 
 type RefineOptions = Omit<ReturnType<typeof ticketEnterOptions>, 'command'> & { references: readonly Reference[] };
 
-const STEP = 'grill';
+/** The one approver, the same as for a plan. */
+const APPROVER = 'user';
 
-/** Flow C `grilling`: one read-only step on the base commit. The model replies with JSON and writes no file. */
-async function runGrill(run: Run, options: RefineOptions, input: { worktree: string; packPath: string; model: string }) {
-  const { env, deps, log, reader } = run.context;
-  const { config, ticket } = options;
-  const bindings = plannerBindings({
-    env,
-    deps,
-    config,
-    flow: run.flow,
-    log,
-    runtime: options.runtime,
-    writeScope: options.writeScope,
-    cost: options.cost,
-  });
+export interface RefinePassInput {
+  config: Config;
+  model: string;
+  bindings: MockupInput['bindings'];
+  worktree: string;
+  packPath: string;
+  references: readonly string[];
+  /** Set for a revision a person asked for. The run is then in `changes_requested`. */
+  revision?: { feedback: string; resolveComments: readonly number[]; hadMockup: boolean };
+}
+
+/** The grill step: read-only, on the base commit. The model replies with JSON and writes no file. */
+async function runGrill(run: Run, input: RefinePassInput, folder: RunScopedFolder): Promise<Grill> {
+  const { reader } = run.context;
+  const { bindings, revision } = input;
+  const phase = revision === undefined ? 'grilling' : 'changes_requested';
+  const number = 1 + reader.query("SELECT 1 FROM events WHERE run_id = ? AND type = 'mockup_pause'", run.runId).length;
+  const stepId = number === 1 ? 'grill' : `grill-v${number}`;
+  const files = [folder.decisions.path, folder.refinedAcs.path, folder.questions.path];
+  const prompt = grillPrompt(input.packPath, revision === undefined ? undefined : { files, feedback: revision.feedback });
   const stored: Grill[] = [];
   const outcome = await runSteps({
     run,
@@ -50,14 +60,90 @@ async function runGrill(run: Run, options: RefineOptions, input: { worktree: str
       },
       stored,
     ),
-    phase: 'grilling',
+    phase,
     cwd: input.worktree,
     // Everything is protected: this step writes nothing, not even the plan.md the planner may write elsewhere.
     writeScope: { ...bindings.writeScope, config: { ...bindings.writeScope.config, protected_globs: ['**'] } },
     budget: openBudget(run, bindings.cost),
-    steps: [{ stepId: STEP, role: 'planner', model: input.model, prompt: grillPrompt(input.packPath), readOnly: true, outputSchema: GRILL_OUTPUT_SCHEMA }],
+    // A retried revision has no stored reply, so the step runs again.
+    rerun: [stepId],
+    steps: [{ stepId, role: 'planner', model: input.model, prompt, readOnly: true, outputSchema: GRILL_OUTPUT_SCHEMA }],
   });
-  return { grill: stepReply({ outcome, stored, phase: 'grilling', stepId: STEP, ticket, reader, runId: run.runId }), bindings };
+  return stepReply({ outcome, stored, phase, stepId, ticket: run.ticket, reader, runId: run.runId });
+}
+
+/**
+ * One pass of flow C: question the ticket, write the three files, draw the mockup of a ticket with UI, then pause the run in
+ * `awaiting_mockup_approval`. The pause is only rows in the event log: no process, timer or token is used while it waits.
+ */
+export async function refinePass(run: Run, input: RefinePassInput) {
+  const { env, log } = run.context;
+  const { runId, repo, ticket } = run;
+  const { config, revision } = input;
+  const folder = openRunFolder(env, { repo, ticket }).run(runId);
+  const grill = await runGrill(run, input, folder);
+  writeSecureFile(folder.decisions.path, renderDecisions(ticket, grill));
+  writeSecureFile(folder.refinedAcs.path, renderRefinedAcs(ticket, grill));
+  writeSecureFile(folder.questions.path, renderQuestions(ticket, grill));
+  let mockup: MockupResult | undefined;
+  // The model that read the ticket and the code decides, because a vague ticket rarely names a UI file.
+  if (grill.ui || revision?.hadMockup === true) {
+    mockup = await runMockup(run, {
+      phase: revision === undefined ? 'mockup' : 'changes_requested',
+      bindings: input.bindings,
+      worktree: input.worktree,
+      packPath: input.packPath,
+      model: input.model,
+      command: config.figcraft?.command,
+      references: input.references,
+      extra: revision === undefined ? undefined : `A person reviewed the last version and asks for these changes:\n${revision.feedback}`,
+      resolveComments: revision?.resolveComments,
+    });
+  }
+
+  log.appendEvent({
+    run_id: runId,
+    type: 'mockup_pause',
+    payload: {
+      approver: APPROVER,
+      questions: grill.questions,
+      mockup:
+        mockup === undefined
+          ? null
+          : {
+              version_id: mockup.versionId,
+              version_name: mockup.versionName,
+              file: mockup.file,
+              frame_ids: mockup.frameIds,
+              pngs: mockup.pngs,
+              pdfs: mockup.pdfs,
+            },
+    },
+  });
+  if (revision === undefined) advanceRunTo(run, 'awaiting_mockup_approval');
+  else run.transition('awaiting_mockup_approval');
+
+  const open = grill.questions.length;
+  const next = `Read ${folder.questions.path}${mockup === undefined ? '' : ` and the mockup ${mockup.pngs.join(', ')}`}. ${pauseNext(ticket)}${open === 0 ? '' : ' Approving accepts the recommended answers.'}`;
+  const result = {
+    message: `${revision === undefined ? 'Refined' : 'Revised'} ${ticket} (run ${runId}): ${grill.answers.length} answered from the repo, ${grill.defaults.length} You Decide, ${open} open. ${mockup === undefined ? 'No UI, so no mockup.' : `Mockup ${mockup.versionName} exported.`} Nothing was written to the ticket. ${next}`,
+    data: {
+      run_id: runId,
+      ticket,
+      repo,
+      status: run.status(),
+      run_folder: folder.path,
+      decisions: folder.decisions.path,
+      refined_acs: folder.refinedAcs.path,
+      questions: folder.questions.path,
+      open_questions: open,
+      mockup:
+        mockup === undefined
+          ? null
+          : { version_id: mockup.versionId, version_name: mockup.versionName, file: mockup.file, pngs: mockup.pngs, pdfs: mockup.pdfs },
+    },
+  };
+  return open === 0 ? { ...result, nextCommand: `factory resume ${ticket} --approve` } : result;
 }
 
 async function refine(options: RefineOptions, session: Session) {
@@ -149,53 +235,26 @@ async function refine(options: RefineOptions, session: Session) {
     throw error;
   }
 
-  const { grill, bindings } = await runGrill(run, options, { worktree, packPath, model });
-  writeSecureFile(folder.decisions.path, renderDecisions(ticket, grill));
-  writeSecureFile(folder.refinedAcs.path, renderRefinedAcs(ticket, grill));
-  writeSecureFile(folder.questions.path, renderQuestions(ticket, grill));
-  let mockup: MockupResult | undefined;
-  // The model that read the ticket and the code decides, because a vague ticket rarely names a UI file.
-  if (grill.ui) {
-    try {
-      mockup = await runMockup(run, {
-        phase: 'mockup',
-        bindings,
-        worktree,
-        packPath,
-        model,
-        command: config.figcraft?.command,
-        references: copyReferences(folder.figcraft.refsDir, options.references),
-      });
-    } catch (error) {
-      // A step that stopped has already stopped the run.
-      if (run.status() === 'mockup') {
-        stop(run, 'needs_human', { next: error instanceof FactoryError ? error.next : `Run factory refine ${ticket} again.` });
-      }
-      throw error;
+  const bindings = plannerBindings({
+    env,
+    deps,
+    config,
+    flow: run.flow,
+    log: session.log,
+    runtime: options.runtime,
+    writeScope: options.writeScope,
+    cost: options.cost,
+  });
+  try {
+    const references = copyReferences(folder.figcraft.refsDir, options.references);
+    return await refinePass(run, { config, model, bindings, worktree, packPath, references });
+  } catch (error) {
+    // A step that stopped has already stopped the run.
+    if (isPhase(run.status())) {
+      stop(run, 'needs_human', { next: error instanceof FactoryError ? error.next : `Run factory refine ${ticket} again.` });
     }
+    throw error;
   }
-  // shortcut: the run stops here for a person, move it to `awaiting_mockup_approval` when the pause exists (FAC-258).
-  const next = `Read ${folder.questions.path}${mockup === undefined ? '' : ` and the mockup ${mockup.pngs.join(', ')}`}. Approval is not built yet, so end this run with factory abandon ${ticket}.`;
-  stop(run, 'needs_human', { next });
-
-  return {
-    message: `Refined ${ticket} (run ${runId}): ${grill.answers.length} answered from the repo, ${grill.defaults.length} You Decide, ${grill.questions.length} open. ${mockup === undefined ? 'No UI, so no mockup.' : `Mockup ${mockup.versionName} exported.`} Nothing was written to the ticket. ${next}`,
-    data: {
-      run_id: runId,
-      ticket,
-      repo,
-      status: run.status(),
-      run_folder: folder.path,
-      decisions: folder.decisions.path,
-      refined_acs: folder.refinedAcs.path,
-      questions: folder.questions.path,
-      open_questions: grill.questions.length,
-      mockup:
-        mockup === undefined
-          ? null
-          : { version_id: mockup.versionId, version_name: mockup.versionName, file: mockup.file, pngs: mockup.pngs, pdfs: mockup.pdfs },
-    },
-  };
 }
 
 /** `factory refine <ticket>`: starts flow C, questions the ticket once and writes the result to the run folder only. */

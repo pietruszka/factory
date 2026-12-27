@@ -70,7 +70,7 @@ The amount is added to `runs.cap_usd_effective`, or becomes the cap when the run
 
 `--minutes` is a plus sign and a whole number of minutes above zero, for example `+15`. `15`, `+15m`, `+15.5`, `+0`, and `+$2` are refused as `minutes_invalid`. The minutes are added to the flow's minutes, and every granted amount is stored on its `resumed` event and summed.
 
-Wall-clock for the cap is `deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase, minus every interval spent in `awaiting_approval`. `started_at` is not reset. A run that never stopped and never waited is still timed from `started_at`. `--cap` does not add minutes.
+Wall-clock for the cap is `deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase, minus every interval spent in `awaiting_approval` or `awaiting_mockup_approval`. `started_at` is not reset. A run that never stopped and never waited is still timed from `started_at`. `--cap` does not add minutes.
 
 A `timeout` resume without `--minutes` is refused as `minutes_required` and changes nothing. `--cap` does not satisfy it. A grant that would still leave the active time at or over the new cap is refused as `minutes_reached` and changes nothing; its next action names a larger `--minutes +N`.
 
@@ -97,6 +97,10 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `repo_config_missing` | 2 | No repo config matches the checkout |
 | `run_not_found` | 2 | No running or stopped run for that repo and ticket |
 | `run_not_resumable` | 2 | The run is `passed`, `approved`, `refused`, `breach` or `abandoned` |
+| `refine_not_resumable` | 2 | A flow C run, without `--approve` or `--changes` |
+| `not_awaiting_mockup_approval` | 2 | `--approve` or `--changes` on a flow C run that is not waiting |
+| `changes_missing` | 2 | `--changes` with no text and, on flow C, no open comment |
+| `figcraft_failed`, `figcraft_unavailable` | 1 | FigCraft could not be started or refused a call |
 | `plan_not_started` | 2 | The run is still in `preflight`, `routing` or `planning`, or it stopped after leaving `preflight` or `routing`. Nothing was started. Abandon it, then plan again |
 | `step_unknown` | 2 | `--from` names an unknown step |
 | `from_behind` | 2 | `--from` names a step in a phase the run already left |
@@ -109,9 +113,39 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `approval_missing` | 2 | The run is `awaiting_approval`, has no `approvals` row and no readable `plan.approved` |
 | `plan_changed_since_approval` | 2 | The run has not reached building and its approval does not match the current `plan.md` |
 
+## Mockup pause (flow C)
+
+[`factory refine`](/reference/cli#factory-refine-ticket) ends in `awaiting_mockup_approval`. The wait is a status and a `mockup_pause` event in the event log: no process, timer, reminder or model call, and no time counted toward the cap. A ticket without UI waits the same way, for its decisions and criteria. The code is `src/run/mockup-approval.ts`.
+
+```sh
+factory resume FE-123 --approve
+factory resume FE-123 --changes --note "Say that the list is empty"
+```
+
+```mermaid
+flowchart LR
+  R["refinePass in src/run/refine.ts"] --> P["mockup_pause, awaiting_mockup_approval"]
+  P -->|"--approve"| A["approveMockup"]
+  A --> F["set_properties devStatus readyForDev, save_file"]
+  F --> D["mockup_approved, approved"]
+  P -->|"--changes"| C["changeMockup"]
+  C --> L["comment.list and --note"]
+  L --> Q["changes_requested"]
+  Q --> R
+```
+
+Approving ends the run. A change goes round the loop once more and pauses again.
+
+- **`--approve [--client <name>]`** marks the exported frames `readyForDev` in `mockup.figcraft`, writes `mockup_approved` with the version id, the approver and the client (the event's `started_at` is the time), and moves the run to `approved`. It accepts the recommended answer of every open question. `next_command` is `factory plan <ticket>`. When FigCraft fails, nothing is recorded and the run still waits.
+- **`--changes [--note <text>]`** reads the open comments of `mockup.figcraft` and the note, then runs one revision: the `grill` step again (`grill-v2`), which rewrites the three files, and for a ticket that has a mockup the drawing again (`mockup-v2`), saved as `<ticket> v2` with new exports. The comments it used are resolved in the same save. With no note and no open comment it is refused as `changes_missing`. A revision that stopped or crashed is repeated with the same command and the same note. There is no limit on the number of revisions besides the run's caps; `--cap` and `--minutes` raise them here.
+
+Close `mockup.figcraft` in FigCraft, or save it, before either command: both open and save the file on disk. The approval names the exported version. A layer you edit by hand after the export is not in the PNG and PDF, and factory does not notice it.
+
+Nothing is written to the ticket. A plain `factory resume`, or one with `--from`, is refused as `refine_not_resumable`.
+
 ## Aliases
 
-`factory resume <ticket> --approve [--client <name>]` and `factory resume <ticket> --changes "<text>"` call the same code as [`factory approve` and `factory revise`](/reference/cli). They do not combine with `--from`, `--cap`, or `--minutes`. Message, `data`, rows and files are the same; only the envelope `command` is `resume`.
+`factory resume <ticket> --approve [--client <name>]` and `factory resume <ticket> --changes "<text>"` call the same code as [`factory approve` and `factory revise`](/reference/cli), except on a [flow C run](#mockup-pause-flow-c). `--note <text>` is the same as the text after `--changes`. They do not combine with `--from`, `--cap`, or `--minutes`. Message, `data`, rows and files are the same; only the envelope `command` is `resume`.
 
 ## Not covered
 

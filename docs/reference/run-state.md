@@ -11,11 +11,11 @@ A run is always in exactly one status. This page covers the code that moves it b
 
 ## Statuses
 
-- **Phases**, in happy-path order. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E inserts `reproducing` after `awaiting_approval`. Flow F is `preflight`, `routing`, `gating`, `reviewing`, `drafting` (only `factory review` starts F). Flow C is `preflight`, `routing`, `context`, `grilling`, `mockup`, `awaiting_mockup_approval`, with `changes_requested` as a side step (only `factory refine` starts C, and it stops as `needs_human` after `grilling`, or after `mockup` for a ticket with UI, because the approval wait is not built yet). An unknown flow uses the A/H list.
+- **Phases**, in happy-path order. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E inserts `reproducing` after `awaiting_approval`. Flow F is `preflight`, `routing`, `gating`, `reviewing`, `drafting` (only `factory review` starts F). Flow C is `preflight`, `routing`, `context`, `grilling`, `mockup`, `awaiting_mockup_approval`, with `changes_requested` as a side step (only `factory refine` starts C; a ticket without UI passes through `mockup` without a drawing). An unknown flow uses the A/H list.
 - **Done**: `passed`, or `approved` for flow C.
 - **Stop statuses**: `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`, `abandoned`.
 
-A run ends when it is `passed`, `approved` or in a stop status. It is never left in a phase when a driver returns.
+A run ends when it is `passed`, `approved` or in a stop status. It is never left in a phase when a driver returns, except in `awaiting_approval` and `awaiting_mockup_approval`, where it waits for a person.
 
 ```mermaid
 stateDiagram-v2

@@ -4,6 +4,7 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
+import { WAITS } from '../run-state/stopped-ms.js';
 
 export interface OverheadSummary {
   total_ms: number;
@@ -51,7 +52,7 @@ function operatorMs(reader: EventLogReadOnly, runId: string, endedAt: number): n
       if (at >= waitingAt) total += at - waitingAt;
       waitingAt = undefined;
     }
-    if (readPayload(row, 'run_status').to === 'awaiting_approval') waitingAt = at;
+    if (WAITS.includes(readPayload(row, 'run_status').to)) waitingAt = at;
   }
   if (waitingAt !== undefined && endedAt >= waitingAt) total += endedAt - waitingAt;
   return total;

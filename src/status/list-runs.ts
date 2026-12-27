@@ -6,6 +6,7 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import type { ProcessTable } from '../ports/process-table.js';
+import { pauseNext } from '../run-state/pre-approval-next.js';
 import { ALL_PHASES } from '../run-state/transition.js';
 import { costByRun, hasLiveProcess, statusCost } from './run-facts.js';
 
@@ -130,7 +131,7 @@ function noted(notes: RouteNotes, next?: string): Pick<StatusRow, 'rule' | 'next
 
 /**
  * `passed` has no next step. `refused`, `breach` and `abandoned` start again with `factory run`.
- * An `approved` flow C run is planned next. A matching `run_stop` wins. Only `awaiting_approval` keeps the route next. `planning` waits.
+ * An `approved` flow C run is planned next. A matching `run_stop` wins. `awaiting_mockup_approval` names approve and change. Only `awaiting_approval` keeps the route next. `planning` waits.
  * `needs_human` with no stored stop names abandon or plan. Every other status keeps the rule only.
  */
 function nextForEnded(
@@ -147,6 +148,7 @@ function nextForEnded(
   if (status === 'approved') return noted(notes, `factory plan ${rowTicket}`);
   if (notes.stopNext !== undefined) return noted(notes, notes.stopNext);
   if (status === 'awaiting_approval') return noted(notes, notes.routeNext);
+  if (status === 'awaiting_mockup_approval') return noted(notes, pauseNext(rowTicket));
   if (status === 'planning') return noted(notes, 'Wait for the plan step to finish.');
   if (status === 'needs_human') {
     return noted(notes, `Read why the run stopped, then factory abandon ${rowTicket} or factory plan ${rowTicket}`);

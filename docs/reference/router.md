@@ -103,7 +103,7 @@ flowchart LR
   R -->|"flow A or E"| P["plan step"]
 ```
 
-A ticket with an `approved` flow C run, or a UI ticket with its mockup attached, is routed as if the signal were not there. [`factory refine <ticket>`](/reference/cli#factory-refine-ticket) starts the flow C run, and the refusal names it as `next_command`. No command can approve that run yet, so the next action also says how to fix the ticket yourself.
+A ticket with an `approved` flow C run, or a UI ticket with its mockup attached, is routed as if the signal were not there. [`factory refine <ticket>`](/reference/cli#factory-refine-ticket) starts the flow C run, and the refusal names it as `next_command`. [`factory resume <ticket> --approve`](/reference/resume#mockup-pause-flow-c) approves it. The next action also says how to fix the ticket yourself.
 
 ## Deployed-only bugs (FAC-126)
 

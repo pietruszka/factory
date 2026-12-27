@@ -34,6 +34,8 @@ export interface MockupInput {
   references: readonly string[];
   /** Added to the prompt, for example a person's review comments. */
   extra?: string;
+  /** Comment threads to resolve in the file when this version is saved. */
+  resolveComments?: readonly number[];
 }
 
 export interface MockupResult {
@@ -56,12 +58,17 @@ const openedSchema = z.object({
   }),
 });
 
+/** Opens the file and returns the ids of its top-level layers. */
+export async function openMockup(figcraft: FigcraftClient, file: string): Promise<number[]> {
+  const { document } = openedSchema.parse(await figcraft.callTool('open_file', { path: file }));
+  return document.pages.find((page) => page.id === document.currentPage)?.children.map((child) => child.id) ?? [];
+}
+
 /** Draws `spec` into a new document, or into the frames' place in the existing file, and saves nothing. */
 async function draw(figcraft: FigcraftClient, file: string, spec: MockupSpec): Promise<{ frameIds: number[]; overlaps: string[] }> {
   if (existsSync(file)) {
     // Earlier frames go, their saved versions and the file's comments stay.
-    const { document } = openedSchema.parse(await figcraft.callTool('open_file', { path: file }));
-    const ids = document.pages.find((page) => page.id === document.currentPage)?.children.map((child) => child.id) ?? [];
+    const ids = await openMockup(figcraft, file);
     if (ids.length > 0) await figcraft.callTool('run_command', { command: 'edit.delete', params: { ids } });
   }
   const frameIds: number[] = [];
@@ -82,9 +89,11 @@ const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g,
 /** Saves the named version and the file, then exports one PNG and one PDF per frame. */
 async function publish(
   figcraft: FigcraftClient,
-  input: { file: string; exportDir: string; number: number; versionName: string; frameIds: number[]; spec: MockupSpec },
+  input: { file: string; exportDir: string; number: number; versionName: string; frameIds: number[]; spec: MockupSpec; resolveComments: readonly number[] },
 ): Promise<MockupResult> {
   const { file, exportDir, number, versionName, frameIds, spec } = input;
+  // In the same save as the version, so an answered comment is not sent to the model again.
+  for (const id of input.resolveComments) await figcraft.callTool('run_command', { command: 'comment.resolve', params: { id } });
   const version = versionSchema.parse(await figcraft.callTool('run_command', { command: 'file.saveVersion', params: { name: versionName } }));
   // A version is kept only once the file is saved.
   await figcraft.callTool('save_file', { path: file });
@@ -138,6 +147,8 @@ export async function runMockup(run: Run, input: MockupInput): Promise<MockupRes
       cwd: input.worktree,
       writeScope,
       budget,
+      // A retry after a failed export has no stored drawing, so the step runs again.
+      rerun: [stepId],
       steps: [
         {
           stepId,
@@ -168,6 +179,7 @@ export async function runMockup(run: Run, input: MockupInput): Promise<MockupRes
         versionName: `${ticket} v${number}`,
         frameIds: drawn.frameIds,
         spec,
+        resolveComments: input.resolveComments ?? [],
       });
       log.appendEvent({
         run_id: runId,

@@ -5,13 +5,16 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { runCli } from '../../src/cli/main.js';
 import { createRefineCommand } from '../../src/cli/refine.js';
+import { createResumeCommand } from '../../src/cli/resume.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
-import { openEventLogReadOnly } from '../../src/event-log/open.js';
+import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
+import { createPosixProcessTable } from '../../src/ports/process-table.js';
+import { createPosixSpawner } from '../../src/ports/spawner.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { runFolderPath } from '../../src/run-folder/path.js';
 import type { StepRequest } from '../../src/worker-runtime/types.js';
 import { parseEnvelope, type CliRun } from '../support/cli-harness.js';
-import { createFakeDeps } from '../support/fake-deps.js';
+import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
 import { createFakeWorkerRuntime, type WorkerScenario } from '../support/fake-worker.js';
 import { catalogSpy, probe } from '../support/preflight.js';
 import { scopeConfig } from '../support/write-scope.js';
@@ -149,6 +152,7 @@ async function refine(
   mkdirSync(tempDir);
 
   const requests: StepRequest[] = [];
+  const deps: FakeDeps = createFakeDeps();
   const source = createRecordingTicketSource({
     tickets: {
       'FE-123': { key: 'FE-123', summary: 'Empty list', description, acceptanceCriteria, status: 'To Do' },
@@ -156,7 +160,7 @@ async function refine(
   });
   const result = await capture(['refine', 'FE-123', ...argv, '--json'], join(factoryHome, 'cache', 'sandbox', 'todo-app'), {
     refine: createRefineCommand({
-      deps: createFakeDeps(),
+      deps,
       source,
       runtime: ({ deps, log, spawner, processTable }) => {
         const worker = (played: WorkerScenario) => createFakeWorkerRuntime({ scenario: played, spawner, processTable, deps, eventLog: log });
@@ -178,7 +182,34 @@ async function refine(
       cost: { rateTable: {}, minutes: 30, expectedUsage: [] },
     }),
   });
-  return { result, requests, source };
+  return { result, requests, source, factoryHome, deps };
+}
+
+/** `factory resume FE-123 ...` on the run of `refine`, with one reply per started step. */
+async function resume(refined: Awaited<ReturnType<typeof refine>>, argv: readonly string[], replies: readonly unknown[] = []) {
+  const requests: StepRequest[] = [];
+  const log = openEventLog({ env: process.env, deps: refined.deps });
+  const processTable = createPosixProcessTable();
+  const spawner = createPosixSpawner({ processTable, deps: refined.deps });
+  const worker = (json: unknown) => createFakeWorkerRuntime({ scenario: { final: { json } }, spawner, processTable, deps: refined.deps, eventLog: log });
+  try {
+    const result = await capture(['resume', 'FE-123', ...argv, '--json'], join(refined.factoryHome, 'cache', 'sandbox', 'todo-app'), {
+      resume: createResumeCommand({
+        deps: refined.deps,
+        runtime: {
+          ...worker({}),
+          start: (request) => {
+            requests.push(request);
+            return worker(replies[requests.length - 1]).start(request);
+          },
+        },
+        cost: { rateTable: {}, minutes: 30, expectedUsage: [] },
+      }),
+    });
+    return { result, requests };
+  } finally {
+    log.close();
+  }
 }
 
 /** The per-run folder of the only run. */
@@ -273,6 +304,170 @@ describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => 
   });
 });
 
+const TITLE = drawing(text('Title', 10));
+const status = () => query('SELECT status FROM runs').map((row) => row.status);
+const payloads = (type: string): unknown[] =>
+  query(`SELECT payload_json FROM events WHERE type = '${type}' ORDER BY id`).map((row) => JSON.parse(String(row.payload_json)));
+
+interface FigcraftDoc {
+  frames: Array<{ id: number; devStatus?: string }>;
+  versions: string[];
+  comments: Array<{ id: number; text: string; author: string; resolved?: boolean }>;
+}
+const readDoc = () => JSON.parse(readFileSync(join(runFolder(), 'mockup.figcraft'), 'utf8')) as FigcraftDoc;
+/** A person's comment, left in the file with their own FigCraft. */
+function comment(note: string): void {
+  writeFileSync(join(runFolder(), 'mockup.figcraft'), JSON.stringify({ ...readDoc(), comments: [{ id: 7, text: note, author: 'Ada' }] }));
+}
+
+describe('the mockup pause and factory resume at L3 (FAC-258)', () => {
+  test('after the export the run waits in SQLite, with no open process and no timer', async () => {
+    const { result, source, deps, factoryHome } = await refine(UI_GRILL, { drawings: [TITLE] });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const folder = runFolder();
+    expect(query('SELECT status, ended_at FROM runs')).toEqual([{ status: 'awaiting_mockup_approval', ended_at: null }]);
+    expect(payloads('mockup_pause')).toEqual([
+      {
+        approver: 'user',
+        questions: [
+          { kind: 'ux', question: 'What does the empty list say?', recommended: 'No todos yet.' },
+          { kind: 'product', question: 'Is the list shared?', recommended: 'No, it stays local.' },
+        ],
+        mockup: {
+          version_id: 'version-1',
+          version_name: 'FE-123 v1',
+          file: join(folder, 'mockup.figcraft'),
+          frame_ids: [2],
+          pngs: [join(folder, 'mockup', 'v1-1-empty-list.png')],
+          pdfs: [join(folder, 'mockup', 'v1-1-empty-list.pdf')],
+        },
+      },
+    ]);
+    expect(query('SELECT pid FROM processes WHERE ended_at IS NULL')).toEqual([]);
+    const events = query('SELECT id FROM events').length;
+    deps.advance(7 * 24 * 60 * 60_000);
+    expect(query('SELECT id FROM events')).toHaveLength(events);
+    expect(status()).toEqual(['awaiting_mockup_approval']);
+    const shown = await capture(['status', 'FE-123'], factoryHome);
+    expect(shown.stdout).toContain('Next: Approve it with factory resume FE-123 --approve, or ask for changes with factory resume FE-123 --changes --note "...".');
+    expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+  });
+
+  test('--changes sends the note and the open comments to one revision, exports v2 and pauses again', async () => {
+    const refined = await refine(UI_GRILL, { drawings: [TITLE] });
+    comment('Make the title bigger');
+    // A week of waiting does not count toward the 30 minute cap.
+    refined.deps.advance(7 * 24 * 60 * 60_000);
+
+    const { result, requests } = await resume(refined, ['--changes', '--note', 'Say "Nothing here"'], [
+      { ...GRILL, ui: true, questions: [] },
+      TITLE,
+    ]);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(requests.map((request) => request.stepId)).toEqual(['grill-v2', 'mockup-v2']);
+    for (const request of requests) {
+      expect(request.prompt).toContain('Note: Say "Nothing here"');
+      expect(request.prompt).toContain('Make the title bigger');
+    }
+    const folder = runFolder();
+    expect(readFileSync(join(folder, 'mockup', 'v2-1-empty-list.png'), 'utf8')).toBe('fake png');
+    expect(readFileSync(join(folder, 'mockup', 'v2-1-empty-list.pdf'), 'utf8')).toBe('fake pdf');
+    expect(readFileSync(join(folder, 'questions.md'), 'utf8')).toBe('# Open questions: FE-123\n\nNone.\n');
+    expect(readDoc()).toMatchObject({ versions: ['FE-123 v1', 'FE-123 v2'], comments: [{ id: 7, resolved: true }] });
+    expect(payloads('mockup_pause')).toMatchObject([{ mockup: { version_id: 'version-1' } }, { questions: [], mockup: { version_id: 'version-2', version_name: 'FE-123 v2' } }]);
+    expect(payloads('run_status').slice(-2)).toEqual([
+      { from: 'awaiting_mockup_approval', to: 'changes_requested' },
+      { from: 'changes_requested', to: 'awaiting_mockup_approval' },
+    ]);
+    expect(parseEnvelope(result)).toMatchObject({ next_command: 'factory resume FE-123 --approve', data: { status: 'awaiting_mockup_approval' } });
+    expect(refined.source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+  });
+
+  test('--approve marks the frames ready for dev, records who and which version, and ends the run', async () => {
+    const refined = await refine(UI_GRILL, { drawings: [TITLE] });
+    refined.deps.advance(60_000);
+
+    const { result, requests } = await resume(refined, ['--approve']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(requests).toEqual([]);
+    expect(readDoc().frames).toMatchObject([{ id: 2, devStatus: 'readyForDev' }]);
+    expect(query("SELECT started_at, payload_json FROM events WHERE type = 'mockup_approved'")).toEqual([
+      { started_at: '1970-01-01T00:01:00.000Z', payload_json: '{"version_id":"version-1","approver":"user","client":"cli"}' },
+    ]);
+    expect(query('SELECT status, ended_at FROM runs')).toEqual([{ status: 'approved', ended_at: '1970-01-01T00:01:00.000Z' }]);
+    expect(parseEnvelope(result)).toMatchObject({ next_command: 'factory plan FE-123', data: { status: 'approved', version_id: 'version-1' } });
+    expect(refined.source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+
+    const again = await resume(refined, ['--approve']);
+    expect(again.result.exitCode).toBe(2);
+    expect(parseEnvelope(again.result)).toMatchObject({ errors: [{ code: 'not_awaiting_mockup_approval' }] });
+    expect(payloads('mockup_approved')).toHaveLength(1);
+  });
+
+  test('a ticket without UI waits, is revised from the note and is approved without FigCraft', async () => {
+    const refined = await refine({ final: { json: GRILL } });
+
+    const revised = await resume(refined, ['--changes', 'Keep the list sorted'], [{ ...GRILL, risks: [] }]);
+    expect(revised.result.exitCode, revised.result.stderr).toBe(0);
+    expect(revised.requests.map((request) => request.stepId)).toEqual(['grill-v2']);
+    expect(revised.requests[0]?.prompt).toContain('Note: Keep the list sorted');
+    expect(readFileSync(join(runFolder(), 'refined-acs.md'), 'utf8')).toContain('## Open risks\n\nNone.');
+
+    const approved = await resume(refined, ['--approve']);
+    expect(approved.result.exitCode, approved.result.stderr).toBe(0);
+    expect(payloads('mockup_pause')).toMatchObject([{ mockup: null }, { mockup: null }]);
+    expect(payloads('mockup_approved')).toEqual([{ version_id: null, approver: 'user', client: 'cli' }]);
+    expect(status()).toEqual(['approved']);
+    expect(existsSync(join(runFolder(), 'figcraft-calls.jsonl'))).toBe(false);
+  });
+
+  test('a revision that stops can be repeated, and cannot be approved in between', async () => {
+    const refined = await refine(UI_GRILL, { drawings: [TITLE] });
+    const overlapping = drawing(text('Title', 10), text('Hint', 20));
+
+    const failed = await resume(refined, ['--changes', '--note', 'Add a hint'], [{ ...GRILL, ui: true }, overlapping, overlapping, overlapping]);
+    expect(failed.result.exitCode).toBe(1);
+    expect(parseEnvelope(failed.result)).toMatchObject({
+      errors: [{ code: 'mockup_overlap', next: 'Run factory resume FE-123 --changes again with the same --note.' }],
+    });
+    expect(status()).toEqual(['needs_human']);
+    const approve = await resume(refined, ['--approve']);
+    expect(parseEnvelope(approve.result)).toMatchObject({ errors: [{ code: 'not_awaiting_mockup_approval' }] });
+
+    const retried = await resume(refined, ['--changes', '--note', 'Add a hint', '--minutes', '+5'], [{ ...GRILL, ui: true }, TITLE]);
+    expect(retried.result.exitCode, retried.result.stderr).toBe(0);
+    expect(retried.requests.map((request) => request.stepId)).toEqual(['grill-v2', 'mockup-v2']);
+    expect(payloads('resumed')).toMatchObject([{ from: 'awaiting_mockup_approval' }, { from: 'needs_human', minutes_added: 5 }]);
+    expect(readDoc().versions).toEqual(['FE-123 v1', 'FE-123 v2']);
+    expect(status()).toEqual(['awaiting_mockup_approval']);
+  });
+
+  test('a plain resume, a change with nothing to change and a FigCraft failure leave the run waiting', async () => {
+    const refined = await refine(UI_GRILL, { drawings: [TITLE] });
+    const refusals: Array<[string[], string]> = [
+      [[], 'refine_not_resumable'],
+      [['--changes'], 'changes_missing'],
+      [['--note', 'x'], 'invalid_usage'],
+      [['--approve', '--cap', '+$2'], 'invalid_usage'],
+    ];
+    for (const [argv, code] of refusals) {
+      const { result, requests } = await resume(refined, argv);
+      expect(result.exitCode, argv.join(' ')).toBe(2);
+      expect(parseEnvelope(result), argv.join(' ')).toMatchObject({ errors: [{ code }] });
+      expect(requests).toEqual([]);
+    }
+    writeFileSync(join(runFolder(), 'mockup.figcraft'), 'not a document');
+    const { result } = await resume(refined, ['--approve']);
+    expect(result.exitCode).toBe(1);
+    expect(parseEnvelope(result)).toMatchObject({ errors: [{ code: 'figcraft_failed' }] });
+    expect(payloads('mockup_approved')).toEqual([]);
+    expect(status()).toEqual(['awaiting_mockup_approval']);
+  });
+});
+
 describe('factory refine at L3 (FAC-255)', () => {
   test('a vague ticket is questioned once and the three files are written to the run folder, with no ticket write', async () => {
     const { result, requests, source } = await refine({ final: { json: GRILL } });
@@ -291,10 +486,11 @@ describe('factory refine at L3 (FAC-255)', () => {
       { status: 'routing' },
       { status: 'context' },
       { status: 'grilling' },
-      { status: 'needs_human' },
+      { status: 'mockup' },
+      { status: 'awaiting_mockup_approval' },
     ]);
-    expect(query('SELECT flow, status FROM runs')).toEqual([{ flow: 'C', status: 'needs_human' }]);
-    expect(parseEnvelope(result)).toMatchObject({ ok: true, data: { status: 'needs_human', open_questions: 2, questions: join(folder, 'questions.md') } });
+    expect(query('SELECT flow, status FROM runs')).toEqual([{ flow: 'C', status: 'awaiting_mockup_approval' }]);
+    expect(parseEnvelope(result)).toMatchObject({ ok: true, next_command: null, data: { status: 'awaiting_mockup_approval', open_questions: 2, questions: join(folder, 'questions.md') } });
   });
 
   test('a reply whose answer has no citation is sent back once, then stops the run with no file', async () => {
