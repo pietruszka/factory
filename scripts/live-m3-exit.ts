@@ -11,7 +11,8 @@ import { assertLive, Budget } from '../src/dev/live-guard.js';
 import { openEventLogReadOnly } from '../src/event-log/open.js';
 import { readPayload } from '../src/event-log/payloads.js';
 import { resolveFactoryPaths } from '../src/platform/paths.js';
-import { gitOrThrow, isRecord, originOf, ratesOk, runFactory } from './live-m2-exit.js';
+import { runGit } from '../src/worktree/git.js';
+import { gitOrThrow, isRecord, ratesOk, runFactory } from './live-m2-exit.js';
 
 type Flow = M3Pass['flow'];
 
@@ -32,6 +33,23 @@ function assertRates(home: string): void {
       throw new Error(`The ${role} model (${model}) has no numeric rate in the throwaway home rate_table.`);
     }
   }
+}
+
+/**
+ * The URL in FACTORY_LIVE_ORIGIN, where flow E pushes. Its `main` must be the sample's `main`, so a run cannot push to
+ * another repo and the draft pull request has a common history.
+ */
+export function liveOrigin(env: NodeJS.ProcessEnv): string {
+  const origin = env.FACTORY_LIVE_ORIGIN;
+  if (!origin) throw new Error('Set FACTORY_LIVE_ORIGIN to the URL of a private sandbox repo.');
+  const manifest = JSON.parse(readFileSync(new URL('../test/fixtures/sandbox/todo-app.manifest.json', import.meta.url), 'utf8')) as {
+    tags: { 'todo-v2': { commit: string } };
+  };
+  const { commit } = manifest.tags['todo-v2'];
+  const main = runGit(env, resolveFactoryHome(env), ['ls-remote', origin, 'refs/heads/main'], { profile: 'user' });
+  if (!main.ok) throw new Error(`git cannot read FACTORY_LIVE_ORIGIN: ${main.stderr}`);
+  if (!main.stdout.startsWith(commit)) throw new Error(`main of FACTORY_LIVE_ORIGIN is not the sample's main (${commit}).`);
+  return origin;
 }
 
 export interface LiveM3ExitOptions {
@@ -161,7 +179,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       // The six caps together: 3 x 6 USD and 3 x 2 USD.
       budget: new Budget(Number(env.FACTORY_LIVE_BUDGET || 24)),
       ready: () => {
-        origin = originOf(env, process.cwd());
+        origin = liveOrigin(env);
       },
       runPass: (flow, index) =>
         runM3Pass({

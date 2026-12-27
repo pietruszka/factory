@@ -22,7 +22,7 @@ description: The only npm scripts in the factory repository.
 | `sandbox:pack` | `tsx scripts/pack-todo-sandbox.ts` | Dev only: rebuilds the to-do sample zip and manifest from `scripts/sandbox/todo-app/`. See [Sandbox](/reference/sandbox) |
 | `ticket:live` | `tsx scripts/live-ticket.ts` | Opt-in, needs `FACTORY_LIVE=1`, `FACTORY_LIVE_TICKET` and a signed-in `acli`: reads one ticket twice. Not part of `test`, `test:l3` or `check` |
 | `m2:exit` | `tsx scripts/live-m2-exit.ts` | Opt-in, needs `FACTORY_LIVE=1` and a throwaway home whose roles are all `grok-4.7` with a numeric rate. Not part of `test`, `test:l3` or `check`. See [M2 exit report](/reference/m2-exit-report) |
-| `m3:exit` | `tsx scripts/live-m3-exit.ts` | Opt-in, needs `FACTORY_LIVE=1`, a throwaway home with a rate for every role's model, and a checkout with an origin. Not part of `test`, `test:l3` or `check`. See [`m3:exit`](#m3-exit) |
+| `m3:exit` | `tsx scripts/live-m3-exit.ts` | Opt-in, needs `FACTORY_LIVE=1`, a throwaway home with a rate for every role's model, and `FACTORY_LIVE_ORIGIN`. Not part of `test`, `test:l3` or `check`. See [`m3:exit`](#m3-exit) |
 | `skill:install` | `tsx scripts/install-skill.ts` | Copies the front-door skill to `<home>/.agents/skills/factory/SKILL.md`, or to the absolute folder given after `--`. Not part of `check`. See [The factory command](/reference/cli) |
 | `probe` | `tsx src/probe/probe.ts` | Live CLI probe (needs `FACTORY_LIVE`) |
 | `preflight` | `tsx src/preflight/models.ts` | Model preflight |
@@ -102,7 +102,7 @@ Do not run it without the owner's approval.
 
 Runs the `todo-v1` bug task (flow E) three times, then the review task (flow F) three times, grades each pass in code and prints the [M3 exit report](/reference/m3-exit-report) as Markdown. It exits 0 only when all six pass.
 
-Before any process starts it refuses unless `FACTORY_LIVE=1` is set and the throwaway home's `rate_table` has the four finite numeric rates for the planner, builder, reviewer and filter models. Then it reads the origin URL of the checkout it was started from, and refuses when there is none. Flow E pushes `factory/TODO-1-<run id>` to that origin and opens a draft pull request against its `main`, so use a private sandbox repo that holds the sample's history. No ticket variable is needed: `TODO-1` and `TODO-2` come from the sample.
+Before any process starts it refuses unless `FACTORY_LIVE=1` is set and the throwaway home's `rate_table` has the four finite numeric rates for the planner, builder, reviewer and filter models. `FACTORY_LIVE_ORIGIN` is the URL of a private sandbox repo on GitHub. One `git ls-remote` then checks that its `main` is the sample's `main`, the `todo-v2` commit in the manifest, and the script refuses any other repo. Flow E pushes `factory/TODO-1-<run id>` there and opens a draft pull request against that `main`. No ticket variable is needed: `TODO-1` and `TODO-2` come from the sample.
 
 ```mermaid
 flowchart LR

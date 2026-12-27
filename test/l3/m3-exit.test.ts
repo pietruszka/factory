@@ -3,14 +3,16 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { liveM3Exit, type LiveM3ExitOptions } from '../../scripts/live-m3-exit.js';
+import { liveM3Exit, liveOrigin, type LiveM3ExitOptions } from '../../scripts/live-m3-exit.js';
 import { gradeM3Pass, renderM3ExitReport, type M3Pass, type PlantedDefect } from '../../src/cost/m3-exit-report.js';
 import { createDevHome } from '../../src/dev/home.js';
 import { Budget } from '../../src/dev/live-guard.js';
 import type { EventPayload } from '../../src/event-log/payloads.js';
 import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
+import { unpackTodoSandbox } from '../../src/sandbox/todo-sandbox.js';
 import { cleanupEventLogTest, eventLogSandbox, runInput, track } from '../support/event-log.js';
 import { createFakeDeps } from '../support/fake-deps.js';
+import { git } from '../support/work-repo.js';
 
 afterEach(cleanupEventLogTest);
 
@@ -160,9 +162,21 @@ describe('the opt-in M3 exit script', () => {
       printed: '',
     });
     const ready = () => {
-      throw new Error('The sample checkout has no origin.');
+      throw new Error('No origin.');
     };
-    expect(await script({ ready })).toEqual({ result: 'The sample checkout has no origin.', started: [], printed: '' });
+    expect(await script({ ready })).toEqual({ result: 'No origin.', started: [], printed: '' });
+  });
+
+  test('takes only an origin whose main is the main of the sample', () => {
+    const { home, env } = eventLogSandbox();
+    createDevHome(home, env);
+    const { path } = unpackTodoSandbox({ env, sample: 'todo-v1' });
+    const withOrigin = { ...env, FACTORY_LIVE_ORIGIN: path };
+    expect(() => liveOrigin(env)).toThrow('Set FACTORY_LIVE_ORIGIN to the URL of a private sandbox repo.');
+    expect(liveOrigin(withOrigin)).toBe(path);
+
+    git(path, 'branch', '--force', 'main', 'todo-v0');
+    expect(() => liveOrigin(withOrigin)).toThrow("main of FACTORY_LIVE_ORIGIN is not the sample's main (e1b96f46d6aadeb7a9150d740c565911fb5007e3).");
   });
 
   test('runs each flow three times and exits 0 when all six pass', async () => {

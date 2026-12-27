@@ -107,11 +107,6 @@ function liveTicket(env: NodeJS.ProcessEnv): string {
 /** Refuses before a home is created when the ticket or the checkout origin is missing. Returns the origin URL. */
 export function readyForPass(env: NodeJS.ProcessEnv, checkout: string): string {
   liveTicket(env);
-  return originOf(env, checkout);
-}
-
-/** The origin URL of a checkout. Throws when it has none. */
-export function originOf(env: NodeJS.ProcessEnv, checkout: string): string {
   const origin = runGit(env, checkout, ['remote', 'get-url', 'origin'], { profile: 'isolated' });
   if (!origin.ok || origin.stdout.trim() === '') throw new Error(ORIGIN_MESSAGE);
   return origin.stdout.trim();
