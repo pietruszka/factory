@@ -95,6 +95,8 @@ const releaseCrashChildren = async (): Promise<void> => {
     }
 
     const stillRoots = [...roots].filter((pid) => isAlive(pid));
+    // A stopped factory child cannot start its next worker between the listing and the kill.
+    for (const root of stillRoots) signalPid(root, 'SIGSTOP');
     for (const root of stillRoots) {
       for (const descendant of await descendantsOf(root)) watched.add(descendant);
     }
