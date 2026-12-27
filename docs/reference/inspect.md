@@ -129,7 +129,7 @@ flowchart TD
   pack --> tip["hover tip beside the bar"]
 ```
 
-Each lane item keeps its true `place()` start, takes a short or full caption, anchors that caption from the left or the right edge, then `packLane` assigns the first free sub-row and the track grows to fit.
+Each lane item keeps its true `place()` start from `timeline-axis.ts`, takes a short or full caption, anchors that caption from the left or the right edge, then `packLane` assigns the first free sub-row and the track grows to fit.
 
 `GET /api/runs/:id` marks feed the timeline. The events hook keeps `ended_at` for the log. A code mark with both times becomes a bar placed by `place`; a null end stays a point; `draft_pr` stays a marker. A failed gate or verifier bar, including `inspected_nothing`, has `data-state` `failed`. A route bar stays `done`. A first load that fails shows `could not load run` (`run-detail.error`) instead of `Loading`. A failed events load on `/runs/<run_id>/events` shows `could not load events` (`run-detail.events.error`) in place of the event log, and the header stays. A row whose event has a payload opens inline to that JSON. A `usage` row and the approvals row have no expand control. A payload `readPayload` rejects shows the `malformed` tag; opening that row shows the stored text. When the role, step and type filters match no events, the page says `No events match these filters.` and `clear filters` resets those three. The timeline does not show that line. A failed later poll keeps the last run and the last events and shows no error. A finished run does not poll, so that error stays until the page is opened again.
 
