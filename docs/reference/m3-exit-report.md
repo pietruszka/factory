@@ -5,7 +5,7 @@ description: L3 evidence for flows E and F, how a live pass is graded, and the r
 
 # M3 exit report (FAC-134)
 
-Status on 2026-12-27: the L3 part passes and flow F passed live, 3 of 3. **Flow E failed its first live pass**, so M3 is not closed. The cause is fixed, and the flow E passes have to run again. They spend money and need the owner's approval.
+Status on 2026-12-27: the L3 part passes, and both flows passed live, 3 of 3 each, in the second run.
 
 ## L3 scenarios
 
@@ -39,9 +39,37 @@ The limits are fixed in code and do not follow the configured caps. Costs are es
 
 ## Live passes
 
-[`npm run m3:exit`](/reference/scripts#m3-exit) ran once, on 2026-12-27 at commit `c402409`. It used `grok-4.7` for the planner, builder and reviewer and `grok-4.6` for the filter, all on `cursor-agent`. Both were priced at 2.00 USD input, 6.00 output, 0.50 cache read and 2.00 cache write per million tokens. The four passes cost about 1.52 USD.
+[`npm run m3:exit`](/reference/scripts#m3-exit) ran twice on 2026-12-27. Both runs used `grok-4.7` for the planner, builder and reviewer and `grok-4.6` for the filter, all on `cursor-agent`. Both models were priced at 2.00 USD input, 6.00 output, 0.50 cache read and 2.00 cache write per million tokens.
 
-### Flow E: the bug task
+### Second run, passed
+
+At commit `35af7cf`. The six passes cost about 5.04 USD.
+
+#### Flow E: the bug task
+
+| Pass | Run | Cost USD | Duration ms | Status | Draft PR | Hidden test | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | run_318113e9-bbe5-4313-b958-35f5934910f2 | 1.36 | 221753 | passed | 1 | passed | pass |
+| 2 | run_b10e1ea8-4a63-48a7-8917-a997d40cab24 | 1.20 | 192023 | passed | 2 | passed | pass |
+| 3 | run_82255e19-beec-45be-963f-d5ec5691b468 | 1.28 | 190315 | passed | 3 | passed | pass |
+
+3 of 3 passed.
+
+#### Flow F: the review task
+
+| Pass | Run | Cost USD | Duration ms | Status | Defects caught | Verdict | Host calls | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | run_12ff99ea-a678-45c6-9959-7f98f87e68cb | 0.48 | 112846 | passed | 3/3 | changes_requested | 0 | pass |
+| 2 | run_65766750-eb62-4645-8df8-9db7424d6fe3 | 0.34 | 76566 | passed | 3/3 | changes_requested | 0 | pass |
+| 3 | run_93498944-ea01-42c2-bd8c-4d21118dcd0f | 0.38 | 74257 | passed | 3/3 | changes_requested | 0 | pass |
+
+3 of 3 passed.
+
+### First run, flow E failed
+
+The first run was at commit `c402409`. The four passes cost about 1.52 USD.
+
+#### Flow E, first run
 
 | Pass | Run | Cost USD | Duration ms | Status | Draft PR | Hidden test | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -51,7 +79,7 @@ The limits are fixed in code and do not follow the configured caps. Costs are es
 
 The planner ran the test gate from its context pack to see the bug. That command writes `coverage/junit.xml`, and a planner may change only `plan.md`, so the [write scope](/reference/write-scope) check ended the run. The run never reached the builder, so there was no fix for the hidden test to check. The sample's config now lists `coverage/**` and `dist/**` in `snapshot_ignore`, and the planner in `test/l3/flow-e-exit.test.ts` writes the same file.
 
-### Flow F: the review task
+#### Flow F, first run
 
 | Pass | Run | Cost USD | Duration ms | Status | Defects caught | Verdict | Host calls | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
