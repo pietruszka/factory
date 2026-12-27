@@ -12,7 +12,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 | File | What it shows |
 | --- | --- |
-| `inspector.figcraft` | FigCraft source, 28 frames on one page. Open it in FigCraft. |
+| `inspector.figcraft` | FigCraft source, 31 frames on one page. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
@@ -43,6 +43,9 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `13b-screenshots-running.png` | **Proposed (FAC-208):** Screenshots tab of a running `build` step: `live · capturing`, `3 captured so far`, and a dashed `waiting for 04.png` slot for the next capture. Below, the same tab after a timeout: the partial trail `01.png` … `03.png` stays, `04.png · 05.png not captured`, and an amber banner `STOPPED · PARTIAL SCREENSHOT TRAIL` (STOP REASON `timeout`, `exit_reason timeout · 30 min cap for flow A`; SCREENSHOTS `3 kept up to the stop`). Natural width 904 px (904 × 794). |
 | `13c-screenshots-empty.png` | **Proposed (FAC-208):** neutral empty states in the 12c style. A `build` step that did not use the browser: `No screenshots saved for this step`, with `The conversation is still here: conversations/build.ndjson → Conversation`. Natural width 904 px (904 × 348). |
 | `13d-step-detail-overview-strip.png` | **Proposed (FAC-208):** Overview tab of the same `build` step (attempt 2). Under Request and prompt and Outputs, a `Screenshots` section shows the 3 most recent screenshots (`03.png`, `04.png`, `05.png`) as compact thumbnails with filename and capture time, `3 most recent of 5 · attempt 2`, and `View all 5 →`, which opens the Screenshots tab. The right rail is as on frame 03. 1440 × 1276. |
+| `14-run-list-flow-c-states.png` | Run list (FAC-263, Flow C paused-run view), same layout as frame 01. Three Flow C rows: FE-123 `awaiting_mockup_approval` (`paused · 0 tokens · FE-123 v1`), FE-142 `changes_requested` (`revising mockup · next version v2`) and FE-139 `approved` (`mockup v2 approved · ready for plan`), beside the Flow A, E, F and H rows. The FLOW filter chips read `All 10`, `A 4`, `C 3`, `E 1`, `F 1`, `H 1`. 1440 × 1500. |
+| `15-run-detail-flow-c-awaiting-mockup-approval.png` | Run detail for a paused Flow C run (FE-123, `run_0001`, `example-frontend`) in `awaiting_mockup_approval`, FAC-263. The tab bar is Timeline, **Refinement** (active), Gates & verifiers and Event log. The Refinement tab shows the header and six tiles, a pause strip (`awaiting_mockup_approval · 0 tokens`) with the read-only resume hints `factory resume FE-123 --approve` and `factory resume FE-123 --changes`, the 3 pending batched questions with recommended defaults, `decisions.md` with `file:line` citations beside `refined-acs.md`, and the mockup card with saved version `FE-123 v1`, 3 PNG previews and the file list. No approve or changes controls. 1440 × 1432. |
+| `16-run-detail-flow-c-changes-requested.png` | The same Flow C run detail on the Refinement tab in `changes_requested` (`revising to v2`), FAC-263. The strip shows the owner's note `make the empty-state text larger`, the questions and decisions are marked answered, and the mockup card shows saved version `FE-123 v2` (`revised after changes`). No approve or changes controls. 1440 × 1432. |
 
 All frame PNGs are 1440 px wide at 1x, except the Outputs state variants (03a, 03b, 03c, 10a, 10b), the Conversation state variants (12a, 12b, 12c) and the Screenshots state variants (13b, 13c), which are 904 px wide. `00-overview.png` is 2760 × 1612.
 
@@ -218,3 +221,5 @@ The mockups are edited in `inspector.figcraft` with FigCraft (the app or its MCP
 design/inspector/*.figcraft binary
 design/inspector/*.fig binary
 ```
+
+Frames 14–16 (FAC-263) were approved by the owner as FigCraft version `FAC-263 v2` (id `1a2b4f9e63c`) in `inspector.figcraft`. They are the design target for FAC-260.
