@@ -39,15 +39,22 @@ That first check called `captureUi` and `compareWithMockup` directly. The same d
 
 On 2026-12-27 the owner ran both tasks once on macOS at commit `30b2985`, with real models:
 
-- `TODO-4` passed. `plan`, `dev-approve` and `run` exited 0 and a draft pull request opened.
-- `TODO-3` did not finish. After a first fix step the run stopped with `Port 5199 (ui.port) is already taken, so the dev server was not started.` The port was held by a Vite server running in that run's own worktree, and the `factory run` process did not exit until it was killed.
+| Task | Result | Cost (estimated) | Time |
+| --- | --- | --- | --- |
+| `TODO-4` (flow H) | `passed`: all four gates and the lockfile check, an approving review, a draft pull request | 1.01 USD | 2 min 33 s |
+| `TODO-3` (UI task) | `needs_human` on a taken port, after one mockup fix step | 4.67 USD of a 5 USD cap | 7 min 29 s |
 
-The cause found in the code: `captureUi` records a command with a newline in it. `ps` on macOS prints that newline as `\012`, so `ProcessTable.stillMatches` was false and `killTree` refused to stop the server. The comparison now folds `\012` too. `TODO-3` has not been run live again since.
+What `TODO-3` showed:
+
+- The planner found the approved mockup in the run folder without being told, so the builder fixed the planted difference in its first build. The mockup check then failed on a shift of one to two pixels that the builder had added itself, and the fix step removed it. So the live run did not show the check catching the planted difference; the L3 test does.
+- The second check stopped with `Port 5199 (ui.port) is already taken, so the dev server was not started.` The first check's own dev server still held the port, and `factory run` did not exit until it was killed.
+
+The cause: `captureUi` records a command with a newline in it. `ps` on macOS prints that newline as `\012`, so `ProcessTable.stillMatches` was false and `killTree` refused to stop the server. The comparison now folds `\012` too. `TODO-3` has not been run live again since.
 
 ## Not covered
 
 - **Capture from a real dev server.** No automated test does it, only the checks by hand above. The opt-in browser tests (`npm run test:inspect-browser`) open only the inspector.
 - **A live UI task from start to end.** `TODO-3` has not passed with real models. A new run needs the owner's approval before any spend.
-- **The first build of a UI task does not see the mockup.** The planner and builder prompts do not name it. The builder gets its path only after the check has failed once.
+- **The first build of a UI task is not told where the mockup is.** The planner and builder prompts do not name it. In the live run the planner found it anyway. The builder is given its path only after the check has failed once.
 - **Vision judge.** None is connected (D-6), so results say `vision: not run` and the pixel comparison decides alone.
 - **Other fonts.** The mockup was rendered on Linux. On macOS, text can differ enough to fail regions that match on Linux.
