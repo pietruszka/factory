@@ -34,7 +34,9 @@ Pipeline tests that drive the factory with the fake worker live in `test/l3/`: `
 | Command | Runs |
 | --- | --- |
 | `npm test` | All tests, including `test/l3/` |
-| `npm run test:l3` | Only `test/l3/` (`vitest run test/l3/`) |
+| `npm run test:l3` | Only `test/l3/`, on three workers (`vitest run test/l3/ --maxWorkers=3`) |
+
+`test:l3` uses three workers because the macOS CI runner has three cores; `npm test` stays at two. Most of the L3 time is spent starting git, so `makeWorkRepo()` in `test/support/work-repo.ts` builds each work repo once per test file and copies it for every test.
 
 `test:l3` prints the time it took, for example `L3 took 12 s`. The budget is 120 s: on breach it prints `L3 took 121 s, budget 120 s` and exits 1. When `test/l3/` has no `*.test.ts` file, it prints `test/l3/ has no test files` and exits 1 without starting vitest.
 

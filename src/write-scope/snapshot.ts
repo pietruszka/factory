@@ -50,6 +50,8 @@ export function takeSnapshot({ env, cwd, snapshotIgnore, tempDir }: SnapshotOpti
 
 /** The paths that differ between two snapshot trees, sorted by path. A mode change counts as modified. */
 export function diffSnapshots({ env, cwd, before, after }: DiffOptions): ScopeChange[] {
+  // A tree id is a hash of paths, modes and contents, so equal ids need no git call.
+  if (before === after) return [];
   const output = git(env, cwd, 'compare two snapshots', ['diff-tree', '-r', '-z', '--no-renames', '--name-status', before, after]);
   const fields = output === '' ? [] : output.split('\0').filter((field) => field !== '');
   const changes: ScopeChange[] = [];

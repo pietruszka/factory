@@ -18,6 +18,9 @@ export interface RunLayerOptions {
 /** L3 pipeline tests must stay under two minutes (NFR-37). */
 export const L3_BUDGET_SECONDS = 120;
 
+/** The macOS CI runner has three cores. `npm test` keeps the two workers of `vitest.config.ts`. */
+const L3_WORKERS = 3;
+
 function defaultL3Tests(): string[] {
   // shortcut: top-level *.test.ts only, when an L3 test moves into a subfolder
   return readdirSync('test/l3').filter((name) => name.endsWith('.test.ts'));
@@ -31,7 +34,7 @@ export async function runLayer(opts: RunLayerOptions): Promise<{ exitCode: numbe
     return { exitCode: 1 };
   }
   const startedAt = deps.now();
-  const vitestExit = await runVitest(['run', 'test/l3/']);
+  const vitestExit = await runVitest(['run', 'test/l3/', `--maxWorkers=${L3_WORKERS}`]);
   // Round up so a reported time over the budget is always shown as over it.
   const seconds = Math.ceil((deps.now() - startedAt) / 1000);
 
