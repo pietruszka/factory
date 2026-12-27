@@ -22,6 +22,7 @@ description: The only npm scripts in the factory repository.
 | `sandbox:pack` | `tsx scripts/pack-todo-sandbox.ts` | Dev only: rebuilds the to-do sample zip and manifest from `scripts/sandbox/todo-app/`. See [Sandbox](/reference/sandbox) |
 | `ticket:live` | `tsx scripts/live-ticket.ts` | Opt-in, needs `FACTORY_LIVE=1`, `FACTORY_LIVE_TICKET` and a signed-in `acli`: reads one ticket twice. Not part of `test`, `test:l3` or `check` |
 | `m2:exit` | `tsx scripts/live-m2-exit.ts` | Opt-in, needs `FACTORY_LIVE=1` and a throwaway home whose roles are all `grok-4.7` with a numeric rate. Not part of `test`, `test:l3` or `check`. See [M2 exit report](/reference/m2-exit-report) |
+| `m3:exit` | `tsx scripts/live-m3-exit.ts` | Opt-in, needs `FACTORY_LIVE=1`, a throwaway home with a rate for every role's model, and `FACTORY_LIVE_ORIGIN`. Not part of `test`, `test:l3` or `check`. See [`m3:exit`](#m3-exit) |
 | `skill:install` | `tsx scripts/install-skill.ts` | Copies the front-door skill to `<home>/.agents/skills/factory/SKILL.md`, or to the absolute folder given after `--`. Not part of `check`. See [The factory command](/reference/cli) |
 | `probe` | `tsx src/probe/probe.ts` | Live CLI probe (needs `FACTORY_LIVE`) |
 | `preflight` | `tsx src/preflight/models.ts` | Model preflight |
@@ -94,6 +95,34 @@ Each pass has its own subhome, `run-1`, `run-2` and `run-3`, under the throwaway
 - `cache/sandbox/todo-app`, a clone of the checkout the script was started from, with `origin` set to that checkout's origin URL
 
 `factory plan`, `factory dev-approve` and `factory run` run in that checkout with `FACTORY_HOME` set to the subhome. `factory run` pushes `factory/<ticket>-<run id>` to that origin URL. The copied gates, `base_branch` and `install` are used as they stand. `factory dev-approve` approves that run when `FACTORY_LIVE=1`, which this script already requires and passes to the child. Without that exact value it still refuses a run whose worker is not the fake worker. `npm test`, `npm run test:l3` and `npm run check` do not run it. The 2026-12-08 live pass is recorded on [M2 exit report (FAC-81)](/reference/m2-exit-report). The OpenCode smoke (M2-13) was not run and is deferred. See [M2 exit report (FAC-81)](/reference/m2-exit-report).
+
+Do not run it without the owner's approval.
+
+## `m3:exit`
+
+Runs the `todo-v1` bug task (flow E) three times, then the review task (flow F) three times, grades each pass in code and prints the [M3 exit report](/reference/m3-exit-report) as Markdown. It exits 0 only when all six pass.
+
+Before any process starts it refuses unless `FACTORY_LIVE=1` is set and the throwaway home's `rate_table` has the four finite numeric rates for the planner, builder, reviewer and filter models. `FACTORY_LIVE_ORIGIN` is the URL of a private sandbox repo on GitHub. One `git ls-remote` then checks that its `main` is the sample's `main`, the `todo-v2` commit in the manifest, and the script refuses any other repo. Flow E pushes `factory/TODO-1-<run id>` there and opens a draft pull request against that `main`. No ticket variable is needed: `TODO-1` and `TODO-2` come from the sample.
+
+```mermaid
+flowchart LR
+  live["scripts/live-m3-exit.ts liveM3Exit"] --> pass["runM3Pass, home e-1 to f-3"]
+  pass --> init["factory dev-init --sample todo-v1"]
+  init --> E["flow E: plan, dev-approve, run TODO-1"]
+  init --> F["flow F: review pull/1"]
+  E --> hidden["hidden test in the worktree"]
+  F --> defects["planted-defects.json, gh and acli calls"]
+  hidden --> grade["src/cost/m3-exit-report.ts gradeM3Pass"]
+  defects --> grade
+  grade --> report["renderM3ExitReport"]
+```
+
+Each pass gets its own home under the throwaway home, and the private files are read only after its run ended.
+
+- **Budget.** 24 dollars by default, the six caps together. `FACTORY_LIVE_BUDGET` overrides it. The budget is checked after each pass, so one pass can go over it by up to its own cap. The report is printed even when the budget stops the rest.
+- **A failed pass** stops its own flow, because three of three is already lost. The other flow still runs.
+- **Homes.** A pass refuses a home that already exists, so start again with a new throwaway home.
+- **Flow F** gets a checkout with no remote, and a `gh` and an `acli` first on `PATH` that only note their arguments and exit 1. Any noted call fails the pass.
 
 Do not run it without the owner's approval.
 

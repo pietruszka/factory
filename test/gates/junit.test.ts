@@ -132,3 +132,16 @@ test('a vitest junit report uses the classname when file is absent', () => {
     { item: 'test/cart.test.ts::test/cart.test.ts > adds an item & checks out', ok: true, note: 'passed' },
   ]);
 });
+
+test('a test inside describe in a vitest report matches with and without the describe title', () => {
+  const suite = (cases: string) => stored(readJunitReport(`<testsuite name="src/todos.test.ts">${cases}</testsuite>`));
+  const nested = '<testcase classname="src/todos.test.ts" name="todos &gt; ticks one"/>';
+
+  expect(matchNamedTest('src/todos.test.ts::ticks one', suite(nested))).toEqual({ kind: 'passed' });
+  expect(matchNamedTest('src/todos.test.ts::todos > ticks one', suite(nested))).toEqual({ kind: 'passed' });
+  expect(matchNamedTest('src/todos.test.ts::one', suite(nested))).toEqual({ kind: 'missing' });
+
+  const other = '<testcase classname="src/todos.test.ts" name="list &gt; ticks one"><failure/></testcase>';
+  expect(matchNamedTest('src/todos.test.ts::ticks one', suite(nested + other))).toEqual({ kind: 'ambiguous' });
+  expect(matchNamedTest('src/todos.test.ts::list > ticks one', suite(nested + other))).toEqual({ kind: 'failed' });
+});

@@ -52,15 +52,17 @@ export function matchNamedTest(ref: string, rows: readonly StoredTest[]): NamedT
   const split = ref.indexOf('::');
   const planFile = split < 0 ? ref : ref.slice(0, split);
   const planName = split < 0 ? '' : ref.slice(split + 2);
-  const hits = rows.filter((row) => {
-    if (row.item === 'gates.test' || row.item === 'gates.test_report') return false;
-    const at = row.item.indexOf('::');
-    if (at < 0) return false;
-    const reportFile = row.item.slice(0, at);
-    const reportName = row.item.slice(at + 2);
-    const fileOk = reportFile === planFile || reportFile.endsWith(`/${planFile}`);
-    return fileOk && reportName === planName;
-  });
+  const inFile = (matches: (name: string, file: string) => boolean) =>
+    rows.filter((row) => {
+      if (row.item === 'gates.test' || row.item === 'gates.test_report') return false;
+      const at = row.item.indexOf('::');
+      if (at < 0) return false;
+      const reportFile = row.item.slice(0, at);
+      return (reportFile === planFile || reportFile.endsWith(`/${planFile}`)) && matches(row.item.slice(at + 2), reportFile);
+    });
+  let hits = inFile((name) => name === planName);
+  // Vitest puts the describe titles in the test name and the file in the suite title, which is a second row of one test.
+  if (hits.length === 0) hits = inFile((name, file) => name.endsWith(` > ${planName}`) && !name.startsWith(`${file} > `));
   if (hits.length === 0) return { kind: 'missing' };
   if (hits.length > 1) return { kind: 'ambiguous' };
   const note = hits[0]?.note;
