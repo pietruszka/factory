@@ -134,6 +134,8 @@ Redaction is the shared one: values of secret-named environment variables, well-
 
 On success the run is `awaiting_approval` and `next_command` is `factory approve FE-123`. A plan with a blocking question also ends `awaiting_approval` and exits 0, but `data.approvable` is `false`, `data.open_questions` lists the blocking questions and there is no `next_command`. A second validation failure exits 1 as `plan_invalid`. A stop in `breach` exits 3 as `plan_breach`. A budget stop is still `plan_stopped`, with run status `budget`. The ticket is read with `acli` before the run starts, and the read is read-only. The event log is opened, and created if missing, before HEAD and before the fetch. A failed read is refused and leaves no run, no run folder and no worktree, and leaves that file at mode 0600 with no run row. `acli` missing, not signed in, not found and unreadable are the codes `ticket_source_missing`, `ticket_source_unauthenticated`, `ticket_not_found` and `ticket_unreadable`. Factory never runs `acli jira auth login`; sign in yourself. An opt-in live read exists, see [npm scripts](/reference/scripts#ticket-live); it runs only with Piotr's approval.
 
+A ticket with an `approved` flow C run is planned from that run's decisions, refined criteria and mockup PNGs. An unapproved flow C run exits 2 as `refinement_not_approved`, a ticket changed since then as `ticket_changed`, and a missing approved file as `refinement_incomplete`. See [Planning from an approved run](/reference/router#planning-from-an-approved-run-fac-259).
+
 #### How factory plan runs
 
 Every step the command takes, with the exit code where it ends. Red boxes end the command.
@@ -439,6 +441,8 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `ticket_source_unauthenticated` | 2 | `acli` is not signed in to Jira; nothing was started | run `acli jira auth login` yourself, then run `factory plan` again |
 | `ticket_not_found` | 2 | `acli` could not show the ticket; nothing was started | check the key and your access, then run `factory plan <ticket>` again |
 | `ticket_unreadable` | 2 | The `acli` response was not a ticket factory can map; nothing was started | check that `acli` can show the ticket, then run `factory plan <ticket>` again |
+| `refinement_not_approved` | 2 | `plan` while the flow C run of the ticket is not approved; nothing was started | `factory resume <ticket> --approve`, or `factory status <ticket>` |
+| `refinement_incomplete` | 2 | `plan` found a file of the approved flow C run gone; nothing was started | `factory refine <ticket>` |
 | `refine_not_needed` | 2 | `refine` on a ticket that is not flow C; nothing was started | `factory plan <ticket>` |
 | `refine_stopped` | 1 | The `grill` or a `mockup` step did not finish, or its reply was malformed twice | `factory abandon <ticket>`, then `factory refine <ticket>` |
 | `refine_breach` | 3 | The `grill` or a `mockup` step wrote a file | `factory status <ticket>` |

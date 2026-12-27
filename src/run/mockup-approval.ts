@@ -7,6 +7,7 @@ import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import type { Config } from '../config/schema.js';
 import { openBudget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
+import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import { stopRunProcesses } from '../kill/kill-run.js';
 import { FactoryError, refused } from '../platform/errors.js';
@@ -24,11 +25,8 @@ import { refinePass } from './refine.js';
 type Pause = EventPayload<'mockup_pause'>;
 
 /** What the run last paused with, or undefined when it never paused. */
-function latestPause(run: Run): Pause | undefined {
-  const row = run.context.reader.query(
-    "SELECT payload_json FROM events WHERE run_id = ? AND type = 'mockup_pause' ORDER BY id DESC LIMIT 1",
-    run.runId,
-  )[0];
+export function latestPause(reader: EventLogReadOnly, runId: string): Pause | undefined {
+  const row = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'mockup_pause' ORDER BY id DESC LIMIT 1", runId)[0];
   return row === undefined ? undefined : readPayload(row, 'mockup_pause');
 }
 
@@ -56,7 +54,7 @@ async function withFigcraft<T>(run: Run, config: Config, body: (figcraft: Figcra
 
 /** Marks the exported frames ready for development, records the approval and ends the run as `approved`. */
 export async function approveMockup(run: Run, input: { config: Config; client: string }) {
-  const pause = latestPause(run);
+  const pause = latestPause(run.context.reader, run.runId);
   if (run.status() !== 'awaiting_mockup_approval' || pause === undefined) throw notWaiting(run);
   const { runId, repo, ticket, context } = run;
   const { mockup, approver } = pause;
@@ -125,7 +123,7 @@ export async function changeMockup(run: Run, input: ChangeMockupInput) {
   const { env, deps, log } = context;
   const previousStatus = run.status();
   const left = phaseToResume(context, runId);
-  const pause = latestPause(run);
+  const pause = latestPause(run.context.reader, run.runId);
   if ((left !== 'awaiting_mockup_approval' && left !== 'changes_requested') || pause === undefined) throw notWaiting(run);
 
   const model = plannerModel({ config });

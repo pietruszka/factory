@@ -1,5 +1,4 @@
-import { openRunFolder, type ContextPackInput } from '../run-folder/folder.js';
-import { type PlanCriterion } from './contract.js';
+import { openRunFolder, type ContextPackInput, type ReadPack } from '../run-folder/folder.js';
 
 export interface ContextPackOptions extends ContextPackInput {
   env: NodeJS.ProcessEnv;
@@ -22,12 +21,12 @@ interface ReadContextPackOptions {
   runId: string;
 }
 
-/** The pack's path, criteria, protected globs and flow, or undefined when the file is missing, unreadable or not a pack. */
+/** The pack's path, criteria, protected globs, flow and refinement, or undefined when the file is missing, unreadable or not a pack. */
 export function readContextPack({
   env,
   repo,
   ticket,
   runId,
-}: ReadContextPackOptions): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[]; flow: string } | undefined {
+}: ReadContextPackOptions): ReadPack | undefined {
   return openRunFolder(env, { repo, ticket }).run(runId).pack.read();
 }
