@@ -36,6 +36,8 @@ const repoConfigYaml = (sandboxPath: string): string =>
         test_one: 'npx vitest run {file} -t {name}',
         test_report: 'coverage/junit.xml',
       },
+      // What the sample's own scripts write. A planner that runs the test gate is not a breach.
+      snapshot_ignore: ['coverage/**', 'dist/**'],
       risk_tiers: STARTER_RISK_TIERS,
       // For a run with `--mockup`. The sample's mockup is 480x320.
       ui: {

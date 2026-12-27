@@ -44,7 +44,8 @@ Compare the id.
 const CAUSE = 'The toggle compared the id with the row index.';
 const FIX = 'export const fixed = 1;\n';
 const STEPS: Record<string, WorkerScenario> = {
-  plan: { edits: [{ path: 'plan.md', content: PLAN }], costUsd: 0.5 },
+  // The planner of the first live pass ran the test gate, which writes the report.
+  plan: { edits: [{ path: 'plan.md', content: PLAN }, { path: 'coverage/junit.xml', content: '<testsuites/>' }], costUsd: 0.5 },
   write_repro: { edits: [{ path: 'src/todos.test.ts', content: '// the new test\n' }], costUsd: 0.5 },
   build: { edits: [{ path: 'src/todos.ts', content: FIX }], final: { json: { root_cause: CAUSE } }, costUsd: 1 },
   'fix-1': { edits: [{ path: 'src/todos.ts', content: `${FIX}// again\n` }], final: { json: { root_cause: CAUSE } }, costUsd: 0.25 },

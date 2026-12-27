@@ -151,7 +151,7 @@ FACTORY_HOME=/tmp/example-factory-home factory dev-init --sample todo-v0
 1. Refuses unless `FACTORY_HOME` is set to an existing home that has the dev-home marker.
 2. For `todo-v1` and `todo-v2`, writes the [private files](#the-bug-task-and-the-review-task-fac-132).
 3. Unpacks the zip and checks out the tag (detached HEAD). It does not install anything.
-4. Writes `<home>/repos/todo-app.yaml` with `match.path` set to the absolute sample path (no `match.origin`), `base_branch: main`, `package_manager: npm`, `install: npm ci`, and `gates.lint`, `gates.typecheck` and `gates.test` as the sample's npm scripts, `gates.test_one`, `gates.test_report` (`coverage/junit.xml`, which the test gate writes and the sample's git ignores), `ui` (dev server on port 5199, viewport `mockup` 480x320), and `risk_tiers` with the starter T0, T1 and T2 lists. The file is rewritten on every run.
+4. Writes `<home>/repos/todo-app.yaml` with `match.path` set to the absolute sample path (no `match.origin`), `base_branch: main`, `package_manager: npm`, `install: npm ci`, and `gates.lint`, `gates.typecheck` and `gates.test` as the sample's npm scripts, `gates.test_one`, `gates.test_report` (`coverage/junit.xml`, which the test gate writes and the sample's git ignores), `ui` (dev server on port 5199, viewport `mockup` 480x320), `snapshot_ignore` with `coverage/**` and `dist/**` (what the sample's scripts write), and `risk_tiers` with the starter T0, T1 and T2 lists. The file is rewritten on every run.
 
 `loadConfig({ env, repoPath: <sample path> })` then matches that file by path ([Factory config](/reference/factory-config)).
 

@@ -1,11 +1,11 @@
 ---
 title: M3 exit report (FAC-134)
-description: L3 evidence for flows E and F, how a live pass is graded, and the live passes, which have not been run yet.
+description: L3 evidence for flows E and F, how a live pass is graded, and the results of the live passes.
 ---
 
 # M3 exit report (FAC-134)
 
-Status on 2026-12-27: the L3 part passes. **The live passes have not been run**, so M3 is not closed. They spend money and need the owner's approval.
+Status on 2026-12-27: the L3 part passes and flow F passed live, 3 of 3. **Flow E failed its first live pass**, so M3 is not closed. The cause is fixed, and the flow E passes have to run again. They spend money and need the owner's approval.
 
 ## L3 scenarios
 
@@ -39,9 +39,24 @@ The limits are fixed in code and do not follow the configured caps. Costs are es
 
 ## Live passes
 
-Not run. [`npm run m3:exit`](/reference/scripts#m3-exit) prints one table per flow to paste here.
+[`npm run m3:exit`](/reference/scripts#m3-exit) ran once, on 2026-12-27 at commit `c402409`. It used `grok-4.7` for the planner, builder and reviewer and `grok-4.6` for the filter, all on `cursor-agent`. Both were priced at 2.00 USD input, 6.00 output, 0.50 cache read and 2.00 cache write per million tokens. The four passes cost about 1.52 USD.
 
-| Flow | Passes | Result |
-| --- | --- | --- |
-| E, the bug task | 0 of 3 | not run |
-| F, the review task | 0 of 3 | not run |
+### Flow E: the bug task
+
+| Pass | Run | Cost USD | Duration ms | Status | Draft PR | Hidden test | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | run_359a0ba6-79ae-46c2-9f6b-505d1a65afe6 | 0.32 | 70996 | breach | none | failed | failed: status breach, no draft PR, hidden test failed |
+
+0 of 3 passed. A failed pass stops its flow, so passes 2 and 3 did not start.
+
+The planner ran the test gate from its context pack to see the bug. That command writes `coverage/junit.xml`, and a planner may change only `plan.md`, so the [write scope](/reference/write-scope) check ended the run. The run never reached the builder, so there was no fix for the hidden test to check. The sample's config now lists `coverage/**` and `dist/**` in `snapshot_ignore`, and the planner in `test/l3/flow-e-exit.test.ts` writes the same file.
+
+### Flow F: the review task
+
+| Pass | Run | Cost USD | Duration ms | Status | Defects caught | Verdict | Host calls | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | run_03a608b0-ae4f-4920-9284-100d67be6ab3 | 0.36 | 84587 | passed | 3/3 | changes_requested | 0 | pass |
+| 2 | run_ceaebe26-fd11-4ac5-99d5-5c2e6bbef540 | 0.39 | 88364 | passed | 3/3 | changes_requested | 0 | pass |
+| 3 | run_2ea7e61c-6dd7-4dde-bfb1-a6bdd7e9819a | 0.45 | 96712 | passed | 3/3 | changes_requested | 0 | pass |
+
+3 of 3 passed.
