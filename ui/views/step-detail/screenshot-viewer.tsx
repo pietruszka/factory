@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
-import { localClock, viewerZone } from './clock';
+import { localClock, viewerZone } from '../../format';
 import { shotLabel } from './screenshot-gallery';
 import {
   navButton,

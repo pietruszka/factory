@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, render, screen } from '@testing-library/react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect';
 import { createRunFolder } from '../../src/run-folder/create';
@@ -21,6 +21,7 @@ import { eventLogSandbox, openRaw, runInput, track, type EventLogSandbox } from 
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
 import { see, text } from '../support/text';
+import * as format from '../../ui/format';
 import { routes } from '../../ui/routes';
 
 const DASH = '\u2013';
@@ -39,8 +40,13 @@ const ROUTE = {
   paths: [] as string[],
 };
 
+beforeEach(() => {
+  vi.spyOn(format, 'viewerZone').mockReturnValue('UTC');
+});
+
 afterEach(async () => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.history.pushState({}, '', '/');
   await Promise.all(openInspectServers.splice(0).map((server) => new Promise<void>((done) => server.close(() => done()))));

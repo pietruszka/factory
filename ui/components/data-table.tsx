@@ -25,7 +25,7 @@ export function DataTable({
 /** The header row of a `DataTable`. `cellClassName` replaces the density's cell class. */
 export function TableHead({ density, columns, cellClassName = cell[density] }: {
   density: 'run' | 'gate';
-  columns: readonly (string | { label: string; className: string })[];
+  columns: readonly (string | { label: string; className: string; testId?: string })[];
   cellClassName?: string;
 }) {
   const base = `${cellClassName} ${head[density]}`;
@@ -34,7 +34,7 @@ export function TableHead({ density, columns, cellClassName = cell[density] }: {
       <tr>
         {columns.map((column) => typeof column === 'string'
           ? <th key={column} className={base}>{column}</th>
-          : <th key={column.label} className={`${base} ${column.className}`}>{column.label}</th>)}
+          : <th key={column.label} className={`${base} ${column.className}`} data-testid={column.testId}>{column.label}</th>)}
       </tr>
     </thead>
   );

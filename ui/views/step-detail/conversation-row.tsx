@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { errorLine } from '../../components/empty-state.css';
 import { HighlightedText } from '../../components/highlighted-text';
-import { localClock } from './clock';
+import { localClock } from '../../format';
 import { systemLine, type Row } from './conversation-rows';
 import { runningLabel, toolSpan } from './conversation-scroll';
 import {

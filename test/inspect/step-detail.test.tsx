@@ -6,13 +6,13 @@ import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { notifyManager } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { http as mockHttp, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import * as stepClock from '../../ui/views/step-detail/clock';
+import * as stepClock from '../../ui/format';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect';
 import { openEventLog, type EventLog } from '../../src/event-log/open';
@@ -22,6 +22,7 @@ import { createRunFolder } from '../../src/run-folder/create';
 import { runFolderPath } from '../../src/run-folder/path';
 import { approvalHash } from '../../src/run-folder/progress';
 import { runCapture } from '../support/cli-harness';
+import { click } from '../support/click';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
@@ -1368,6 +1369,17 @@ test('review-1 links FIX STEP to review-fix-1', async () => {
   const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
   expect(outputs.fix_step).toBe('review-fix-1');
   expect(outputs.fix_attempt).toBe(1);
+});
+
+test('clicking FIX STEP opens that step in the router', async () => {
+  const port = await openReview({
+    events: [CHANGES],
+    steps: [{ step: 'review-fix-1', attempt: 1 }],
+  });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  await see('step-detail.outputs.fix');
+  click('step-detail.outputs.fix');
+  await waitFor(() => expect(window.location.pathname).toBe(`/runs/${RUN}/steps/review-fix-1/1`));
 });
 
 test('an approve review shows approved, findings none and fix step none', async () => {

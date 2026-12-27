@@ -6,9 +6,8 @@ import type { ConversationBody } from '../../hooks/use-conversation';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import type { StepFiles } from '../../hooks/use-run-step';
 import type { ScreenshotsBody, ScreenshotShot } from '../../hooks/use-screenshots';
-import { byteSize, DASH, runStatusOf, variant } from '../../format';
+import { byteSize, DASH, localClock, runStatusOf, variant, viewerZone } from '../../format';
 import { AttemptChips } from './attempt-chips';
-import { localClock, viewerZone } from './clock';
 import { seqOf, ShotThumb } from './shot-thumb';
 import { StopBanner } from './stop-banner';
 import {

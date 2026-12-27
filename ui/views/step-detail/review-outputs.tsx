@@ -133,13 +133,7 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
       {approved ? null : (
         <LabelRow label="FIX STEP" variant="review">
           {outputs.fix_step !== null && outputs.fix_attempt !== null ? (
-            <a
-              className={outputsLink}
-              href={`/runs/${runId}/steps/${outputs.fix_step}/${String(outputs.fix_attempt)}`}
-              data-testid="step-detail.outputs.fix"
-            >
-              {`\u2192 ${outputs.fix_step}`}
-            </a>
+            <Link className={outputsLink} to={`/runs/${runId}/steps/${outputs.fix_step}/${String(outputs.fix_attempt)}`} data-testid="step-detail.outputs.fix">{`\u2192 ${outputs.fix_step}`}</Link>
           ) : <span className={rowValue} data-testid="step-detail.outputs.fix">none</span>}
           {outputs.fix_step === null ? null : (
             <span className={`${planStateAside} ${reviewPurpose}`} data-testid="step-detail.outputs.fix.purpose">

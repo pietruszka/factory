@@ -6,17 +6,17 @@ import { HighlightedText } from '../../components/highlighted-text';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { TextButton } from '../../components/text-button';
-import { DASH, stepTone } from '../../format';
+import { DASH, localClock, stepTone, viewerZone } from '../../format';
 import { useToggleSet } from '../../lib/use-toggle-set';
 import {
-  approvalDetail, canExpand, cellText, choices, clock, eventDetail, isMalformed, payloadGap, rawBytes, rowsOf, shownEvents, stamp, tokens,
+  approvalDetail, canExpand, cellText, choices, eventDetail, isMalformed, payloadGap, rawBytes, rowsOf, shownEvents, stamp, tokens,
   type LogApproval, type LogEvent,
 } from './event-log-rows';
 import {
   logApproval, logCheck, logColCost, logColDetail, logColId, logColRole, logColStatus, logColStep,
   logColTime, logColTokens, logColType, logDetail, logDetailBody, logEmpty, logExpand, logExpandOpen,
   logFilters, logFollow, logId, logJson, logLabel, logMalformed,
-  logNoRule, logOpen, logPanel, logPayload, logRawHead, logRawNote, logSelect, logTable, logTimes, logTimesTitle, stepsCard, stepsNote,
+  logNoRule, logOpen, logPanel, logPayload, logRawHead, logRawNote, logSelect, logTable, logTimeHead, logTimes, logTimesTitle, stepsCard, stepsNote,
 } from './run-detail.css';
 
 const cell = cellVar.run;
@@ -44,6 +44,7 @@ export function EventLog({
   const first = shown[0]?.id ?? null;
   const steps = choices(events, 'step');
   const types = choices(events, 'type');
+  const zone = viewerZone();
   const filterEmpty = shown.length === 0 && !open;
 
   function onFollow(on: boolean): void {
@@ -101,12 +102,13 @@ export function EventLog({
               <col className={logColCost} />
               <col className={logColDetail} />
             </colgroup>
-            <TableHead density="run" columns={['#', 'Time', 'Step', 'Role', 'Type', 'Status', 'Tokens in / out', 'Cost', 'Detail']} />
+            <TableHead density="run" columns={['#', { label: `Time (${zone})`, className: logTimeHead, testId: 'run-detail.log.time' }, 'Step', 'Role', 'Type', 'Status', 'Tokens in / out', 'Cost', 'Detail']} />
             <tbody>
               {rows.map((row, index) => row.kind === 'event' ? (
                 <EventRow
                   key={`event-${String(row.event.id)}`}
                   event={row.event}
+                  zone={zone}
                   gaps={gaps}
                   open={row.event.id !== null && opened.has(row.event.id)}
                   last={index === rows.length - 1}
@@ -116,6 +118,7 @@ export function EventLog({
                 <ApprovalRow
                   key={`approval-${row.approval.plan_hash ?? 'none'}`}
                   approval={row.approval}
+                  zone={zone}
                   last={index === rows.length - 1}
                 />
               ))}
@@ -128,12 +131,14 @@ export function EventLog({
 
 function EventRow({
   event,
+  zone,
   gaps,
   open,
   last,
   onToggle,
 }: {
   event: LogEvent;
+  zone: string;
   gaps: readonly string[];
   open: boolean;
   last: boolean;
@@ -157,7 +162,7 @@ function EventRow({
         <td className={`${rowCell} ${logId}`}>
           <span data-testid={`${prefix}.id`}>{cellText(event.id === null ? null : String(event.id))}</span>
         </td>
-        <td className={rowCell} data-testid={`${prefix}.time`}>{clock(event.started_at)}</td>
+        <td className={rowCell} data-testid={`${prefix}.time`}>{localClock(event.started_at, zone)}</td>
         <td className={rowCell} data-testid={`${prefix}.step`}>{cellText(event.step)}</td>
         <td className={rowCell} data-testid={`${prefix}.role`}>{cellText(event.role)}</td>
         <td className={rowCell} data-testid={`${prefix}.type`}>{cellText(event.type)}</td>
@@ -217,13 +222,13 @@ function EventRow({
   );
 }
 
-function ApprovalRow({ approval, last }: { approval: LogApproval; last: boolean }) {
+function ApprovalRow({ approval, zone, last }: { approval: LogApproval; zone: string; last: boolean }) {
   const prefix = `run-detail.log.row.approval.${approval.plan_hash ?? 'none'}`;
   const rowCell = last ? `${cell} ${logNoRule}` : cell;
   return (
     <tr data-testid={prefix}>
       <td className={`${rowCell} ${logId}`}>{DASH}</td>
-      <td className={rowCell}>{clock(approval.approved_at)}</td>
+      <td className={rowCell} data-testid={`${prefix}.time`}>{localClock(approval.approved_at, zone)}</td>
       <td className={rowCell}>{DASH}</td>
       <td className={rowCell}>{DASH}</td>
       <td className={rowCell} data-testid={`${prefix}.type`}>{DASH}</td>

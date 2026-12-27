@@ -108,14 +108,19 @@ export const logTable = style({
 });
 
 export const logColId = style({ width: '5%' });
-export const logColTime = style({ width: '7%' });
+export const logColTime = style({ width: '11%' });
 export const logColStep = style({ width: '10%' });
 export const logColRole = style({ width: '7%' });
 export const logColType = style({ width: '9%' });
 export const logColStatus = style({ width: '8%' });
 export const logColTokens = style({ width: '11%' });
 export const logColCost = style({ width: '10%' });
-export const logColDetail = style({ width: '33%' });
+export const logColDetail = style({ width: '29%' });
+
+export const logTimeHead = style({
+  whiteSpace: 'normal',
+  overflowWrap: 'anywhere',
+});
 
 export const logId = style({
   color: vars.color.muted,

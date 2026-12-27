@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { click } from '../support/click';
 import { text } from '../support/text';
+import * as format from '../../ui/format';
 import { EventLog } from '../../ui/views/run-detail/event-log';
 
 const DASH = '\u2013';
@@ -71,7 +72,14 @@ const APPROVAL = {
   approved_at: '2026-03-01T10:03:00.000Z',
 };
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.spyOn(format, 'viewerZone').mockReturnValue('UTC');
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function eventRowIds(): string[] {
   return screen.getAllByTestId(/^run-detail\.log\.row\.\d+$/).map((node) => {
@@ -103,6 +111,15 @@ test('events render newest first with their clock times', () => {
   expect(text('run-detail.log.row.4.status')).toBe(DASH);
   expect(text('run-detail.log.row.4.tokens')).toBe(DASH);
   expect(text('run-detail.log.row.4.cost')).toBe(DASH);
+});
+
+test('times are in the viewer zone and the Time header names it', () => {
+  vi.mocked(format.viewerZone).mockReturnValue('Europe/Warsaw');
+  show([ROW4, { ...ROW6, started_at: '2026-07-01T22:30:00.000Z' }], [], [APPROVAL]);
+  expect(text('run-detail.log.time')).toBe('Time (Europe/Warsaw)');
+  expect(text('run-detail.log.row.4.time')).toBe('11:04:00');
+  expect(text('run-detail.log.row.6.time')).toBe('00:30:00');
+  expect(text('run-detail.log.row.approval.abc123.time')).toBe('11:03:00');
 });
 
 test('the builder role keeps events 6 and 4', () => {
