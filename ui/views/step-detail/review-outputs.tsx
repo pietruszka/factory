@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 
-import { DataTable, head as headVar } from '../../components/data-table';
-import { emptyMark, emptyPanel, emptyTitle, emptyWhy } from '../../components/empty-state.css';
+import { DataTable, TableHead } from '../../components/data-table';
+import { EmptyPanel } from '../../components/empty-state';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { StepResponse } from '../../hooks/use-run-step';
@@ -35,8 +35,6 @@ import {
   severity,
 } from './step-detail.css';
 
-const head = headVar.run;
-
 type ReviewCard = NonNullable<NonNullable<StepResponse['step']>['review_outputs']>;
 type Finding = NonNullable<ReviewCard['findings']>[number];
 
@@ -58,11 +56,14 @@ function EmptyReview({ gap }: { gap: 'missing' | 'malformed' }) {
     ? 'This review step has not written a review event.'
     : 'The stored review payload does not match the review event.';
   return (
-    <div className={`${emptyPanel} ${reviewEmpty}`} data-testid="step-detail.outputs.empty">
-      <span className={emptyMark} aria-hidden="true">∅</span>
-      <p className={emptyTitle} data-testid="step-detail.outputs.empty.title">{title}</p>
-      <p className={emptyWhy} data-testid="step-detail.outputs.empty.why">{why}</p>
-    </div>
+    <EmptyPanel
+      title={title}
+      why={why}
+      testId="step-detail.outputs.empty"
+      titleTestId="step-detail.outputs.empty.title"
+      whyTestId="step-detail.outputs.empty.why"
+      className={reviewEmpty}
+    />
   );
 }
 
@@ -105,13 +106,7 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
           </div>
           <div className={findingsWrap}>
             <DataTable density="run" tableClassName={findingsTable}>
-              <thead>
-                <tr>
-                  <th className={`${planCell} ${head} ${findingSeverityCol}`}>SEVERITY</th>
-                  <th className={`${planCell} ${head}`}>FINDING</th>
-                  <th className={`${planCell} ${head} ${findingFileCol}`}>FILE:LINE</th>
-                </tr>
-              </thead>
+              <TableHead density="run" cellClassName={planCell} columns={[{ label: 'SEVERITY', className: findingSeverityCol }, 'FINDING', { label: 'FILE:LINE', className: findingFileCol }]} />
               <tbody>
                 {findings.map((finding, index) => {
                   const id = `step-detail.outputs.finding.${String(index + 1)}`;

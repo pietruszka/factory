@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { Link, Navigate } from 'react-router';
 
 import { CopyButton } from '../../components/copy-button';
-import { emptyMark, emptyPanel, emptyTitle, emptyWhy } from '../../components/empty-state.css';
-import { PlanImage, PlanLink } from '../../components/markdown-safe';
+import { EmptyPanel } from '../../components/empty-state';
+import { SafeMarkdown } from '../../components/markdown-safe';
 import { Panel } from '../../components/panel';
 import { RenderedRaw } from '../../components/segmented';
 import { ViewerHeader } from '../../components/viewer-header';
@@ -91,11 +89,12 @@ export function ReviewDraft() {
   if (text === null) {
     return (
       <div className={reviewTab}>
-        <div className={emptyPanel} data-testid="run-detail.review.empty">
-          <span className={emptyMark} aria-hidden="true">∅</span>
-          <p className={emptyTitle}>No review.md to show</p>
-          <p className={emptyWhy} data-testid="run-detail.review.empty.why">review.md is not in the run folder, or cannot be read as UTF-8.</p>
-        </div>
+        <EmptyPanel
+          title="No review.md to show"
+          why="review.md is not in the run folder, or cannot be read as UTF-8."
+          testId="run-detail.review.empty"
+          whyTestId="run-detail.review.empty.why"
+        />
       </div>
     );
   }
@@ -113,7 +112,7 @@ export function ReviewDraft() {
           : (
             <div className={reviewProse} data-testid="run-detail.review.body">
               {review.draft === null
-                ? <Markdown remarkPlugins={[remarkGfm]} components={{ a: PlanLink, img: PlanImage }}>{text}</Markdown>
+                ? <SafeMarkdown>{text}</SafeMarkdown>
                 : <Draft draft={review.draft} />}
             </div>
           )}

@@ -1,9 +1,9 @@
-import { NavLink, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 
 import { KpiSub, KpiTile } from '../../components/kpi-tile';
-import { Breadcrumb, metaItem, metaKey, PageHeader } from '../../components/page-header';
+import { Breadcrumb, MetaItem, PageHeader } from '../../components/page-header';
 import { StatusBadge } from '../../components/status-badge';
-import { TabBar, tabClass } from '../../components/tab-bar';
+import { TabBar, TabLink } from '../../components/tab-bar';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { DASH, fixLoopCount, runTicket, span, splitCost, tokenCount, variant } from '../../format';
 import {
@@ -41,48 +41,43 @@ export function Header({ run }: { run: DetailRun }) {
         {run.status === 'awaiting_mockup_approval' ? <span data-testid="run-detail.header.pause">{'paused \u00b7 0 tokens'}</span> : null}
         {run.status === 'changes_requested' ? <span data-testid="run-detail.header.pause">revising</span> : null}
         {run.approved_line === null ? null : <span data-testid="run-detail.header.approved">{run.approved_line}</span>}
-        <span className={metaItem}>
-          <span className={metaKey}>repo</span>
+        <MetaItem label="repo">
           <span data-testid="run-detail.header.repo">{run.repo ?? DASH}</span>
-        </span>
-        <span className={metaItem}>
-          <span className={metaKey}>run</span>
+        </MetaItem>
+        <MetaItem label="run">
           <span data-testid="run-detail.header.run">{run.run_id}</span>
-        </span>
-        <span className={metaItem}>
-          <span className={metaKey}>{flowF ? 'head' : 'base'}</span>
+        </MetaItem>
+        <MetaItem label={flowF ? 'head' : 'base'}>
           <span data-testid="run-detail.header.base">{(flowF ? run.base_commit?.slice(0, 7) : run.base_commit) ?? DASH}</span>
-        </span>
+        </MetaItem>
         {flowF ? null : (
-          <span className={metaItem}>
-            <span className={metaKey}>config</span>
+          <MetaItem label="config">
             <span data-testid="run-detail.header.config">{run.config_hash ?? DASH}</span>
-          </span>
+          </MetaItem>
         )}
         {prNumber === null ? null : (
-          <span className={metaItem}>
+          <MetaItem>
             {prUrl === undefined
               ? <span data-testid="run-detail.header.pr">{`PR #${prNumber}`}</span>
               : <a className={prLink} data-testid="run-detail.header.pr" href={prUrl}>{`PR #${prNumber}`}</a>}
             {flowF ? null : <span className={draft}>draft</span>}
-          </span>
+          </MetaItem>
         )}
         {review?.verdict == null ? null : (
-          <span className={metaItem}>
-            <span className={metaKey}>suggested verdict</span>
+          <MetaItem label="suggested verdict">
             <span className={review.verdict === 'approve' ? reviewGood : reviewWarn} data-testid="run-detail.header.verdict">
               {review.verdict === 'approve' ? 'approve' : 'request changes'}
             </span>
-          </span>
+          </MetaItem>
         )}
         {planHash === null ? null : <span data-testid="run-detail.header.plan-hash">{planHash}</span>}
       </PageHeader>
       <TabBar active={pathname}>
-        <NavLink end className={({ isActive }) => tabClass(isActive)} to={`/runs/${run.run_id}`} data-testid="run-detail.tabs.timeline">Timeline</NavLink>
-        {run.flow === 'C' ? <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${run.run_id}/refinement`} data-testid="run-detail.tabs.refinement">Refinement</NavLink> : null}
-        <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${run.run_id}/gates`} data-testid="run-detail.tabs.gates">Gates & verifiers</NavLink>
-        {flowF ? <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${run.run_id}/review`} data-testid="run-detail.tabs.review">Review</NavLink> : null}
-        <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${run.run_id}/events`} data-testid="run-detail.tabs.event-log">Event log</NavLink>
+        <TabLink end to={`/runs/${run.run_id}`} testId="run-detail.tabs.timeline">Timeline</TabLink>
+        {run.flow === 'C' ? <TabLink to={`/runs/${run.run_id}/refinement`} testId="run-detail.tabs.refinement">Refinement</TabLink> : null}
+        <TabLink to={`/runs/${run.run_id}/gates`} testId="run-detail.tabs.gates">Gates & verifiers</TabLink>
+        {flowF ? <TabLink to={`/runs/${run.run_id}/review`} testId="run-detail.tabs.review">Review</TabLink> : null}
+        <TabLink to={`/runs/${run.run_id}/events`} testId="run-detail.tabs.event-log">Event log</TabLink>
       </TabBar>
       <div className={tiles}>
         <KpiTile variant="run" label="Cost" value={cost.figure} valueTestId="run-detail.header.cost">

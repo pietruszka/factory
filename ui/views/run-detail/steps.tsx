@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 
-import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
+import { cell as cellVar, DataTable, TableHead } from '../../components/data-table';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun } from '../../hooks/use-run-detail';
@@ -8,7 +8,6 @@ import { DASH, exitReasonWords, offsetInRun, purposeOf, span, stepLabel, stepTon
 import { stepLink, stepsCard, stepsNote, total } from './run-detail.css';
 
 const cell = cellVar.run;
-const head = headVar.run;
 
 function contextCell(used: number | null, window: number | null): string {
   if (window === null || !Number.isInteger(window) || window <= 0) return DASH;
@@ -32,13 +31,7 @@ export function Steps({ run }: { run: DetailRun }) {
         <p className={stepsNote}>attempts in order · the Σ row equals the header</p>
       </SectionHeader>
       <DataTable density="run">
-          <thead>
-            <tr>
-              {['Step', 'Role', 'Model', 'Start', 'Duration', 'Cost', 'In / out', 'Context', 'Status', 'Purpose'].map((name) => (
-                <th key={name} className={`${cell} ${head}`}>{name}</th>
-              ))}
-            </tr>
-          </thead>
+          <TableHead density="run" columns={['Step', 'Role', 'Model', 'Start', 'Duration', 'Cost', 'In / out', 'Context', 'Status', 'Purpose']} />
           <tbody>
             {run.steps.map((step) => {
               const prefix = `run-detail.steps.${step.step}-${step.attempt}`;

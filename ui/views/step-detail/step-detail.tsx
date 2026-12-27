@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
-import { QueryState } from '../../components/empty-state';
-import { TabBar, tabClass } from '../../components/tab-bar';
+import { QueryGate } from '../../components/empty-state';
+import { TabBar, TabButton } from '../../components/tab-bar';
 import { useConversation } from '../../hooks/use-conversation';
 import { useRunDetail, type DetailRun } from '../../hooks/use-run-detail';
 import { useRunStep } from '../../hooks/use-run-step';
@@ -100,12 +100,10 @@ export function StepDetail() {
       return next;
     });
   }, [recordCount]);
-  if (runDetail.isError && runDetail.data === undefined) return <QueryState error testId="step-detail.error">could not load run</QueryState>;
-  if (runDetail.data === undefined) return <QueryState>Loading</QueryState>;
+  if (runDetail.data === undefined) return <QueryGate query={runDetail} error="could not load run" testId="step-detail.error" />;
   if (run == null) return <p data-testid="step-detail.empty">run not found</p>;
   if (resolved === null || named === null) return <p data-testid="step-detail.empty">step not found</p>;
-  if (stepDetail.isError && stepDetail.data === undefined) return <QueryState error testId="step-detail.error">could not load step</QueryState>;
-  if (stepDetail.data === undefined) return <QueryState>Loading</QueryState>;
+  if (stepDetail.data === undefined) return <QueryGate query={stepDetail} error="could not load step" testId="step-detail.error" />;
   const files = stepDetail.data.step;
   const row = run.steps.find((item) => item.step === named && item.attempt === Number(resolved));
   if (row === undefined || files === null) return <p data-testid="step-detail.empty">step not found</p>;
@@ -142,16 +140,16 @@ export function StepDetail() {
           <StepHeader run={run} row={row} step={named} attempt={resolved} />
           {files.filter_outputs === null ? null : <WhyItRan outputs={files.filter_outputs} run={run} />}
           <TabBar active={tabName} trailing={tabNote === null ? null : <span className={tabMeta}>{tabNote}</span>}>
-            <button type="button" className={tabClass(tabName === 'overview')} aria-pressed={tabName === 'overview'} data-testid="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</button>
-            <button type="button" className={tabClass(tabName === 'conversation')} aria-pressed={tabName === 'conversation'} data-testid="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
+            <TabButton on={tabName === 'overview'} testId="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</TabButton>
+            <TabButton on={tabName === 'conversation'} testId="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
               Conversation
               {eventCount === null ? null : <span className={tabCount} data-testid="step-detail.tabs.conversation.count">{eventCount}</span>}
-            </button>
+            </TabButton>
             {build ? (
-              <button type="button" className={tabClass(tabName === 'screenshots')} aria-pressed={tabName === 'screenshots'} data-testid="step-detail.tabs.screenshots" onClick={() => setTab('screenshots')}>
+              <TabButton on={tabName === 'screenshots'} testId="step-detail.tabs.screenshots" onClick={() => setTab('screenshots')}>
                 Screenshots
                 {shotCount === null ? null : <span className={tabCount} data-testid="step-detail.tabs.screenshots.count">{shotCount}</span>}
-              </button>
+              </TabButton>
             ) : null}
           </TabBar>
           {tabName === 'overview' ? (

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 
-import { emptyMark, emptyPanel, emptyTitle, emptyWhy, errorLine } from '../../components/empty-state.css';
+import { EmptyPanel } from '../../components/empty-state';
+import { errorLine } from '../../components/empty-state.css';
 import { FilterChip } from '../../components/filter-chip';
 import { HighlightedText } from '../../components/highlighted-text';
 import { Panel } from '../../components/panel';
@@ -357,10 +358,12 @@ export function ConversationView(props: {
   const body = props.body;
   if (body === null || body.empty_reason !== null) {
     return (
-      <div className={emptyPanel}>
-        <span className={emptyMark} aria-hidden="true">∅</span>
-        <p className={emptyTitle} data-testid="step-detail.conversation.empty">No conversation log recorded for this step</p>
-        <p className={emptyWhy} data-testid="step-detail.conversation.empty.why">The run predates conversation capture, or the log is not in the run folder.</p>
+      <EmptyPanel
+        title="No conversation log recorded for this step"
+        why="The run predates conversation capture, or the log is not in the run folder."
+        titleTestId="step-detail.conversation.empty"
+        whyTestId="step-detail.conversation.empty.why"
+      >
         {body !== null && body.empty_reason === 'missing' && body.prompt_bytes !== null ? (
           <p className={emptyPrompt}>
             The prompt is still here:{' '}
@@ -369,7 +372,7 @@ export function ConversationView(props: {
             </TextButton>
           </p>
         ) : null}
-      </div>
+      </EmptyPanel>
     );
   }
   const rows = rowsFrom(body.records);

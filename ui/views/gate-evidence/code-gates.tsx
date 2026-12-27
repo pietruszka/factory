@@ -1,4 +1,4 @@
-import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
+import { cell as cellVar, DataTable, TableHead } from '../../components/data-table';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { DASH } from '../../format';
@@ -6,7 +6,6 @@ import type { GateResponse } from '../../hooks/use-gate-evidence';
 import { checkCol, command, commandCol, durationCol, evidence, evidenceCol, exitCol, gateCol, lines, note, prompt, quiet, resultCol, section } from './gate-evidence.css';
 
 const cell = cellVar.gate;
-const head = headVar.gate;
 
 interface Shown {
   text: string;
@@ -34,17 +33,7 @@ export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number
             <col className={evidenceCol} />
             <col className={resultCol} />
           </colgroup>
-          <thead>
-            <tr>
-              <th className={`${cell} ${head}`}>Gate</th>
-              <th className={`${cell} ${head}`}>Command</th>
-              <th className={`${cell} ${head}`}>Exit</th>
-              <th className={`${cell} ${head}`}>Check row</th>
-              <th className={`${cell} ${head}`}>Duration</th>
-              <th className={`${cell} ${head}`}>Evidence</th>
-              <th className={`${cell} ${head}`}>Result</th>
-            </tr>
-          </thead>
+          <TableHead density="gate" columns={['Gate', 'Command', 'Exit', 'Check row', 'Duration', 'Evidence', 'Result']} />
           <tbody>
             {gates.map((gate) => {
               const id = gate.id === null ? 'unknown' : String(gate.id);

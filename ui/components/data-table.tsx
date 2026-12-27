@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 
-import { table, wrap } from './data-table.css';
+import { cell, head, table, wrap } from './data-table.css';
 
-export { cell, head } from './data-table.css';
+export { cell } from './data-table.css';
 
 export function DataTable({
   density,
@@ -19,5 +19,23 @@ export function DataTable({
         {children}
       </table>
     </div>
+  );
+}
+
+/** The header row of a `DataTable`. `cellClassName` replaces the density's cell class. */
+export function TableHead({ density, columns, cellClassName = cell[density] }: {
+  density: 'run' | 'gate';
+  columns: readonly (string | { label: string; className: string })[];
+  cellClassName?: string;
+}) {
+  const base = `${cellClassName} ${head[density]}`;
+  return (
+    <thead>
+      <tr>
+        {columns.map((column) => typeof column === 'string'
+          ? <th key={column} className={base}>{column}</th>
+          : <th key={column.label} className={`${base} ${column.className}`}>{column.label}</th>)}
+      </tr>
+    </thead>
   );
 }

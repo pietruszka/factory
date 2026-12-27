@@ -1,11 +1,10 @@
-import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
+import { cell as cellVar, DataTable, TableHead } from '../../components/data-table';
 import { SectionHeader } from '../../components/section-header';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
 import { acCol, criterion, criterionCol, evidence, foot, mapResult, mapResultCol, note, section, testCol } from './gate-evidence.css';
 
 const cell = cellVar.gate;
-const head = headVar.gate;
 
 function latestCount(verifiers: GateResponse['verifiers']): number {
   for (let index = verifiers.length - 1; index >= 0; index -= 1) {
@@ -51,14 +50,7 @@ export function AcMap({
             <col className={testCol} />
             <col className={mapResultCol} />
           </colgroup>
-          <thead>
-            <tr>
-              <th className={`${cell} ${head}`}>AC</th>
-              <th className={`${cell} ${head}`}>Criterion</th>
-              <th className={`${cell} ${head}`}>Test or check</th>
-              <th className={`${cell} ${head}`}>Result</th>
-            </tr>
-          </thead>
+          <TableHead density="gate" columns={['AC', 'Criterion', 'Test or check', 'Result']} />
           <tbody>
             {acMap.map((row) => {
               const id = `gate-evidence.map.ac-${row.ac}`;

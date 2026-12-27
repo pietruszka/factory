@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router';
 
-import { Breadcrumb, metaItem, metaKey, PageHeader } from '../../components/page-header';
+import { Breadcrumb, MetaItem, PageHeader } from '../../components/page-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { attemptsOf, DASH, fixLoopCount, purposeOf, runTicket, stepTone } from '../../format';
@@ -55,21 +55,18 @@ export function StepHeader({ run, row, step, attempt: current }: {
           ? <span className={loopChip}>{`fix loop ${fixLoopCount(run.fix_loops)}`}</span>
           : null}
         {row.model === null ? null : (
-          <span className={metaItem}>
-            <span className={metaKey}>model</span>
+          <MetaItem label="model">
             <span>{row.model}</span>
-          </span>
+          </MetaItem>
         )}
         {row.exit_reason === null ? null : (
-          <span className={metaItem}>
-            <span className={metaKey}>exit_reason</span>
+          <MetaItem label="exit_reason">
             <span>{row.exit_reason}</span>
-          </span>
+          </MetaItem>
         )}
-        <span className={metaItem}>
-          <span className={metaKey}>phase</span>
+        <MetaItem label="phase">
           <span>{run.status ?? DASH}</span>
-        </span>
+        </MetaItem>
       </PageHeader>
       <div className={attempts}>
         {siblings.map((item) => {

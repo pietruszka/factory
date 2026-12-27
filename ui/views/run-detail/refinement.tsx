@@ -1,4 +1,4 @@
-import { QueryState } from '../../components/empty-state';
+import { QueryGate } from '../../components/empty-state';
 import { useRefinement } from '../../hooks/use-refinement';
 import { useRun } from '../../hooks/use-run';
 import { stack } from './refinement.css';
@@ -11,8 +11,7 @@ import { Questions } from './refinement-questions';
 export function Refinement() {
   const run = useRun();
   const query = useRefinement(run.run_id, run.status);
-  if (query.isError && query.data === undefined) return <QueryState error testId="refinement.error">could not load refinement</QueryState>;
-  if (query.data === undefined) return <QueryState>Loading</QueryState>;
+  if (query.data === undefined) return <QueryGate query={query} error="could not load refinement" testId="refinement.error" />;
   const body = query.data.refinement;
   if (body === null) return <p data-testid="refinement.empty">this run has no refinement</p>;
   return (
