@@ -10,6 +10,7 @@ const reply = (overrides: Record<string, JsonValue> = {}): JsonValue => ({
   criteria: [{ text: 'The list is sorted.', check: 'test', how: 'Add two todos.' }],
   risks: [],
   out_of_scope: [],
+  ui: false,
   ...overrides,
 });
 
@@ -40,7 +41,7 @@ describe('parseGrill', () => {
   test('the schema the model gets requires every list', () => {
     expect(GRILL_OUTPUT_SCHEMA).toMatchObject({
       type: 'object',
-      required: ['answers', 'defaults', 'questions', 'criteria', 'risks', 'out_of_scope'],
+      required: ['answers', 'defaults', 'questions', 'criteria', 'risks', 'out_of_scope', 'ui'],
       additionalProperties: false,
     });
   });

@@ -78,7 +78,7 @@ These are absent. Do not document them as if they existed. [End-to-end flow](/fl
 - Issue templates
 - A GitHub repository description, homepage, or topics
 - A published package on npm
-- Flow A/E/F/H commands still not in (`factory baseline`, `factory compare`); `factory plan`, `factory approve`, `factory revise`, `factory run`, `factory abandon`, `factory outcome` and `factory inspect` are in; `factory refine` questions an unclear ticket and writes only to the run folder, and the rest of flow C (mockup, approval) is not in; `factory review` drafts `review.md` for a pull request and posts nothing
+- Flow A/E/F/H commands still not in (`factory baseline`, `factory compare`); `factory plan`, `factory approve`, `factory revise`, `factory run`, `factory abandon`, `factory outcome` and `factory inspect` are in; `factory refine` questions an unclear ticket, draws a FigCraft mockup for a UI ticket and writes only to the run folder, and the rest of flow C (approval) is not in; `factory review` drafts `review.md` for a pull request and posts nothing
 
 `README.md` is the GitHub project landing page. It links into `docs/` and does not repeat these pages. The canonical copy of the longer guide is this site.
 

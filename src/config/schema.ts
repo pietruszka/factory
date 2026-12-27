@@ -112,6 +112,8 @@ const CONFIG_SHAPE = {
       viewports: z.array(ViewportSchema),
     })
     .optional(),
+  /** Flow C. The `figcraft-cli` binary, when it is not on PATH. */
+  figcraft: z.strictObject({ command: nonEmpty }).optional(),
   worktree: z.strictObject({ mode: z.enum(WORKTREE_MODES).optional() }).optional(),
   gates_cwd: relativeInsideRepo,
   timing_sensitive_repeats: z.int().min(1),

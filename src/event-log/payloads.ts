@@ -43,6 +43,13 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     spentUsd: z.number().finite().optional(),
     elapsedMs: z.number().finite().optional(),
   }),
+  mockup_exported: z.strictObject({
+    version_id: text,
+    version_name: text,
+    file: text,
+    pngs: z.array(text),
+    pdfs: z.array(text),
+  }),
   draft_pr: z.strictObject({
     number: z.number().int().min(1),
     url: text.optional(),

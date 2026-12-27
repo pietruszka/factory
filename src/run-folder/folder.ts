@@ -95,6 +95,12 @@ export interface RunScopedFolder {
   readonly questions: {
     readonly path: string;
   };
+  /** Flow C: the mockup source, its PNG and PDF exports, and the copies of the `--ref` images. */
+  readonly figcraft: {
+    readonly file: string;
+    readonly exportDir: string;
+    readonly refsDir: string;
+  };
   readonly gates: {
     readonly dir: string;
   };
@@ -234,6 +240,7 @@ function openScoped(ticketPath: string, runId: string): RunScopedFolder {
     decisions: { path: join(path, 'decisions.md') },
     refinedAcs: { path: join(path, 'refined-acs.md') },
     questions: { path: join(path, 'questions.md') },
+    figcraft: { file: join(path, 'mockup.figcraft'), exportDir: join(path, 'mockup'), refsDir: join(path, 'context', 'refs') },
     gates: { dir: join(path, 'evidence', 'gates') },
     evidenceInput: { dir: join(path, 'evidence', 'input') },
     mockup: { path: join(path, 'context', 'mockup.png') },

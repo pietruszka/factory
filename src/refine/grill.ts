@@ -26,6 +26,8 @@ const grillSchema = z.strictObject({
   criteria: z.array(z.strictObject({ text, check: z.enum(['test', 'manual']), how: text })).min(1),
   risks: z.array(text),
   out_of_scope: z.array(text),
+  /** Whether a person using the product sees a change. Flow C draws a mockup when it is true. */
+  ui: z.boolean(),
 });
 
 export type Grill = z.infer<typeof grillSchema>;
@@ -54,9 +56,10 @@ export function grillPrompt(packPath: string): string {
     'If you have no citation, it is not an answer or a default: put it in questions.',
     'criteria: the full list of acceptance criteria after your answers and defaults. Each can be checked, with check "test" or "manual", and how says what to do and what to expect.',
     'risks: what may still go wrong. out_of_scope: what this ticket does not change.',
+    'ui: true when the ticket changes what a user of the product sees, also when it names no file. Otherwise false.',
     'A citation file is relative to the worktree root. Do not number anything.',
     'Reply with JSON only:',
-    '{"answers":[{"question":"...","answer":"...","citations":[{"file":"src/app.ts","line":1}]}],"defaults":[{"question":"...","choice":"...","undo":"...","citations":[{"file":"src/app.ts","line":1}]}],"questions":[{"kind":"product","question":"...","recommended":"..."}],"criteria":[{"text":"...","check":"test","how":"..."}],"risks":["..."],"out_of_scope":["..."]}',
+    '{"answers":[{"question":"...","answer":"...","citations":[{"file":"src/app.ts","line":1}]}],"defaults":[{"question":"...","choice":"...","undo":"...","citations":[{"file":"src/app.ts","line":1}]}],"questions":[{"kind":"product","question":"...","recommended":"..."}],"criteria":[{"text":"...","check":"test","how":"..."}],"risks":["..."],"out_of_scope":["..."],"ui":true}',
   ].join('\n');
 }
 

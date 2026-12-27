@@ -17,6 +17,8 @@ The core reaches outside systems only through ports: small interfaces in `src/po
 
 | `UiBrowser` | Say whether a port is taken and a URL answers; take a screenshot at a given size. | `createFakeUiBrowser` | `createUiPorts` (`playwright-core` and the installed Chrome) |
 
+`connectFigcraft` in `src/ports/figcraft.ts` starts `figcraft-cli mcp` and calls its tools over stdio ([how it is confined](/reference/cli#mockup-fac-257)). It has no recording fake: tests set `figcraft.command` to `test/support/fake-figcraft-mcp.mjs`.
+
 `Deps` (clock, timers, ids) stays the separate seam from [Testing](/reference/testing) and is not part of `Platform`.
 
 ## Recording fakes
