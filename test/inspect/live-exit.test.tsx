@@ -215,6 +215,8 @@ test('killRun leaves the page killed, with the pid gone and no kill control', as
     graceMs: 0,
   });
   await advance(1000);
+  // The poll is a real request: on a slow runner its answer is not in yet when the clock has moved.
+  for (let i = 0; i < 40 && text('run-detail.header.status') !== 'killed'; i += 1) await advance(0);
   expect(text('run-detail.header.status')).toBe('killed');
   expect(screen.queryByTestId('run-detail.process.4242')).toBeNull();
   expect(screen.queryByRole('button', { name: /kill/i })).toBeNull();

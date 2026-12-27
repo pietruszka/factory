@@ -308,17 +308,32 @@ describe('factory plan routes before planning', () => {
     expectNoWorktreeOrWorker(box, 'FE-312');
   });
 
-  test('flow H is not available yet', async () => {
+  test('a T0 chore plans as flow H and reaches awaiting_approval (FAC-242)', async () => {
     const box = await arrangeBox();
-    const planned = await plan(box, [ticket('FE-313', { labels: ['chore'] })], 'FE-313');
+    const description = 'Bump the dev dependency `eslint` from `9.39.5` to `9.39.6` in `package.json`.';
+    const planned = await plan(box, [ticket('FE-313', { labels: ['chore'], description })], 'FE-313');
 
-    expect(planned.exitCode, planned.stderr).toBe(2);
-    expect(errorOf(planned).errors[0]).toMatchObject({
-      code: 'route_refused',
-      message: 'Flow H is not available yet. H runs only at T0.',
-      next: 'This flow is not available yet.',
-    });
-    expectNoWorktreeOrWorker(box, 'FE-313');
+    expect(planned.exitCode, planned.stderr).toBe(0);
+    expect(parseEnvelope(planned)).toMatchObject({ next_command: 'factory approve FE-313' });
+    expect(runRow('FE-313')).toMatchObject({ flow: 'H', tier: 'T0', status: 'awaiting_approval' });
+  });
+
+  test('a risky or T1 chore is refused before any worktree (FAC-242)', async () => {
+    const box = await arrangeBox();
+    const cases = [
+      ['FE-314', 'Bump `eslint` from `9.x` to `10.0.0`.', 'A major version bump is T2, so flow H refuses it.'],
+      ['FE-315', 'Add `react-query` to `dependencies`.', 'A runtime dependency change is T2, so flow H refuses it.'],
+      ['FE-316', 'Add a new package.', 'A new package is T2, so flow H refuses it.'],
+      ['FE-317', '`src/todos.ts`', 'H runs only at T0.'],
+    ] as const;
+    const tickets = cases.map(([key, description]) => ticket(key, { labels: ['chore'], description }));
+
+    for (const [key, , message] of cases) {
+      const planned = await plan(box, tickets, key);
+      expect(planned.exitCode, key).toBe(2);
+      expect(errorOf(planned).errors[0]).toMatchObject({ code: 'route_refused', message });
+    }
+    expectNoWorktreeOrWorker(box, 'FE-314');
   });
 
   test('empty acceptance criteria stop with the questions and leave no run folder', async () => {

@@ -58,6 +58,20 @@ const REPO_URL = /\b(?:github\.com|gitlab\.com|bitbucket\.org)[/:]([\w.-]+\/[\w-
 /** First path segments of those hosts that are not a repository owner. */
 const NOT_OWNERS = /\/(?:user-attachments|orgs)\//;
 
+/** H-3. The only files a chore may name and still be T0. */
+const MANIFEST_FILES = ['package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'];
+/** "no new dependencies" asks for the opposite, so a negated mention is not a signal. */
+const NOT_NEGATED = String.raw`(?<!\b(?:no|not|nothing|without|never) (?:[\w-]+ ){0,2})`;
+const signalPattern = (source: string): RegExp => new RegExp(NOT_NEGATED + source);
+/** A dotted version or `N.x`, then "to" or an arrow, then another version. Group 1 and 2 are the majors. */
+const VERSION_CHANGE = /(?<![\w.])[\^~v]?(\d+)(?:\.(?:\d+|x))+(?:-[\w.]+)? ?(?:to|->|→|=>) ?(?:[\w./-]+@)?[\^~v]?(\d+)/g;
+const MAJOR_WORDS = signalPattern(String.raw`\bmajor (?:version\b|bump\b|upgrade\b|update\b)`);
+// shortcut: the router reads only the ticket, so an existing runtime package bumped without saying so passes; check the manifest when a chore gets through that way.
+const RUNTIME_DEPENDENCY = signalPattern(String.raw`(?:\b(?:runtime|production) dependenc(?:y|ies)\b|\b(?:to|in|into|under) (?:the )?dependencies\b)`);
+const NEW_PACKAGE = signalPattern(
+  String.raw`(?:\bnew (?:(?:dev|npm) )?(?:package|dependency|devdependency|dependencies)|\b(?:add|adds|adding|install|installs|installing) (?:(?:a|an|the) )?(?:(?:dev|npm) )?(?:package|dependency|devdependency)|\b(?:add|adds|adding|install|installs|installing) [\w@/.-]+ (?:to|as) (?:a )?(?:devdependenc(?:y|ies)|dev dependenc(?:y|ies)))(?![\w-]|\.json)`,
+);
+
 const PATH_EXTENSION = /\.(?:ts|tsx|js|jsx|mjs|cjs|md|json|yaml|yml|css|scss|html|vue)$/;
 const UI_EXTENSION = /\.(?:css|scss|html|vue)$/;
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
@@ -131,6 +145,22 @@ function deployedSignal(ticket: Ticket, text: string): Signal | undefined {
   return repos.size > 1 ? { id: 'links:repos', named: `links to ${repos.size} repositories` } : undefined;
 }
 
+type ChoreSignal = 'major' | 'runtime' | 'new-package';
+
+const CHORE_REASONS: Record<ChoreSignal, string> = {
+  major: 'A major version bump is T2, so flow H refuses it.',
+  runtime: 'A runtime dependency change is T2, so flow H refuses it.',
+  'new-package': 'A new package is T2, so flow H refuses it.',
+};
+
+/** H-3. Backticks are dropped, so `dependencies` reads like the word. */
+function choreSignal(text: string): ChoreSignal | undefined {
+  const lower = text.toLowerCase().replace(/`/g, '').replace(/\s+/g, ' ');
+  if (MAJOR_WORDS.test(lower) || [...lower.matchAll(VERSION_CHANGE)].some(([, from, to]) => from !== to)) return 'major';
+  if (RUNTIME_DEPENDENCY.test(lower)) return 'runtime';
+  return NEW_PACKAGE.test(lower) ? 'new-package' : undefined;
+}
+
 /** Highest tier wins (T2 > T1 > T0). A path no list matches, and no path at all, is T2. */
 function tierOf(paths: readonly string[], tiers: Record<TierId, readonly string[]>): Tiered {
   const matched = paths.map((path) => (['T2', 'T1', 'T0'] as const).find((id) => matchesAnyGlob(path, tiers[id])));
@@ -142,15 +172,24 @@ function tierOf(paths: readonly string[], tiers: Record<TierId, readonly string[
 
 const refusal = (reason: string, next: string) => ({ decision: 'refused' as const, reason, next });
 
-function decide(key: string, flow: FlowId, tier: TierId, clear: boolean): Pick<RouteResult, 'decision' | 'reason' | 'next'> {
+/** A chore that names nothing but the manifest and lockfiles is T0, although those paths are T2 for other flows. */
+function choreTier(paths: readonly string[], tiers: Record<TierId, readonly string[]>): Tiered {
+  return paths.every((path) => MANIFEST_FILES.includes(path)) ? { tier: 'T0', suffix: 'T0' } : tierOf(paths, tiers);
+}
+
+function decide(
+  key: string,
+  flow: FlowId,
+  tier: TierId,
+  clear: boolean,
+  chore: ChoreSignal | undefined,
+): Pick<RouteResult, 'decision' | 'reason' | 'next'> {
   if (!clear) return { decision: 'needs_human', reason: QUESTIONS, next: QUESTIONS };
+  if (chore !== undefined) return refusal(CHORE_REASONS[chore], 'Handle this change by hand: flow H runs only patch or minor dev dependency bumps and lint autofixes.');
+  if (flow === 'H' && tier === 'T1') return refusal('H runs only at T0.', 'Handle this change by hand, or narrow the ticket to T0 paths.');
   if (tier === 'T2') return refusal('Tier T2 is refused.', 'M2 accepts flow A or E at T0 or T1 only.');
   if ('BCDG'.includes(flow)) return refusal(`Flow ${flow} is refused.`, 'M2 does not run this flow.');
   if (flow === 'F') return refusal('Flow F is refused.', 'factory review <PR>');
-  if (flow === 'H') {
-    const only = tier === 'T1' ? ' H runs only at T0.' : '';
-    return refusal(`Flow H is not available yet.${only}`, 'This flow is not available yet.');
-  }
   return { decision: 'accept', reason: `Flow ${flow} at ${tier}.`, next: `factory approve ${key}` };
 }
 
@@ -177,7 +216,13 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, hasEvide
   const text = [ticket.summary, ticket.description, ticket.acceptanceCriteria].join('\n');
   const paths = extractPaths(text);
   const { flow, rule } = classify(ticket, text);
-  const { tier, suffix } = tierOf(paths, riskTiers);
+  const chore = flow === 'H' ? choreSignal(text) : undefined;
+  const { tier, suffix }: Tiered =
+    chore !== undefined
+      ? { tier: 'T2', suffix: `chore:${chore}` }
+      : flow === 'H'
+        ? choreTier(paths, riskTiers)
+        : tierOf(paths, riskTiers);
   // Before the empty-criteria and T2 checks: such a ticket often has no path, and the signal is the real blocker.
   const signal = flow === 'E' && !hasEvidence ? deployedSignal(ticket, text) : undefined;
   return {
@@ -188,7 +233,7 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, hasEvide
     uiInvolvement: paths.some((path) => UI_EXTENSION.test(path)) ? 'ui' : 'none',
     contractNeed: flow === 'D' ? 'contract' : 'none',
     ...(signal === undefined
-      ? { rule: `${rule}+tier:${suffix}`, ...decide(ticket.key, flow, tier, clear) }
+      ? { rule: `${rule}+${chore === undefined ? 'tier:' : ''}${suffix}`, ...decide(ticket.key, flow, tier, clear, chore) }
       : {
           rule: `deployed-only:${signal.id}`,
           decision: 'needs_human',
