@@ -11,6 +11,7 @@ import { openGateSuite, type FailedGate, type GateSuite } from '../gates/suite.j
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal } from '../platform/errors.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
+import type { UiPorts } from '../ports/ui-browser.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import type { RunStateContext } from '../run-state/context.js';
@@ -18,6 +19,7 @@ import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { LOCKFILES, lockfileCheck, type LockfileChange } from '../verify/lockfile.js';
+import { captureUi } from '../verify/ui-capture.js';
 import { acCheck, planConformance, reproCheck } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import { textAtCommit } from '../worktree/git.js';
@@ -42,6 +44,7 @@ interface VerifyBase {
   writeScope: WriteScopeOptions;
   budget: Budget;
   gateRun: GateRunner;
+  ui: UiPorts;
   allowedPaths: readonly string[];
   denyPaths: readonly string[];
   checks: readonly AcCheck[];
@@ -62,6 +65,7 @@ interface RunVerifyingInput {
   writeScope: WriteScopeOptions;
   budget: Budget;
   gateRun: GateRunner;
+  ui: UiPorts;
   plan: { allowedPaths: readonly string[]; denyPaths: readonly string[]; checks: readonly AcCheck[]; repro?: string | undefined };
 }
 
@@ -191,6 +195,51 @@ function lockfileRows({ options, baseCommit }: VerifyShared, changedPaths: reado
   });
 }
 
+/**
+ * For a run with an approved mockup: a screenshot of the worktree's UI at the mockup's size, in the run folder's
+ * `verify/`. Returns its path, or undefined when the run has no mockup. A screenshot that cannot be taken stops
+ * the run `needs_human`: the builder cannot fix a taken port or a missing config.
+ */
+async function screenshotUi({ run, options }: VerifyShared, stepId: string): Promise<string | undefined> {
+  const { env, deps, log, repo, ticket, runId, config, worktree, ui: ports } = options;
+  const mockup = readTicketSnapshot({ env, repo, ticket, runId })?.mockup;
+  if (mockup === undefined) return undefined;
+  const stopped = (where: string, message: string): FactoryError => {
+    const next = `${message} Fix it, then factory resume ${ticket}.`;
+    // A `factory kill` during the capture has already ended the run.
+    if (run.status() !== 'killed') stop(run, 'needs_human', { next, worktreePath: worktree });
+    return new FactoryError({
+      code: 'verify_failed',
+      message: `The UI of ${ticket} was not captured: ${message}`,
+      where,
+      next,
+      nextCommand: `factory status ${ticket}`,
+      exitCode: EXIT_CODES.needsAttention,
+    });
+  };
+  if (config.ui === undefined) {
+    throw stopped('ui', 'The run has a mockup and the repo config has no ui.dev_server, ui.url, ui.port and ui.viewports.');
+  }
+  const path = join(openRunFolder(env, { repo, ticket }).run(runId).verify.dir, `ui-${stepId}.png`);
+  try {
+    await captureUi({
+      deps,
+      log,
+      runId,
+      stepId,
+      ui: config.ui,
+      cwd: join(worktree, config.gates_cwd),
+      size: { width: mockup.width, height: mockup.height },
+      path,
+      ports,
+    });
+  } catch (error) {
+    if (error instanceof FactoryError) throw stopped('ui', error.message);
+    throw error;
+  }
+  return path;
+}
+
 /** One pass of the verifiers under role `verifier`, which may change nothing. */
 async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFailure | undefined> {
   const { options, context, frozenFiles, baseCommit } = shared;
@@ -198,6 +247,8 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
   const reproStarted = options.deps.toIso(options.deps.now());
   // Outside the guard, like a gate: the user's test command may write a report or a cache.
   const green = options.repro === undefined ? undefined : await greenRun(shared.run, options, options.repro);
+  // Before the guard too, so plan conformance sees anything the dev server wrote.
+  await screenshotUi(shared, stepId);
   const { env, deps, log, reader, runId, ticket, worktree, writeScope } = options;
   const scope = openWriteScope({ context, runId }, writeScope);
   const outcome = scope.guard({ role: 'verifier', stepId, attempt: 1, cwd: worktree }, () => {
@@ -277,6 +328,7 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     writeScope: input.writeScope,
     budget: input.budget,
     gateRun: input.gateRun,
+    ui: input.ui,
     allowedPaths: input.plan.allowedPaths,
     denyPaths: input.plan.denyPaths,
     checks: input.plan.checks,

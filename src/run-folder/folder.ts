@@ -93,6 +93,10 @@ export interface RunScopedFolder {
   readonly mockup: {
     readonly path: string;
   };
+  /** The mockup verifier's evidence: the UI screenshots. */
+  readonly verify: {
+    readonly dir: string;
+  };
 }
 
 const contextPackSchema = z.object({
@@ -218,6 +222,7 @@ function openScoped(ticketPath: string, runId: string): RunScopedFolder {
     gates: { dir: join(path, 'evidence', 'gates') },
     evidenceInput: { dir: join(path, 'evidence', 'input') },
     mockup: { path: join(path, 'context', 'mockup.png') },
+    verify: { dir: join(path, 'verify') },
   };
 }
 

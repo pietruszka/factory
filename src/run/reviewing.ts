@@ -12,6 +12,7 @@ import type { CodeHost } from '../ports/code-host.js';
 import { checkReview, parseReviewVerdict, type ReviewCheck, type ReviewVerdict } from '../review/verdict.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import type { UiPorts } from '../ports/ui-browser.js';
 import { isStepDone, refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
@@ -30,6 +31,7 @@ interface RunReviewingInput {
   reviewerModel: string;
   runtime: WorkerRuntime;
   gateRun: GateRunner;
+  ui: UiPorts;
   plan: { path: string; allowedPaths: readonly string[]; denyPaths: readonly string[]; checks: readonly AcCheck[]; repro?: string | undefined };
   criteria: readonly PlanCriterion[];
   /** WriteScopeOptions until a later ticket can pass the FAC-171 handle. runSteps still opens it. */
@@ -444,6 +446,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       writeScope: input.writeScope,
       budget: input.budget,
       gateRun: input.gateRun,
+      ui: input.ui,
       allowedPaths: input.plan.allowedPaths,
       denyPaths: input.plan.denyPaths,
       checks: input.plan.checks,

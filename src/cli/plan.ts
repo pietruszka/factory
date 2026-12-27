@@ -14,6 +14,7 @@ import type { ProcessTable } from '../ports/process-table.js';
 import { runCommand, type RunCommand } from '../ports/run-command.js';
 import type { Spawner } from '../ports/spawner.js';
 import type { TicketSource } from '../ports/ticket-source.js';
+import type { UiPorts } from '../ports/ui-browser.js';
 import { createSandboxTicketSource, isSandboxCheckout } from '../sandbox/sandbox-ports.js';
 import { enterTicket } from '../run/enter.js';
 import { readEvidenceInput } from '../run-folder/evidence-input.js';
@@ -62,7 +63,7 @@ export function defaultTicketSource(env: NodeJS.ProcessEnv, checkout: string, ru
  * ports the options leave out. The one place `factory plan` and `factory run` resolve them, so they cannot drift.
  */
 export function ticketEnterOptions(
-  options: PlanCommandOptions & { installRun?: CommandRunner; gateRun?: GateRunner; cost?: CostOptions; codeHost?: CodeHost },
+  options: PlanCommandOptions & { installRun?: CommandRunner; gateRun?: GateRunner; ui?: UiPorts | undefined; cost?: CostOptions; codeHost?: CodeHost },
   { command, ticket, evidence, mockup, cwd, packageVersion }: TicketEnterInput,
 ) {
   const evidenceFile = jsonText.safeParse(evidence).data;
@@ -93,6 +94,7 @@ export function ticketEnterOptions(
     writeScope: options.writeScope,
     installRun: options.installRun,
     gateRun: options.gateRun,
+    ui: options.ui,
     cost: options.cost,
     codeHost: options.codeHost ?? createGhCodeHost({ run: options.run ?? runCommand }),
   };

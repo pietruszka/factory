@@ -35,6 +35,7 @@ import { runOpeningPr } from './opening-pr.js';
 import { failingRepro, runReproducing } from './reproducing.js';
 import { runReviewing } from './reviewing.js';
 import { BUILD_OUTPUT_SCHEMA, rootCauseRuntime } from './root-cause.js';
+import type { UiPorts } from '../ports/ui-browser.js';
 import { runVerifying } from './verifying.js';
 
 interface RunBuildInput {
@@ -51,6 +52,8 @@ interface RunBuildInput {
   cost?: CostOptions;
   installRun: CommandRunner;
   gateRun: GateRunner;
+  /** The dev server and browser of the mockup verifier. */
+  ui: UiPorts;
   /** Step ids to start again even when their latest attempt is done. */
   rerun?: readonly string[];
 }
@@ -310,6 +313,7 @@ async function runTail(
     writeScope: scope,
     budget: loaded.budget,
     gateRun: input.gateRun,
+    ui: input.ui,
   };
   if (from === 'gating') {
     const gated = await runGating(run, stage);
@@ -332,6 +336,7 @@ async function runTail(
     writeScope: scope,
     budget: loaded.budget,
     gateRun: input.gateRun,
+    ui: input.ui,
     plan: {
       path: loaded.planPath,
       allowedPaths: loaded.allowedPaths,
