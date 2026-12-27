@@ -3,17 +3,10 @@ import { Link, useSearchParams } from 'react-router';
 import { Breadcrumb, metaItem, metaKey, PageHeader } from '../../components/page-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun } from '../../hooks/use-run-detail';
-import { DASH, purposeOf } from '../../format';
+import { attemptsOf, DASH, fixLoopCount, purposeOf, runTicket, stepTone } from '../../format';
 import { attempt, attempts, loopChip, roleChip, stack } from './step-detail.css';
 
 type StepRow = DetailRun['steps'][number];
-
-function stepTone(status: string): 'live' | 'ok' | 'attention' | 'neutral' {
-  if (status === 'running') return 'live';
-  if (status === 'done') return 'ok';
-  if (status === 'failed') return 'attention';
-  return 'neutral';
-}
 
 function fixStep(step: string): boolean {
   return step.startsWith('fix-') || step.startsWith('review-fix-') || step.startsWith('verify-fix-');
@@ -24,7 +17,7 @@ function attemptLabel(row: StepRow): string {
 }
 
 export function StepCrumb({ run, step }: { run: DetailRun; step: string }) {
-  const ticket = run.review?.ticket ?? run.ticket ?? DASH;
+  const ticket = runTicket(run);
   return (
     <Breadcrumb items={[
       { label: 'Runs', to: '/runs' },
@@ -50,20 +43,16 @@ export function StepHeader({ run, row, step, attempt: current }: {
 }) {
   const [params] = useSearchParams();
   const search = attemptSearch(step, params);
-  const ticket = run.review?.ticket ?? run.ticket ?? DASH;
+  const ticket = runTicket(run);
   const purpose = purposeOf(step, row.purpose);
-  const siblings = run.steps
-    .filter((item) => item.step === step)
-    .slice()
-    .sort((left, right) => left.attempt - right.attempt);
-  const cap = run.fix_loops.cap === null ? DASH : String(run.fix_loops.cap);
+  const siblings = attemptsOf(run.steps, step);
   return (
     <header className={stack}>
       <PageHeader title={ticket} summary={purpose === step ? step : `${step} \u00b7 ${purpose}`}>
         <span className={roleChip} data-testid="step-detail.request.role">{row.role ?? ''}</span>
         <StatusBadge tone={stepTone(row.status)} size="detail" dot>{row.status}</StatusBadge>
         {fixStep(step) && run.fix_loops.count > 0
-          ? <span className={loopChip}>{`fix loop ${run.fix_loops.count} / ${cap}`}</span>
+          ? <span className={loopChip}>{`fix loop ${fixLoopCount(run.fix_loops)}`}</span>
           : null}
         {row.model === null ? null : (
           <span className={metaItem}>

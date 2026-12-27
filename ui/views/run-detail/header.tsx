@@ -5,7 +5,7 @@ import { Breadcrumb, metaItem, metaKey, PageHeader } from '../../components/page
 import { StatusBadge } from '../../components/status-badge';
 import { TabBar, tabClass } from '../../components/tab-bar';
 import type { DetailRun } from '../../hooks/use-run-detail';
-import { compactTokens, DASH, span, splitCost, variant } from '../../format';
+import { DASH, fixLoopCount, runTicket, span, splitCost, tokenCount, variant } from '../../format';
 import {
   draft, identity, identityKey, page, prLink, reviewGood, reviewWarn, tiles,
 } from './run-detail.css';
@@ -16,22 +16,16 @@ function stepSpans(steps: DetailRun['steps']): string {
   return [...latest].map(([name, item]) => `${name} ${span(item.started_at, item.ended_at)}`).join(' \u00b7 ');
 }
 
-function tokens(value: number | null): string {
-  return value === null ? DASH : compactTokens(String(Math.trunc(value)));
-}
-
 export function Header({ run }: { run: DetailRun }) {
   const { pathname } = useLocation();
   const cost = splitCost(run.totals.cost);
   const latest = run.approvals[run.approvals.length - 1];
   const planHash = run.status === 'awaiting_approval' ? latest?.plan_hash ?? null : null;
-  const cap = run.fix_loops.cap === null ? DASH : String(run.fix_loops.cap);
   const flowF = run.flow === 'F';
   const review = run.review;
   const prNumber = run.pr?.number ?? review?.pr_number ?? null;
   const prUrl = run.pr === null ? review?.pr_url ?? undefined : run.pr.url;
-  // Flow F is keyed by the pull request URL, so its ticket key comes from the review.
-  const ticket = review?.ticket ?? run.ticket ?? DASH;
+  const ticket = runTicket(run);
   const summary = run.summary === null ? undefined
     : review?.pr_number == null ? run.summary : `Review PR #${review.pr_number} \u00b7 ${run.summary}`;
   return (
@@ -101,17 +95,17 @@ export function Header({ run }: { run: DetailRun }) {
             <KpiSub variant="run" testId="run-detail.header.approval-wait">{`incl. ${run.approval_wait} approval wait`}</KpiSub>
           )}
         </KpiTile>
-        <KpiTile variant="run" label="Tokens in" value={tokens(run.totals.input_tokens)} valueTestId="run-detail.header.tokens-in">
+        <KpiTile variant="run" label="Tokens in" value={tokenCount(run.totals.input_tokens)} valueTestId="run-detail.header.tokens-in">
           {run.totals.cache_read_tokens === null ? null : (
-            <KpiSub variant="run" testId="run-detail.header.cache-read">{`cache read ${tokens(run.totals.cache_read_tokens)}`}</KpiSub>
+            <KpiSub variant="run" testId="run-detail.header.cache-read">{`cache read ${tokenCount(run.totals.cache_read_tokens)}`}</KpiSub>
           )}
         </KpiTile>
-        <KpiTile variant="run" label="Tokens out" value={tokens(run.totals.output_tokens)} valueTestId="run-detail.header.tokens-out">
+        <KpiTile variant="run" label="Tokens out" value={tokenCount(run.totals.output_tokens)} valueTestId="run-detail.header.tokens-out">
           {run.totals.reasoning_tokens === null ? null : (
-            <KpiSub variant="run" testId="run-detail.header.reasoning">{`reasoning ${tokens(run.totals.reasoning_tokens)}`}</KpiSub>
+            <KpiSub variant="run" testId="run-detail.header.reasoning">{`reasoning ${tokenCount(run.totals.reasoning_tokens)}`}</KpiSub>
           )}
         </KpiTile>
-        <KpiTile variant="run" label="Fix loops" value={`${run.fix_loops.count} / ${cap}`} valueTestId="run-detail.header.fix-loops" />
+        <KpiTile variant="run" label="Fix loops" value={fixLoopCount(run.fix_loops)} valueTestId="run-detail.header.fix-loops" />
         <KpiTile variant="run" label="Steps" value={`${run.steps.length} steps`} valueTestId="run-detail.header.steps" />
       </div>
     </header>

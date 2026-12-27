@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 
 import { StatusBadge } from '../../components/status-badge';
-import { compactTokens, splitCost, variant } from '../../format';
+import { compactTokens, DASH, splitCost, variant } from '../../format';
 import {
   cardKey,
   cardTestId,
@@ -55,7 +55,7 @@ function RunCard({ run }: { run: ListRun }) {
   const body = (
     <>
       <div className={flowCol}>
-        <p className={run.flow === null ? `${flow} ${flowEmpty}` : flow} data-testid={`${id}.flow`}>{run.flow ?? '\u2013'}</p>
+        <p className={run.flow === null ? `${flow} ${flowEmpty}` : flow} data-testid={`${id}.flow`}>{run.flow ?? DASH}</p>
         {run.tier !== null ? <p className={tier} data-tier={run.tier} data-testid={`${id}.tier`}>{run.tier}</p> : null}
       </div>
       <div className={identity}>

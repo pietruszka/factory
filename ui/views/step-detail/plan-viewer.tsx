@@ -11,6 +11,7 @@ import { TextButton } from '../../components/text-button';
 import { ViewerHeader } from '../../components/viewer-header';
 import { viewerMeta } from '../../components/viewer-header.css';
 import type { StepResponse } from '../../hooks/use-run-step';
+import { byteSize, hashPrefix } from '../../format';
 import {
   code,
   emptyPrompt,
@@ -44,18 +45,6 @@ const REASON: Record<Exclude<PlanMd['state'], 'ok' | 'pending'>, string> = {
   unreadable: 'plan.md is on disk but cannot be read as UTF-8.',
 };
 
-function kbLabel(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  const figure = kb >= 10 ? String(Math.round(kb)) : kb.toFixed(1);
-  return `${figure} KB`;
-}
-
-function shortHash(hash: string | null): string {
-  if (hash === null || hash === '') return '\u2013';
-  return `${hash.slice(0, 8)}..`;
-}
-
 const FENCE_LANGS = new Set(['json', 'yaml', 'yml', 'diff', 'bash', 'sh', 'shell', 'typescript', 'ts']);
 
 function fenceSource(children: ReactNode): string {
@@ -82,12 +71,12 @@ function PlanCode({ className, children }: { className?: string; children?: Reac
 function metaLine(plan: PlanMd, outputs: PlanOutputs | null): string {
   const source = outputs?.approval === 'changed' ? 'Rendered from plan.md on disk' : 'Rendered from plan.md';
   const count = plan.lines === 1 ? '1 line' : `${String(plan.lines ?? 0)} lines`;
-  const hash = outputs?.plan_hash == null ? '' : ` \u00b7 sha256 ${outputs.plan_hash.slice(0, 8)}..`;
-  return `${source} \u00b7 read-only${hash} \u00b7 ${count} \u00b7 ${kbLabel(plan.bytes ?? 0)}`;
+  const hash = outputs?.plan_hash == null ? '' : ` \u00b7 sha256 ${hashPrefix(outputs.plan_hash)}`;
+  return `${source} \u00b7 read-only${hash} \u00b7 ${count} \u00b7 ${byteSize(plan.bytes ?? 0)}`;
 }
 
 function mismatchLine(outputs: PlanOutputs): string {
-  return `The plan.md shown below is the file on disk now (sha256 ${shortHash(outputs.plan_hash)}). It is not the version that was approved (sha256 ${shortHash(outputs.approved_hash)}), so the approval no longer applies.`;
+  return `The plan.md shown below is the file on disk now (sha256 ${hashPrefix(outputs.plan_hash)}). It is not the version that was approved (sha256 ${hashPrefix(outputs.approved_hash)}), so the approval no longer applies.`;
 }
 
 function EmptyPlan({ state, promptPath }: { state: keyof typeof REASON; promptPath: string }) {
