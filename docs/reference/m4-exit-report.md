@@ -5,7 +5,7 @@ description: L3 evidence for flow H, the canary catch rate and the mockup check 
 
 # M4 exit report (FAC-252)
 
-Status on 2026-12-27: every M4 exit criterion passes at L3, which is all this exit asks for. No real model was started. M3, which this exit depends on, passed its live runs the same day ([M3 exit report](/reference/m3-exit-report)).
+Status on 2026-12-27: every M4 exit criterion passes at L3, which is all this exit asks for. One live run with real models followed: the chore passed and the UI task did not finish ([below](#live-run)). M3, which this exit depends on, passed its live runs the same day ([M3 exit report](/reference/m3-exit-report)).
 
 ## Results
 
@@ -35,10 +35,19 @@ That first check called `captureUi` and `compareWithMockup` directly. The same d
 - `TODO-4`, a real bump of `typescript-eslint`, passed the lockfile check, all four gates and ended as a chore draft.
 - `TODO-3` failed the mockup check on the real `todo-v2` page, passed after one fix loop and ended as a draft. Its test gate left out the two unit tests that fail on `todo-v2` by design. With them the test gate is red, because the ticket does not cover the `todo-v1` bug.
 
+## Live run
+
+On 2026-12-27 the owner ran both tasks once on macOS at commit `30b2985`, with real models:
+
+- `TODO-4` passed. `plan`, `dev-approve` and `run` exited 0 and a draft pull request opened.
+- `TODO-3` did not finish. After a first fix step the run stopped with `Port 5199 (ui.port) is already taken, so the dev server was not started.` The port was held by a Vite server running in that run's own worktree, and the `factory run` process did not exit until it was killed.
+
+The cause found in the code: `captureUi` records a command with a newline in it. `ps` on macOS prints that newline as `\012`, so `ProcessTable.stillMatches` was false and `killTree` refused to stop the server. The comparison now folds `\012` too. `TODO-3` has not been run live again since.
+
 ## Not covered
 
 - **Capture from a real dev server.** No automated test does it, only the checks by hand above. The opt-in browser tests (`npm run test:inspect-browser`) open only the inspector.
-- **Real models.** The optional live chore and live UI task have not been run. They need the owner's approval before any spend.
+- **A live UI task from start to end.** `TODO-3` has not passed with real models. A new run needs the owner's approval before any spend.
 - **The first build of a UI task does not see the mockup.** The planner and builder prompts do not name it. The builder gets its path only after the check has failed once.
 - **Vision judge.** None is connected (D-6), so results say `vision: not run` and the pixel comparison decides alone.
 - **Other fonts.** The mockup was rendered on Linux. On macOS, text can differ enough to fail regions that match on Linux.

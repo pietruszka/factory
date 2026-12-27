@@ -32,6 +32,10 @@ describe('posix stillMatches folds newlines the way ps does', () => {
     await expect(ps('cursor-agent --print line one line two\n', 0).stillMatches(4242, command)).resolves.toBe(true);
   });
 
+  test('a live pid whose macOS ps output has \\012 where the recorded command has newlines still matches', async () => {
+    await expect(ps('cursor-agent --print line one\\012line two\n', 0).stillMatches(4242, command)).resolves.toBe(true);
+  });
+
   test('a one-line command still matches the ps line', async () => {
     await expect(ps('cursor-agent --print\n', 0).stillMatches(4242, 'cursor-agent --print')).resolves.toBe(true);
   });
@@ -94,6 +98,16 @@ describe('the macOS Spawner killTree', () => {
     await expect(spawner.killTree(child.pid, '/bin/sleep 30')).resolves.toBe('killed');
 
     await expect(child.exit).resolves.toEqual({ code: null, signal: 'SIGKILL' });
+  });
+
+  test('kills a multi-line shell command and the server it started', async () => {
+    const { spawner } = setup();
+    const child = await spawner.spawn({ command: 'sh', args: ['-c', 'sleep 30\nexit $?'] });
+
+    await expect(spawner.killTree(child.pid, 'sh -c sleep 30\nexit $?')).resolves.toBe('killed');
+
+    // `output` settles only once the sleep has closed the pipes too.
+    await expect(child.output).resolves.toEqual({ stdout: '', stderr: '' });
   });
 
   test('leaves a pid alone when it no longer matches the command, as after pid reuse', async () => {
