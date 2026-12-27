@@ -21,6 +21,8 @@ The run moves one way, from intake to `passed`, with no fix or revision loop.
 
 ## The draft
 
+`runs/<runId>/review.json` (mode 0600) holds the same data for the inspector: `url`, `ticket`, `headSha`, `outcome`, `problems`, `criteria`, `gates` and every finding with its decision.
+
 `runs/<runId>/review.md` (mode 0600) holds:
 
 - The suggested verdict, `approve` or `request changes`, and a line for each reason code overrode the reviewer.

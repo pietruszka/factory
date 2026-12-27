@@ -411,6 +411,7 @@ describe('inspect read model', () => {
         run_id: 'run-detail',
         ticket: 'FE-145',
         repo: 'example-frontend',
+        review: null,
         flow: 'A',
         status: 'passed',
         last_event_at: '2026-03-01T12:00:00.000Z',

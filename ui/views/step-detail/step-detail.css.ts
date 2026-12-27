@@ -1608,57 +1608,6 @@ export const planHead = style({
   margin: '14px 16px 0',
 });
 
-export const planBanner = style({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: vars.space.lg,
-  margin: '14px 16px 0',
-});
-
-export const planTitles = style({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: vars.space.xs,
-  minWidth: '0',
-});
-
-export const planMeta = style({
-  margin: 0,
-  color: vars.color.muted,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.sm,
-});
-
-export const planToggle = style({
-  display: 'flex',
-  flexShrink: 0,
-  alignItems: 'center',
-  height: '26px',
-  padding: '2px',
-  borderRadius: vars.radius.chip,
-  background: vars.color.panel,
-});
-
-export const planToggleButton = style({
-  margin: 0,
-  padding: '0 12px',
-  height: '22px',
-  border: 'none',
-  borderRadius: vars.radius.sm,
-  background: 'transparent',
-  color: vars.color.muted,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.sm,
-  cursor: 'pointer',
-  selectors: {
-    '&[aria-pressed="true"]': {
-      background: vars.color.panel2,
-      color: vars.color.text,
-    },
-  },
-});
-
 export const planYaml = style({
   position: 'relative',
   margin: '8px 16px 0',
@@ -1695,9 +1644,6 @@ export const planYamlLabel = style({
 export const planPanel = style({
   margin: '12px 16px 0',
   overflow: 'hidden',
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.card,
-  background: vars.color.bg,
 });
 
 export const planProse = style({
@@ -1808,4 +1754,124 @@ export const planEmpty = style({
   margin: '14px 16px',
   borderStyle: 'dashed',
   borderColor: vars.color.borderStrong,
+});
+
+export const filterHead = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  gap: vars.space.md,
+  margin: 0,
+  padding: '21px 17px 22px',
+  fontSize: vars.fontSize.body,
+});
+
+export const filterSummary = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '10px',
+  margin: 0,
+});
+
+export const filterCount = style({
+  display: 'inline-flex',
+  gap: '10px',
+});
+
+export const filterSep = style({ color: vars.color.muted });
+
+export const filterTone = style({
+  selectors: {
+    '&[data-decision="keep"]': { color: vars.color.ok },
+    '&[data-decision="low_confidence"]': { color: vars.color.warn },
+    '&[data-decision="drop"]': { color: vars.color.muted },
+  },
+});
+
+export const filterLinks = style({
+  display: 'flex',
+  gap: '22px',
+  margin: 0,
+});
+
+globalStyle(`${filterLinks} a`, { textDecoration: 'none' });
+
+export const filterCards = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space.md,
+  margin: '0 17px 5px',
+  padding: '17px 0 0',
+  borderTop: `1px solid ${vars.color.border}`,
+  listStyle: 'none',
+});
+
+export const filterTags = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: '10px',
+});
+
+export const filterChip = style({
+  padding: '0 10px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: vars.color.codeBg,
+  color: vars.color.codeText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+  lineHeight: '24px',
+});
+
+export const filterText = style({
+  margin: '17px 0 0',
+  color: vars.color.text2,
+  fontSize: '13px',
+  lineHeight: '22px',
+  overflowWrap: 'anywhere',
+  selectors: {
+    '&[data-decision="drop"]': { color: vars.color.muted, textDecoration: 'line-through' },
+  },
+});
+
+export const filterReason = style({
+  display: 'grid',
+  gridTemplateColumns: '68px minmax(0, 1fr)',
+  alignItems: 'baseline',
+  margin: 0,
+  color: vars.color.muted,
+  fontSize: vars.fontSize.body,
+  lineHeight: '20px',
+});
+
+export const filterReasonKey = style({
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.micro,
+  fontWeight: 500,
+  letterSpacing: '1px',
+});
+
+export const why = style({
+  display: 'grid',
+  gridTemplateColumns: '88px minmax(0, 1fr)',
+  alignItems: 'baseline',
+  margin: 0,
+  padding: '13px 16px 13px 13px',
+  border: `1px solid ${vars.color.borderStrong}`,
+  borderLeft: `3px solid ${vars.color.warn}`,
+  borderRadius: vars.radius.table,
+  background: vars.color.warnSoft,
+  color: vars.color.text2,
+  fontSize: vars.fontSize.body,
+  lineHeight: '22px',
+});
+
+export const whyKey = style({
+  color: vars.color.warn,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.micro,
+  fontWeight: 500,
+  letterSpacing: '1px',
 });

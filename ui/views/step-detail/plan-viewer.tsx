@@ -4,7 +4,12 @@ import remarkGfm from 'remark-gfm';
 
 import { emptyMark, emptyPanel, emptyTitle, emptyWhy } from '../../components/empty-state.css';
 import { HighlightedText } from '../../components/highlighted-text';
+import { PlanImage, PlanLink } from '../../components/markdown-safe';
+import { Panel } from '../../components/panel';
+import { RenderedRaw } from '../../components/segmented';
 import { TextButton } from '../../components/text-button';
+import { ViewerHeader } from '../../components/viewer-header';
+import { viewerMeta } from '../../components/viewer-header.css';
 import type { StepResponse } from '../../hooks/use-run-step';
 import {
   code,
@@ -16,16 +21,11 @@ import {
   planEmpty,
   planExpand,
   planFade,
-  planBanner,
   planHead,
-  planMeta,
-  planTitles,
   planMismatch,
   planMismatchTitle,
   planPanel,
   planProse,
-  planToggle,
-  planToggleButton,
   planYaml,
   planYamlCode,
   planYamlLabel,
@@ -54,28 +54,6 @@ function kbLabel(bytes: number): string {
 function shortHash(hash: string | null): string {
   if (hash === null || hash === '') return '\u2013';
   return `${hash.slice(0, 8)}..`;
-}
-
-function safeHref(href: string | undefined): string | null {
-  if (href === undefined || href === '') return null;
-  try {
-    const url = new URL(href);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-    return href;
-  } catch {
-    return null;
-  }
-}
-
-function PlanLink({ href, children }: { href?: string; children?: ReactNode }) {
-  const safe = safeHref(href);
-  if (safe === null) return <span>{children}</span>;
-  return <a href={safe} rel="noreferrer">{children}</a>;
-}
-
-function PlanImage({ alt }: { alt?: string }) {
-  if (alt === undefined || alt === '') return null;
-  return <span>{alt}</span>;
 }
 
 const FENCE_LANGS = new Set(['json', 'yaml', 'yml', 'diff', 'bash', 'sh', 'shell', 'typescript', 'ts']);
@@ -117,7 +95,7 @@ function EmptyPlan({ state, promptPath }: { state: keyof typeof REASON; promptPa
     <div data-testid="step-detail.plan-viewer">
       <div className={planHead}>
         <span className={kickerInline}>PLAN.MD</span>
-        <p className={planMeta}>{'plan.md \u00b7 not found'}</p>
+        <p className={viewerMeta}>{'plan.md \u00b7 not found'}</p>
       </div>
       <div className={`${emptyPanel} ${planEmpty}`}>
         <span className={emptyMark} aria-hidden="true">∅</span>
@@ -182,17 +160,10 @@ export function PlanViewer({ plan, outputs, promptPath }: {
           {` ${mismatchLine(outputs)}`}
         </p>
       ) : null}
-      <div className={planBanner}>
-        <div className={planTitles}>
-          <span className={kickerInline}>PLAN.MD</span>
-          <p className={planMeta} data-testid="step-detail.plan-viewer.meta">{metaLine(plan, outputs)}</p>
-        </div>
-        <div className={planToggle} data-testid="step-detail.plan-viewer.toggle" data-state={mode}>
-          <button type="button" className={planToggleButton} data-testid="step-detail.plan-viewer.toggle.rendered" aria-pressed={mode === 'rendered'} onClick={() => setMode('rendered')}>Rendered</button>
-          <button type="button" className={planToggleButton} data-testid="step-detail.plan-viewer.toggle.raw" aria-pressed={mode === 'raw'} onClick={() => setMode('raw')}>Raw</button>
-        </div>
-      </div>
-      <div className={planPanel}>
+      <ViewerHeader layout="stacked" title="PLAN.MD" meta={metaLine(plan, outputs)} metaTestId="step-detail.plan-viewer.meta">
+        <RenderedRaw mode={mode} onMode={setMode} testId="step-detail.plan-viewer.toggle" />
+      </ViewerHeader>
+      <Panel tone="page" className={planPanel}>
         <div className={planClip} data-collapsed={collapsed ? 'true' : 'false'}>
           {mode === 'raw'
             ? <pre className={code} data-testid="step-detail.plan-viewer.raw">{plan.text}</pre>
@@ -204,7 +175,7 @@ export function PlanViewer({ plan, outputs, promptPath }: {
             {open ? 'Show less \u2191' : `Show full plan (${String(plan.lines ?? 0)} lines) \u2193`}
           </button>
         ) : null}
-      </div>
+      </Panel>
     </div>
   );
 }

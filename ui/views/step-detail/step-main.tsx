@@ -11,6 +11,7 @@ import { localClock, viewerZone } from './clock';
 import { ScreenshotStrip } from './screenshot-strip';
 import { outputLayout } from './output-layout';
 import { PlanViewer } from './plan-viewer';
+import { FilterOutputs } from './filter-outputs';
 import { ReviewOutputs } from './review-outputs';
 import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
 
@@ -197,6 +198,7 @@ function renderOutputs(files: StepFiles, step: string, startedAt: string | null,
   const layout = outputLayout(step);
   if (layout === 'plan' && files.plan_outputs !== null) return <PlanCard outputs={files.plan_outputs} />;
   if (layout === 'review' && files.review_outputs !== null) return <ReviewOutputs outputs={files.review_outputs} runId={runId} />;
+  if (layout === 'filter' && files.filter_outputs !== null) return <FilterOutputs outputs={files.filter_outputs} runId={runId} />;
   if (layout === 'tests' && files.test_outputs !== null) return <TestsCard files={files} />;
   if (layout === 'build' && files.builder_outputs !== null) return <BuilderOutputs files={files} />;
   return <BuildOutputs files={files} />;
@@ -209,6 +211,7 @@ function headerNote(step: string, files: StepFiles): { text: string; marked: boo
   const layout = outputLayout(step);
   if (layout === 'plan' && files.plan_outputs !== null) return { text: 'plan.md \u00b7 approvals', marked: true };
   if (layout === 'review' && files.review_outputs !== null) return { text: 'review event \u00b7 review.md', marked: true };
+  if (layout === 'filter' && files.filter_outputs !== null) return { text: 'review_filter event', marked: true };
   if (layout === 'tests' && files.test_outputs !== null) return { text: 'frozen-tests.json', marked: true };
   if (layout === 'build' && files.builder_outputs !== null) return { text: 'evidence/diff.patch', marked: true };
   if (files.diff !== null) return { text: 'evidence/diff.patch', marked: false };
@@ -309,13 +312,15 @@ function BuilderOutputs({ files }: { files: StepFiles }) {
   );
 }
 
-export function StepMain({ files, step, attempt, startedAt, runId, strip, onViewShots, onOpenShot }: {
+export function StepMain({ files, step, attempt, startedAt, runId, strip, planSlice, onViewShots, onOpenShot }: {
   files: StepFiles;
   step: string;
   attempt: string;
   startedAt: string | null;
   runId: string;
   strip: { dir: string; shots: readonly ScreenshotShot[] } | null;
+  /** False for flow F, which writes no plan.md. */
+  planSlice: boolean;
   onViewShots: () => void;
   onOpenShot: (file: string) => void;
 }) {
@@ -366,36 +371,38 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, onView
           onOpen={onOpenShot}
         />
       )}
-      <section className={stack} id="plan-slice">
-        <SectionHeader title="Plan slice" variant="step">
-          {files.gaps.includes('plan.md')
-            ? <p className={note} data-testid="step-detail.plan.gap">plan.md</p>
-            : <p className={note}>plan.md · AC-to-check map</p>}
-        </SectionHeader>
-        {files.plan.length === 0 ? null : (
-          <DataTable density="run" tableClassName={planTable}>
-              <thead>
-                <tr>
-                  <th className={`${planCell} ${head} ${acCell}`}>AC</th>
-                  <th className={`${planCell} ${head}`}>Criterion</th>
-                  <th className={`${planCell} ${head}`}>Check</th>
-                </tr>
-              </thead>
-              <tbody>
-                {files.plan.map((item) => {
-                  const prefix = `step-detail.plan.${item.ac}`;
-                  return (
-                    <tr key={item.ac}>
-                      <td className={`${planCell} ${acCell}`}><span data-testid={`${prefix}.ac`}>{`AC-${item.ac}`}</span></td>
-                      <td className={`${planCell} ${criterion}`}><span data-testid={`${prefix}.text`}>{item.text}</span></td>
-                      <td className={planCell}><span data-testid={`${prefix}.check`}>{item.check}</span></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-          </DataTable>
-        )}
-      </section>
+      {planSlice ? (
+        <section className={stack} id="plan-slice">
+          <SectionHeader title="Plan slice" variant="step">
+            {files.gaps.includes('plan.md')
+              ? <p className={note} data-testid="step-detail.plan.gap">plan.md</p>
+              : <p className={note}>plan.md · AC-to-check map</p>}
+          </SectionHeader>
+          {files.plan.length === 0 ? null : (
+            <DataTable density="run" tableClassName={planTable}>
+                <thead>
+                  <tr>
+                    <th className={`${planCell} ${head} ${acCell}`}>AC</th>
+                    <th className={`${planCell} ${head}`}>Criterion</th>
+                    <th className={`${planCell} ${head}`}>Check</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {files.plan.map((item) => {
+                    const prefix = `step-detail.plan.${item.ac}`;
+                    return (
+                      <tr key={item.ac}>
+                        <td className={`${planCell} ${acCell}`}><span data-testid={`${prefix}.ac`}>{`AC-${item.ac}`}</span></td>
+                        <td className={`${planCell} ${criterion}`}><span data-testid={`${prefix}.text`}>{item.text}</span></td>
+                        <td className={planCell}><span data-testid={`${prefix}.check`}>{item.check}</span></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+            </DataTable>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+
 import { DataTable, head as headVar } from '../../components/data-table';
 import { emptyMark, emptyPanel, emptyTitle, emptyWhy } from '../../components/empty-state.css';
 import { SectionHeader } from '../../components/section-header';
@@ -150,6 +152,13 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
               {`${purposeOf(outputs.fix_step, null)} \u00b7 started after this review`}
             </span>
           )}
+        </div>
+      )}
+      {outputs.filter_step === null ? null : (
+        <div className={reviewRow}>
+          <span className={kickerInline}>FILTER</span>
+          <Link className={outputsLink} to={`/runs/${runId}/steps/${outputs.filter_step}`} data-testid="step-detail.outputs.filter">{`\u2192 ${outputs.filter_step}`}</Link>
+          <span className={`${planStateAside} ${reviewPurpose}`}>findings above are before filtering</span>
         </div>
       )}
       <div className={reviewRow}>

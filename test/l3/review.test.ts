@@ -512,6 +512,13 @@ describe('factory review: the draft', () => {
     expect(draft).not.toContain('Wrong.');
     expect(draft.endsWith('Drafted by the factory. Not posted: nothing was sent to the pull request.\n')).toBe(true);
     expect(clipboard.clipboardWrites).toEqual([draft]);
+    const json = folderOf(runs()[0]?.run_id).reviewJson.path;
+    expect(statSync(json).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(json, 'utf8'))).toMatchObject({
+      outcome: 'changes_requested',
+      criteria: [{ ac: 1, evidenceFound: true }, { ac: 2, evidenceFound: false }, { ac: 3, evidenceFound: false }],
+      findings: [{ decision: 'keep' }, { decision: 'low_confidence' }, { decision: 'drop' }],
+    });
 
     expect(host.calls.map((call) => call.method)).toEqual(['fetchPullRequest']);
     expect(tickets.calls.map((call) => call.method)).toEqual(['fetchTicket']);

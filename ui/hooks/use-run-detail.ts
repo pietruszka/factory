@@ -87,6 +87,31 @@ const runSchema = z.object({
     command: z.string(),
     url: z.string().nullable(),
   }).nullable(),
+  review: z.object({
+    text: z.string().nullable(),
+    draft: z.object({
+      url: z.string(),
+      ticket: z.string(),
+      headSha: z.string(),
+      outcome: z.enum(['approve', 'changes_requested']),
+      problems: z.array(z.string()),
+      criteria: z.array(z.object({ ac: z.number(), text: z.string(), met: z.boolean(), evidence: z.string(), evidenceFound: z.boolean() })),
+      gates: z.array(z.object({ gate: z.string(), ok: z.boolean(), note: z.string() })),
+      findings: z.array(z.object({
+        severity: z.enum(['blocking', 'minor']),
+        file: z.string().optional(),
+        line: z.number().optional(),
+        text: z.string(),
+        decision: z.enum(['keep', 'low_confidence', 'drop']),
+      })),
+    }).nullable().default(null),
+    verdict: z.enum(['approve', 'changes_requested']).nullable(),
+    ticket: z.string().nullable(),
+    pr_number: z.number().nullable(),
+    pr_url: z.string().nullable(),
+    dropped: z.number().nullable(),
+    filtered: z.boolean(),
+  }).nullable().default(null),
 });
 
 const runDetailSchema = z.object({

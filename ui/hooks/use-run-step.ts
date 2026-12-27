@@ -53,6 +53,18 @@ const stepSchema = z.object({
       })),
       fix_step: z.string().nullable(),
       fix_attempt: z.number().nullable(),
+      filter_step: z.string().nullable().default(null),
+    }).nullable().default(null),
+    filter_outputs: z.object({
+      gap: z.enum(['missing', 'malformed']).nullable(),
+      findings: z.array(z.object({
+        decision: z.enum(['keep', 'low_confidence', 'drop']),
+        severity: z.enum(['blocking', 'minor']),
+        file: z.string().nullable(),
+        line: z.number().nullable(),
+        text: z.string(),
+        reason: z.string(),
+      })),
     }).nullable().default(null),
     builder_outputs: z.object({
       changes: z.array(z.object({

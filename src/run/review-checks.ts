@@ -88,6 +88,8 @@ interface ReviewedCriterion {
   met: boolean;
   /** `file:line` at the head commit, or why there is none. */
   evidence: string;
+  /** True when `evidence` is a `file:line` that exists at the head. */
+  evidenceFound: boolean;
 }
 
 export interface ReviewChecks {
@@ -220,13 +222,10 @@ export async function runReviewChecks(run: Run, input: ReviewChecksInput): Promi
   writeReport({ env, log: reader, runId: run.runId, worktreePath: worktree });
   const criteria = input.criteria.map(({ ac, text }) => {
     const { status, file, line } = verdict.criteria.find((item) => item.ac === ac) ?? {};
-    const evidence =
-      file === undefined || line === undefined
-        ? 'no evidence given'
-        : hasLine(env, worktree, input.headSha, file, line)
-          ? `${file}:${line}`
-          : `${file}:${line}, no such line at the head`;
-    return { ac, text, met: status === 'met', evidence };
+    const given = file !== undefined && line !== undefined;
+    const evidenceFound = given && hasLine(env, worktree, input.headSha, file, line);
+    const evidence = !given ? 'no evidence given' : evidenceFound ? `${file}:${line}` : `${file}:${line}, no such line at the head`;
+    return { ac, text, met: status === 'met', evidence, evidenceFound };
   });
   return { outcome: check.outcome, problems: check.problems, criteria, gates, findings };
 }

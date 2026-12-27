@@ -5,10 +5,16 @@ import { Breadcrumb, metaItem, metaKey, PageHeader } from '../../components/page
 import { StatusBadge } from '../../components/status-badge';
 import { TabBar, tabClass } from '../../components/tab-bar';
 import type { DetailRun } from '../../hooks/use-run-detail';
-import { compactTokens, DASH, splitCost, variant } from '../../format';
+import { compactTokens, DASH, span, splitCost, variant } from '../../format';
 import {
-  draft, identity, identityKey, page, prLink, tiles,
+  draft, identity, identityKey, page, prLink, reviewGood, reviewWarn, tiles,
 } from './run-detail.css';
+
+/** `review-1 52s · filter-1 31s`, the latest attempt of each step. */
+function stepSpans(steps: DetailRun['steps']): string {
+  const latest = new Map(steps.flatMap((item) => (item.step === null ? [] : [[item.step, item] as const])));
+  return [...latest].map(([name, item]) => `${name} ${span(item.started_at, item.ended_at)}`).join(' \u00b7 ');
+}
 
 function tokens(value: number | null): string {
   return value === null ? DASH : compactTokens(String(Math.trunc(value)));
@@ -21,11 +27,18 @@ export function Header({ run }: { run: DetailRun }) {
   const latest = run.approvals[run.approvals.length - 1];
   const planHash = run.status === 'awaiting_approval' ? latest?.plan_hash ?? null : null;
   const cap = run.fix_loops.cap === null ? DASH : String(run.fix_loops.cap);
-  const ticket = run.ticket ?? DASH;
+  const flowF = run.flow === 'F';
+  const review = run.review;
+  const prNumber = run.pr?.number ?? review?.pr_number ?? null;
+  const prUrl = run.pr === null ? review?.pr_url ?? undefined : run.pr.url;
+  // Flow F is keyed by the pull request URL, so its ticket key comes from the review.
+  const ticket = review?.ticket ?? run.ticket ?? DASH;
+  const summary = run.summary === null ? undefined
+    : review?.pr_number == null ? run.summary : `Review PR #${review.pr_number} \u00b7 ${run.summary}`;
   return (
     <header className={page}>
       <Breadcrumb items={[{ label: 'Runs', to: '/runs' }, { label: ticket }]} />
-      <PageHeader title={ticket} titleTestId="run-detail.header.title" summary={run.summary === null ? undefined : run.summary} summaryTestId="run-detail.header.summary">
+      <PageHeader title={ticket} titleTestId="run-detail.header.title" summary={summary} summaryTestId="run-detail.header.summary">
         <span className={identity}>
           <span className={identityKey}>flow</span>
           <span data-testid="run-detail.header.flow">{run.flow ?? DASH}</span>
@@ -44,19 +57,29 @@ export function Header({ run }: { run: DetailRun }) {
           <span data-testid="run-detail.header.run">{run.run_id ?? DASH}</span>
         </span>
         <span className={metaItem}>
-          <span className={metaKey}>base</span>
-          <span data-testid="run-detail.header.base">{run.base_commit ?? DASH}</span>
+          <span className={metaKey}>{flowF ? 'head' : 'base'}</span>
+          <span data-testid="run-detail.header.base">{(flowF ? run.base_commit?.slice(0, 7) : run.base_commit) ?? DASH}</span>
         </span>
-        <span className={metaItem}>
-          <span className={metaKey}>config</span>
-          <span data-testid="run-detail.header.config">{run.config_hash ?? DASH}</span>
-        </span>
-        {run.pr === null ? null : (
+        {flowF ? null : (
           <span className={metaItem}>
-            {run.pr.url === undefined
-              ? <span data-testid="run-detail.header.pr">{`PR #${run.pr.number}`}</span>
-              : <a className={prLink} data-testid="run-detail.header.pr" href={run.pr.url}>{`PR #${run.pr.number}`}</a>}
-            <span className={draft}>draft</span>
+            <span className={metaKey}>config</span>
+            <span data-testid="run-detail.header.config">{run.config_hash ?? DASH}</span>
+          </span>
+        )}
+        {prNumber === null ? null : (
+          <span className={metaItem}>
+            {prUrl === undefined
+              ? <span data-testid="run-detail.header.pr">{`PR #${prNumber}`}</span>
+              : <a className={prLink} data-testid="run-detail.header.pr" href={prUrl}>{`PR #${prNumber}`}</a>}
+            {flowF ? null : <span className={draft}>draft</span>}
+          </span>
+        )}
+        {review?.verdict == null ? null : (
+          <span className={metaItem}>
+            <span className={metaKey}>suggested verdict</span>
+            <span className={review.verdict === 'approve' ? reviewGood : reviewWarn} data-testid="run-detail.header.verdict">
+              {review.verdict === 'approve' ? 'approve' : 'request changes'}
+            </span>
           </span>
         )}
         {planHash === null ? null : <span data-testid="run-detail.header.plan-hash">{planHash}</span>}
@@ -65,6 +88,7 @@ export function Header({ run }: { run: DetailRun }) {
         <NavLink end className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}`} data-testid="run-detail.tabs.timeline">Timeline</NavLink>
         {run.flow === 'C' ? <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/refinement`} data-testid="run-detail.tabs.refinement">Refinement</NavLink> : null}
         <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/gates`} data-testid="run-detail.tabs.gates">Gates & verifiers</NavLink>
+        {flowF ? <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/review`} data-testid="run-detail.tabs.review">Review</NavLink> : null}
         <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/events`} data-testid="run-detail.tabs.event-log">Event log</NavLink>
       </TabBar>
       <div className={tiles}>
@@ -73,6 +97,7 @@ export function Header({ run }: { run: DetailRun }) {
           {run.totals.detail === null ? null : <KpiSub variant="run" testId="run-detail.header.cost-detail">{run.totals.detail}</KpiSub>}
         </KpiTile>
         <KpiTile variant="run" label="Duration" value={run.duration} valueTestId="run-detail.header.duration">
+          {flowF && run.steps.length > 0 ? <KpiSub variant="run" testId="run-detail.header.step-durations">{stepSpans(run.steps)}</KpiSub> : null}
           {run.approval_wait === null ? null : (
             <KpiSub variant="run" testId="run-detail.header.approval-wait">{`incl. ${run.approval_wait} approval wait`}</KpiSub>
           )}

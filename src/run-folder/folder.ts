@@ -98,6 +98,10 @@ export interface RunScopedFolder {
   readonly review: {
     readonly path: string;
   };
+  /** Flow F: the data `review.md` was built from. */
+  readonly reviewJson: {
+    readonly path: string;
+  };
   /** Flow C: the answers with their citations, and the You Decide defaults. */
   readonly decisions: {
     readonly path: string;
@@ -267,6 +271,7 @@ function openScoped(ticketPath: string, runId: string): RunScopedFolder {
     pullRequest: { path: join(path, 'pull_request.json') },
     report: { path: join(path, 'report.md') },
     review: { path: join(path, 'review.md') },
+    reviewJson: { path: join(path, 'review.json') },
     decisions: { path: join(path, 'decisions.md') },
     refinedAcs: { path: join(path, 'refined-acs.md') },
     questions: { path: join(path, 'questions.md') },
