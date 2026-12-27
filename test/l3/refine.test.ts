@@ -248,7 +248,10 @@ function runFolder(): string {
 
 const text = (name: string, y: number) => ({ type: 'text', name, x: 10, y, width: 100, height: 20, text: name });
 const drawing = (...children: unknown[]) => ({ frames: [{ name: 'Empty list', width: 300, height: 200, fill: '#FFFFFF', children }] });
-const UI_GRILL = { final: { json: { ...GRILL, ui: true } } };
+/** A UI ticket's criteria have to name the three states. */
+const STATES = 'Open the page. Check the empty, loading and error states.';
+const UI_REPLY = { ...GRILL, ui: true, criteria: [GRILL.criteria[0], { ...GRILL.criteria[1], how: STATES }] };
+const UI_GRILL = { final: { json: UI_REPLY } };
 
 const figcraftCalls = () =>
   readFileSync(join(runFolder(), 'figcraft-calls.jsonl'), 'utf8')
@@ -390,7 +393,7 @@ describe('the mockup pause and factory resume at L3 (FAC-258)', () => {
     refined.deps.advance(7 * 24 * 60 * 60_000);
 
     const { result, requests } = await resume(refined, ['--changes', '--note', 'Say "Nothing here"'], [
-      { ...GRILL, ui: true, questions: [] },
+      { ...UI_REPLY, questions: [] },
       TITLE,
     ]);
 
@@ -457,7 +460,7 @@ describe('the mockup pause and factory resume at L3 (FAC-258)', () => {
     const refined = await refine(UI_GRILL, { drawings: [TITLE] });
     const overlapping = drawing(text('Title', 10), text('Hint', 20));
 
-    const failed = await resume(refined, ['--changes', '--note', 'Add a hint'], [{ ...GRILL, ui: true }, overlapping, overlapping, overlapping]);
+    const failed = await resume(refined, ['--changes', '--note', 'Add a hint'], [UI_REPLY, overlapping, overlapping, overlapping]);
     expect(failed.result.exitCode).toBe(1);
     expect(parseEnvelope(failed.result)).toMatchObject({
       errors: [{ code: 'mockup_overlap', next: 'Run factory resume FE-123 --changes again with the same --note.' }],
@@ -466,7 +469,7 @@ describe('the mockup pause and factory resume at L3 (FAC-258)', () => {
     const approve = await resume(refined, ['--approve']);
     expect(parseEnvelope(approve.result)).toMatchObject({ errors: [{ code: 'not_awaiting_mockup_approval' }] });
 
-    const retried = await resume(refined, ['--changes', '--note', 'Add a hint', '--minutes', '+5'], [{ ...GRILL, ui: true }, TITLE]);
+    const retried = await resume(refined, ['--changes', '--note', 'Add a hint', '--minutes', '+5'], [UI_REPLY, TITLE]);
     expect(retried.result.exitCode, retried.result.stderr).toBe(0);
     expect(retried.requests.map((request) => request.stepId)).toEqual(['grill-v2', 'mockup-v2']);
     expect(payloads('resumed')).toMatchObject([{ from: 'awaiting_mockup_approval' }, { from: 'needs_human', minutes_added: 5 }]);
@@ -534,6 +537,34 @@ describe('factory refine at L3 (FAC-255)', () => {
     for (const file of ['decisions.md', 'refined-acs.md', 'questions.md']) expect(existsSync(join(runFolder(), file)), file).toBe(false);
   });
 
+  test('a citation the base commit does not hold is sent back once, then stops the run naming it', async () => {
+    const answer = (citations: unknown) => ({ question: 'Where are todos kept?', answer: 'In memory.', citations });
+    const invented = { ...GRILL, answers: [answer([{ file: 'src/gone.ts', line: 3 }, { file: 'src/todos.ts', line: 999 }])] };
+    const { result, requests, source } = await refine({ final: { json: invented } });
+
+    expect(result.exitCode).toBe(1);
+    const bad = /bad citations in decisions\.md: src\/gone\.ts:3 \(no such file, or it is empty\), src\/todos\.ts:999 \(the file has \d+ lines\)/;
+    expect(parseEnvelope(result)).toMatchObject({ errors: [{ code: 'refine_unverified', message: expect.stringMatching(bad) }] });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.prompt).toMatch(bad);
+    expect(query('SELECT status FROM runs')).toEqual([{ status: 'needs_human' }]);
+    expect(existsSync(join(runFolder(), 'decisions.md'))).toBe(false);
+    expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+  });
+
+  test('a UI ticket whose criteria miss a state is flagged with that state and draws nothing', async () => {
+    const criteria = [{ text: 'The empty and error states show a text.', check: 'test', how: 'Render both.' }];
+    const { result, requests, source } = await refine({ final: { json: { ...GRILL, ui: true, criteria } } });
+
+    expect(result.exitCode).toBe(1);
+    expect(parseEnvelope(result)).toMatchObject({
+      errors: [{ code: 'refine_unverified', message: expect.stringContaining('covers these UI states: loading.') }],
+    });
+    expect(requests.map((request) => request.stepId)).toEqual(['grill', 'grill']);
+    expect(existsSync(join(runFolder(), 'mockup'))).toBe(false);
+    expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+  });
+
   test('a worker that writes a file ends the run as a breach', async () => {
     const { result } = await refine({ edits: [{ path: 'plan.md', content: 'x' }], final: { json: GRILL } });
 
@@ -576,7 +607,7 @@ describe('factory plan takes over an approved flow C run at L3 (FAC-259)', () =>
     const pack = JSON.parse(readFileSync(join(folder, '..', String(run?.run_id), 'context', 'pack.json'), 'utf8')) as { criteria: unknown };
     expect(pack.criteria).toEqual([
       { ac: 1, text: '[test] An empty list shows a text. Check: Render no todos and read the text.' },
-      { ac: 2, text: '[manual] The text is easy to read. Check: Open the page.' },
+      { ac: 2, text: '[manual] The text is easy to read. Check: Open the page. Check the empty, loading and error states.' },
     ]);
     expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
   });

@@ -39,5 +39,6 @@ To stop a paused run, use `factory abandon FE-123`, then start again with `facto
 ## What it will not do
 
 - Refine a ticket that is ready to build. That is refused as `refine_not_needed`, and `factory plan` is the next step.
+- Keep a citation the repo does not hold, or a UI ticket whose criteria leave out the empty, loading or error state. The model gets one retry, then the run stops and names what is wrong. Run `factory abandon FE-123`, then `factory refine FE-123` again.
 - Plan from a run that is not approved, or from a ticket that changed since the refinement. Both are refused with exit 2. The next action says to resume the run or to run `factory refine` again.
 - Write to Jira. Read the [reference page](/reference/flow-c) for the phases, the local files and the FigCraft limits, which keep the mockup inside the run folder.

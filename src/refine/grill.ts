@@ -5,11 +5,11 @@ import { globProblem } from '../write-scope/glob.js';
 
 const text = z.string().trim().min(1);
 
-/** The shape only. Whether the file and the line exist at the base commit is not checked here. */
+/** The shape only. `verify.ts` checks the file and the line against the base commit. */
 const citations = z
   .array(
     z.strictObject({
-      file: text.refine((file) => globProblem(file) === undefined && !file.endsWith('/'), 'must be a file path relative to the worktree root'),
+      file: text.refine((file) => globProblem(file) === undefined && !file.endsWith('/') && !/[`\r\n]/.test(file), 'must be a file path relative to the worktree root'),
       line: z.number().int().min(1),
     }),
   )
@@ -65,6 +65,7 @@ export function grillPrompt(packPath: string, revision?: { files: readonly strin
     'criteria: the full list of acceptance criteria after your answers and defaults. Each can be checked, with check "test" or "manual", and how says what to do and what to expect.',
     'risks: what may still go wrong. out_of_scope: what this ticket does not change.',
     'ui: true when the ticket changes what a user of the product sees, also when it names no file. Otherwise false.',
+    'When ui is true, the criteria must say what the user sees in the empty, loading and error states, using those three words. If a state cannot happen, a criterion says so.',
     'A citation file is relative to the worktree root. Do not number anything.',
     'Reply with JSON only:',
     '{"answers":[{"question":"...","answer":"...","citations":[{"file":"src/app.ts","line":1}]}],"defaults":[{"question":"...","choice":"...","undo":"...","citations":[{"file":"src/app.ts","line":1}]}],"questions":[{"kind":"product","question":"...","recommended":"..."}],"criteria":[{"text":"...","check":"test","how":"..."}],"risks":["..."],"out_of_scope":["..."],"ui":true}',

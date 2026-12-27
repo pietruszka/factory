@@ -6,10 +6,12 @@ import { openBudget } from '../cost/budget.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
 import { isPhase } from '../event-log/schema.js';
 import { FactoryError, refused } from '../platform/errors.js';
+import type { JsonValue } from '../platform/json.js';
 import { writeContextPack } from '../plan/context-pack.js';
 import { preflight } from '../preflight/preflight.js';
 import { copyReferences, type Reference } from '../refine/references.js';
 import { GRILL_OUTPUT_SCHEMA, grillPrompt, parseGrill, renderDecisions, renderQuestions, renderRefinedAcs, type Grill } from '../refine/grill.js';
+import { badCitations, missingUiStates } from '../refine/verify.js';
 import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
 import { writeSecureFile } from '../run-folder/files.js';
@@ -21,7 +23,7 @@ import { advanceRunTo, stop, type Run } from '../session/run.js';
 import { openSession, type Session } from '../session/session.js';
 import { runGit } from '../worktree/git.js';
 import { openWorktree } from '../worktree/handle.js';
-import { checkedRuntime, stepReply } from './checked-step.js';
+import { checkedRuntime, stepReply, type ReplyRead } from './checked-step.js';
 import { runMockup, type MockupInput, type MockupResult } from './mockup.js';
 
 type RefineOptions = Omit<ReturnType<typeof ticketEnterOptions>, 'command'> & { references: readonly Reference[] };
@@ -50,16 +52,28 @@ async function runGrill(run: Run, input: RefinePassInput, folder: RunScopedFolde
   const files = [folder.decisions.path, folder.refinedAcs.path, folder.questions.path];
   const prompt = grillPrompt(input.packPath, revision === undefined ? undefined : { files, feedback: revision.feedback });
   const stored: Grill[] = [];
+  const { env } = run.context;
+  const { ticket } = run;
+  let unverified: string | undefined;
+  /** The reply as a grill whose two files would pass the verifier. A failure goes back to the model once. */
+  const read = (value: JsonValue | undefined): ReplyRead<Grill> => {
+    unverified = undefined;
+    const parsed = parseGrill(value);
+    if (!parsed.ok) return parsed;
+    const { grill } = parsed;
+    const bad = badCitations(env, input.worktree, run.baseCommit(), renderDecisions(ticket, grill));
+    const missing = grill.ui || revision?.hadMockup === true ? missingUiStates(renderRefinedAcs(ticket, grill)) : [];
+    const problems = [
+      ...(bad.length === 0 ? [] : [`bad citations in decisions.md: ${bad.join(', ')}`]),
+      ...(missing.length === 0 ? [] : [`no acceptance criterion in refined-acs.md covers these UI states: ${missing.join(', ')}`]),
+    ];
+    if (problems.length === 0) return { ok: true, value: grill };
+    unverified = problems.join('; ');
+    return { ok: false, parseError: unverified };
+  };
   const outcome = await runSteps({
     run,
-    runtime: checkedRuntime(
-      bindings.runtime,
-      (value) => {
-        const parsed = parseGrill(value);
-        return parsed.ok ? { ok: true, value: parsed.grill } : parsed;
-      },
-      stored,
-    ),
+    runtime: checkedRuntime(bindings.runtime, read, stored),
     phase,
     cwd: input.worktree,
     // Everything is protected: this step writes nothing, not even the plan.md the planner may write elsewhere.
@@ -69,7 +83,14 @@ async function runGrill(run: Run, input: RefinePassInput, folder: RunScopedFolde
     rerun: [stepId],
     steps: [{ stepId, role: 'planner', model: input.model, prompt, readOnly: true, outputSchema: GRILL_OUTPUT_SCHEMA }],
   });
-  return stepReply({ outcome, stored, phase, stepId, ticket: run.ticket, reader, runId: run.runId });
+  try {
+    return stepReply({ outcome, stored, phase, stepId, ticket, reader, runId: run.runId });
+  } catch (error) {
+    // A step that stopped for another reason keeps its own refusal.
+    if (!(error instanceof FactoryError) || outcome.status !== 'needs_human' || unverified === undefined) throw error;
+    const { where, next, nextCommand, exitCode } = error;
+    throw new FactoryError({ code: 'refine_unverified', message: `${error.message} The verifier found ${unverified}.`, where, next, nextCommand, exitCode });
+  }
 }
 
 /**
