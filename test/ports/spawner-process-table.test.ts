@@ -5,6 +5,7 @@ import { createFakeProcessTable, createPosixProcessTable } from '../../src/ports
 import { createMacosPlatform } from '../../src/ports/platform.js';
 import { createPosixSpawner } from '../../src/ports/spawner.js';
 import { cleanupTempHomes, makeTempHome } from '../support/temp-home.js';
+import { descendantsOf, waitFor } from '../support/worker-runtime.js';
 
 afterEach(cleanupTempHomes);
 
@@ -103,6 +104,8 @@ describe('the macOS Spawner killTree', () => {
   test('kills a multi-line shell command and the server it started', async () => {
     const { spawner } = setup();
     const child = await spawner.spawn({ command: 'sh', args: ['-c', 'sleep 30\nexit $?'] });
+    // killTree lists the tree once, so the shell has to have started its sleep.
+    await waitFor(async () => (await descendantsOf(child.pid)).length === 1, 4_000);
 
     await expect(spawner.killTree(child.pid, 'sh -c sleep 30\nexit $?')).resolves.toBe('killed');
 
