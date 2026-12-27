@@ -34,6 +34,8 @@ Add `--json` to any command for a machine-readable result, as in the [daily work
 
 `factory status FE-123` names the status and the next command. A paused run shows `awaiting_mockup_approval`. A run in `changes_requested` is making the next version, so wait for it to return to the pause. An approved run shows `Next: factory plan FE-123`.
 
+`factory inspect` shows the same pause on the run's Refinement tab, read-only, with the PNGs. See [the inspector](/handbook/inspector).
+
 To stop a paused run, use `factory abandon FE-123`, then start again with `factory refine FE-123`.
 
 ## What it will not do

@@ -8,6 +8,7 @@ import { EventLog } from './event-log';
 import { Gaps } from './gaps';
 import { Header } from './header';
 import { LiveProcesses } from './process';
+import { Refinement } from './refinement';
 import { Steps } from './steps';
 import { Timeline } from './timeline';
 import { WorktreeStrip } from './worktree';
@@ -57,6 +58,13 @@ export function RunEvents() {
   if (runEvents.isError && runEvents.data === undefined) return <QueryState error testId="run-detail.events.error">could not load events</QueryState>;
   if (runEvents.data === undefined) return <QueryState>Loading</QueryState>;
   return <EventLog events={runEvents.data.events} gaps={run.gaps} approvals={run.approvals} />;
+}
+
+export function RunRefinement() {
+  const { run } = useOutletContext<RunOutlet>();
+  const { runId = '' } = useParams();
+  if (runId === '') return null;
+  return <Refinement runId={runId} run={run} />;
 }
 
 export function RunGates() {

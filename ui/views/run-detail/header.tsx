@@ -32,6 +32,8 @@ export function Header({ run }: { run: DetailRun }) {
         </span>
         <span className={identity} data-testid="run-detail.header.tier">{run.tier ?? DASH}</span>
         <StatusBadge tone={variant(run.status)} size="detail" dot testId="run-detail.header.status">{run.status ?? DASH}</StatusBadge>
+        {run.status === 'awaiting_mockup_approval' ? <span data-testid="run-detail.header.pause">{'paused \u00b7 0 tokens'}</span> : null}
+        {run.status === 'changes_requested' ? <span data-testid="run-detail.header.pause">revising</span> : null}
         {run.approved_line === null ? null : <span data-testid="run-detail.header.approved">{run.approved_line}</span>}
         <span className={metaItem}>
           <span className={metaKey}>repo</span>
@@ -61,6 +63,7 @@ export function Header({ run }: { run: DetailRun }) {
       </PageHeader>
       <TabBar active={pathname}>
         <NavLink end className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}`} data-testid="run-detail.tabs.timeline">Timeline</NavLink>
+        {run.flow === 'C' ? <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/refinement`} data-testid="run-detail.tabs.refinement">Refinement</NavLink> : null}
         <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/gates`} data-testid="run-detail.tabs.gates">Gates & verifiers</NavLink>
         <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/events`} data-testid="run-detail.tabs.event-log">Event log</NavLink>
       </TabBar>

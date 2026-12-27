@@ -49,7 +49,7 @@ const VARIANTS: Record<(typeof RUN_STATUSES)[number], string> = {
   grilling: 'live',
   mockup: 'live',
   awaiting_mockup_approval: 'human',
-  changes_requested: 'live',
+  changes_requested: 'amber',
   passed: 'ok',
   approved: 'ok',
   needs_human: 'attention',

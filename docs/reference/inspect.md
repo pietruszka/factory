@@ -17,6 +17,25 @@ The config schema still accepts any non-empty host. At startup any host other th
 
 Port `0` asks the operating system for a free port. The printed URL is `http://127.0.0.1:<port>` with that port. A port that is already taken is `inspect_port_busy` (exit 2) and nothing is written. The message is `127.0.0.1:<port> is already in use by pid <pid> (<command>).` when `lsof` and `ps` name the listener, and `127.0.0.1:<port> is already in use.` when they do not. The other process is not stopped. There is no `--port` flag. `--json` is the usual envelope; `data` is `{ "host": "127.0.0.1", "port": <bound> }`. The process still serves.
 
+## Flow C
+
+`/runs/<run_id>/refinement` is the Refinement tab, shown for a flow C run. It reads `GET /api/runs/<id>/refinement` and has no approve or changes control: the inspector has no write route for flow C. A person answers with `factory resume` in a terminal.
+
+```mermaid
+flowchart LR
+  pause["mockup_pause, mockup_approved"] --> read["src/inspect/refinement.ts"]
+  docs["decisions.md, refined-acs.md, mockup/*.png"] --> read
+  read --> api["GET /api/runs/:id/refinement"]
+  api --> hook["useRefinement"]
+  hook --> tab["Refinement tab"]
+```
+
+The body comes from the latest pause in the event log and the two documents in the run folder. `refinement` is null for an unknown run and for a run of another flow. It holds `questions` (numbered as in `questions.md`), `decisions`, `criteria`, `mockup` (version name and id, file names, PNG URLs) and `approval`. `decisions` or `criteria` is null when the file cannot be read. `mockup` is null for a ticket without UI. The PNG route serves only a file named by the latest pause that lies inside the run folder.
+
+The tab shows `factory resume <ticket> --approve` and `--changes --note "..."` only in `awaiting_mockup_approval`, and `factory plan <ticket>` in `approved`. While the run is in `changes_requested` no command is shown, because factory refuses an approval then. The note of a change request and the answers to the questions are not stored in the event log, so the page does not show them.
+
+On `GET /api/list` each run has `refinement_line`: `paused · 0 tokens · FE-123 v1`, `revising mockup · next version v2` or `mockup v2 approved · ready for plan`, and null otherwise. The card shows it in place of the route reason.
+
 ## Requests
 
 Only `GET` and `HEAD` are answered. Any other method, including `OPTIONS`, is 405 with an empty body and `Allow: GET, HEAD`. The server does not send `X-Powered-By`.
@@ -29,6 +48,8 @@ Only `GET` and `HEAD` are answered. Any other method, including `OPTIONS`, is 40
 | `GET /api/runs/<id>/steps/<step>/<attempt>` | `{ "schema_version": 1, "step": { ... } }` or `{ "schema_version": 1, "step": null }` |
 | `GET /api/runs/<id>/steps/<step>/<attempt>/screenshots` | `{ "schema_version": 1, "screenshots": { ... } }` or `{ "schema_version": 1, "screenshots": null }` |
 | `GET /api/runs/<id>/steps/<step>/<attempt>/screenshots/<file>` | `image/png`, or 400 `Bad request`, or 404 `Not found` |
+| `GET /api/runs/<id>/refinement` | `{ "schema_version": 1, "refinement": { ... } }` or `{ "schema_version": 1, "refinement": null }` |
+| `GET /api/runs/<id>/refinement/png/<file>` | `image/png`, or 404 `Not found` |
 | `GET /api/server` | `{ "schema_version": 1, "server": { ... } }` |
 | `GET /api/list` | `{ "schema_version": 1, "runs": [ ... ], "active": { ... }, "week": { ... } }` |
 

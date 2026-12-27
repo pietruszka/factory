@@ -16,7 +16,7 @@ const citations = z
   .min(1);
 
 /** The order `questions.md` groups them in. */
-const QUESTION_KINDS = ['product', 'ux', 't2', 'conflict'] as const;
+export const QUESTION_KINDS = ['product', 'ux', 't2', 'conflict'] as const;
 const KIND_TITLES = { product: 'Product', ux: 'UX', t2: 'T2', conflict: 'Conflicts' } as const;
 
 const grillSchema = z.strictObject({
