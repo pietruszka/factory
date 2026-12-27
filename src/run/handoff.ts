@@ -1,9 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import type { TicketKey } from '../platform/ticket-key.js';
 import type { Ticket } from '../ports/ticket-source.js';
+import { criteriaLines, readGrill } from '../refine/grill.js';
 import { openRunFolder, type Refinement } from '../run-folder/folder.js';
 import { assertTicketUnchanged, changedTicketFields, readTicketSnapshot } from '../run-folder/intake.js';
 import { findApprovedRefinement, findOpenRun } from '../run-state/find-run.js';
@@ -21,7 +22,7 @@ interface HandoffInput {
 
 interface Handoff {
   refinement: Refinement;
-  /** The numbered list of `refined-acs.md`. */
+  /** The criteria of `grill.json`, numbered as in `refined-acs.md`. */
   acceptanceCriteria: string;
 }
 
@@ -75,13 +76,10 @@ export function readHandoff(input: HandoffInput): Handoff | undefined {
   const pngs = pause.mockup?.pngs ?? [];
   const missing = [folder.decisions.path, folder.refinedAcs.path, ...pngs].find((path) => !existsSync(path));
   if (missing !== undefined) throw refuse('refinement_incomplete', `The approved file ${missing} is gone.`);
-  // The section `renderRefinedAcs` writes, up to the next heading.
-  const acceptanceCriteria = /^## Acceptance criteria\n+([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(readFileSync(folder.refinedAcs.path, 'utf8'))?.[1]?.trim();
-  if (acceptanceCriteria === undefined || acceptanceCriteria === '') {
-    throw refuse('refinement_incomplete', `${folder.refinedAcs.path} has no acceptance criteria.`);
-  }
+  const grill = readGrill(folder.grill.path);
+  if (grill === undefined) throw refuse('refinement_incomplete', `Flow C run ${runId} has no readable grill.json.`);
   return {
-    acceptanceCriteria,
+    acceptanceCriteria: criteriaLines(grill).join('\n'),
     refinement: {
       decisions: folder.decisions.path,
       refined_acs: folder.refinedAcs.path,

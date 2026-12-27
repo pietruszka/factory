@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+
 import { z } from 'zod';
 
-import type { JsonRecord, JsonValue } from '../platform/json.js';
+import { isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.js';
 import { globProblem } from '../write-scope/glob.js';
 
 const text = z.string().trim().min(1);
@@ -42,6 +44,17 @@ export function parseGrill(value: JsonValue | undefined): { ok: true; grill: Gri
   if (parsed.success) return { ok: true, grill: parsed.data };
   const issue = parsed.error.issues[0];
   return { ok: false, parseError: `${issue?.path.join('.') || 'reply'}: ${issue?.message ?? 'invalid'}` };
+}
+
+/** The grill stored in `grill.json`. Undefined when the file cannot be read or does not hold one. */
+export function readGrill(path: string): Grill | undefined {
+  try {
+    const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    const parsed = parseGrill(isJsonValue(value) ? value : undefined);
+    return parsed.ok ? parsed.grill : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** `revision` is set when a person asked for changes to an earlier reply. */
@@ -95,14 +108,16 @@ export function renderDecisions(ticket: string, { answers, defaults }: Grill): s
   ].join('\n');
 }
 
-export function renderRefinedAcs(ticket: string, { criteria, risks, out_of_scope }: Grill): string {
+/** The numbered list of `refined-acs.md`, which is also what `factory plan` takes over. */
+export const criteriaLines = ({ criteria }: Grill): string[] =>
+  criteria.map((entry, index) => `${index + 1}. [${entry.check}] ${oneLine(entry.text)} Check: ${oneLine(entry.how)}`);
+
+export function renderRefinedAcs(ticket: string, grill: Grill): string {
+  const { risks, out_of_scope } = grill;
   return [
     `# Refined acceptance criteria: ${ticket}`,
     '',
-    ...section(
-      'Acceptance criteria',
-      criteria.map((entry, index) => `${index + 1}. [${entry.check}] ${oneLine(entry.text)} Check: ${oneLine(entry.how)}`),
-    ),
+    ...section('Acceptance criteria', criteriaLines(grill)),
     ...section('Open risks', risks.map((risk) => `- ${oneLine(risk)}`)),
     ...section('Out of scope', out_of_scope.map((item) => `- ${oneLine(item)}`)),
   ].join('\n');

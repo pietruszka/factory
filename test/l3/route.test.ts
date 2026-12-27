@@ -400,7 +400,9 @@ describe('factory plan routes before planning', () => {
       folder.create();
       await intakeTicket({ env: process.env, repo: 'todo-app', ticket: 'FE-605' as TicketKey, runId: run.runId, source: createRecordingTicketSource({ tickets: { 'FE-605': tickets[0]! } }) });
       writeFileSync(folder.decisions.path, '# Decisions: FE-605\n');
-      writeFileSync(folder.refinedAcs.path, '## Acceptance criteria\n\n1. [test] First.\n2. [test] Second.\n');
+      writeFileSync(folder.refinedAcs.path, '# Refined acceptance criteria: FE-605\n');
+      const criteria = ['First.', 'Second.'].map((text) => ({ text, check: 'test', how: 'Look.' }));
+      writeFileSync(folder.grill.path, JSON.stringify({ answers: [], defaults: [], questions: [], criteria, risks: [], out_of_scope: [], ui: false }));
       session.log.appendEvent({ run_id: run.runId, type: 'mockup_pause', payload: { approver: 'user', questions: [], mockup: null } });
       run.transition('approved');
     } finally {
