@@ -112,7 +112,7 @@ The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` 
 
 ## UI browser
 
-`src/ports/ui-browser.ts` holds what the mockup verifier needs: `portTaken(port)` connects to `127.0.0.1` and `::1`, `answers(url)` accepts any HTTP response, and `screenshot({ url, width, height, path })` writes a PNG of exactly that size. The real one loads `playwright-core` only when it is used and launches the Chrome at `CHROME_PATH` or `CHROME_BIN`, else a usual install path. Nothing is downloaded. `UiPorts` is that browser plus the `Spawner` that runs `ui.dev_server`, and `createRunCommand` and `createResumeCommand` take it as `ui`. Tests pass fakes, so `npm test` starts no browser and no server.
+`src/ports/ui-browser.ts` holds what the mockup verifier needs: `portTaken(port)` connects to `127.0.0.1` and `::1`, `answers(url)` accepts any HTTP response, and `screenshot({ url, width, height, path })` writes a PNG of exactly that size. The real one loads `playwright-core` only when it is used and launches the Chrome at `CHROME_PATH` or `CHROME_BIN`, else a usual install path. Nothing is downloaded. `UiPorts` is that browser, the `Spawner` that runs `ui.dev_server` and an optional vision `judge` that production leaves out, and `createRunCommand` and `createResumeCommand` take it as `ui`. Tests pass fakes, so `npm test` starts no browser and no server.
 
 ## Secrets
 

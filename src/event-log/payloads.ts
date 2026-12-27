@@ -128,8 +128,11 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     log_path: text,
   }),
   verifier: z.strictObject({
-    verifier: z.enum(['plan_conformance', 'ac_check', 'repro', 'lockfile']),
+    verifier: z.enum(['plan_conformance', 'ac_check', 'repro', 'lockfile', 'mockup']),
     status: z.enum(['pass', 'fail', 'inspected_nothing']),
+    /** Verifier `mockup` only: the screenshot, relative to `runs/<runId>/`, and whether a vision model judged it. */
+    screenshot: z.string().min(1).optional(),
+    vision: z.enum(['run', 'not run']).optional(),
   }),
   review: z.strictObject({
     verdict: z.enum(['approve', 'changes_requested']),

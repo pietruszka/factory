@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -14,6 +15,7 @@ import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.j
 import { catalogSpy, probe } from '../support/preflight.js';
 import { pointEnvAt } from '../support/resume.js';
 import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { pngOf } from '../support/png.js';
 import { git, gitSucceeds } from '../support/work-repo.js';
 
 const PACK = '{"criteria":[{"ac":1,"text":"Example criteria"}],"protected_globs":[]}\n';
@@ -92,6 +94,8 @@ interface RunOutcome {
   result: CliRun;
   requests: StepRequest[];
   calls: GateCall[];
+  /** The bodies of the draft pull requests that were opened. */
+  bodies: string[];
 }
 
 interface StopExpect {
@@ -251,7 +255,8 @@ async function run(state: RunStateFixture, steps: StepMap, opts: RunOptions = {}
     ui: opts.ui ?? { spawner: createFakeSpawner(), browser: createFakeUiBrowser() },
   });
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
-  return { result, requests, calls };
+  const bodies = codeHost.calls.flatMap((call) => (call.method === 'openDraftPr' ? [(call.args as { body: string }).body] : []));
+  return { result, requests, calls, bodies };
 }
 
 function expectOpened(result: CliRun): void {
@@ -531,9 +536,11 @@ describe('factory run verifiers', () => {
 });
 
 const UI_YAML =
-  'ui:\n  dev_server: npm run dev\n  url: http://127.0.0.1:5173\n  port: 5173\n  viewports:\n    - { name: phone, width: 390, height: 844 }\n';
+  'ui:\n  dev_server: npm run dev\n  url: http://127.0.0.1:5173\n  port: 5173\n  viewports:\n    - { name: phone, width: 40, height: 40 }\n';
 const UI_COMMAND = 'sh -c npm run dev\nexit $?';
-const MOCKUP_SHA = '697b509e89c43e9dbd574504b6dfd7d5c1d7997c7f4db1f9b18b4690f0d2b784';
+const BLANK = pngOf(40, 40, () => [255, 255, 255, 255]);
+/** The heading is black: 30 of the 100 pixels of `row-1-col-1`. */
+const WRONG_HEADING = pngOf(40, 40, (x, y) => (x < 10 && y < 3 ? [0, 0, 0, 255] : [255, 255, 255, 255]));
 
 /** An approved run with what `factory plan --mockup` leaves behind: the copy in the run folder and its entry in `ticket.json`. */
 function arrangeMockup(yaml: string): { state: RunStateFixture; shot: string } {
@@ -541,8 +548,8 @@ function arrangeMockup(yaml: string): { state: RunStateFixture; shot: string } {
   appendFileSync(repoYaml(state), yaml);
   const runDir = join(state.runFolder, 'runs', 'run-1');
   const copy = join(runDir, 'context', 'mockup.png');
-  writeFileSync(copy, 'mockup-bytes');
-  const mockup = { path: copy, sha256: MOCKUP_SHA, width: 390, height: 844, viewport: 'phone' };
+  writeFileSync(copy, BLANK);
+  const mockup = { path: copy, sha256: createHash('sha256').update(BLANK).digest('hex'), width: 40, height: 40, viewport: 'phone' };
   writeFileSync(
     join(runDir, 'ticket.json'),
     JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST }, mockup }),
@@ -551,21 +558,68 @@ function arrangeMockup(yaml: string): { state: RunStateFixture; shot: string } {
 }
 
 describe('factory run UI capture', () => {
-  test('starts the dev server on ui.port, writes one screenshot at the mockup size and stops the server', async () => {
+  test('starts the dev server on ui.port, writes one screenshot at the mockup size, stops the server and passes the same image', async () => {
     const { state, shot } = arrangeMockup(UI_YAML);
     const spawner = createFakeSpawner({ open: true });
-    const browser = createFakeUiBrowser({ write: (path) => writeFileSync(path, 'fake-png') });
+    const browser = createFakeUiBrowser({ write: (path) => writeFileSync(path, BLANK) });
 
-    const { result } = await run(state, { build: 'build-edit' }, { ui: { spawner, browser } });
+    const { result, bodies } = await run(state, { build: 'build-edit' }, { ui: { spawner, browser } });
 
     expectOpened(result);
     expect(spawner.requests).toEqual([
       { command: 'sh', args: ['-c', 'npm run dev\nexit $?'], cwd: state.worktree, env: { PORT: '5173', PWD: state.worktree } },
     ]);
-    expect(browser.screenshots).toEqual([{ url: 'http://127.0.0.1:5173', width: 390, height: 844, path: shot }]);
-    expect(readFileSync(shot, 'utf8')).toBe('fake-png');
+    expect(browser.screenshots).toEqual([{ url: 'http://127.0.0.1:5173', width: 40, height: 40, path: shot }]);
+    // The same image passes, nothing asked a vision model, and the pull request names both images (FAC-248).
+    expect(payloads(state, 'verifier').at(-1)).toEqual({ verifier: 'mockup', status: 'pass', screenshot: 'verify/ui-verify-1.png', vision: 'not run' });
+    expect(state.rows("SELECT COUNT(*) AS n, SUM(ok) AS ok FROM check_rows WHERE gate = 'mockup'")).toEqual([{ n: 16, ok: 16 }]);
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8')).toContain('\nmockup-vs-UI: pass, vision: not run\n');
+    expect(bodies[0]).toContain(
+      '## UI screenshots\n\n- Approved mockup: `runs/run-1/verify/mockup.png`\n- UI: `runs/run-1/verify/ui-verify-1.png`\n- mockup-vs-UI: pass, vision: not run\n',
+    );
     expect(spawner.kills).toEqual([{ pid: 1000, command: UI_COMMAND }]);
     expect(state.rows('SELECT step, ended_at IS NULL AS open FROM processes WHERE pid = 1000')).toEqual([{ step: 'verify-1', open: 0 }]);
+  });
+
+  test('a heading that differs goes back to the builder twice and then stops, although the vision judge passes it (FAC-248)', async () => {
+    const { state } = arrangeMockup(UI_YAML);
+    const dir = join(state.runFolder, 'runs', 'run-1', 'verify');
+    const note = '30.00% of the pixels differ, the limit is 2% (x 0, y 0, 10x10)';
+    const ui: UiPorts = {
+      spawner: createFakeSpawner({ open: true }),
+      browser: createFakeUiBrowser({ write: (path) => writeFileSync(path, WRONG_HEADING) }),
+      judge: ({ regions }) => Promise.resolve(regions.map(({ region }) => ({ region, ok: true, note: 'same' }))),
+    };
+
+    const { result, requests, bodies } = await run(state, { build: 'build-edit' }, { ui });
+
+    expectStop(result, {
+      exit: 1,
+      code: 'verify_failed',
+      message: `Verifiers for FE-123 failed on mockup: row-1-col-1: ${note}.`,
+      nextCommand: STATUS,
+    });
+    expect(state.status()).toBe('needs_human');
+    expect(bodies).toEqual([]);
+    expect(stepIds(requests)).toEqual(['build', 'verify-fix-1', 'verify-fix-2']);
+    expect(promptOf(requests, 'verify-fix-1')).toBe(
+      [
+        'Verifier mockup failed.',
+        `row-1-col-1: ${note}`,
+        'Output:',
+        `Approved mockup: ${join(dir, 'mockup.png')}`,
+        `Screenshot of the UI: ${join(dir, 'ui-verify-1.png')}`,
+        `Differing pixels in red: ${join(dir, 'diff-verify-1.png')}`,
+        `Regions: ${join(dir, 'regions-verify-1.json')}`,
+        FIX_LINE,
+      ].join('\n'),
+    );
+    expect(readFileSync(join(dir, 'mockup.png'))).toEqual(BLANK);
+    expect(readFileSync(join(dir, 'ui-verify-1.png'))).toEqual(WRONG_HEADING);
+    expect(readFileSync(join(dir, 'diff-verify-1.png')).subarray(1, 4).toString()).toBe('PNG');
+    const stored = JSON.parse(readFileSync(join(dir, 'regions-verify-1.json'), 'utf8')) as { vision: string; regions: unknown[] };
+    expect(stored.vision).toBe('run');
+    expect(stored.regions[0]).toMatchObject({ region: 'row-1-col-1', diff_percent: 30, ok: false, note });
   });
 
   test('a taken port stops the run needs_human and names the port', async () => {

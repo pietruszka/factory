@@ -12,6 +12,7 @@ import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal } from '../platform/errors.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
 import type { UiPorts } from '../ports/ui-browser.js';
+import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import type { RunStateContext } from '../run-state/context.js';
@@ -19,6 +20,7 @@ import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { LOCKFILES, lockfileCheck, type LockfileChange } from '../verify/lockfile.js';
+import { compareWithMockup } from '../verify/mockup-compare.js';
 import { captureUi } from '../verify/ui-capture.js';
 import { acCheck, planConformance, reproCheck } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -91,7 +93,7 @@ interface VerifierRow {
 }
 
 interface Verified {
-  verifier: 'plan_conformance' | 'ac_check' | 'repro' | 'lockfile';
+  verifier: 'plan_conformance' | 'ac_check' | 'repro' | 'lockfile' | 'mockup';
   rows: readonly VerifierRow[];
   ok: boolean;
   /** Command output for the builder, when the check ran a command. */
@@ -153,6 +155,7 @@ function store(
   verifier: Verified['verifier'],
   rows: readonly VerifierRow[],
   startedAt: string,
+  details: { screenshot?: string; vision?: 'run' | 'not run' } = {},
 ): Verified {
   const { deps, log, runId } = options;
   const judgement = judgeGate(rows);
@@ -162,7 +165,7 @@ function store(
     started_at: startedAt,
     ended_at: deps.toIso(deps.now()),
     status: judgement.ok ? 'ok' : 'failed',
-    payload: { verifier, status: judgement.status },
+    payload: { verifier, status: judgement.status, ...details },
   });
   if (rows.length > 0) {
     log.appendCheckRows(
@@ -195,12 +198,23 @@ function lockfileRows({ options, baseCommit }: VerifyShared, changedPaths: reado
   });
 }
 
+/** What the mockup check of one round found, stored with the other verifiers. */
+interface MockupRound {
+  startedAt: string;
+  rows: VerifierRow[];
+  screenshot: string;
+  vision: 'run' | 'not run';
+  /** The evidence files, for the builder. */
+  output: string;
+}
+
 /**
- * For a run with an approved mockup: a screenshot of the worktree's UI at the mockup's size, in the run folder's
- * `verify/`. Returns its path, or undefined when the run has no mockup. A screenshot that cannot be taken stops
- * the run `needs_human`: the builder cannot fix a taken port or a missing config.
+ * For a run with an approved mockup: a screenshot of the worktree's UI at the mockup's size, compared with the
+ * mockup. Both images, the overlay and the regions go to the run folder's `verify/`. Undefined when the run has no
+ * mockup. A screenshot that cannot be taken or read stops the run `needs_human`: the builder cannot fix a taken
+ * port or a missing config.
  */
-async function screenshotUi({ run, options }: VerifyShared, stepId: string): Promise<string | undefined> {
+async function checkMockup({ run, options }: VerifyShared, stepId: string): Promise<MockupRound | undefined> {
   const { env, deps, log, repo, ticket, runId, config, worktree, ui: ports } = options;
   const mockup = readTicketSnapshot({ env, repo, ticket, runId })?.mockup;
   if (mockup === undefined) return undefined;
@@ -220,7 +234,11 @@ async function screenshotUi({ run, options }: VerifyShared, stepId: string): Pro
   if (config.ui === undefined) {
     throw stopped('ui', 'The run has a mockup and the repo config has no ui.dev_server, ui.url, ui.port and ui.viewports.');
   }
-  const path = join(openRunFolder(env, { repo, ticket }).run(runId).verify.dir, `ui-${stepId}.png`);
+  const startedAt = deps.toIso(deps.now());
+  const folder = openRunFolder(env, { repo, ticket }).run(runId);
+  const file = (name: string): string => join(folder.verify.dir, name);
+  const screenshot = `ui-${stepId}.png`;
+  const path = file(screenshot);
   try {
     await captureUi({
       deps,
@@ -237,7 +255,25 @@ async function screenshotUi({ run, options }: VerifyShared, stepId: string): Pro
     if (error instanceof FactoryError) throw stopped('ui', error.message);
     throw error;
   }
-  return path;
+  const mockupPng = readFileSync(folder.mockup.path);
+  let compared: Awaited<ReturnType<typeof compareWithMockup>>;
+  try {
+    compared = await compareWithMockup(mockupPng, readFileSync(path), ports.judge);
+  } catch (error) {
+    throw stopped('mockup', `The screenshot could not be compared with the mockup: ${error instanceof Error ? error.message : String(error)}.`);
+  }
+  const { overlay, ...result } = compared;
+  const [copy, diff, regions] = [file('mockup.png'), file(`diff-${stepId}.png`), file(`regions-${stepId}.json`)];
+  writeSecureFile(copy, mockupPng);
+  writeSecureFile(diff, overlay);
+  writeSecureFile(regions, `${JSON.stringify(result, null, 2)}\n`);
+  return {
+    startedAt,
+    rows: result.regions.map(({ region, ok, note }) => (note === undefined ? { item: region, ok } : { item: region, ok, note })),
+    screenshot: `verify/${screenshot}`,
+    vision: result.vision,
+    output: [`Approved mockup: ${copy}`, `Screenshot of the UI: ${path}`, `Differing pixels in red: ${diff}`, `Regions: ${regions}`].join('\n'),
+  };
 }
 
 /** One pass of the verifiers under role `verifier`, which may change nothing. */
@@ -248,10 +284,17 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
   // Outside the guard, like a gate: the user's test command may write a report or a cache.
   const green = options.repro === undefined ? undefined : await greenRun(shared.run, options, options.repro);
   // Before the guard too, so plan conformance sees anything the dev server wrote.
-  await screenshotUi(shared, stepId);
+  const mockup = await checkMockup(shared, stepId);
   const { env, deps, log, reader, runId, ticket, worktree, writeScope } = options;
   const scope = openWriteScope({ context, runId }, writeScope);
   const outcome = scope.guard({ role: 'verifier', stepId, attempt: 1, cwd: worktree }, () => {
+    const verified = codeChecks();
+    if (mockup === undefined) return verified;
+    const { rows, startedAt, screenshot, vision, output } = mockup;
+    return [...verified, { ...store(shared, 'mockup', rows, startedAt, { screenshot, vision }), output }];
+  });
+
+  function codeChecks(): Verified[] {
     const changedPaths = openWorktreeAt({ env, deps, log, reader, runId }, worktree).changedPaths({
       baseCommit,
       indexPath: scope.tempFile('verify.index'),
@@ -292,7 +335,7 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
     });
     const repro = store(shared, 'repro', rows, reproStarted);
     return [conformance, criteria, green.ok ? repro : { ...repro, output: green.output }];
-  });
+  }
   if (outcome.breach) {
     shared.run.transition('breach');
     throw new FactoryError({

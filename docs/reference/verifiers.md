@@ -1,6 +1,6 @@
 ---
 title: Verifiers (FAC-76)
-description: Plan conformance, the acceptance-criterion check and, for a bug, the reproduction check run as code after the gates, the two fix loops, the stored rows and stops, and the shadow plan-approval verdict shown by factory status.
+description: Plan conformance, the acceptance-criterion check, the reproduction check for a bug and the mockup check for a UI ticket run as code after the gates, the two fix loops, the stored rows and stops, and the shadow plan-approval verdict shown by factory status.
 ---
 
 # Verifiers (FAC-76)
@@ -42,6 +42,25 @@ flowchart LR
 ```
 
 The check compares the two lockfiles and allows a difference only in the packages the ticket and the plan both name, and in their dependencies.
+
+- **Mockup check (a run with `--mockup` only).** Verifier name `mockup`, code in `src/verify/mockup-compare.ts`. Each round compares the new [screenshot](/reference/cli#factory-plan-ticket) with the approved mockup in a fixed 4 by 4 grid. There is one row per region, item `row-<n>-col-<n>` counted from 1. A region fails when more than 2% of its pixels differ. A pixel differs when a colour channel is more than 32 of 255 off, and a transparent mockup pixel counts as white. The note gives the share and the region's place, for example `30.00% of the pixels differ, the limit is 2% (x 0, y 0, 360x225)`.
+
+  The pixel diff always runs and always decides. A vision judge can also fail a region, and cannot pass one that the pixel diff failed. No judge is connected yet, because no way to pass an image to the `visionJudge` model is confirmed ([CLI facts](/reference/cli-facts), item 7), so the result says `vision: not run`.
+
+  The round writes `mockup.png`, `ui-<step>.png`, `diff-<step>.png` (differing pixels in red) and `regions-<step>.json` to `runs/<runId>/verify/`, and the fix prompt names all four. An image that cannot be read stops the run `needs_human` without a fix step.
+
+```mermaid
+flowchart LR
+  oneRound["src/run/verifying.ts oneRound"] --> capture["src/verify/ui-capture.ts captureUi"]
+  capture --> compare["src/verify/mockup-compare.ts compareWithMockup"]
+  mockup["context/mockup.png"] --> compare
+  judge["UiPorts.judge, not connected"] -.-> compare
+  compare --> evidence["runs/&lt;runId&gt;/verify/"]
+  compare --> rows["check rows, gate mockup"]
+  rows -->|a region failed| fix["verify-fix-1, verify-fix-2"]
+```
+
+The screenshot is compared with the mockup in every round, and a failed region goes to the builder through the same two fix loops as the other verifiers.
 
 ## Build gate on flow H
 
