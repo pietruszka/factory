@@ -8,6 +8,11 @@ test('testOneCommand quotes the file and escapes the name', () => {
   );
 });
 
+test('a describe title in the name is matched with the space that test runners join it with', () => {
+  const command = testOneCommand('vitest run {file} -t {name}', 'src/todos.test.ts', 'todos > ticks one');
+  expect(command).toBe("vitest run 'src/todos.test.ts' -t 'todos (?:> )?ticks one'");
+});
+
 test.each([
   ['vitest', ' FAIL  src/a.test.ts > todos > ticks one\n'],
   ['vitest with colour', '\u001B[31m   \u001B[31m×\u001B[31m ticks one\u001B[39m\u001B[32m 5\u001B[2mms\u001B[22m\n'],

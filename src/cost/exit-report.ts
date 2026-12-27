@@ -11,7 +11,7 @@ const NFR13 =
 const NFR18 =
   'Orchestrator time excludes model steps, gate commands and waiting in awaiting_approval. Startup is preflight plus worktree creation and excludes install. Limits: 30000 ms, 5 percent of duration, startup 20000 ms.';
 
-function money(value: number): string {
+export function money(value: number): string {
   return value.toFixed(2);
 }
 
@@ -19,7 +19,7 @@ function asNumber(value: SQLOutputValue | undefined): number {
   return jsonFinite.safeParse(value).data ?? 0;
 }
 
-function draftOf(reader: EventLogReadOnly, runId: string): string {
+export function draftOf(reader: EventLogReadOnly, runId: string): string {
   const row = reader.query(
     'SELECT payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id DESC LIMIT 1',
     runId,

@@ -22,7 +22,7 @@ const MODEL_MESSAGE = 'Throwaway home models are not all grok-4.7.';
 const RATE_MESSAGE = 'grok-4.7 has no rate in the throwaway home rate_table.';
 const RATE_KEYS = ['inputPer1M', 'outputPer1M', 'cacheReadPer1M', 'cacheWritePer1M'] as const;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -30,9 +30,10 @@ function roleIs(role: unknown, cli: string | null): boolean {
   return isRecord(role) && role.cli === cli && role.model === 'grok-4.7' && role.family === 'grok';
 }
 
-function ratesOk(table: unknown): boolean {
+/** Whether a `rate_table` has a finite number for every token kind of `model`. */
+export function ratesOk(table: unknown, model: string): boolean {
   if (!isRecord(table)) return false;
-  const rate = table['grok-4.7'];
+  const rate = table[model];
   return isRecord(rate) && RATE_KEYS.every((key) => typeof rate[key] === 'number' && Number.isFinite(rate[key]));
 }
 
@@ -46,7 +47,7 @@ function assertGrokHome(home: string): void {
     roleIs(models.reviewer, 'cursor-agent') &&
     roleIs(models.visionJudge, null);
   if (!modelsOk) throw new Error(MODEL_MESSAGE);
-  if (!ratesOk(parsed.rate_table)) throw new Error(RATE_MESSAGE);
+  if (!ratesOk(parsed.rate_table, 'grok-4.7')) throw new Error(RATE_MESSAGE);
 }
 
 /** Refuses before any run unless the flag, the grok-4.7 roles and a numeric rate are all present. */
@@ -66,7 +67,7 @@ function budgetFrom(env: NodeJS.ProcessEnv): Budget {
   return new Budget(Number(raw));
 }
 
-function runFactory(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv): Promise<{ exitCode: number; stderr: string }> {
+export function runFactory(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv): Promise<{ exitCode: number; stderr: string }> {
   return new Promise((resolve) => {
     const child = spawn('factory', [...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stderr = '';
@@ -106,12 +107,17 @@ function liveTicket(env: NodeJS.ProcessEnv): string {
 /** Refuses before a home is created when the ticket or the checkout origin is missing. Returns the origin URL. */
 export function readyForPass(env: NodeJS.ProcessEnv, checkout: string): string {
   liveTicket(env);
+  return originOf(env, checkout);
+}
+
+/** The origin URL of a checkout. Throws when it has none. */
+export function originOf(env: NodeJS.ProcessEnv, checkout: string): string {
   const origin = runGit(env, checkout, ['remote', 'get-url', 'origin'], { profile: 'isolated' });
   if (!origin.ok || origin.stdout.trim() === '') throw new Error(ORIGIN_MESSAGE);
   return origin.stdout.trim();
 }
 
-function gitOrThrow(env: NodeJS.ProcessEnv, cwd: string, args: readonly string[]): string {
+export function gitOrThrow(env: NodeJS.ProcessEnv, cwd: string, args: readonly string[]): string {
   const result = runGit(env, cwd, args, { profile: 'isolated' });
   if (!result.ok) throw new Error(result.stderr || `git ${args.join(' ')} failed`);
   return result.stdout;

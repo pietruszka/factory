@@ -28,7 +28,14 @@ const repoConfigYaml = (sandboxPath: string): string =>
       base_branch: 'main',
       package_manager: 'npm',
       install: 'npm ci',
-      gates: { lint: 'npm run lint', typecheck: 'npm run typecheck', test: 'npm test', test_one: 'npx vitest run {file} -t {name}' },
+      gates: {
+        lint: 'npm run lint',
+        typecheck: 'npm run typecheck',
+        // The report lets the verifiers check each criterion's own test. The sample's git ignores coverage/.
+        test: 'npm test -- --reporter=default --reporter=junit --outputFile.junit=coverage/junit.xml',
+        test_one: 'npx vitest run {file} -t {name}',
+        test_report: 'coverage/junit.xml',
+      },
       risk_tiers: STARTER_RISK_TIERS,
       // For a run with `--mockup`. The sample's mockup is 480x320.
       ui: {

@@ -49,9 +49,12 @@ function splitRef(ref: string) {
 const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** `gates.test_one` with both placeholders filled. The name is model-written, and test runners read it as a pattern. */
+/**
+ * `gates.test_one` with both placeholders filled. The name is model-written, and test runners read it as a pattern.
+ * They join describe titles with a space, so a ` > ` in the name also matches one space.
+ */
 export function testOneCommand(template: string, file: string, name: string): string {
-  return template.replace(/\{(file|name)\}/g, (_, key) => shellQuote(key === 'file' ? file : escapeRegex(name)));
+  return template.replace(/\{(file|name)\}/g, (_, key) => shellQuote(key === 'file' ? file : escapeRegex(name).replaceAll(' > ', ' (?:> )?')));
 }
 
 /**

@@ -141,7 +141,7 @@ export function useFlowE() {
       commands.push(command);
       if (command === 'npm run typecheck') return Promise.resolve(next(answers.typecheck));
       if (command.startsWith('npx vitest')) return Promise.resolve(next(answers.testOne));
-      if (command !== 'npm test') return Promise.resolve(PASS);
+      if (!command.startsWith('npm test')) return Promise.resolve(PASS);
       mkdirSync(dirname(join(cwd, 'coverage/junit.xml')), { recursive: true });
       writeFileSync(join(cwd, 'coverage/junit.xml'), REPORT);
       return Promise.resolve(next(answers.test));
@@ -180,7 +180,6 @@ export function useFlowE() {
     expect((await cli(['dev-init', '--sample', 'todo-v0'])).exitCode).toBe(0);
     checkout = join(home, 'cache', 'sandbox', 'todo-app');
     git(checkout, 'remote', 'add', 'origin', 'https://example.invalid/example-org/example-frontend.git');
-    editConfig((text) => text.replace('  test: npm test\n', '  test: npm test\n  test_report: coverage/junit.xml\n'));
     await approvePlan(BUG_PLAN);
     requests.length = 0;
     commands.length = 0;
