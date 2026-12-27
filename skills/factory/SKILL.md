@@ -44,3 +44,11 @@ A chore is a patch or minor dev dependency bump, or a lint autofix. `factory pla
 ## UI tickets and mockups
 
 For a UI ticket with an approved mockup, add `--mockup <file>` to `factory plan` or `factory run`, for example `factory plan FE-123 --mockup mockup.png --json`. The file is a PNG on disk, at most 10 MiB. Never pass a Jira attachment. A missing file, a file that is not a PNG, or one that is too large exits 2 before the ticket is read. A changed mockup is refused as `ticket_changed`, and the next command is `factory plan <ticket> --replace --mockup <file>`.
+
+## Flow C refinement
+
+A ticket with empty or vague acceptance criteria, an open question, or a UI change without an approved mockup is refused by `factory plan` as `route_refused`. Its next command is `factory refine <ticket>`. Run it, then read `questions.md` and `decisions.md` in the run folder, and tell the user what they say. Add `--ref <file>` for a reference image, if the user gives one. Refine writes nothing to the ticket.
+
+When refine exits 0 with `next_command` set, the run is waiting in `awaiting_mockup_approval`. Relay the command. Do not run it yourself unless the user asks. `factory resume <ticket> --approve` approves the mockup, and only when the user explicitly says to, with `--client <your client name in lowercase>`. `factory resume <ticket> --changes --note "<text>"` makes the next version from the note and the open FigCraft comments, then waits again. A plain `factory resume` on a flow C run is refused as `refine_not_resumable`.
+
+After approval, `factory plan <ticket>` plans from the approved files. It is refused as `refinement_not_approved`, `ticket_changed` or `refinement_incomplete` when the run is not approved, the ticket changed, or a file is gone. Show the `message` and the `next`, and do not edit the ticket to get past it. See [Flow C refinement](/reference/flow-c).

@@ -70,6 +70,7 @@ export default withMermaid(defineConfig({
             { text: 'Core concepts', link: '/handbook/concepts' },
             { text: 'Run lifecycle', link: '/handbook/run-lifecycle' },
             { text: 'Daily workflow', link: '/handbook/workflow' },
+            { text: 'Flow C refinement', link: '/handbook/flow-c' },
             { text: 'The inspector', link: '/handbook/inspector' },
             { text: 'Costs and configuration', link: '/handbook/costs-and-config' },
             { text: 'When things go wrong', link: '/handbook/troubleshooting' },
