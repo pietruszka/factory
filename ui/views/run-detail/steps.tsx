@@ -35,12 +35,11 @@ function contextCell(used: number | null, window: number | null): string {
   return `${used} / ${window}`;
 }
 
-function laterAttempt(steps: DetailRun['steps'], step: string | null, attempt: number | null): boolean {
-  if (step === null || attempt === null) return false;
-  return steps.some((row) => row.step === step && row.attempt !== null && row.attempt > attempt);
+function laterAttempt(steps: DetailRun['steps'], step: string, attempt: number): boolean {
+  return steps.some((row) => row.step === step && row.attempt > attempt);
 }
 
-function stepTone(status: string | null): 'live' | 'ok' | 'attention' | 'neutral' {
+function stepTone(status: string): 'live' | 'ok' | 'attention' | 'neutral' {
   if (status === 'running') return 'live';
   if (status === 'done') return 'ok';
   if (status === 'failed') return 'attention';
@@ -68,20 +67,13 @@ export function Steps({ run }: { run: DetailRun }) {
           </thead>
           <tbody>
             {run.steps.map((step) => {
-              const id = step.step ?? 'step';
-              const attempt = step.attempt ?? 1;
-              const prefix = `run-detail.steps.${id}-${attempt}`;
-              const label = stepLabel(id, step.attempt);
+              const prefix = `run-detail.steps.${step.step}-${step.attempt}`;
+              const label = stepLabel(step.step, step.attempt);
               const reason = exitReasonWords(step.exit_reason, laterAttempt(run.steps, step.step, step.attempt));
-              const href = run.run_id !== null && step.step !== null && step.attempt !== null
-                ? `/runs/${run.run_id}/steps/${step.step}/${step.attempt}`
-                : null;
               return (
                 <tr key={prefix}>
-                  <td className={cell} data-testid={href === null ? `${prefix}.label` : undefined}>
-                    {href === null
-                      ? label
-                      : <Link className={stepLink} to={href} data-testid={`${prefix}.label`}>{label}</Link>}
+                  <td className={cell}>
+                    <Link className={stepLink} to={`/runs/${run.run_id}/steps/${step.step}/${step.attempt}`} data-testid={`${prefix}.label`}>{label}</Link>
                   </td>
                   <td className={cell} data-testid={`${prefix}.role`}>{step.role ?? DASH}</td>
                   <td className={cell} data-testid={`${prefix}.model`}>{step.model ?? DASH}</td>
@@ -91,10 +83,10 @@ export function Steps({ run }: { run: DetailRun }) {
                   <td className={cell} data-testid={`${prefix}.tokens`}>{`${side(step.usage.input_tokens)} / ${side(step.usage.output_tokens)}`}</td>
                   <td className={cell} data-testid={`${prefix}.context`}>{contextCell(step.usage.context_used, step.usage.context_window)}</td>
                   <td className={cell} data-testid={`${prefix}.status`}>
-                    <StatusBadge tone={stepTone(step.status)} size="log" dot>{step.status ?? DASH}</StatusBadge>
+                    <StatusBadge tone={stepTone(step.status)} size="log" dot>{step.status}</StatusBadge>
                     {reason === null ? null : <>{' '}<span data-testid={`${prefix}.exit`}>{reason}</span></>}
                   </td>
-                  <td className={cell} data-testid={`${prefix}.purpose`}>{purposeOf(id, step.purpose)}</td>
+                  <td className={cell} data-testid={`${prefix}.purpose`}>{purposeOf(step.step, step.purpose)}</td>
                 </tr>
               );
             })}

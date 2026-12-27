@@ -187,7 +187,7 @@ function contextTip(used: number | null, window: number | null): string | null {
   return `${used.toLocaleString('en-US')} / ${window.toLocaleString('en-US')} ctx`;
 }
 
-function barState(status: string | null): 'done' | 'failed' | 'running' | null {
+function barState(status: string): 'done' | 'failed' | 'running' | null {
   if (status === 'done' || status === 'failed' || status === 'running') return status;
   return null;
 }
@@ -225,9 +225,8 @@ function Tip({ id, title, detail, context }: { id: string; title: string; detail
 function barNode(step: Step, axis: Axis): LaneDraw | null {
   const state = barState(step.status);
   const id = step.step;
-  if (state === null || id === null) return null;
-  const attempt = step.attempt ?? 1;
-  const prefix = `run-detail.timeline.bar.${id}-${attempt}`;
+  if (state === null) return null;
+  const prefix = `run-detail.timeline.bar.${id}-${step.attempt}`;
   const duration = span(step.started_at, step.ended_at);
   const showModel = (step.role === 'builder' || step.role === 'reviewer') && step.model !== null;
   const context = contextText(step.usage.context_used, step.usage.context_window);

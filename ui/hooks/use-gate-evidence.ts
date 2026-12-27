@@ -44,11 +44,10 @@ const gateSchema = z.object({
 
 export type GateResponse = z.infer<typeof gateSchema>;
 
-export function useGateEvidence(runId: string | null, status: string | null) {
+export function useGateEvidence(runId: string, status: string | null) {
   const interval = usePollInterval();
   return useQuery({
     queryKey: ['gate-evidence', runId],
-    enabled: runId !== null,
     refetchInterval: isPhase(status) ? interval : false,
     ...POLL_OPTIONS,
     queryFn: () => request('gates', runUrl(runId, 'gates'), gateSchema),

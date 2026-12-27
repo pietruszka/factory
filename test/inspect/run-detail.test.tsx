@@ -334,6 +334,30 @@ test('header tokens are 15 in and 6 out', async () => {
   expect(await see('run-detail.steps.total.tokens')).toBe('15 / 6');
 });
 
+test('a malformed step row is left out and named in the gaps', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-bad-step', ticket: 'FE-211' });
+  log.upsertStep({ run_id: 'run-bad-step', step: 'plan', status: 'done', started_at: '2026-12-01T00:01:00.000Z', ended_at: '2026-12-01T00:02:00.000Z' });
+  log.close();
+  openRaw(sb.dbPath).exec(`
+    PRAGMA ignore_check_constraints = ON;
+    INSERT INTO steps (run_id, step, attempt, status) VALUES
+      ('run-bad-step', '', 1, 'done'),
+      ('run-bad-step', 'build', 'x', 'done'),
+      ('run-bad-step', 'review-1', 1, '');
+  `);
+  const port = await start(createFakeProcessTable());
+  const body = await httpGet(port, '/api/runs/run-bad-step') as { run: { gaps: string[]; steps: { step: string }[] } };
+  expect(body.run.steps.map((row) => row.step)).toEqual(['plan']);
+  expect(body.run.gaps).toEqual(expect.arrayContaining(['steps.unknown.step', 'steps.build.attempt', 'steps.review-1.status']));
+  await show('/runs/run-bad-step', port);
+  expect(await see('run-detail.steps.plan-1.label')).toBe('plan');
+  expect(text('run-detail.gap.steps.build.attempt')).toBe('steps.build.attempt');
+  expect(text('run-detail.steps.total.label')).toBe('1 steps');
+  expect(screen.queryByTestId('run-detail.error')).toBeNull();
+});
+
 test('a stepless usage event is a named gap and a gate event is not', async () => {
   const sb = home();
   const log = openLog(sb);

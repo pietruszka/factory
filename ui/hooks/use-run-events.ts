@@ -36,12 +36,11 @@ function newestId(events: RunEventsResponse['events'] | undefined): number {
   return max;
 }
 
-export function useRunEvents(runId: string | null, status: string | null) {
+export function useRunEvents(runId: string, status: string | null) {
   const queryClient = useQueryClient();
   const interval = usePollInterval();
   return useQuery({
     queryKey: ['run-events', runId],
-    enabled: runId !== null,
     refetchInterval: isPhase(status) ? interval : false,
     ...POLL_OPTIONS,
     queryFn: async (): Promise<RunEventsResponse> => {

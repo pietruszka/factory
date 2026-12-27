@@ -8,7 +8,7 @@ import { attempt, attempts, loopChip, roleChip, stack } from './step-detail.css'
 
 type StepRow = DetailRun['steps'][number];
 
-function stepTone(status: string | null): 'live' | 'ok' | 'attention' | 'neutral' {
+function stepTone(status: string): 'live' | 'ok' | 'attention' | 'neutral' {
   if (status === 'running') return 'live';
   if (status === 'done') return 'ok';
   if (status === 'failed') return 'attention';
@@ -20,17 +20,15 @@ function fixStep(step: string): boolean {
 }
 
 function attemptLabel(row: StepRow): string {
-  const name = `attempt ${row.attempt ?? ''}`;
-  return row.status === null ? name : `${name} \u00b7 ${row.status}`;
+  return `attempt ${row.attempt} \u00b7 ${row.status}`;
 }
 
 export function StepCrumb({ run, step }: { run: DetailRun; step: string }) {
   const ticket = run.review?.ticket ?? run.ticket ?? DASH;
-  const runHref = run.run_id === null ? null : `/runs/${run.run_id}`;
   return (
     <Breadcrumb items={[
       { label: 'Runs', to: '/runs' },
-      runHref === null ? { label: ticket } : { label: ticket, to: runHref },
+      { label: ticket, to: `/runs/${run.run_id}` },
       { label: step },
     ]} />
   );
@@ -55,15 +53,15 @@ export function StepHeader({ run, row, step, attempt: current }: {
   const ticket = run.review?.ticket ?? run.ticket ?? DASH;
   const purpose = purposeOf(step, row.purpose);
   const siblings = run.steps
-    .filter((item) => item.step === step && item.attempt !== null)
+    .filter((item) => item.step === step)
     .slice()
-    .sort((left, right) => (left.attempt ?? 0) - (right.attempt ?? 0));
+    .sort((left, right) => left.attempt - right.attempt);
   const cap = run.fix_loops.cap === null ? DASH : String(run.fix_loops.cap);
   return (
     <header className={stack}>
       <PageHeader title={ticket} summary={purpose === step ? step : `${step} \u00b7 ${purpose}`}>
         <span className={roleChip} data-testid="step-detail.request.role">{row.role ?? ''}</span>
-        <StatusBadge tone={stepTone(row.status)} size="detail" dot>{row.status ?? DASH}</StatusBadge>
+        <StatusBadge tone={stepTone(row.status)} size="detail" dot>{row.status}</StatusBadge>
         {fixStep(step) && run.fix_loops.count > 0
           ? <span className={loopChip}>{`fix loop ${run.fix_loops.count} / ${cap}`}</span>
           : null}
@@ -87,14 +85,10 @@ export function StepHeader({ run, row, step, attempt: current }: {
       <div className={attempts}>
         {siblings.map((item) => {
           const label = attemptLabel(item);
-          const here = String(item.attempt) === current;
-          const href = run.run_id === null || item.attempt === null
-            ? null
-            : `/runs/${run.run_id}/steps/${step}/${item.attempt}${search}`;
-          if (href === null || here) {
+          if (String(item.attempt) === current) {
             return <span key={label} className={attempt} aria-current="page">{label}</span>;
           }
-          return <Link key={label} className={attempt} to={href}>{label}</Link>;
+          return <Link key={label} className={attempt} to={`/runs/${run.run_id}/steps/${step}/${item.attempt}${search}`}>{label}</Link>;
         })}
       </div>
     </header>

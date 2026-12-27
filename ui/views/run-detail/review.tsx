@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Link } from 'react-router';
+import { Link, Navigate } from 'react-router';
 
 import { CopyButton } from '../../components/copy-button';
 import { emptyMark, emptyPanel, emptyTitle, emptyWhy } from '../../components/empty-state.css';
@@ -9,6 +9,7 @@ import { PlanImage, PlanLink } from '../../components/markdown-safe';
 import { Panel } from '../../components/panel';
 import { RenderedRaw } from '../../components/segmented';
 import { ViewerHeader } from '../../components/viewer-header';
+import { useRun } from '../../hooks/use-run';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import {
   reviewAside, reviewBad, reviewChip, reviewCopy, reviewDropped, reviewGood, reviewMono,
@@ -82,8 +83,10 @@ function Dropped({ review, runId }: { review: Review; runId: string }) {
     : <p className={reviewAside} data-testid="run-detail.review.dropped">{words}</p>;
 }
 
-export function ReviewDraft({ review, runId }: { review: Review; runId: string }) {
+export function ReviewDraft() {
+  const { review, run_id: runId } = useRun();
   const [mode, setMode] = useState<'rendered' | 'raw'>('rendered');
+  if (review === null) return <Navigate to={`/runs/${runId}`} replace />;
   const text = review.text;
   if (text === null) {
     return (

@@ -20,7 +20,7 @@ import { WhyItRan } from './why-ran';
 function latestAttempt(steps: DetailRun['steps'], step: string): string | null {
   let best: number | null = null;
   for (const row of steps) {
-    if (row.step !== step || row.attempt === null) continue;
+    if (row.step !== step) continue;
     if (best === null || row.attempt > best) best = row.attempt;
   }
   return best === null ? null : String(best);
@@ -121,16 +121,16 @@ export function StepDetail() {
       : shotCount === null || shotBody === null ? 'no screenshots' : `${shotBody.dir}/ \u00b7 ${shotCount} PNGs \u00b7 ${shotSize(shotBytes)} \u00b7 full-res`
     : tabName !== 'conversation' || loaded === null
       ? null
-      : loaded.empty_reason !== null ? 'no conversation log' : `runs/${runId}/conversations/${loaded.stem}.ndjson`;
+      : loaded.empty_reason !== null ? 'no conversation log' : `runs/${run.run_id}/conversations/${loaded.stem}.ndjson`;
   const showStrip = build && shotBody !== null && shotCount !== null;
   const shotParam = params.get('shot');
   const openFile = build && tabName === 'screenshots' && shotParam !== null && SHOT_NAME.test(shotParam) ? shotParam : null;
   const chips = (run.steps)
-    .filter((item) => item.step === named && item.attempt !== null)
+    .filter((item) => item.step === named)
     .slice()
-    .sort((left, right) => (left.attempt ?? 0) - (right.attempt ?? 0))
+    .sort((left, right) => left.attempt - right.attempt)
     .map((item) => {
-      const number = item.attempt ?? 0;
+      const number = item.attempt;
       const sibling = siblingCounts.find((item) => item.attempt === number)?.count ?? null;
       const count = String(number) === resolved
         ? (screenshots.data === undefined ? null : (shotBody?.shots.length ?? 0))
@@ -164,7 +164,7 @@ export function StepDetail() {
               step={named}
               attempt={resolved}
               startedAt={row.started_at}
-              runId={runId}
+              runId={run.run_id}
               strip={showStrip && shotBody !== null ? { dir: shotBody.dir, shots: shotBody.shots } : null}
               onViewShots={() => setTab('screenshots')}
               onOpenShot={openShot}
@@ -186,7 +186,7 @@ export function StepDetail() {
               <ScreenshotGallery
                 body={screenshots.data === undefined ? undefined : shotBody}
                 failed={screenshots.isError && screenshots.data === undefined}
-                runId={run.run_id ?? runId}
+                runId={run.run_id}
                 attempt={resolved}
                 chips={chips}
                 startedAt={row.started_at}

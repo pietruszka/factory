@@ -118,13 +118,11 @@ const noCrossViewImport = {
     const match = filename.match(/\/ui\/views\/([^/]+)\//);
     if (match === null) return {};
     const view = match[1];
-    const allowGate = view === 'run-detail' && filename.endsWith('/ui/views/run-detail/run-detail.tsx');
     const check = (node) => {
       const spec = node.source?.value;
       if (typeof spec !== 'string') return;
       const hit = VIEW_IMPORT.exec(spec);
       if (hit === null || hit[1] === view) return;
-      if (allowGate && spec === '../gate-evidence/gate-evidence') return;
       context.report({ node, message: 'a view must not import another view; share the piece from ui/components/' });
     };
     return {
