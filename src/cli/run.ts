@@ -23,10 +23,11 @@ export function createRunCommand(options: RunCommandOptions = {}): CommandDef {
   return {
     description: 'Plan a ticket, or build it once the plan is approved and the ticket is unchanged.',
     positionals: ['ticket'],
-    options: { evidence: { type: 'string' } },
+    options: { evidence: { type: 'string' }, mockup: { type: 'string' } },
     run: async ({ positionals, values, cwd, packageVersion }) => {
       const ticket = parseTicketKey(positionals[0] ?? '', 'factory run FE-123');
-      return enterTicket(ticketEnterOptions(options, { command: 'run', ticket, evidence: values.evidence, cwd, packageVersion }));
+      const { evidence, mockup } = values;
+      return enterTicket(ticketEnterOptions(options, { command: 'run', ticket, evidence, mockup, cwd, packageVersion }));
     },
   };
 }

@@ -24,6 +24,17 @@ function evidence(name: string, content: string): string[] {
   return ['--evidence', path];
 }
 
+/** A 4 by 3 PNG and another of 2 by 2. */
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGNoQAIMODkAXzYSAY5zHKsAAAAASUVORK5CYII=';
+const PNG_SHA256 = 'e7fa26235ccee3f2c64e62bf424478f6177929a8a29b3c5c3cb4e033b519a496';
+const OTHER_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAADklEQVR4nGNoAAMGCAUAKg4GARWeQtcAAAAASUVORK5CYII=';
+
+function mockup(content: Buffer | string): string[] {
+  const path = join(home(), 'design.png');
+  writeFileSync(path, content);
+  return ['--mockup', path];
+}
+
 const runs = () => Number(query('SELECT COUNT(*) AS n FROM runs')[0]?.n);
 const changed = () =>
   query("SELECT payload_json FROM events WHERE type = 'ticket_check'").map((row): unknown => JSON.parse(String(row.payload_json)));
@@ -141,5 +152,32 @@ describe('factory run with evidence', () => {
     expect(ran.exitCode).toBe(3);
     expect(errorOf(ran)?.message).toBe(`The ${step} step for FE-123 stopped as breach. It changed package.json.`);
     expect(status()).toBe('breach');
+  });
+});
+
+describe('--mockup', () => {
+  test('plan copies the file and records its sha256, and run refuses another mockup (FAC-246)', async () => {
+    await approvePlan(REPLAY_PLAN, mockup(Buffer.from(PNG, 'base64')));
+
+    expect(runFile('context/mockup.png')).toBe(Buffer.from(PNG, 'base64').toString('utf8'));
+    expect(JSON.parse(runFile('ticket.json'))).toMatchObject({ mockup: { sha256: PNG_SHA256, width: 4, height: 3 } });
+
+    requests.length = 0;
+    const ran = await run({}, {}, mockup(Buffer.from(OTHER_PNG, 'base64')));
+
+    expect(ran.exitCode).toBe(2);
+    expect(errorOf(ran)).toMatchObject({
+      code: 'ticket_changed',
+      message: 'Ticket changed since the snapshot (mockup). Re-plan with factory plan FE-123 --replace --mockup <file>.',
+    });
+    expect(requests).toEqual([]);
+  });
+
+  test('a file that is not a PNG is refused before any agent call', async () => {
+    const refused = await plan(REPLAY_PLAN, mockup('GIF89a'));
+
+    expect(refused.exitCode).toBe(2);
+    expect(errorOf(refused)).toMatchObject({ code: 'mockup_type', message: 'The mockup file design.png is not a PNG.' });
+    expect(requests).toEqual([]);
   });
 });

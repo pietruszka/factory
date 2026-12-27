@@ -89,6 +89,10 @@ export interface RunScopedFolder {
   readonly evidenceInput: {
     readonly dir: string;
   };
+  /** The approved mockup of `--mockup`. The file is absent when the run has none. */
+  readonly mockup: {
+    readonly path: string;
+  };
 }
 
 const contextPackSchema = z.object({
@@ -213,6 +217,7 @@ function openScoped(ticketPath: string, runId: string): RunScopedFolder {
     review: { path: join(path, 'review.md') },
     gates: { dir: join(path, 'evidence', 'gates') },
     evidenceInput: { dir: join(path, 'evidence', 'input') },
+    mockup: { path: join(path, 'context', 'mockup.png') },
   };
 }
 

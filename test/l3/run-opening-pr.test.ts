@@ -336,6 +336,7 @@ describe('factory run opens a draft pull request', () => {
     const { result } = await run(state, { build: 'build-edit' }, ['push', 'openDraftPr']);
 
     expect(state.status()).toBe('passed');
+    expect(runReport(state)).toContain('\nmockup-vs-UI: skipped, no approved mockup\n');
     expect(payloadStrings(state, 'draft_pr')).toEqual([`{"number":1,"url":"${PR_URL}"}`]);
     expect(payloads(state, 'run_status').slice(-2)).toEqual([{ from: 'reviewing', to: 'opening_pr' }, STATUS_PASSED_PAIR]);
     expect(payloads(state, 'run_stop')).toEqual([]);
