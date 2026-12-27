@@ -9,6 +9,7 @@ import { createPlanCommand } from '../../src/cli/plan.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { openEventLogReadOnly } from '../../src/event-log/open.js';
 import { createRecordingTicketSource, type Ticket } from '../../src/ports/ticket-source.js';
+import { openSession } from '../../src/session/session.js';
 import { writeReport } from '../../src/run-folder/report.js';
 import { runFolderPath } from '../../src/run-folder/path.js';
 import { worktreePath } from '../../src/worktree/path.js';
@@ -107,17 +108,20 @@ interface Box {
   runtimes: { count: number };
   /** Environment probe calls; zero when preflight never ran. */
   probes: { count: number };
+  /** Every call to the ticket system, in order. The port has no write method. */
+  ticketCalls: string[];
 }
 
 async function plan(box: Box, tickets: Ticket[], key: string): Promise<CliRun> {
   const tempDir = join(box.factoryHome, 'scratch');
   mkdirSync(tempDir, { recursive: true });
-  return capture(['plan', key, '--json'], {
+  const source = createRecordingTicketSource({ tickets: Object.fromEntries(tickets.map((t) => [t.key, t])) });
+  const planned = await capture(['plan', key, '--json'], {
     cwd: box.checkout,
     commands: {
       plan: createPlanCommand({
         deps: box.deps,
-        source: createRecordingTicketSource({ tickets: Object.fromEntries(tickets.map((t) => [t.key, t])) }),
+        source,
         runtime: ({ deps, log, spawner, processTable }) => {
           box.runtimes.count += 1;
           return createFakeWorkerRuntime({
@@ -141,11 +145,13 @@ async function plan(box: Box, tickets: Ticket[], key: string): Promise<CliRun> {
       }),
     },
   });
+  box.ticketCalls.push(...source.calls.map((call) => `${call.method} ${call.key}`));
+  return planned;
 }
 
 async function arrangeBox(): Promise<Box & { repoFile: string }> {
   const home = await arrange();
-  return { ...home, deps: createFakeDeps(), runtimes: { count: 0 }, probes: { count: 0 } };
+  return { ...home, deps: createFakeDeps(), runtimes: { count: 0 }, probes: { count: 0 }, ticketCalls: [] };
 }
 
 const errorOf = (run: CliRun) =>
@@ -255,9 +261,9 @@ describe('factory plan routes before planning', () => {
     expectNoWorktreeOrWorker(box, 'FE-123');
   });
 
-  test('flows B, C, D and G are refused by letter', async () => {
+  test('flows B, D and G are refused by letter', async () => {
     const box = await arrangeBox();
-    const letters = ['B', 'C', 'D', 'G'];
+    const letters = ['B', 'D', 'G'];
     const tickets = letters.map((letter, index) =>
       ticket(`FE-30${index + 1}`, { labels: [`flow-${letter.toLowerCase()}`] }),
     );
@@ -269,7 +275,7 @@ describe('factory plan routes before planning', () => {
       expect(errorOf(planned).errors[0]).toMatchObject({ code: 'route_refused', message: `Flow ${letter} is refused.` });
       expect(runRow(key)).toMatchObject({ flow: letter, status: 'refused' });
     }
-    expect(routePayload('FE-303').contract_need).toBe('contract');
+    expect(routePayload('FE-302').contract_need).toBe('contract');
     expectNoWorktreeOrWorker(box, 'FE-301');
   });
 
@@ -336,9 +342,61 @@ describe('factory plan routes before planning', () => {
     expectNoWorktreeOrWorker(box, 'FE-314');
   });
 
-  test('empty acceptance criteria stop with the questions and leave no run folder', async () => {
+  test('a ticket that needs flow C is recorded as flow C and refused before any worktree, with no ticket write (FAC-254)', async () => {
     const box = await arrangeBox();
-    const planned = await plan(box, [ticket('FE-123', { acceptanceCriteria: '' })], 'FE-123');
+    const lead = 'needs an approved Flow C run before it is built.';
+    const cases = [
+      ['FE-601', { acceptanceCriteria: 'It works well.' }, `FE-601 ${lead} The acceptance criteria are vague (\`works well\`).`],
+      ['FE-602', { description: '`src/app.css`' }, `FE-602 ${lead} The ticket changes UI files and has no approved mockup.`],
+      ['FE-603', { acceptanceCriteria: 'tbd', labels: ['flow-a'] }, `FE-603 ${lead} The acceptance criteria are vague (\`tbd\`).`],
+      ['FE-604', { acceptanceCriteria: 'tbd', labels: ['bug'] }, `FE-604 ${lead} The acceptance criteria are vague (\`tbd\`).`],
+    ] as const;
+    const tickets = cases.map(([key, overrides]) => ticket(key, { ...overrides, labels: 'labels' in overrides ? [...overrides.labels] : [] }));
+
+    for (const [key, , message] of cases) {
+      const planned = await plan(box, tickets, key);
+      expect(planned.exitCode, key).toBe(2);
+      expect(errorOf(planned).errors[0]).toMatchObject({ code: 'route_refused', message });
+      expect(runRow(key)).toMatchObject({ flow: 'C', status: 'refused' });
+      expect(routePayload(key)).toMatchObject({ flow: 'C', decision: 'refused' });
+      expectNoWorktreeOrWorker(box, key);
+    }
+    expect(box.ticketCalls).toEqual(['fetchTicket FE-601', 'fetchTicket FE-602', 'fetchTicket FE-603', 'fetchTicket FE-604']);
+  });
+
+  test('a flow C run lets the ticket plan as flow A only once it is approved (FAC-254)', async () => {
+    const box = await arrangeBox();
+    const tickets = [ticket('FE-605', { acceptanceCriteria: 'It works well.' }), ticket('FE-606', { acceptanceCriteria: 'It works well.' })];
+    const session = openSession({ env: process.env, deps: box.deps, factoryVersion: '0.0.0-test', create: true });
+    try {
+      const run = session.startRun({
+        repo: 'todo-app' as Parameters<typeof session.startRun>[0]['repo'],
+        ticket: 'FE-605',
+        flow: 'C',
+        base_commit: 'abc1234',
+        config_hash: '0123456789abcdef'.repeat(4),
+        factory_version: '0.0.0-test',
+      });
+      for (const to of ['routing', 'context', 'grilling', 'mockup', 'awaiting_mockup_approval'] as const) run.transition(to);
+
+      expect(errorOf(await plan(box, tickets, 'FE-605')).errors[0]?.message).toContain('already has an active run');
+      run.transition('approved');
+    } finally {
+      session.close();
+    }
+
+    const planned = await plan(box, tickets, 'FE-605');
+    expect(planned.exitCode, planned.stderr).toBe(0);
+    expect(query("SELECT flow, status FROM runs WHERE ticket = 'FE-605' ORDER BY rowid")).toEqual([
+      { flow: 'C', status: 'approved' },
+      { flow: 'A', status: 'awaiting_approval' },
+    ]);
+    expect((await plan(box, tickets, 'FE-606')).exitCode).toBe(2);
+  });
+
+  test('empty acceptance criteria of a chore stop with the questions and leave no run folder', async () => {
+    const box = await arrangeBox();
+    const planned = await plan(box, [ticket('FE-123', { acceptanceCriteria: '', labels: ['chore'] })], 'FE-123');
 
     expect(planned.exitCode).toBe(1);
     const error = errorOf(planned).errors[0];
@@ -379,7 +437,7 @@ describe('factory plan routes before planning', () => {
     const box = await arrangeBox();
     const tickets = [
       ticket('FE-401', { description: '`package.json`' }),
-      ticket('FE-402', { acceptanceCriteria: '' }),
+      ticket('FE-402', { acceptanceCriteria: '', labels: ['chore'], description: '`package.json`' }),
     ];
     expect((await plan(box, tickets, 'FE-401')).exitCode).toBe(2);
     expect((await plan(box, tickets, 'FE-402')).exitCode).toBe(1);
@@ -390,7 +448,7 @@ describe('factory plan routes before planning', () => {
     }
     expect(refused.stdout).not.toContain('M2 accepts flow A or E at T0 or T1 only.');
     const questions = await capture(['status', 'FE-402'], { cwd: box.checkout });
-    for (const text of ['needs_human', 'default:A+tier:T1', Q1]) {
+    for (const text of ['needs_human', 'label:chore+tier:T0', Q1]) {
       expect(questions.stdout).toContain(text);
     }
 

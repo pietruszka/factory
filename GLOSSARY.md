@@ -9,10 +9,10 @@ One pass over a ticket, from preflight until `passed` or a stop status.
 One worker call inside a run. A finished step is not started again when the run continues.
 
 **Phase**:
-Where a run sits while it is still going. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E adds `reproducing` after `awaiting_approval`. Flow F uses `preflight`, `routing`, `gating`, `reviewing`, `drafting`.
+Where a run sits while it is still going. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E adds `reproducing` after `awaiting_approval`. Flow F uses `preflight`, `routing`, `gating`, `reviewing`, `drafting`. Flow C uses `preflight`, `routing`, `context`, `grilling`, `mockup`, `awaiting_mockup_approval`, `changes_requested`, and ends as `approved`.
 
 **Flow**:
-The kind of work. A is a small story, E a bug, F a read-only review, H a small chore.
+The kind of work. A is a small story, C refinement before a build, E a bug, F a read-only review, H a small chore.
 
 **Cap**:
 The dollar limit and the wall-clock limit on one run. Hitting either stops the run.

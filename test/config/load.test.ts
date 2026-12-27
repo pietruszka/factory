@@ -115,6 +115,7 @@ describe('loadConfig required fields', () => {
         'timing_sensitive_globs: ["**/*.timing.test.ts"]',
         'caps:',
         '  A: { usd: 4, minutes: 20, fix_loops: 1 }',
+        '  C: { usd: 6, minutes: 40, fix_loops: 1 }',
         '  E: { usd: 7, minutes: 50, fix_loops: 3 }',
         '  F: { usd: 1, minutes: 10, fix_loops: 0 }',
         '  H: { usd: 3, minutes: 25, fix_loops: 2 }',
@@ -161,6 +162,7 @@ describe('loadConfig required fields', () => {
       timing_sensitive_globs: ['**/*.timing.test.ts'],
       caps: {
         A: { usd: 4, minutes: 20, fix_loops: 1 },
+        C: { usd: 6, minutes: 40, fix_loops: 1 },
         E: { usd: 7, minutes: 50, fix_loops: 3 },
         F: { usd: 1, minutes: 10, fix_loops: 0 },
         H: { usd: 3, minutes: 25, fix_loops: 2 },
@@ -185,6 +187,7 @@ describe('loadConfig required fields', () => {
 
     expect(load(box).config.caps).toEqual({
       A: { usd: 5, minutes: 30, fix_loops: 2 },
+      C: { usd: 5, minutes: 30, fix_loops: 2 },
       E: { usd: 6, minutes: 45, fix_loops: 2 },
       F: { usd: 2, minutes: 15, fix_loops: 2 },
       H: { usd: 2, minutes: 15, fix_loops: 2 },

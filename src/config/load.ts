@@ -51,6 +51,7 @@ const DEFAULTS = {
   models: {},
   caps: {
     A: { usd: 5, minutes: 30, fix_loops: 2 },
+    C: { usd: 5, minutes: 30, fix_loops: 2 },
     E: { usd: 6, minutes: 45, fix_loops: 2 },
     F: { usd: 2, minutes: 15, fix_loops: 2 },
     H: { usd: 2, minutes: 15, fix_loops: 2 },
@@ -160,7 +161,7 @@ export function loadGlobalConfig(options: { env: NodeJS.ProcessEnv }): LoadedGlo
 
 /** `caps.<flow>.fix_loops` from the built-in defaults, overridden by the global file. A missing file is the default. */
 export function fixLoopCap(env: NodeJS.ProcessEnv, flow: string | null): number | null {
-  if (flow !== 'A' && flow !== 'E' && flow !== 'F' && flow !== 'H') return null;
+  if (flow !== 'A' && flow !== 'C' && flow !== 'E' && flow !== 'F' && flow !== 'H') return null;
   const fallback = DEFAULTS.caps[flow].fix_loops;
   if (!existsSync(resolveFactoryPaths(env).configPath)) return fallback;
   return loadGlobalConfig({ env }).config.caps?.[flow]?.fix_loops ?? fallback;

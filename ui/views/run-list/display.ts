@@ -14,7 +14,7 @@ export const LANE_LABEL = {
   reviewer: 'review',
 } as const;
 
-const LIVE = new Set<RunStatus>(['preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr', 'reproducing', 'drafting']);
+const LIVE = new Set<RunStatus>(['preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr', 'reproducing', 'drafting', 'context', 'grilling', 'mockup', 'changes_requested']);
 const STOPPED = new Set<RunStatus>(['budget', 'timeout', 'cost_missing', 'cannot_reproduce', 'config_drift', 'killed', 'interrupted', 'breach']);
 
 export const STATUS_CHIPS = [
@@ -102,7 +102,7 @@ export function footerLeft(data: ListBody, server: ServerInfo | undefined, shown
 export function matchesStatus(runStatus: RunStatus | null, filter: string): boolean {
   if (filter === 'all') return true;
   if (filter === 'active') return runStatus !== null && LIVE.has(runStatus);
-  if (filter === 'approval') return runStatus === 'awaiting_approval';
+  if (filter === 'approval') return runStatus === 'awaiting_approval' || runStatus === 'awaiting_mockup_approval';
   if (filter === 'stopped') return runStatus !== null && STOPPED.has(runStatus);
   return runStatus === filter;
 }

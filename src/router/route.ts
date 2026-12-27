@@ -24,6 +24,19 @@ export interface RouteResult {
 /** A list may be absent: config comes from a user file. */
 type RiskTiers = Readonly<Record<string, readonly string[] | undefined>>;
 
+/** What the caller knows besides the ticket. */
+export interface RouteContext {
+  /** `--evidence` is attached, so a deployed-only signal does not stop a bug. */
+  evidence?: boolean;
+  /** `--mockup` is attached, so a UI change has its approved mockup. */
+  mockup?: boolean;
+  /** The ticket has an `approved` flow C run, so flow C is not asked for again. */
+  refined?: boolean;
+}
+
+/** FAC-254: a ticket that asks for several of these gets the lowest first, C -> D -> B -> A/E. F, G and H stand alone. */
+const STACK_ORDER: Partial<Record<FlowId, number>> = { C: 0, D: 1, B: 2, A: 3, E: 3 };
+
 const LABEL_FLOWS = new Map<string, FlowId>([
   ...FLOW_IDS.map((flow): [string, FlowId] => [`flow-${flow.toLowerCase()}`, flow]),
   ['bug', 'E'],
@@ -72,6 +85,26 @@ const NEW_PACKAGE = signalPattern(
   String.raw`(?:\bnew (?:(?:dev|npm) )?(?:package|dependency|devdependency|dependencies)|\b(?:add|adds|adding|install|installs|installing) (?:(?:a|an|the) )?(?:(?:dev|npm) )?(?:package|dependency|devdependency)|\b(?:add|adds|adding|install|installs|installing) [\w@/.-]+ (?:to|as) (?:a )?(?:devdependenc(?:y|ies)|dev dependenc(?:y|ies)))(?![\w-]|\.json)`,
 );
 
+// shortcut: a fixed phrase list, so criteria that are vague in other words pass; extend it when such a ticket gets through.
+const VAGUE_PHRASES = [
+  'tbd',
+  'tbc',
+  'to be decided',
+  'to be defined',
+  'to be confirmed',
+  'user-friendly',
+  'user friendly',
+  'intuitive',
+  'looks? good',
+  'looks? nice',
+  'looks? better',
+  'works? well',
+];
+/** "Open questions: none" is not an open question. */
+const OPEN_QUESTION = signalPattern(
+  String.raw`\b(?:open|unresolved) (?:(?:product|ux|design|product/ux) )?questions?\b(?!\W*(?:none|n/a|no)\b)`,
+);
+
 const PATH_EXTENSION = /\.(?:ts|tsx|js|jsx|mjs|cjs|md|json|yaml|yml|css|scss|html|vue)$/;
 const UI_EXTENSION = /\.(?:css|scss|html|vue)$/;
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
@@ -111,14 +144,65 @@ interface Tiered {
   suffix: string;
 }
 
-function classify(ticket: Ticket, text: string): Classified {
-  const label = (ticket.labels ?? []).map((candidate) => candidate.trim().toLowerCase()).find((l) => LABEL_FLOWS.has(l));
-  if (label !== undefined) {
-    return { flow: LABEL_FLOWS.get(label) ?? 'A', rule: `label:${label}` };
-  }
+/** The first hit, unless it stacks: then the hit that comes first in `STACK_ORDER`. */
+function firstInStack(hits: readonly Classified[]): Classified | undefined {
+  const [first] = hits;
+  if (first === undefined || STACK_ORDER[first.flow] === undefined) return first;
+  const rank = (hit: Classified): number => STACK_ORDER[hit.flow] ?? Infinity;
+  return hits.reduce((best, hit) => (rank(hit) < rank(best) ? hit : best));
+}
+
+function classify(ticket: Ticket, text: string, refined: boolean): Classified {
+  const wanted = (hit: Classified): boolean => !(refined && hit.flow === 'C');
+  const labels = (ticket.labels ?? []).flatMap((candidate): Classified[] => {
+    const label = candidate.trim().toLowerCase();
+    const flow = LABEL_FLOWS.get(label);
+    return flow === undefined ? [] : [{ flow, rule: `label:${label}` }];
+  });
   const lower = text.toLowerCase();
-  const hit = KEYWORD_FLOWS.find(([phrase]) => hasPhrase(lower, phrase));
-  return hit === undefined ? { flow: 'A', rule: 'default:A' } : { flow: hit[1], rule: `keyword:${hit[0]}` };
+  const keywords = KEYWORD_FLOWS.flatMap(([phrase, flow]): Classified[] =>
+    hasPhrase(lower, phrase) ? [{ flow, rule: `keyword:${phrase}` }] : [],
+  );
+  return firstInStack(labels.filter(wanted)) ?? firstInStack(keywords.filter(wanted)) ?? { flow: 'A', rule: 'default:A' };
+}
+
+interface Refinement {
+  rule: string;
+  reason: string;
+  next: string;
+}
+
+/** Why the ticket needs flow C before it is built, or undefined. A bug fix restores a known look, so it needs no mockup. */
+function refinementNeed(ticket: Ticket, text: string, { flow, rule }: Classified, uiWithoutMockup: boolean): Refinement | undefined {
+  const again = `then run factory plan ${ticket.key} again.`;
+  if (flow === 'C') {
+    return { rule, reason: `The ticket asks for refinement (${rule}).`, next: `Refine the ticket and remove that label or word, ${again}` };
+  }
+  if (STACK_ORDER[flow] === undefined) return undefined;
+  if (ticket.acceptanceCriteria.trim() === '') {
+    return { rule: 'flow-c:empty-criteria', reason: 'The acceptance criteria are empty.', next: QUESTIONS };
+  }
+  // A quoted literal such as `TBD` is what the page shows, not a gap in the criteria.
+  const criteria = ticket.acceptanceCriteria.toLowerCase().replace(/`[^`\n]*`/g, ' ');
+  const vague = VAGUE_PHRASES.map((phrase) => new RegExp(`(?<![a-z0-9])${phrase}(?![a-z0-9])`).exec(criteria)?.[0]).find((hit) => hit !== undefined);
+  if (vague !== undefined) {
+    return {
+      rule: `flow-c:vague:${vague}`,
+      reason: `The acceptance criteria are vague (\`${vague}\`).`,
+      next: `Make the acceptance criteria testable in the ticket, ${again}`,
+    };
+  }
+  if (/\?[ \t]*$/m.test(criteria) || OPEN_QUESTION.test(text.toLowerCase().replace(/\s+/g, ' '))) {
+    return { rule: 'flow-c:open-question', reason: 'The ticket has an open question.', next: `Answer the open question in the ticket, ${again}` };
+  }
+  if (uiWithoutMockup && flow !== 'E') {
+    return {
+      rule: 'flow-c:ui-without-mockup',
+      reason: 'The ticket changes UI files and has no approved mockup.',
+      next: `Attach the approved mockup with factory plan ${ticket.key} --mockup <file>.`,
+    };
+  }
+  return undefined;
 }
 
 const hasPhrase = (lower: string, phrase: string): boolean => new RegExp(`(?<![a-z0-9])${phrase}(?![a-z0-9])`).test(lower);
@@ -188,7 +272,7 @@ function decide(
   if (chore !== undefined) return refusal(CHORE_REASONS[chore], 'Handle this change by hand: flow H runs only patch or minor dev dependency bumps and lint autofixes.');
   if (flow === 'H' && tier === 'T1') return refusal('H runs only at T0.', 'Handle this change by hand, or narrow the ticket to T0 paths.');
   if (tier === 'T2') return refusal('Tier T2 is refused.', 'M2 accepts flow A or E at T0 or T1 only.');
-  if ('BCDG'.includes(flow)) return refusal(`Flow ${flow} is refused.`, 'M2 does not run this flow.');
+  if ('BDG'.includes(flow)) return refusal(`Flow ${flow} is refused.`, 'M2 does not run this flow.');
   if (flow === 'F') return refusal('Flow F is refused.', 'factory review <PR>');
   return { decision: 'accept', reason: `Flow ${flow} at ${tier}.`, next: `factory approve ${key}` };
 }
@@ -196,8 +280,8 @@ function decide(
 const isComplete = (tiers: RiskTiers | undefined): tiers is RiskTiers & Record<TierId, readonly string[]> =>
   TIER_IDS.every((id) => Array.isArray(tiers?.[id]) && (tiers?.[id]?.length ?? 0) > 0);
 
-/** Pure: the same input gives the same result. With evidence attached, a deployed-only signal does not stop a bug. */
-export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, hasEvidence = false): RouteResult {
+/** Pure: the same input gives the same result. An accepted flow C is a ticket to refine, not to build. */
+export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, known: RouteContext = {}): RouteResult {
   const clear = ticket.acceptanceCriteria.trim() !== '';
   const clarity = clear ? 'clear' : 'vague';
   if (!isComplete(riskTiers)) {
@@ -215,7 +299,16 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, hasEvide
   }
   const text = [ticket.summary, ticket.description, ticket.acceptanceCriteria].join('\n');
   const paths = extractPaths(text);
-  const { flow, rule } = classify(ticket, text);
+  const uiInvolvement = paths.some((path) => UI_EXTENSION.test(path)) ? 'ui' : 'none';
+  const classified = classify(ticket, text, known.refined === true);
+  // Before the empty-criteria and T2 checks: such a ticket often has no path, and the signal is the real blocker.
+  const signal = classified.flow === 'E' && known.evidence !== true ? deployedSignal(ticket, text) : undefined;
+  const refinement =
+    known.refined === true || signal !== undefined
+      ? undefined
+      : refinementNeed(ticket, text, classified, uiInvolvement === 'ui' && known.mockup !== true);
+  const flow = refinement === undefined ? classified.flow : 'C';
+  const rule = refinement?.rule ?? classified.rule;
   const chore = flow === 'H' ? choreSignal(text) : undefined;
   const { tier, suffix }: Tiered =
     chore !== undefined
@@ -223,17 +316,20 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, hasEvide
       : flow === 'H'
         ? choreTier(paths, riskTiers)
         : tierOf(paths, riskTiers);
-  // Before the empty-criteria and T2 checks: such a ticket often has no path, and the signal is the real blocker.
-  const signal = flow === 'E' && !hasEvidence ? deployedSignal(ticket, text) : undefined;
+  // Any tier: flow C writes only to the run folder, and a vague ticket often names no path.
+  const decided =
+    refinement === undefined
+      ? decide(ticket.key, flow, tier, clear, chore)
+      : { decision: 'accept' as const, reason: refinement.reason, next: refinement.next };
   return {
     flow,
     tier,
     size: 'S',
     clarity,
-    uiInvolvement: paths.some((path) => UI_EXTENSION.test(path)) ? 'ui' : 'none',
+    uiInvolvement,
     contractNeed: flow === 'D' ? 'contract' : 'none',
     ...(signal === undefined
-      ? { rule: `${rule}+${chore === undefined ? 'tier:' : ''}${suffix}`, ...decide(ticket.key, flow, tier, clear, chore) }
+      ? { rule: `${rule}+${chore === undefined ? 'tier:' : ''}${suffix}`, ...decided }
       : {
           rule: `deployed-only:${signal.id}`,
           decision: 'needs_human',

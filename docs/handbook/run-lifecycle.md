@@ -60,6 +60,6 @@ The diagram shows the happy path. Any phase can also end in a stop status. `fact
 | `breach` | A step wrote outside its write scope. Final. The process exits 3. | `factory run <ticket>` for a new run. |
 | `abandoned` | You ended the run with `factory abandon <ticket>`. Final. | `factory run <ticket>` for a new run. |
 
-Every stop keeps the worktree. A ticket has at most one run that is not `passed`, `refused`, `breach` or `abandoned`. Resume or abandon a stopped run before a new one can start. `factory plan <ticket> --replace` abandons that open run, then plans.
+Every stop keeps the worktree. A ticket has at most one run that is not `passed`, `approved`, `refused`, `breach` or `abandoned`. Resume or abandon a stopped run before a new one can start. `factory plan <ticket> --replace` abandons that open run, then plans.
 
 Details: [Run state](/reference/run-state), [factory resume](/reference/resume), [Caps and cost](/reference/caps).

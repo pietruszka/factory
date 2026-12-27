@@ -48,6 +48,48 @@ describe('only legal transitions are allowed and every run ends in a terminal or
     }
   });
 
+  test('flow C walks to the mockup approval, loops through a change request and ends as approved', () => {
+    const state = runStateFixture({ run: { flow: 'C' } });
+
+    for (const to of [
+      'routing',
+      'context',
+      'grilling',
+      'mockup',
+      'awaiting_mockup_approval',
+      'changes_requested',
+      'awaiting_mockup_approval',
+      'approved',
+    ] as const) {
+      transition(state.context, 'run-1', to);
+
+      expect(state.status()).toBe(to);
+    }
+    expect(state.rows("SELECT ended_at FROM runs WHERE run_id = 'run-1'")[0]?.ended_at).not.toBeNull();
+    expectRefusal(() => transition(state.context, 'run-1', 'awaiting_mockup_approval'), ['illegal_transition']);
+  });
+
+  test('flow C cannot skip the approval or end as passed, and a stopped change request goes back to it', () => {
+    const state = runStateFixture({ run: { flow: 'C' } });
+    const illegal: Array<[from: string, to: RunStatus]> = [
+      ['routing', 'planning'],
+      ['mockup', 'approved'],
+      ['changes_requested', 'approved'],
+      ['awaiting_mockup_approval', 'passed'],
+      ['awaiting_mockup_approval', 'building'],
+    ];
+    for (const [from, to] of illegal) {
+      state.arrange(from);
+      expectRefusal(() => transition(state.context, 'run-1', to), ['illegal_transition']);
+    }
+
+    state.arrange('changes_requested');
+    transition(state.context, 'run-1', 'killed');
+    expectRefusal(() => transition(state.context, 'run-1', 'mockup'), ['illegal_transition']);
+    transition(state.context, 'run-1', 'changes_requested');
+    expect(state.status()).toBe('changes_requested');
+  });
+
   test('flow E awaiting_approval to building is illegal_transition and the stored status stays awaiting_approval', () => {
     const state = runStateFixture({ run: { flow: 'E' } });
     state.arrange('awaiting_approval');

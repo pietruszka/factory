@@ -213,7 +213,7 @@ test('dev-init --sample todo-v2 keeps the expected region in the private sibling
 
 test('the UI ticket names no colour, routes to an accepted UI run, and its mockup is 480x320', async () => {
   const ticket = await defaultTicketSource(process.env, checkout, outside).fetchTicket(parseTicketKey('TODO-3', ''));
-  expect(route(ticket, STARTER_RISK_TIERS)).toMatchObject({ flow: 'A', decision: 'accept', uiInvolvement: 'ui' });
+  expect(route(ticket, STARTER_RISK_TIERS, { mockup: true })).toMatchObject({ flow: 'A', decision: 'accept', uiInvolvement: 'ui' });
   expect(JSON.stringify(ticket)).not.toMatch(/colou?r|heading|#[0-9a-f]{6}/i);
   expect(readMockupInput(SAMPLE_FIXTURES, 'todo-v2-mockup.png')).toMatchObject({ width: 480, height: 320 });
 });
