@@ -13,7 +13,7 @@ Relative imports in `ui/` and `test/inspect/**/*.tsx` omit the extension. `src/`
 
 ## Reuse first
 
-Before writing a style or a helper, read the file names in `ui/components/` and `ui/lib/`, open the ones that could fit, and tell the user which you will reuse. Extend a shared component with a variant instead of copying its CSS or logic.
+Follow "Reuse first" in the Inspector UI section of [AGENTS.md](../../../AGENTS.md). Its table names every shared component. A new component gets a row there.
 
 `test/inspect/view-reuse.test.ts` fails when a view stylesheet rebuilds the `Panel` box. Use `Panel`. Add to its exceptions only for a box `Panel` cannot be.
 
@@ -26,7 +26,7 @@ Before writing a style or a helper, read the file names in `ui/components/` and 
 
 ## Composition
 
-The route mounts one screen, `ui/views/<name>/<name>.tsx`. A block a person can name (the run list tiles, the filters, one card) is a file beside it. The screen passes data and callbacks in. A piece does not call `fetch` or React Query. Leave a one-element block in the screen. Do not add `ui/components` until a second screen needs the same piece. Styles stay in `<name>.css.ts` until then. Shared pieces already in `ui/components/` are `tab-bar`, `status-badge`, `section-header` (`microLabel`), `text-button`, `panel`, `kpi-tile`, `data-table`, `filter-chip`, `page-header`, `highlighted-text`, `empty-state` (`QueryState` plus the empty, loading, and error classes), `copy-button`, `viewer-header` and `segmented` (`RenderedRaw`). Display helpers live in `ui/format.ts`. The run page and the step page share `ui/components/tab-bar.tsx`. One accent line slides under the active tab. A new tab row uses that bar.
+The route mounts one screen, `ui/views/<name>/<name>.tsx`. A block a person can name (the run list tiles, the filters, one card) is a file beside it. The screen passes data and callbacks in. A piece does not call `fetch` or React Query. Leave a one-element block in the screen. "Reuse first" says when a piece moves out of its screen.
 
 ## Test ids
 

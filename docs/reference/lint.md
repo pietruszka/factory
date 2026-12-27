@@ -36,6 +36,8 @@ All are errors.
 - `oxc/no-accumulating-spread`
 - `local/no-module-mocking`
 - `local/no-cross-view-import`, on `ui/views/` only. A view may import `ui/components/`, `ui/hooks/`, `ui/format.ts`, and its own folder. The one allowed sibling import is `ui/views/run-detail/run-detail.tsx` → `../gate-evidence/gate-evidence`.
+- `react/rules-of-hooks`, on `ui/` only. A hook runs on every render, never inside a condition, a loop or after an early return.
+- `react/exhaustive-deps`, on `ui/` only. An effect lists every value it reads.
 - `local/use-deps` (P-14), on `src/` except `src/platform/deps.ts`
 - `local/no-home-paths` (NFR-33), on `src/` except `src/platform/paths.ts`
 - `local/require-safety-comment`, on `src/` only

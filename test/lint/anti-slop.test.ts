@@ -158,6 +158,17 @@ const EXEMPT = [
   '',
 ].join('\n');
 
+const BAD_HOOKS = [
+  "import { useEffect, useState } from 'react';",
+  'export function useTitle(title: string, on: boolean): void {',
+  '  if (on) useState(0);',
+  '  useEffect(() => {',
+  '    document.title = title;',
+  '  }, []);',
+  '}',
+  '',
+].join('\n');
+
 const OFF_PATTERNS = [
   'function handle(value: string) {',
   '  return value;',
@@ -188,6 +199,8 @@ const CURATED = [
   'local/require-safety-comment',
   'local/no-runtime-typeof',
   'local/no-unknown-parameters',
+  'react/rules-of-hooks',
+  'react/exhaustive-deps',
 ];
 
 const OFF_RULES = [
@@ -240,6 +253,18 @@ describe('anti-slop lint rules', () => {
           expect(codes(run), label).not.toContain(code);
         }
       }
+    },
+    SLOW,
+  );
+
+  test(
+    'flags a conditional hook and a missing effect dependency in ui only',
+    () => {
+      const run = lint({ 'ui/x.tsx': BAD_HOOKS, 'src/x.ts': BAD_HOOKS });
+
+      expectHit(run, 'ui/x.tsx', 'react-hooks(rules-of-hooks)');
+      expectHit(run, 'ui/x.tsx', 'react-hooks(exhaustive-deps)');
+      expect(run.diagnostics.filter((d) => d.filename === 'src/x.ts' && d.code.startsWith('react-hooks'))).toEqual([]);
     },
     SLOW,
   );

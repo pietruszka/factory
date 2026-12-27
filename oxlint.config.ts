@@ -124,6 +124,11 @@ export default defineConfig({
         'local/no-unknown-parameters': 'error',
       },
     },
+    {
+      files: ['ui/**/*.{ts,tsx}'],
+      plugins: ['react', 'typescript', 'unicorn', 'oxc'],
+      rules: { 'react/rules-of-hooks': 'error', 'react/exhaustive-deps': 'error' },
+    },
     { files: ['ui/views/**/*.{ts,tsx}'], rules: { 'local/no-cross-view-import': 'error' } },
     { files: ['test/**/*.ts'], rules: { 'quality/no-chained-type-assertions': 'off' } },
     { files: ['src/platform/deps.ts'], rules: { 'local/use-deps': 'off' } },
