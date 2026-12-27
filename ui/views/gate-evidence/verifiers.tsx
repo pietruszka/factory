@@ -3,14 +3,10 @@ import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
-import { lines, lookedCol, miss, note, quiet, rowsCol, section, verifierCol, verifierResultCol } from './gate-evidence.css';
+import { CheckLines, type Shown } from './check-lines';
+import { lookedCol, note, quiet, rowsCol, section, verifierCol, verifierResultCol } from './gate-evidence.css';
 
 const cell = cellVar.gate;
-
-interface Shown {
-  text: string;
-  data: 'pass' | 'failed' | 'inspected_nothing';
-}
 
 export function Verifiers({ verifiers }: { verifiers: Array<GateResponse['verifiers'][number] & { shown: Shown }> }) {
   return (
@@ -35,19 +31,7 @@ export function Verifiers({ verifiers }: { verifiers: Array<GateResponse['verifi
                   <td className={cell} data-testid={`gate-evidence.verifier.${id}.count`}>{String(verifier.checks.length)}</td>
                   <td className={cell}>
                     {verifier.checks.length === 0 ? <span className={quiet}>no check rows</span> : (
-                      <span className={lines}>
-                        {verifier.checks.map((check) => (
-                          <span key={check.item} className={check.ok ? undefined : miss}>
-                            <span data-testid={`gate-evidence.verifier.${id}.row.${check.item}`}>{check.item}</span>
-                            {check.note === null ? null : (
-                              <>
-                                {' \u00b7 '}
-                                <span data-testid={`gate-evidence.verifier.${id}.row.${check.item}.note`}>{check.note}</span>
-                              </>
-                            )}
-                          </span>
-                        ))}
-                      </span>
+                      <CheckLines checks={verifier.checks} testId={`gate-evidence.verifier.${id}`} markMisses />
                     )}
                   </td>
                   <td className={cell}>
