@@ -32,7 +32,7 @@ const IDENTITY = { name: 'Factory Sandbox', email: 'factory-sandbox@example.inva
 
 const VERSIONS = [
   { tag: 'todo-v0', inputs: 'base', date: '2024-01-01T12:00:00+01:00', message: 'A working to-do app: add, tick and list todos' },
-  { tag: 'todo-v1', inputs: 'v1', date: '2024-01-02T12:00:00+01:00', message: 'Planted bug: ticking a todo ticks the row below it' },
+  { tag: 'todo-v1', inputs: 'v1', date: '2024-01-02T12:00:00+01:00', message: 'Update the todo helpers' },
   { tag: 'todo-v2', inputs: 'v2', date: '2024-01-03T12:00:00+01:00', message: 'Update the app styles' },
 ] as const;
 
