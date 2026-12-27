@@ -19,6 +19,8 @@ export interface RouteResult {
   reason: string;
   next: string;
   paths: readonly string[];
+  /** The ticket does not settle the files, so `validatePlan` has to check the tier of the plan's paths. */
+  checkPlanTier: boolean;
 }
 
 /** A list may be absent: config comes from a user file. */
@@ -133,6 +135,13 @@ function extractPaths(text: string): string[] {
   ].filter((path): path is string => path !== undefined);
   return [...new Set(found)];
 }
+
+/**
+ * `loading/empty/error` and `and/or` look like a path. A folder that no list knows, such as `infra/terraform`, looks the same,
+ * so this may only drop words when the plan's paths are checked later.
+ */
+const isSlashText = (path: string, tiers: Record<TierId, readonly string[]>): boolean =>
+  !path.includes('.') && !TIER_IDS.some((id) => matchesAnyGlob(path, tiers[id]));
 
 interface Classified {
   flow: FlowId;
@@ -296,10 +305,12 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, known: R
       rule: 'risk_tiers_missing',
       ...refusal('risk_tiers is empty or missing. T0, T1 and T2 must each be a non-empty list.', ROUTE_REFUSED_RISK_TIERS_NEXT),
       paths: [],
+      checkPlanTier: false,
     };
   }
   const text = [ticket.summary, ticket.description, ticket.acceptanceCriteria].join('\n');
-  const paths = extractPaths(text);
+  const found = extractPaths(text);
+  const paths = known.refined === true ? found.filter((path) => !isSlashText(path, riskTiers)) : found;
   const uiInvolvement = paths.some((path) => UI_EXTENSION.test(path)) ? 'ui' : 'none';
   const classified = classify(ticket, text, known.refined === true);
   // Before the empty-criteria and T2 checks: such a ticket often has no path, and the signal is the real blocker.
@@ -317,7 +328,7 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, known: R
       : flow === 'H'
         ? choreTier(paths, riskTiers)
         : known.refined === true && paths.length === 0
-          ? { tier: 'T1', suffix: 'refined' } // The plan's own paths are checked instead, in `validatePlan`.
+          ? { tier: 'T1', suffix: 'refined' }
           : tierOf(paths, riskTiers);
   // Any tier: flow C writes only to the run folder, and a vague ticket often names no path.
   const decided =
@@ -340,5 +351,7 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, known: R
           next: `Attach evidence with factory plan ${ticket.key} --replace --evidence <file>, or handle it by hand and run factory abandon ${ticket.key}.`,
         }),
     paths,
+    // Flow H with no path is T0 and may name its manifests.
+    checkPlanTier: known.refined === true && flow !== 'H' && (paths.length === 0 || paths.length < found.length),
   };
 }

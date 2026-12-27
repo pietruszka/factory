@@ -699,7 +699,7 @@ describe('the paused run in factory inspect at L3 (FAC-260)', () => {
 
 describe('factory plan takes an approved flow C run of a ticket that names no file at L3 (FAC-268)', () => {
   const NO_PATH = { description: 'The list is blank when there are no todos.' };
-  const REACHES_T2 = 'plan.md allowed_paths includes package.json, which is tier T2. The ticket names no file, so the plan must stay in T0 and T1.';
+  const REACHES_T2 = 'plan.md allowed_paths includes package.json, which is tier T2. The ticket does not name every file, so the plan must stay in T0 and T1.';
   const planOf = (...allowed: string[]) =>
     `---\nallowed_paths:\n${allowed.map((path) => `  - ${path}\n`).join('')}deny_paths: []\nac_checks:\n  - ac: 1\n    manual: "Look."\n  - ac: 2\n    manual: "Look."\n---\n\n# Plan\n`;
   const approvedRun = async (setup: RefineSetup) => {
@@ -732,6 +732,20 @@ describe('factory plan takes an approved flow C run of a ticket that names no fi
     expect(approved.exitCode).toBe(2);
     expect(parseEnvelope(approved)).toMatchObject({ errors: [{ code: 'plan_invalid', message: REACHES_T2 }] });
     expect(query('SELECT id FROM approvals')).toEqual([]);
+  });
+
+  test('refined criteria that say loading/empty/error still reach a plan (FAC-268)', async () => {
+    const how = 'Check the loading/empty/error states.';
+    const slashed = { ...UI_REPLY, criteria: [GRILL.criteria[0], { ...GRILL.criteria[1], how }] };
+    const refined = await refine({ final: { json: slashed } }, { drawings: [TITLE], ...NO_PATH });
+    expect((await resume(refined, ['--approve'])).result.exitCode).toBe(0);
+
+    const { result, requests, source } = await plan(refined, NO_PATH);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(requests[0]?.prompt).toContain('Every allowed_paths entry must match a T0 or T1 glob and no T2 glob.');
+    expect(query("SELECT status, tier FROM runs WHERE flow = 'A'")).toEqual([{ status: 'awaiting_approval', tier: 'T1' }]);
+    expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
   });
 
   test('a plan that reaches a T2 path is sent back once, then stops with the path in the message', async () => {

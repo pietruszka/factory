@@ -32,7 +32,7 @@ export interface ContextPackInput {
   forbiddenGlobs: readonly string[];
   /** The approved flow C run this pack is planned from. */
   refinement?: Refinement | undefined;
-  /** Set when the ticket names no path: then the plan's allowed paths must stay below T2. */
+  /** Set when the ticket does not settle the files: then the plan's allowed paths must stay below T2. */
   riskTiers?: Config['risk_tiers'] | undefined;
 }
 

@@ -115,12 +115,13 @@ With an `approved` flow C run, `factory plan` and `factory run` take the newest 
 - When neither the ticket nor `refined-acs.md` names a path, the ticket is T1 and the rule ends in `tier:refined`. The tier of the plan's `allowed_paths` is then checked [once the plan exists](/reference/plan-contract#tier-of-the-allowed-paths-fac-268). The files cited in `decisions.md` do not count: they are evidence, not the files the change will touch. A ticket that names a T2 path, or a path no list matches, is still refused.
 - `context/pack.json` has a `refinement` key, and every planner prompt names `decisions.md`, `refined-acs.md`, the approved PNGs and the accepted answers to open questions.
 - The PNGs are not the mockup of the mockup check. Pass `--mockup` for that.
+- Text with a slash that has no `.` and matches no `risk_tiers` glob, such as `loading/empty/error` or `and/or`, is not read as a path, in backticks or not. A folder such as `infra/terraform` looks the same, so the plan's `allowed_paths` are then checked too, also when the ticket names other paths. `.github/workflows` matches a T2 glob and is still refused. Without an approved flow C run, slash text is still an unmatched path.
 
 ```mermaid
 flowchart LR
   H["readHandoff: approved flow C run"] --> R["route() in src/router/route.ts"]
   R -->|"T2 or unmatched path"| X["route_refused, exit 2"]
-  R -->|"no path: T1, tier:refined"| K["risk_tiers in context/pack.json"]
+  R -->|"no path, or slash text dropped"| K["risk_tiers in context/pack.json"]
   R -->|"T0 or T1 path"| P["plan step"]
   K --> P
   P --> V["validatePlan in src/plan/contract.ts"]
