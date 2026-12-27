@@ -242,7 +242,7 @@ Flow C, for a ticket the [router](/reference/router#flow-c-refinement-fac-254) s
 
 1. Reads the ticket and routes it. A ticket that is not flow C is refused as `refine_not_needed` (exit 2) and starts no run.
 2. Starts a flow C run under `caps.C`, runs preflight, and in `context` writes `ticket.json` and `context/pack.json` and makes a worktree at the checkout's HEAD. It installs nothing.
-3. In `grilling`, runs one read-only step, `grill`, with `models.planner`. Any file it writes ends the run as `breach` (exit 3). A malformed reply is asked for once more; the second stops the run `needs_human` (exit 1, `refine_stopped`) and no file is written.
+3. In `grilling`, runs one read-only step, `grill`, with `models.planner`. Any file it writes ends the run as `breach` (exit 3). A malformed reply is asked for once more; the second stops the run `needs_human` (exit 1, `refine_stopped`) and no file is written. A citation the base commit does not hold, or a UI ticket whose criteria miss the empty, loading or error state, is treated the same way and stops as `refine_unverified` ([verifier](/reference/flow-c#verifier-fac-256)).
 4. Checks the reply, numbers it and writes three files to `runs/<runId>/`.
 5. When the `grill` reply says the ticket changes what a user sees (`ui`), draws the [mockup](#mockup-fac-257) in `mockup`. A ticket without UI skips this.
 6. Writes a `mockup_pause` event, moves the run to `awaiting_mockup_approval` and exits 0. Nothing runs while it waits. `next_command` is `factory resume <ticket> --approve` when no question is open, and null otherwise. Answer with [`factory resume --approve` or `--changes`](/reference/resume#mockup-pause-flow-c).
@@ -445,6 +445,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `refinement_incomplete` | 2 | `plan` found a file of the approved flow C run gone; nothing was started | `factory refine <ticket>` |
 | `refine_not_needed` | 2 | `refine` on a ticket that is not flow C; nothing was started | `factory plan <ticket>` |
 | `refine_stopped` | 1 | The `grill` or a `mockup` step did not finish, or its reply was malformed twice | `factory abandon <ticket>`, then `factory refine <ticket>` |
+| `refine_unverified` | 1 | The `grill` reply failed the citation or UI-state check twice | `factory abandon <ticket>`, then `factory refine <ticket>` |
 | `refine_breach` | 3 | The `grill` or a `mockup` step wrote a file | `factory status <ticket>` |
 | `reference_invalid` | 2 | A `--ref` file is missing, unreadable, not a PNG, JPEG or WebP, empty or over 10 MiB; nothing was started | pass another file |
 | `figcraft_unavailable` | 1 | `figcraft-cli` could not be started; the run is `needs_human` | set `figcraft.command`, `factory abandon <ticket>`, then refine again |

@@ -56,6 +56,15 @@ Every file is written under `runs/<runId>/`, and nowhere else. Mode is `0600`.
 
 The event log records `mockup_pause`, with the approver, the questions (kind, question and recommended answer) and the mockup's version id, or `null` for a ticket without UI. `mockup_approved` then records the version id, the approver and the client.
 
+## Verifier (FAC-256)
+
+Before the three files are written, a deterministic check reads them as they would be written. No model is involved in it.
+
+- Every `file:line` citation in `decisions.md` must name a file of the base commit and a line it has. A folder and an empty file have no line.
+- For a UI ticket, the acceptance criteria in `refined-acs.md` must name the empty, loading and error states. Each of those words (or its plural) has to be in at least one criterion. Open risks and out-of-scope items do not count. The check looks for the word, not for what the criterion says about it. A state that cannot happen still needs a criterion that says so.
+
+A failed check goes back to the model once, with each bad citation and each missing state. A second failure stops the run `needs_human` as `refine_unverified` (exit 1). The message names them, and none of the three files is written. A `--changes` revision is checked the same way, and the files of the last version stay.
+
 ## FigCraft root confinement
 
 The mockup step starts `figcraft-cli mcp` over stdio, with `--headless`, `--automation-read-root` and `--automation-write-root` both set to the run folder. The child process never gets `--automation-allow-server`, so it has no network access. It ends when its stdin closes. When `figcraft-cli` cannot be started or stops early, the run fails with `figcraft_failed` and the next action says to set `figcraft.command` in the config.
