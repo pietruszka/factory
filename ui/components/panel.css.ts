@@ -13,6 +13,7 @@ export const surface = style({
 export const radius = styleVariants({
   card: { borderRadius: vars.radius.card },
   panel: { borderRadius: vars.radius.panel },
+  table: { borderRadius: vars.radius.table },
 });
 
 export const padding = styleVariants({
@@ -23,6 +24,10 @@ export const padding = styleVariants({
   rail: { padding: '16px 18px' },
   stopped: { paddingBottom: '10px', overflow: 'hidden' },
   conv: { padding: '6px 16px 14px' },
+  bar: { padding: '12px 20px' },
+  document: { padding: '28px 31px 34px' },
+  finding: { padding: '13px 17px 12px' },
+  strip: { padding: '13px 20px' },
 });
 
 export const tone = styleVariants({
@@ -32,4 +37,6 @@ export const tone = styleVariants({
     },
   },
   error: { borderLeft: `3px solid ${vars.color.err}` },
+  code: { backgroundColor: vars.color.codeBg, backgroundImage: 'none' },
+  page: { backgroundColor: vars.color.bg, backgroundImage: 'none' },
 });

@@ -10,7 +10,7 @@ export function Panel({
   className,
   children,
 }: {
-  as?: 'div' | 'section';
+  as?: 'div' | 'section' | 'li';
   pad?: keyof typeof padding;
   radius?: keyof typeof radius;
   tone?: keyof typeof tone;

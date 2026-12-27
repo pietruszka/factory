@@ -15,6 +15,7 @@ import { layout, main, page, tabCount, tabMeta } from './step-detail.css';
 import { StepCrumb, StepHeader } from './step-header';
 import { StepMain } from './step-main';
 import { StepRail } from './step-rail';
+import { WhyItRan } from './why-ran';
 
 function latestAttempt(steps: DetailRun['steps'], step: string): string | null {
   let best: number | null = null;
@@ -142,6 +143,7 @@ export function StepDetail() {
       <div className={layout}>
         <div className={main}>
           <StepHeader run={run} row={row} step={named} attempt={resolved} />
+          {files.filter_outputs === null ? null : <WhyItRan outputs={files.filter_outputs} run={run} />}
           <TabBar active={tabName} trailing={tabNote === null ? null : <span className={tabMeta}>{tabNote}</span>}>
             <button type="button" className={tabClass(tabName === 'overview')} aria-pressed={tabName === 'overview'} data-testid="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</button>
             <button type="button" className={tabClass(tabName === 'conversation')} aria-pressed={tabName === 'conversation'} data-testid="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
@@ -158,6 +160,7 @@ export function StepDetail() {
           {tabName === 'overview' ? (
             <StepMain
               files={files}
+              planSlice={run.flow !== 'F'}
               step={named}
               attempt={resolved}
               startedAt={row.started_at}

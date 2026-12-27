@@ -64,6 +64,11 @@ export async function draftReview(
   const draft = renderDraft(input);
   const path = input.folder.review.path;
   writeSecureFile(path, draft);
+  const { url, ticket, headSha, outcome, problems, criteria, gates, findings } = input;
+  writeSecureFile(
+    input.folder.reviewJson.path,
+    `${JSON.stringify({ url, ticket, headSha, outcome, problems, criteria, gates, findings }, null, 2)}\n`,
+  );
 
   let warning: string | undefined;
   try {

@@ -25,7 +25,7 @@ function attemptLabel(row: StepRow): string {
 }
 
 export function StepCrumb({ run, step }: { run: DetailRun; step: string }) {
-  const ticket = run.ticket ?? DASH;
+  const ticket = run.review?.ticket ?? run.ticket ?? DASH;
   const runHref = run.run_id === null ? null : `/runs/${run.run_id}`;
   return (
     <Breadcrumb items={[
@@ -52,7 +52,7 @@ export function StepHeader({ run, row, step, attempt: current }: {
 }) {
   const [params] = useSearchParams();
   const search = attemptSearch(step, params);
-  const ticket = run.ticket ?? DASH;
+  const ticket = run.review?.ticket ?? run.ticket ?? DASH;
   const purpose = purposeOf(step, row.purpose);
   const siblings = run.steps
     .filter((item) => item.step === step && item.attempt !== null)

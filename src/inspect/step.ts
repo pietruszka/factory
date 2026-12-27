@@ -74,6 +74,20 @@ interface ReviewOutputs {
   criteria: ReviewCriterionJson[];
   fix_step: string | null;
   fix_attempt: number | null;
+  /** `filter-1` when the run stored a `review_filter` event and has that step. */
+  filter_step: string | null;
+}
+
+interface FilterOutputs {
+  gap: 'missing' | 'malformed' | null;
+  findings: {
+    decision: 'keep' | 'low_confidence' | 'drop';
+    severity: 'blocking' | 'minor';
+    file: string | null;
+    line: number | null;
+    text: string;
+    reason: string;
+  }[];
 }
 
 interface ScopeChange {
@@ -125,6 +139,7 @@ interface StepFiles {
   plan_md: PlanMd | null;
   plan_outputs: PlanOutputs | null;
   review_outputs: ReviewOutputs | null;
+  filter_outputs: FilterOutputs | null;
   builder_outputs: BuilderOutputs | null;
   test_outputs: TestOutputs | null;
   outputs: StepOutputs;
@@ -289,6 +304,7 @@ interface LogEvent {
 function pendingOf(step: string): string[] {
   if (step === 'plan') return ['ACs', 'Plan hash', 'Approval'];
   if (REVIEW.test(step)) return ['Verdict', 'Findings'];
+  if (step === 'filter-1') return ['Findings'];
   if (step === 'write_tests') return ['Tests'];
   if (BUILDER.test(step)) return ['DIFF', 'SUMMARY'];
   return ['Output'];
@@ -640,7 +656,12 @@ function reviewOutputs(input: {
   step: string;
   attempt: number;
 }): ReviewOutputs {
-  const fix = fixOf(input.reader, input.runId, input.step);
+  const filtered = input.reader.query(
+    `SELECT 1 FROM events e JOIN steps s ON s.run_id = e.run_id AND s.step = 'filter-1'
+      WHERE e.run_id = ? AND e.type = 'review_filter' LIMIT 1`,
+    input.runId,
+  ).length > 0;
+  const fix = { ...fixOf(input.reader, input.runId, input.step), filter_step: filtered ? 'filter-1' : null };
   const matched = matchReview(reviewEvents(input.reader, input.runId), input.step, input.attempt);
   if (matched === undefined) return { gap: 'missing', outcome: null, findings: null, criteria: [], ...fix };
   if (matched.payload === null) return { gap: 'malformed', outcome: null, findings: null, criteria: [], ...fix };
@@ -651,6 +672,24 @@ function reviewOutputs(input: {
     criteria: criteriaOf(input.reader, matched.id),
     ...fix,
   };
+}
+
+function filterOutputs(reader: EventLogReadOnly, runId: string): FilterOutputs {
+  const last = reader.query(
+    `SELECT payload_json FROM events WHERE run_id = ? AND type = 'review_filter' ORDER BY id DESC LIMIT 1`,
+    runId,
+  )[0];
+  if (last === undefined) return { gap: 'missing', findings: [] };
+  try {
+    return {
+      gap: null,
+      findings: readPayload(last, 'review_filter').findings.map(({ decision, severity, file, line, text, reason }) => (
+        { decision, severity, file: file ?? null, line: line ?? null, text, reason }
+      )),
+    };
+  } catch {
+    return { gap: 'malformed', findings: [] };
+  }
 }
 
 type PlanBytes =
@@ -787,6 +826,7 @@ export function readStep(options: {
         })
         : null,
       review_outputs: REVIEW.test(step) ? reviewOutputs({ reader, runId, step, attempt: attemptNumber }) : null,
+      filter_outputs: step === 'filter-1' ? filterOutputs(reader, runId) : null,
       builder_outputs: builderOutputs({ reader, runId, step, attempt: attemptNumber, patch }),
       test_outputs: testOutputs(reader, runId, step, attemptNumber, outputs.state),
       outputs,

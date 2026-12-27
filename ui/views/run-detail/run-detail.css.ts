@@ -1,4 +1,4 @@
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 
 import { heading, microLabel } from '../../components/section-header.css';
 import { vars } from '../../theme.css';
@@ -661,10 +661,6 @@ export const worktreeStrip = style({
   gap: vars.space.sm,
   marginTop: '18px',
   marginBottom: '18px',
-  padding: '13px 20px',
-  borderRadius: vars.radius.card,
-  border: `1px solid ${vars.color.border}`,
-  background: vars.color.panel,
 });
 
 export const worktreeRow = style({
@@ -702,21 +698,6 @@ export const worktreeCodeMuted = style({
   color: vars.color.muted,
 });
 
-export const worktreeCopy = style({
-  flexShrink: 0,
-  height: '26px',
-  minWidth: '68px',
-  padding: '0 12px',
-  borderRadius: vars.radius.chip,
-  border: `1px solid ${vars.color.borderStrong}`,
-  background: vars.color.panel,
-  color: vars.color.text2,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.sm,
-  fontWeight: 500,
-  cursor: 'pointer',
-});
-
 export const worktreeUrl = style({
   display: 'inline-flex',
   alignItems: 'center',
@@ -732,4 +713,94 @@ export const worktreeUrl = style({
   fontWeight: 500,
   textDecoration: 'none',
   whiteSpace: 'nowrap',
+});
+
+export const reviewTab = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space.lg,
+  marginTop: '23px',
+});
+
+export const reviewCopy = style({
+  marginLeft: '100px',
+});
+
+export const reviewProse = style({
+  color: vars.color.text2,
+  fontSize: vars.fontSize.body,
+  lineHeight: '22px',
+  overflowWrap: 'anywhere',
+});
+
+globalStyle(`${reviewProse} h1`, {
+  margin: '0 0 14px',
+  color: vars.color.text,
+  fontSize: '18px',
+  fontWeight: 600,
+  lineHeight: '26px',
+});
+
+globalStyle(`${reviewProse} h2`, {
+  margin: '18px 0 12px',
+  color: vars.color.text,
+  fontSize: '13px',
+  fontWeight: 600,
+  lineHeight: '20px',
+});
+
+globalStyle(`${reviewProse} h1 a`, { color: 'inherit', textDecoration: 'none' });
+globalStyle(`${reviewProse} ul`, { margin: 0, paddingLeft: '18px' });
+globalStyle(`${reviewProse} li + li`, { marginTop: '6px' });
+globalStyle(`${reviewProse} li::marker`, { color: vars.color.muted });
+globalStyle(`${reviewProse} p`, { margin: '10px 0 0' });
+globalStyle(`${reviewProse} hr`, { height: '1px', margin: '16px 0 0', border: 'none', background: vars.color.border });
+globalStyle(`${reviewProse} hr ~ p`, {
+  marginTop: '15px',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+  lineHeight: '16px',
+});
+
+export const reviewRaw = style({
+  margin: 0,
+  color: vars.color.codeText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.mono,
+  lineHeight: '20px',
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+});
+
+export const reviewMono = style({
+  color: vars.color.codeText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.mono,
+  lineHeight: '19px',
+});
+
+export const reviewChip = style({
+  margin: '0 4px',
+  padding: '1px 5px',
+  borderRadius: '4px',
+  background: vars.color.panel2,
+  color: vars.color.codeText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.mono,
+  lineHeight: '17px',
+});
+
+export const reviewGood = style({ color: vars.color.ok });
+export const reviewWarn = style({ color: vars.color.warn });
+export const reviewBad = style({ color: vars.color.err });
+export const reviewAside = style({ color: vars.color.muted });
+
+export const reviewDropped = style({
+  display: 'inline-block',
+  marginTop: '20px',
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.mono,
+  textDecoration: 'none',
 });

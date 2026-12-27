@@ -4,7 +4,7 @@ import { Navigate, Outlet, useParams, type RouteObject } from 'react-router';
 
 import { AppWrapper } from './app';
 import { createQueryClient } from './query-client';
-import { RunDetail, RunEvents, RunGates, RunRefinement, RunTimeline } from './views/run-detail/run-detail';
+import { RunDetail, RunEvents, RunGates, RunRefinement, RunReview, RunTimeline } from './views/run-detail/run-detail';
 import { RunList } from './views/run-list/run-list';
 import { StepDetail } from './views/step-detail/step-detail';
 
@@ -33,6 +33,7 @@ export const routes: RouteObject[] = [
           { path: 'refinement', element: <RunRefinement /> },
           { path: 'gates', element: <RunGates /> },
           { path: 'events', element: <RunEvents /> },
+          { path: 'review', element: <RunReview /> },
           // shortcut: one unknown segment, a splat also matches /runs/:runId/implement/:n which still belongs to the run list
           { path: ':tab', element: <UnknownRunTab /> },
         ],

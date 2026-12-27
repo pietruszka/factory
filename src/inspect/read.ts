@@ -16,6 +16,7 @@ import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import { folderOf } from '../run-folder/step-artifacts.js';
 import { isSlug } from '../run-folder/path.js';
 import { readPlanApproval } from '../run-state/approval.js';
 import { laneOf, type Lane } from './lanes.js';
@@ -124,6 +125,40 @@ type LaneRow =
   | { source: 'event'; id: number | null; lane: Lane | null }
   | { source: 'step'; step: string | null; attempt: number | null; lane: Lane | null };
 
+const draftFile = z.object({
+  url: text,
+  ticket: text,
+  headSha: text,
+  outcome: z.enum(['approve', 'changes_requested']),
+  problems: z.array(z.string()),
+  criteria: z.array(z.object({ ac: z.number(), text: z.string(), met: z.boolean(), evidence: z.string(), evidenceFound: z.boolean() })),
+  gates: z.array(z.object({ gate: z.string(), ok: z.boolean(), note: z.string() })),
+  findings: z.array(z.object({
+    severity: z.enum(['blocking', 'minor']),
+    file: z.string().optional(),
+    line: z.number().optional(),
+    text: z.string(),
+    decision: z.enum(['keep', 'low_confidence', 'drop']),
+  })),
+});
+
+/** Flow F only. */
+interface ReviewJson {
+  /** `review.md` as stored, or null when it is missing or cannot be read. */
+  text: string | null;
+  /** `review.json`, or null when it is missing or invalid, as on runs from before it was written. */
+  draft: z.infer<typeof draftFile> | null;
+  verdict: 'approve' | 'changes_requested' | null;
+  /** The linked ticket key. `runs.ticket` of a flow F run is the pull request URL. */
+  ticket: string | null;
+  pr_number: number | null;
+  pr_url: string | null;
+  /** Findings the `review_filter` event marks `drop`. Null when there is no readable event. */
+  dropped: number | null;
+  /** True when the run has a `filter-1` step to link to. */
+  filtered: boolean;
+}
+
 interface RunDetail extends RunSummary {
   started_at: string | null;
   ended_at: string | null;
@@ -148,6 +183,7 @@ interface RunDetail extends RunSummary {
   lanes: LaneRow[];
   worktree: WorktreeJson | null;
   app_run: AppRunJson | null;
+  review: ReviewJson | null;
 }
 
 interface WorktreeJson {
@@ -606,6 +642,63 @@ function appRunOf(env: NodeJS.ProcessEnv, repo: string | null): AppRunJson | nul
   }
 }
 
+const pullFile = z.object({ number: z.number().int(), url: z.string().regex(/^https?:\/\/\S+$/), ticketKey: text.optional() });
+
+function readUtf8(path: string): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(path));
+  } catch {
+    return null;
+  }
+}
+
+function payloadOf<T extends 'review' | 'review_filter'>(reader: EventLogReadOnly, runId: string, type: T) {
+  const row = latestEvent(reader, runId, type);
+  if (row === undefined) return null;
+  try {
+    return readPayload(row, type);
+  } catch {
+    return null;
+  }
+}
+
+function reviewPageOf(
+  env: NodeJS.ProcessEnv,
+  reader: EventLogReadOnly,
+  runId: string,
+  repo: string | null,
+  ticket: string | null,
+): ReviewJson {
+  let text: string | null = null;
+  let draft: ReviewJson['draft'] = null;
+  let pull: z.infer<typeof pullFile> | undefined;
+  if (repo !== null && ticket !== null && folderOf(env, repo, ticket) !== undefined) {
+    const folder = openRunFolder(env, { repo, ticket }).run(runId);
+    text = readUtf8(folder.review.path);
+    try {
+      draft = draftFile.parse(JSON.parse(readFileSync(folder.reviewJson.path, 'utf8')));
+    } catch {
+      draft = null;
+    }
+    try {
+      pull = pullFile.parse(JSON.parse(readFileSync(folder.pullRequest.path, 'utf8')));
+    } catch {
+      pull = undefined;
+    }
+  }
+  const filter = payloadOf(reader, runId, 'review_filter');
+  return {
+    text,
+    draft,
+    verdict: payloadOf(reader, runId, 'review')?.outcome ?? null,
+    ticket: pull?.ticketKey ?? null,
+    pr_number: pull?.number ?? null,
+    pr_url: pull?.url ?? null,
+    dropped: filter === null ? null : filter.findings.filter((finding) => finding.decision === 'drop').length,
+    filtered: reader.query("SELECT 1 FROM steps WHERE run_id = ? AND step = 'filter-1' LIMIT 1", runId).length > 0,
+  };
+}
+
 /** `since` absent or blank is 0. Anything that is not a string of digits is refused as no events. */
 function sinceOf(raw: string | undefined): number | undefined {
   if (raw === undefined || raw === '') return 0;
@@ -765,6 +858,7 @@ export async function readRun(options: {
       lanes,
       worktree: worktreeOf(reader, runId),
       app_run: appRunOf(env, summary.repo),
+      review: summary.flow === 'F' ? reviewPageOf(env, reader, runId, summary.repo, summary.ticket) : null,
     },
   };
 }

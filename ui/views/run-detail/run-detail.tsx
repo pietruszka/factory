@@ -1,4 +1,4 @@
-import { Outlet, useOutletContext, useParams } from 'react-router';
+import { Navigate, Outlet, useOutletContext, useParams } from 'react-router';
 
 import { QueryState } from '../../components/empty-state';
 import { useRunDetail, type DetailRun } from '../../hooks/use-run-detail';
@@ -9,6 +9,7 @@ import { Gaps } from './gaps';
 import { Header } from './header';
 import { LiveProcesses } from './process';
 import { Refinement } from './refinement';
+import { ReviewDraft } from './review';
 import { Steps } from './steps';
 import { Timeline } from './timeline';
 import { WorktreeStrip } from './worktree';
@@ -72,4 +73,11 @@ export function RunGates() {
   const { runId = '' } = useParams();
   if (runId === '') return null;
   return <GateEvidence runId={runId} status={run.status} />;
+}
+
+export function RunReview() {
+  const { run } = useOutletContext<RunOutlet>();
+  const { runId = '' } = useParams();
+  if (run.review === null) return <Navigate to={`/runs/${runId}`} replace />;
+  return <ReviewDraft review={run.review} runId={runId} />;
 }

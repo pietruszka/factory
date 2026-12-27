@@ -36,7 +36,7 @@ const REQUIRED_ARTIFACTS: ReadonlyMap<string, readonly string[]> = new Map<strin
 ]);
 
 /** Known files that are listed when present and not required. */
-const OPTIONAL_FILES = ['ticket.json', 'pull_request.json', 'decisions.md', 'refined-acs.md', 'questions.md', 'mockup.figcraft', 'plan.md', PLAN_APPROVED_FILE, 'evidence/diff.patch', 'review.md'];
+const OPTIONAL_FILES = ['ticket.json', 'pull_request.json', 'decisions.md', 'refined-acs.md', 'questions.md', 'mockup.figcraft', 'plan.md', PLAN_APPROVED_FILE, 'evidence/diff.patch', 'review.md', 'review.json'];
 /** Optional directories listed when present, even if empty. */
 const OPTIONAL_DIRECTORIES = ['context', 'evidence/gates', 'evidence/repro', 'mockup', 'verify'];
 /** Folders whose files are all listed when present. */
