@@ -5,7 +5,7 @@ description: L3 evidence for flow H, the canary catch rate and the mockup check 
 
 # M4 exit report (FAC-252)
 
-Status on 2026-12-27: every M4 exit criterion passes at L3, which is all this exit asks for. One live run with real models followed: the chore passed and the UI task did not finish ([below](#live-run)). M3, which this exit depends on, passed its live runs the same day ([M3 exit report](/reference/m3-exit-report)).
+Status on 2026-12-27: every M4 exit criterion passes at L3, which is all this exit asks for. Both optional live tasks then passed with real models, the UI task after one bug fix and a resume ([below](#live-run)). M3, which this exit depends on, passed its live runs the same day ([M3 exit report](/reference/m3-exit-report)).
 
 ## Results
 
@@ -37,24 +37,30 @@ That first check called `captureUi` and `compareWithMockup` directly. The same d
 
 ## Live run
 
-On 2026-12-27 the owner ran both tasks once on macOS at commit `30b2985`, with real models:
+On 2026-12-27 the owner ran both tasks on macOS at commit `30b2985`, with real models, and resumed `TODO-3` once:
 
 | Task | Result | Cost (estimated) | Time |
 | --- | --- | --- | --- |
 | `TODO-4` (flow H) | `passed`: all four gates and the lockfile check, an approving review, a draft pull request | 1.01 USD | 2 min 33 s |
 | `TODO-3` (UI task) | `needs_human` on a taken port, after one mockup fix step | 4.67 USD of a 5 USD cap | 7 min 29 s |
+| `TODO-3`, resumed at `66a946d` | `passed`: the mockup check, an approving review, a draft pull request | 1.12 USD more, 5.79 USD in total | 2 min 31 s more |
 
 What `TODO-3` showed:
 
 - The planner found the approved mockup in the run folder without being told, so the builder fixed the planted difference in its first build. The mockup check then failed on a shift of one to two pixels that the builder had added itself, and the fix step removed it. So the live run did not show the check catching the planted difference; the L3 test does.
 - The second check stopped with `Port 5199 (ui.port) is already taken, so the dev server was not started.` The first check's own dev server still held the port, and `factory run` did not exit until it was killed.
 
-The cause: `captureUi` records a command with a newline in it. `ps` on macOS prints that newline as `\012`, so `ProcessTable.stillMatches` was false and `killTree` refused to stop the server. The comparison now folds `\012` too. `TODO-3` has not been run live again since.
+The cause: `captureUi` records a command with a newline in it. `ps` on macOS prints that newline as `\012`, so `ProcessTable.stillMatches` was false and `killTree` refused to stop the server. The comparison now folds `\012` too. In the resume the mockup check passed, the command exited 0 and the port was free afterwards.
+
+The resume showed two more bugs, both fixed after it:
+
+- **The reviewer read an old diff.** `evidence/diff.patch` was saved only when a phase ended, so the stop on the port lost the diff of the fix step. The review approved the first build's diff, while the pull request holds the fixed page that passed the mockup check. Each fix step now saves the diff as soon as it ends.
+- **The report had no duration.** It is written before `passed` sets the end time, so `TODO-4` said "not finished" and the resumed `TODO-3` said "unknown". The last event now stands in for the end time.
 
 ## Not covered
 
 - **Capture from a real dev server.** No automated test does it, only the checks by hand above. The opt-in browser tests (`npm run test:inspect-browser`) open only the inspector.
-- **A live UI task from start to end.** `TODO-3` has not passed with real models. A new run needs the owner's approval before any spend.
+- **A live UI task without a stop.** `TODO-3` passed in two parts, and its live review read the old diff described above. No live run has repeated it since those fixes.
 - **The first build of a UI task is not told where the mockup is.** The planner and builder prompts do not name it. In the live run the planner found it anyway. The builder is given its path only after the check has failed once.
 - **Vision judge.** None is connected (D-6), so results say `vision: not run` and the pixel comparison decides alone.
 - **Other fonts.** The mockup was rendered on Linux. On macOS, text can differ enough to fail regions that match on Linux.

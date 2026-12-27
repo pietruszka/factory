@@ -9,6 +9,7 @@ import { stop, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
+import { saveEvidence } from './evidence.js';
 
 interface RunGatingInput {
   config: Config;
@@ -32,9 +33,9 @@ function warnNoBuildGate(run: Run): void {
 /**
  * Runs the configured gates in the worktree, lint first. A failed gate goes back to the builder as `fix-1`, then
  * `fix-2`, and every gate runs again from lint. The third failure leaves the run `needs_human` and throws
- * `gates_failed`. Returns whether a fix step ran, so the caller can save the diff again.
+ * `gates_failed`. Each fix saves the diff again at once, so a stop after it cannot leave the reviewer an old diff.
  */
-export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixed: boolean }> {
+export async function runGating(run: Run, input: RunGatingInput): Promise<void> {
   const { worktree, budget } = input;
   const suite = openGateSuite(run, { config: input.config, worktree, budget, gateRun: input.gateRun });
   run.transition('gating');
@@ -74,6 +75,8 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixe
       budget,
       steps: [step],
     });
+    // Before the check: a fix that reached a cap is done, and a resume does not run it again.
+    saveEvidence(run, input.writeScope);
     if (outcome.status !== 'gating') {
       throw new FactoryError({
         code: outcome.status === 'breach' ? 'fix_breach' : 'fix_stopped',
@@ -86,16 +89,14 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixe
     }
   }
 
-  let fixed = false;
   const first = await suite.runAll();
-  if (first === undefined) return { fixed };
+  if (first === undefined) return;
   await oneFix(first);
-  fixed = true;
   const second = await suite.runAll();
-  if (second === undefined) return { fixed };
+  if (second === undefined) return;
   await oneFix(second);
   const third = await suite.runAll();
-  if (third === undefined) return { fixed };
+  if (third === undefined) return;
   await oneFix(third);
   throw internal({
     code: 'internal_error',

@@ -36,7 +36,7 @@ The exit code decides. Exit 0 passes. Any other exit fails. A command still runn
 
 ## Fix loop
 
-A failed gate goes back to the builder as step `fix-1`, then `fix-2`, in the same CLI session when one was stored. The prompt names the check, the reason and the redacted output; only the last 8000 characters of the output are sent, after a marker line when the output was cut. After each fix every configured gate runs again from the first. A fix counts against the same dollar cap as the build and uses the same protected paths, frozen tests included. A fix that changed the tree writes `evidence/diff.patch` again.
+A failed gate goes back to the builder as step `fix-1`, then `fix-2`, in the same CLI session when one was stored. The prompt names the check, the reason and the redacted output; only the last 8000 characters of the output are sent, after a marker line when the output was cut. After each fix every configured gate runs again from the first. A fix counts against the same dollar cap as the build and uses the same protected paths, frozen tests included. Each fix step writes `evidence/diff.patch` again as soon as it ends, also when the run then stops on a cap.
 
 The third failure is `gates_failed` (exit 1). The run is `needs_human`, the report names the check, and review and the pull request do not run. A fix step that stops as `breach`, `budget`, `timeout` or any other stop is `fix_breach` (exit 3) or `fix_stopped` (exit 1), the same way the build step is.
 

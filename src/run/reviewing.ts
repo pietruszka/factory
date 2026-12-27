@@ -422,6 +422,8 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       budget,
       steps: [step],
     });
+    // Before the check: a fix that reached a cap is done, and a resume does not run it again.
+    saveEvidence(run, input.writeScope);
     if (outcome.status !== 'reviewing') {
       const breach = outcome.status === 'breach';
       stopped(
@@ -431,7 +433,6 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
         breach,
       );
     }
-    saveEvidence(run, input.writeScope);
   }
 
   /** The gates and both verifiers again. A failure is the next round, and names the check that failed. */

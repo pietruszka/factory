@@ -29,6 +29,7 @@ import { openWorktreeAt } from '../worktree/handle.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
+import { saveEvidence } from './evidence.js';
 import { openFrozenTests, type HashedFile } from './frozen-tests-handle.js';
 import { greenRun } from './reproducing.js';
 
@@ -73,10 +74,6 @@ interface RunVerifyingInput {
 
 interface RecheckOptions extends VerifyBase {
   round: number;
-}
-
-interface VerifyResult {
-  fixed: boolean;
 }
 
 /** The check that failed a round, and the prompt that sends it back to the builder. */
@@ -355,10 +352,10 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
  * that the reproduction test is unchanged and passes. A plan with a test
  * criterion and no `gates.test_report` stops at once. Otherwise a failed round goes back to the builder as
  * `verify-fix-1`, then `verify-fix-2`; the gates run again after each fix, in this phase. The third failure
- * leaves the run `needs_human` and throws `verify_failed`. Returns whether a fix step ran, so the caller can
- * save the diff again. On success the run is still in `verifying`.
+ * leaves the run `needs_human` and throws `verify_failed`. Each fix saves the diff again at once, so a stop
+ * after it cannot leave the reviewer an old diff. On success the run is still in `verifying`.
  */
-export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<VerifyResult> {
+export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<void> {
   const options: RunVerifyingOptions = {
     ...run.context,
     repo: run.repo,
@@ -433,6 +430,8 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
       budget,
       steps: [step],
     });
+    // Before the check: a fix that reached a cap is done, and a resume does not run it again.
+    saveEvidence(run, writeScope);
     if (outcome.status !== 'verifying') {
       throw new FactoryError({
         code: outcome.status === 'breach' ? 'verify_fix_breach' : 'verify_fix_stopped',
@@ -445,16 +444,14 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     }
   }
 
-  let fixed = false;
   const first = await oneRound(shared, 'verify-1');
-  if (first === undefined) return { fixed };
+  if (first === undefined) return;
   await oneFix(first);
-  fixed = true;
   const second = roundOf(shared.suite, await shared.suite.runAll()) ?? await oneRound(shared, 'verify-2');
-  if (second === undefined) return { fixed };
+  if (second === undefined) return;
   await oneFix(second);
   const third = roundOf(shared.suite, await shared.suite.runAll()) ?? await oneRound(shared, 'verify-3');
-  if (third === undefined) return { fixed };
+  if (third === undefined) return;
   await oneFix(third);
   throw internal({
     code: 'internal_error',

@@ -103,7 +103,7 @@ The run folder holds no checkout. No writer copies a worktree, a `.git` director
 | `## Route` | `Flow`, `Tier` (from the run row) |
 | `## Config` | `Config hash` as `sha256:<digest>`, from `runs.config_hash` |
 | `## Models` | One `role: model` line per distinct pair in `steps` and `events`. A role from the config with no pair is listed as `unused`. |
-| `## Cost and duration` | `Cost (reported)` and `Cost (estimated)` from `events.cost_usd` grouped by `usage_source`; `Cost (total)` when there is more than one group. When no cost was recorded the line is `Cost: missing`; the report never writes a zero total. `Duration` is active time from `runs.started_at` to `runs.ended_at` minus time spent stopped, for example `12m 30s` when there is no stop interval. Time in `awaiting_approval` is included. |
+| `## Cost and duration` | `Cost (reported)` and `Cost (estimated)` from `events.cost_usd` grouped by `usage_source`; `Cost (total)` when there is more than one group. When no cost was recorded the line is `Cost: missing`; the report never writes a zero total. `Duration` is active time from `runs.started_at` to `runs.ended_at` minus time spent stopped, for example `12m 30s` when there is no stop interval. Time in `awaiting_approval` is included. The report of a passing run is written just before `passed`, so its last event stands in for `runs.ended_at`. |
 | `## Workspace` | `Worktree` (the path passed in), `Base commit` (from `runs.base_commit`) |
 | `## Artifacts` | One line per required path, `present` or `missing`, then one line per optional path that exists |
 | `## Mockup` | Only after verifying has run: `mockup-vs-UI: skipped, no approved mockup`, or `pass` or `fail` with `vision: not run` when the run has a mockup |

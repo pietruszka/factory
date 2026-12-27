@@ -68,7 +68,7 @@ The build gate runs as on any flow when `gates.build` is set. When it is not set
 
 ## Failure and fix
 
-A failed round goes back to the builder as step `verify-fix-1`, then `verify-fix-2`, in the same phase. The prompt names each failing verifier and the reason. After each fix `GateSuite.runAll` runs every configured gate again from the first, still in `verifying`, and then the verifiers run again. A fix that changed the tree writes `evidence/diff.patch` again.
+A failed round goes back to the builder as step `verify-fix-1`, then `verify-fix-2`, in the same phase. The prompt names each failing verifier and the reason. After each fix `GateSuite.runAll` runs every configured gate again from the first, still in `verifying`, and then the verifiers run again. Each fix step writes `evidence/diff.patch` again as soon as it ends, also when the run then stops on a cap.
 
 The third failure is `verify_failed` (exit 1). The run is `needs_human`. The report names that check and every failing row, joined by `; ` (a single failing row stays one `item: note`). Review and the pull request do not run. A fix step that stops is `verify_fix_breach` (exit 3) or `verify_fix_stopped` (exit 1).
 

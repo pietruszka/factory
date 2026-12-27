@@ -259,6 +259,28 @@ describe('the todo-v2 UI task with its mockup', () => {
     expect(task.host.calls.map((call) => call.method)).toEqual(['push', 'openDraftPr']);
   });
 
+  test('a run that stops after a mockup fix keeps the fixed diff for the reviewer of a resume', async () => {
+    const takenPorts: number[] = [];
+    const task = await arrange({
+      sample: 'todo-v2',
+      ticket: UI_TICKET,
+      plan: UI_PLAN,
+      takenPorts,
+      edit: (stepId, worktree) => {
+        const file = join(worktree, 'src', 'App.css');
+        const css = readFileSync(file, 'utf8');
+        if (stepId === 'verify-fix-1') takenPorts.push(5199);
+        writeFileSync(file, stepId === 'build' ? css.replace('28rem', '29rem') : css.replace('29rem', '30rem'));
+      },
+    });
+
+    const ran = await task.drive('--mockup', MOCKUP);
+
+    expect(errorOf(ran)).toMatchObject({ code: 'verify_failed' });
+    expect(task.steps).toEqual(['plan', 'build', 'verify-fix-1']);
+    expect(task.runFile('evidence/diff.patch')).toContain('30rem');
+  });
+
   test('a taken ui.port stops the run needs_human and names the port', async () => {
     const task = await arrange({
       sample: 'todo-v2',
