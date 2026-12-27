@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
+import { afterAll } from 'vitest';
 
 /** Runs real git on a disposable repo only, with no user or system git config. Returns trimmed stdout. */
 export function git(cwd: string, ...args: string[]): string {
@@ -45,12 +47,33 @@ export interface WorkRepo {
   headCommit: string;
 }
 
+/** Built repos by their `files`, in one temp folder per test file. */
+const templates = new Map<string, WorkRepo>();
+let templateRoot: string | undefined;
+
+afterAll(() => {
+  if (templateRoot !== undefined) rmSync(templateRoot, { recursive: true, force: true });
+});
+
 /**
  * A disposable git repo at `path` (under a temp home) with two commits and a dirty state: one
  * unstaged edit, one staged file and one untracked file. The pinned commit is the first one.
  * `files` are added to that first commit.
+ * It is a copy of a repo built once per test file, because the ten git calls are slow on macOS.
  */
 export function makeWorkRepo(path: string, files: Readonly<Record<string, string>> = {}): WorkRepo {
+  const key = JSON.stringify(files);
+  let template = templates.get(key);
+  if (template === undefined) {
+    templateRoot ??= mkdtempSync(join(tmpdir(), 'factory-work-repo-'));
+    template = buildWorkRepo(join(templateRoot, String(templates.size)), files);
+    templates.set(key, template);
+  }
+  cpSync(template.path, path, { recursive: true });
+  return { ...template, path };
+}
+
+function buildWorkRepo(path: string, files: Readonly<Record<string, string>>): WorkRepo {
   mkdirSync(path, { recursive: true });
   git(path, 'init', '-q', '-b', 'main');
   put(path, 'src/app.ts', 'export const app = 1;\n');
