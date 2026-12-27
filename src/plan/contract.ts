@@ -117,6 +117,12 @@ export interface PlanEvidence {
 /** Added to the protected globs of a run with evidence: a replay adds no package. */
 export const MANIFEST_GLOBS = ['**/package.json', '**/package-lock.json', '**/pnpm-lock.yaml', '**/yarn.lock'];
 
+/** Flow H: the manifests and lockfiles the plan names one by one. A protected glob does not apply to these. */
+export function chorePaths(flow: string, allowedPaths: readonly string[]): string[] {
+  if (flow !== 'H') return [];
+  return allowedPaths.filter((path) => !/[*?]|\/$/.test(path) && matchesAnyGlob(path, MANIFEST_GLOBS));
+}
+
 /** What a prompt says about the evidence. shortcut: the network is only forbidden here, block it when a sandboxed test run exists. */
 export function evidenceLines({ path, excerpt }: PlanEvidence): string[] {
   return [
@@ -279,7 +285,8 @@ export function validatePlan(input: {
   };
   const badEntry = unusable('allowed_paths', plan.allowed_paths) ?? unusable('deny_paths', plan.deny_paths);
   if (badEntry !== undefined) return fail(badEntry);
-  const protectedPath = plan.allowed_paths.find((path) => matchesAnyGlob(path, input.protectedGlobs));
+  const unprotected = chorePaths(input.flow, plan.allowed_paths);
+  const protectedPath = plan.allowed_paths.find((path) => !unprotected.includes(path) && matchesAnyGlob(path, input.protectedGlobs));
   if (protectedPath !== undefined) {
     return fail(`plan.md allowed_paths includes ${protectedPath}, which matches a protected glob.`);
   }
@@ -338,6 +345,8 @@ const REPRO_EXAMPLE = [
 const CHORE_PROMPT = [
   'This is a chore. The tests already in the repo are the spec. Plan no new test.',
   'The test of an ac_checks entry must be a test that already exists. Use manual when no existing test proves the criterion.',
+  'Under # Goal, name each package the chore changes, spelled as package.json spells it. The lockfile check allows only those the ticket also names, and their dependencies.',
+  'List each manifest and lockfile the chore changes in allowed_paths by its full path, not by a glob.',
   '',
 ];
 

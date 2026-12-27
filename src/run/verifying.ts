@@ -1,3 +1,6 @@
+import { lstatSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
@@ -8,12 +11,16 @@ import { openGateSuite, type FailedGate, type GateSuite } from '../gates/suite.j
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, internal } from '../platform/errors.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
+import { openRunFolder } from '../run-folder/folder.js';
+import { readTicketSnapshot } from '../run-folder/intake.js';
 import type { RunStateContext } from '../run-state/context.js';
 import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
+import { LOCKFILES, lockfileCheck, type LockfileChange } from '../verify/lockfile.js';
 import { acCheck, planConformance, reproCheck } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
+import { textAtCommit } from '../worktree/git.js';
 import { openWorktreeAt } from '../worktree/handle.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -80,7 +87,7 @@ interface VerifierRow {
 }
 
 interface Verified {
-  verifier: 'plan_conformance' | 'ac_check' | 'repro';
+  verifier: 'plan_conformance' | 'ac_check' | 'repro' | 'lockfile';
   rows: readonly VerifierRow[];
   ok: boolean;
   /** Command output for the builder, when the check ran a command. */
@@ -166,6 +173,24 @@ function store(
   return { verifier, rows, ok: judgement.ok };
 }
 
+/** Flow H: the changed lockfiles against the packages the ticket and the plan name. */
+function lockfileRows({ options, baseCommit }: VerifyShared, changedPaths: readonly string[]): VerifierRow[] {
+  const { env, repo, ticket, runId, worktree } = options;
+  const files = changedPaths.flatMap((path): LockfileChange[] => {
+    if (!LOCKFILES.includes(basename(path))) return [];
+    const full = join(worktree, path);
+    const stat = lstatSync(full, { throwIfNoEntry: false });
+    const now = stat === undefined ? undefined : stat.isFile() ? readFileSync(full, 'utf8') : null;
+    return [{ path, base: textAtCommit(env, worktree, baseCommit, path), now }];
+  });
+  const snapshot = readTicketSnapshot({ env, repo, ticket, runId })?.ticket;
+  return lockfileCheck({
+    files,
+    ticket: [snapshot?.summary, snapshot?.description, snapshot?.acceptanceCriteria].join('\n'),
+    plan: readFileSync(openRunFolder(env, { repo, ticket }).run(runId).plan.path, 'utf8'),
+  });
+}
+
 /** One pass of the verifiers under role `verifier`, which may change nothing. */
 async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFailure | undefined> {
   const { options, context, frozenFiles, baseCommit } = shared;
@@ -203,6 +228,10 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
       }),
       acStarted,
     );
+    if (shared.run.flow === 'H') {
+      const lockStarted = options.deps.toIso(options.deps.now());
+      return [conformance, criteria, store(shared, 'lockfile', lockfileRows(shared, changedPaths), lockStarted)];
+    }
     if (green === undefined || reproFile === undefined) return [conformance, criteria];
     const rows = reproCheck({
       path: reproFile,

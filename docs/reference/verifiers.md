@@ -27,6 +27,26 @@ They run in phase `verifying`, after the gates. Each stores one `verifier` event
 
 - **Reproduction check (flow E only).** Verifier name `repro`, two rows. `repro-unchanged` is ok when the sha256 of the reproduction test equals the one frozen when the test was seen failing. `repro-green` is ok when `gates.test_one` for that test exits 0 on the final tree; its note is `exit <code>` or `the command timed out`. The command runs before the write-scope guard of the round, like a gate, and its output goes to `evidence/repro/verify-<n>.txt`. A failure sends the end of that output to the builder. When `gates.test_one` was removed from the config, verifying stops at once as `needs_human` (`verify_failed`, `where` `gates.test_one`).
 
+- **Lockfile check (flow H only).** Verifier name `lockfile`, code in `src/verify/lockfile.ts`. It reads every changed `package-lock.json`, `pnpm-lock.yaml` and `yarn.lock` (Yarn 1 and Berry), at any depth, at the base commit and in the worktree. One row per changed lockfile, item its path. Every added, removed or changed entry must belong to an intended package, else the note is `unintended packages: <names>`. With no changed lockfile there is one row, item `lockfile`, ok, note `lockfile unchanged`.
+
+  An intended package is one whose name is both in the ticket (summary, description or criteria) and under the plan's `# Goal` heading (the first paragraph when there is none), plus everything it depends on in either version. Dependencies and optional dependencies count; peer dependencies do not. A direct dependency of the root or of a workspace is an entry too, so a changed range names that package. A file that cannot be read as its format, including `package-lock.json` version 1 and a symlink, fails with `cannot read this lockfile`.
+
+```mermaid
+flowchart LR
+  oneRound["src/run/verifying.ts oneRound, flow H"] --> base["textAtCommit: lockfile at base"]
+  oneRound --> now["lockfile in the worktree"]
+  base --> check["src/verify/lockfile.ts lockfileCheck"]
+  now --> check
+  ticket["ticket.json and plan.md # Goal"] --> check
+  check --> rows["check rows, gate lockfile"]
+```
+
+The check compares the two lockfiles and allows a difference only in the packages the ticket and the plan both name, and in their dependencies.
+
+## Build gate on flow H
+
+The build gate runs as on any flow when `gates.build` is set. When it is not set, a flow H run logs a warning that `report.md` shows under `## Warnings`: `The build gate is not configured (gates.build).`
+
 ## Failure and fix
 
 A failed round goes back to the builder as step `verify-fix-1`, then `verify-fix-2`, in the same phase. The prompt names each failing verifier and the reason. After each fix `GateSuite.runAll` runs every configured gate again from the first, still in `verifying`, and then the verifiers run again. A fix that changed the tree writes `evidence/diff.patch` again.

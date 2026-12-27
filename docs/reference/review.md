@@ -45,6 +45,8 @@ A consistent approve moves the run to `opening_pr`. Factory then commits, pushes
 
 The title is `<ticket>: <summary>`. The body has the first paragraph of the plan, the acceptance criteria with the verifier and review result, the gates and the review.
 
+On flow H the title and the commit are `chore(<ticket>): <summary>`.
+
 On flow E the title and the commit are `fix(<ticket>): <summary>`, and the body starts with two more sections (`src/run/opening-pr.ts`):
 
 - **Root cause.** The `root_cause` from the builder's reply.

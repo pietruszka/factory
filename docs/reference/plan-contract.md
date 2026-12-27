@@ -49,7 +49,7 @@ An `ac_checks` entry maps a criterion to the reproduction by naming the same `<f
 
 `factory plan`, `factory revise` and `factory approve` read the file at the run's base commit with `git show` and refuse a name that is there as a whole quoted string. A name built at run time, such as with `test.each`, or one joined from `describe` titles is not seen. When git cannot read the base commit, the command stops with `base_unreadable` and does not take the test as new. The inspector and `factory run` check the rest of the block and skip that read. The three fields are stored as `repro` on the `plan_contract` event. Nothing runs the test yet.
 
-The planner prompt for flow E has a section `# Reproduce the bug first`, before the front matter rules. The prompt for flow H says that the tests already in the repo are the spec, that no new test is planned, and that a criterion maps to an existing test or to `manual`.
+The planner prompt for flow E has a section `# Reproduce the bug first`, before the front matter rules. The prompt for flow H says that the tests already in the repo are the spec, that no new test is planned, and that a criterion maps to an existing test or to `manual`. It also asks to name each changed package under `# Goal` and to list each changed manifest and lockfile by its full path ([Verifiers](/reference/verifiers#the-verifiers)).
 
 ## Retry and failure
 
@@ -57,4 +57,4 @@ An invalid `plan.md` is sent back once with the error in the prompt. A second in
 
 ## Protected globs
 
-No `allowed_paths` entry may match a protected glob; the entry text is matched against the glob. A wider entry is not caught here: `src/**` against `src/secret/**` is accepted. Write scope still enforces protected globs when a file is written. An `allowed_paths` or `deny_paths` entry that can never match a worktree path is `plan_invalid` before a later step. `deny_paths` is enforced by the plan-conformance verifier: a changed path that matches it fails with note `in deny_paths`, and deny wins over `allowed_paths`. `forbidden_globs` is stored on the context pack and is not matched.
+No `allowed_paths` entry may match a protected glob, except on flow H a manifest or lockfile named by its full path ([Write scope](/reference/write-scope#role-defaults)); the entry text is matched against the glob. A wider entry is not caught here: `src/**` against `src/secret/**` is accepted. Write scope still enforces protected globs when a file is written. An `allowed_paths` or `deny_paths` entry that can never match a worktree path is `plan_invalid` before a later step. `deny_paths` is enforced by the plan-conformance verifier: a changed path that matches it fails with note `in deny_paths`, and deny wins over `allowed_paths`. `forbidden_globs` is stored on the context pack and is not matched.

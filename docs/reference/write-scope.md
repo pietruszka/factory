@@ -33,7 +33,8 @@ Paths matching a glob in the merged config's `snapshot_ignore` are not in the sn
 
 - A role with no entry (an unknown name) writes nothing.
 - `role_write_globs` in the config is an optional override. A missing or empty entry keeps the default; a listed entry replaces the default as a whole.
-- `protected_globs` always win: a protected path is never allowed, whatever the role's globs say.
+- `protected_globs` win over the role's globs: a protected path is never allowed, with one exception on flow H.
+- Flow H: a `package.json`, `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock` that the plan's `allowed_paths` names by its full path, not by a glob, is writable even when `protected_globs` covers it. `validatePlan` accepts that entry. Every other protected path stays protected.
 - `forbidden_globs` is not used here. `verifier` is a write-scope role, not a model slot, so it is not in `MODEL_ROLES`.
 
 ### Glob matching

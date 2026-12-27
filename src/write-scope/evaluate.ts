@@ -33,11 +33,11 @@ function writeGlobsFor(role: string, config: Pick<WriteScopeConfig, 'role_write_
   return override !== undefined && override.length > 0 ? override : (DEFAULT_WRITE_GLOBS[role] ?? []);
 }
 
-/** One row per changed path. A path is allowed when it matches a write glob of the role and no `protected_globs` entry. */
+/** One row per changed path. A path is allowed when it matches a write glob of the role and no `protected_globs` entry, unless it is in `unprotected_paths`. */
 export function evaluateChanges(role: string, config: WriteScopeConfig, changes: readonly ScopeChange[]): ScopeRow[] {
   const allowed = writeGlobsFor(role, config);
   return changes.map(({ path }) => ({
     item: path,
-    ok: matchesAnyGlob(path, allowed) && !matchesAnyGlob(path, config.protected_globs),
+    ok: matchesAnyGlob(path, allowed) && (config.unprotected_paths?.includes(path) === true || !matchesAnyGlob(path, config.protected_globs)),
   }));
 }

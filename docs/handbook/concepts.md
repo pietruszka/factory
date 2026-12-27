@@ -43,6 +43,8 @@ A cap is the dollar limit and the time limit on one run. Hitting either stops th
 
 `report.md` in `runs/<runId>/` is the note you read after a stop. It names the artifacts the flow required and, when the stop wrote one, the next action. Factory saves each prompt under `runs/<runId>/prompts/`. A cursor-agent or opencode step also saves a redacted conversation log under `runs/<runId>/conversations/`. The inspector shows that log on the step's Conversation tab. A build step also saves each browser PNG under `runs/<runId>/evidence/screenshots/`. `factory clean` removes eligible worktrees and leaves those files.
 
+On a chore (flow H) there is a third check: the lockfile may change only for the packages that the ticket and the plan goal both name, and for what they depend on. Without `gates.build` the report says that the build was not checked.
+
 A test acceptance criterion is checked against `gates.test_report` in the repo config, a path to a test report relative to `gates_cwd`. If you leave that key unset and the plan has a test criterion, verifying stops at once as `needs_human` and tells you to set `gates.test_report`. A manual criterion does not need the report.
 
 Details: [Run folder](/reference/run-folder), [Worktrees](/reference/worktrees), [Write scope](/reference/write-scope), [Plan contract](/reference/plan-contract).

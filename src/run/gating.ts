@@ -20,6 +20,15 @@ interface RunGatingInput {
   gateRun: GateRunner;
 }
 
+const NO_BUILD_GATE = 'The build gate is not configured (gates.build).';
+
+/** Flow H wants the build to pass, so the report says when there is none. A resume does not say it twice. */
+function warnNoBuildGate(run: Run): void {
+  const { log, reader } = run.context;
+  const said = reader.query("SELECT 1 AS ok FROM events WHERE run_id = ? AND type = 'review_warning' LIMIT 1", run.runId);
+  if (said.length === 0) log.appendEvent({ run_id: run.runId, type: 'review_warning', payload: { message: NO_BUILD_GATE } });
+}
+
 /**
  * Runs the configured gates in the worktree, lint first. A failed gate goes back to the builder as `fix-1`, then
  * `fix-2`, and every gate runs again from lint. The third failure leaves the run `needs_human` and throws
@@ -29,6 +38,7 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<{ fixe
   const { worktree, budget } = input;
   const suite = openGateSuite(run, { config: input.config, worktree, budget, gateRun: input.gateRun });
   run.transition('gating');
+  if (run.flow === 'H' && !suite.gates.some((gate) => gate.name === 'build')) warnNoBuildGate(run);
 
   function stopFailed(failed: FailedGate): never {
     const next = `Gate gates.${failed.name} failed (${failed.note}). The run is needs_human. Verifiers, review and PR are not built yet.`;

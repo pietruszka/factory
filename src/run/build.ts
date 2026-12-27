@@ -13,7 +13,7 @@ import { FactoryError, refused } from '../platform/errors.js';
 import { jsonNumber } from '../platform/json.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt, testsPrompt } from '../plan/builder-prompt.js';
-import { MANIFEST_GLOBS, testFile, validatePlan, type AcCheck, type PlanCriterion, type PlanEvidence, type PlanRepro } from '../plan/contract.js';
+import { chorePaths, MANIFEST_GLOBS, testFile, validatePlan, type AcCheck, type PlanCriterion, type PlanEvidence, type PlanRepro } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { evidenceOf } from '../run-folder/intake.js';
@@ -226,12 +226,16 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
   };
 }
 
-function scopeWith(loaded: LoadedPlan, frozenPaths: readonly string[]): WriteScopeOptions {
+function scopeWith(run: Run, loaded: LoadedPlan, frozenPaths: readonly string[]): WriteScopeOptions {
   const { writeScope } = loaded.bindings;
   const manifests = loaded.evidence === undefined ? [] : MANIFEST_GLOBS;
   return {
     ...writeScope,
-    config: { ...writeScope.config, protected_globs: [...writeScope.config.protected_globs, ...manifests, ...frozenPaths] },
+    config: {
+      ...writeScope.config,
+      protected_globs: [...writeScope.config.protected_globs, ...manifests, ...frozenPaths],
+      unprotected_paths: chorePaths(run.flow, loaded.allowedPaths),
+    },
   };
 }
 
@@ -390,7 +394,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     writeScope: loaded.bindings.writeScope,
     budget: loaded.budget,
   });
-  const scope = scopeWith(loaded, openFrozenTests(run).paths());
+  const scope = scopeWith(run, loaded, openFrozenTests(run).paths());
   const session = loaded.bindings.runtime.capabilities().resume ? latestBuilderSession(reader, run.runId) : undefined;
   const step: StepSpec = {
     stepId: 'build',
@@ -516,7 +520,7 @@ export async function continueRun(run: Run, input: ContinueRunInput): Promise<Co
     return runBuild(run, input);
   }
   const loaded = loadApproved(run, input);
-  const scope = scopeWith(loaded, openFrozenTests(run).paths());
+  const scope = scopeWith(run, loaded, openFrozenTests(run).paths());
   advanceRunTo(run, phase);
   if (phase === 'gating' || phase === 'verifying' || phase === 'reviewing' || phase === 'opening_pr') {
     return runTail(run, input, loaded, scope, phase);
