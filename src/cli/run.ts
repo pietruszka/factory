@@ -2,6 +2,7 @@ import type { CostOptions } from '../cost/types.js';
 import type { GateRunner } from '../gates/gate.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import type { CodeHost } from '../ports/code-host.js';
+import type { UiPorts } from '../ports/ui-browser.js';
 import { enterTicket } from '../run/enter.js';
 import type { CommandRunner } from '../worktree/install.js';
 import { ticketEnterOptions, type PlanCommandOptions } from './plan.js';
@@ -12,6 +13,8 @@ export interface RunCommandOptions extends PlanCommandOptions {
   installRun?: CommandRunner;
   /** Runs one gate command. Without it the command goes through the shell with a timeout. */
   gateRun?: GateRunner;
+  /** The dev server and browser of the mockup verifier. Without it: a real process and the installed Chrome. */
+  ui?: UiPorts;
   /** For a test; production uses the flow's caps from the config. */
   cost?: CostOptions;
   /** Pushes and opens the draft pull request. Without it the command goes through gh. */

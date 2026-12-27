@@ -20,6 +20,7 @@ import type { ModelCatalogLoader } from '../preflight/models.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
 import type { TicketSource } from '../ports/ticket-source.js';
+import { createUiPorts, type UiPorts } from '../ports/ui-browser.js';
 import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
 import type { EvidenceInput } from '../run-folder/evidence-input.js';
@@ -69,6 +70,7 @@ interface EnterTicketOptions {
   writeScope?: WriteScopeOptions;
   installRun?: CommandRunner;
   gateRun?: GateRunner;
+  ui?: UiPorts | undefined;
   /** Injected override plannerBindings already takes; openBudget runs inside loadApproved / planTicket. */
   cost?: CostOptions;
   codeHost: CodeHost;
@@ -345,6 +347,7 @@ async function buildApproved(options: EnterTicketOptions, run: Run) {
     cost: options.cost,
     installRun: options.installRun ?? runShellCommand,
     gateRun: options.gateRun ?? createGateCommandRunner(deps),
+    ui: options.ui ?? createUiPorts(env, deps),
   });
 }
 

@@ -134,7 +134,7 @@ describe('run report', () => {
 
     fx.writer.appendEvent({ run_id: 'run-1', type: 'verifier', payload: { verifier: 'ac_check', status: 'pass' } });
 
-    expect(report(fx)).toContain('\nmockup-vs-UI: not run, this version does not check the mockup yet\n');
+    expect(report(fx)).toContain('\nmockup-vs-UI: not run, this version captures the UI and does not compare it yet\n');
   });
 
   test('the report lists the role and model pairs from the run\'s steps or events', () => {

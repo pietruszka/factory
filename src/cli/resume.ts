@@ -13,6 +13,7 @@ import { createPosixProcessTable } from '../ports/process-table.js';
 import { runCommand } from '../ports/run-command.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
+import { createUiPorts, type UiPorts } from '../ports/ui-browser.js';
 import { continueRun } from '../run/build.js';
 import { resumeNotFound, resumeRun, type ResumeRunOptions } from '../resume/resume-run.js';
 import { openRunFolder } from '../run-folder/folder.js';
@@ -35,6 +36,7 @@ export type ResumeCommandOptions = Partial<
   codeHost?: CodeHost;
   installRun?: CommandRunner;
   gateRun?: GateRunner;
+  ui?: UiPorts;
 };
 
 /** `--cap` is a plus sign and a dollar amount above zero: `+$2` or `+$0.50`. Returns the dollars. */
@@ -162,6 +164,7 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
                   cost,
                   installRun: options.installRun ?? runShellCommand,
                   gateRun: options.gateRun ?? createGateCommandRunner(deps),
+                  ui: options.ui ?? createUiPorts(env, deps),
                   phase: ready.phase,
                   rerun: ready.rerun,
                 }),

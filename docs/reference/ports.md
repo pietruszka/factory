@@ -1,6 +1,6 @@
 ---
 title: Ports (FAC-18)
-description: The five ports through which the core reaches outside systems, their recording fakes and POSIX implementations, the write allow-list, resolveSecret, the unsupported_os refusal and what is deferred.
+description: The six ports through which the core reaches outside systems, their recording fakes and POSIX implementations, the write allow-list, resolveSecret, the unsupported_os refusal and what is deferred.
 ---
 
 # Ports (FAC-18)
@@ -14,6 +14,8 @@ The core reaches outside systems only through ports: small interfaces in `src/po
 | `Spawner` | Start a child in its own process group; kill that tree. | `createFakeSpawner` | `createPosixSpawner` |
 | `ProcessTable` | Record `{ pid, command, startedAt }`; say whether a pid still runs its command. | `createFakeProcessTable` | `createPosixProcessTable` |
 | `Platform` | OS name, clipboard, keychain. | `createFakePlatform` | `createPlatform` → `createMacosPlatform` or `createLinuxPlatform` |
+
+| `UiBrowser` | Say whether a port is taken and a URL answers; take a screenshot at a given size. | `createFakeUiBrowser` | `createUiPorts` (`playwright-core` and the installed Chrome) |
 
 `Deps` (clock, timers, ids) stays the separate seam from [Testing](/reference/testing) and is not part of `Platform`.
 
@@ -108,6 +110,10 @@ The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` 
 
 `assertSupportedPlatform(os)` allows `darwin` and `linux`. Anything else throws `unsupported_os` (exit 2). The message and `next` name both systems. `runCli` calls it first, with `opts.os ?? process.platform`, so on Windows no command runs, not even `version`.
 
+## UI browser
+
+`src/ports/ui-browser.ts` holds what the mockup verifier needs: `portTaken(port)` connects to `127.0.0.1` and `::1`, `answers(url)` accepts any HTTP response, and `screenshot({ url, width, height, path })` writes a PNG of exactly that size. The real one loads `playwright-core` only when it is used and launches the Chrome at `CHROME_PATH` or `CHROME_BIN`, else a usual install path. Nothing is downloaded. `UiPorts` is that browser plus the `Spawner` that runs `ui.dev_server`, and `createRunCommand` and `createResumeCommand` take it as `ui`. Tests pass fakes, so `npm test` starts no browser and no server.
+
 ## Secrets
 
 Config stores where a secret lives (`secrets.<name>.env` or `.keychain`), never the value. See [Factory config](/reference/factory-config#secrets).
@@ -151,4 +157,4 @@ Local `git` is allowed. So are the spawn sites that existed before this ticket: 
 
 ## Deferred
 
-The read, push and draft-open sides of the gh adapter are in [Code host](#code-host). Still deferred: gh comment, merge and approve, the screenshot, pixel-diff and region-judge ports, and moving git, install, preflight, probe and version-check onto `Spawner`. The production install runner is `runShellCommand` in `src/ports/shell-command.ts`; `installWorktree` still takes `run` from the caller. The production gate runner comes from `createGateCommandRunner` in that same file. `runBuild` takes `gateRun` from the caller, the same way install takes `run`. File `chmod` also stays outside `Platform`.
+The read, push and draft-open sides of the gh adapter are in [Code host](#code-host). Still deferred: gh comment, merge and approve, the pixel-diff and region-judge ports, and moving git, install, preflight, probe and version-check onto `Spawner`. The production install runner is `runShellCommand` in `src/ports/shell-command.ts`; `installWorktree` still takes `run` from the caller. The production gate runner comes from `createGateCommandRunner` in that same file. `runBuild` takes `gateRun` from the caller, the same way install takes `run`. File `chmod` also stays outside `Platform`.

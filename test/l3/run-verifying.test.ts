@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
+import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import { createFakeUiBrowser, type UiPorts } from '../../src/ports/ui-browser.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
@@ -81,6 +83,7 @@ interface ArrangeOptions {
 }
 
 interface RunOptions {
+  ui?: UiPorts;
   /** Called with the command and the cwd just before the scripted gate answers. */
   beforeGate?: (command: string, cwd: string) => void;
 }
@@ -245,6 +248,7 @@ async function run(state: RunStateFixture, steps: StepMap, opts: RunOptions = {}
       return runner(gateCommand, options);
     },
     cost: COST,
+    ui: opts.ui ?? { spawner: createFakeSpawner(), browser: createFakeUiBrowser() },
   });
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
   return { result, requests, calls };
@@ -523,5 +527,76 @@ describe('factory run verifiers', () => {
 
     expect(stepIds(requests)).toEqual(['write_tests', 'build', 'verify-fix-1', 'verify-fix-2']);
     expect(state.status()).toBe('needs_human');
+  });
+});
+
+const UI_YAML =
+  'ui:\n  dev_server: npm run dev\n  url: http://127.0.0.1:5173\n  port: 5173\n  viewports:\n    - { name: phone, width: 390, height: 844 }\n';
+const UI_COMMAND = 'sh -c npm run dev\nexit $?';
+const MOCKUP_SHA = '697b509e89c43e9dbd574504b6dfd7d5c1d7997c7f4db1f9b18b4690f0d2b784';
+
+/** An approved run with what `factory plan --mockup` leaves behind: the copy in the run folder and its entry in `ticket.json`. */
+function arrangeMockup(yaml: string): { state: RunStateFixture; shot: string } {
+  const state = arrange({ plan: CLEAN_PLAN });
+  appendFileSync(repoYaml(state), yaml);
+  const runDir = join(state.runFolder, 'runs', 'run-1');
+  const copy = join(runDir, 'context', 'mockup.png');
+  writeFileSync(copy, 'mockup-bytes');
+  const mockup = { path: copy, sha256: MOCKUP_SHA, width: 390, height: 844, viewport: 'phone' };
+  writeFileSync(
+    join(runDir, 'ticket.json'),
+    JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST }, mockup }),
+  );
+  return { state, shot: join(runDir, 'verify', 'ui-verify-1.png') };
+}
+
+describe('factory run UI capture', () => {
+  test('starts the dev server on ui.port, writes one screenshot at the mockup size and stops the server', async () => {
+    const { state, shot } = arrangeMockup(UI_YAML);
+    const spawner = createFakeSpawner({ open: true });
+    const browser = createFakeUiBrowser({ write: (path) => writeFileSync(path, 'fake-png') });
+
+    const { result } = await run(state, { build: 'build-edit' }, { ui: { spawner, browser } });
+
+    expectOpened(result);
+    expect(spawner.requests).toEqual([
+      { command: 'sh', args: ['-c', 'npm run dev\nexit $?'], cwd: state.worktree, env: { PORT: '5173', PWD: state.worktree } },
+    ]);
+    expect(browser.screenshots).toEqual([{ url: 'http://127.0.0.1:5173', width: 390, height: 844, path: shot }]);
+    expect(readFileSync(shot, 'utf8')).toBe('fake-png');
+    expect(spawner.kills).toEqual([{ pid: 1000, command: UI_COMMAND }]);
+    expect(state.rows('SELECT step, ended_at IS NULL AS open FROM processes WHERE pid = 1000')).toEqual([{ step: 'verify-1', open: 0 }]);
+  });
+
+  test('a taken port stops the run needs_human and names the port', async () => {
+    const { state } = arrangeMockup(UI_YAML);
+    const spawner = createFakeSpawner();
+    const browser = createFakeUiBrowser({ takenPorts: [5173] });
+
+    const { result } = await run(state, { build: 'build-edit' }, { ui: { spawner, browser } });
+
+    expectStop(result, {
+      exit: 1,
+      code: 'verify_failed',
+      message: 'The UI of FE-123 was not captured: Port 5173 (ui.port) is already taken, so the dev server was not started.',
+      nextCommand: STATUS,
+    });
+    expect(spawner.requests).toEqual([]);
+    expect(state.rows('SELECT status FROM runs')).toEqual([{ status: 'needs_human' }]);
+  });
+
+  test('a mockup without a ui config stops the run needs_human and names the keys', async () => {
+    const { state } = arrangeMockup('');
+
+    const { result } = await run(state, { build: 'build-edit' });
+
+    expectStop(result, {
+      exit: 1,
+      code: 'verify_failed',
+      message:
+        'The UI of FE-123 was not captured: The run has a mockup and the repo config has no ui.dev_server, ui.url, ui.port and ui.viewports.',
+      nextCommand: STATUS,
+    });
+    expect(state.rows('SELECT status FROM runs')).toEqual([{ status: 'needs_human' }]);
   });
 });

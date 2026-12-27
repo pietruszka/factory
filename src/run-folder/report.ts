@@ -209,11 +209,11 @@ function warningLines(log: EventLogReadOnly, runId: string): string[] {
 
 /**
  * The mockup verifier's line, once verifying has run.
- * shortcut: a run with a mockup only says it was not checked, until FAC-247 and FAC-248 check it.
+ * shortcut: a run with a mockup only says it was not compared, until FAC-248 compares it.
  */
 function mockupLines(log: EventLogReadOnly, runId: string, mockup: string): string[] {
   if (log.query("SELECT 1 AS ok FROM events WHERE run_id = ? AND type = 'verifier' LIMIT 1", runId).length === 0) return [];
-  const result = isFile(mockup) ? 'not run, this version does not check the mockup yet' : 'skipped, no approved mockup';
+  const result = isFile(mockup) ? 'not run, this version captures the UI and does not compare it yet' : 'skipped, no approved mockup';
   return ['## Mockup', '', `mockup-vs-UI: ${result}`, ''];
 }
 
