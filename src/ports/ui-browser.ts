@@ -24,10 +24,21 @@ export interface UiBrowser {
   screenshot(shot: Screenshot): Promise<void>;
 }
 
-/** The outside world of the UI capture: the dev server process and the browser. */
+interface VisionInput {
+  mockup: Buffer;
+  screenshot: Buffer;
+  regions: ReadonlyArray<{ region: string; x: number; y: number; width: number; height: number }>;
+}
+
+/** Looks at both images and gives one verdict per region. It must not be the builder's model. */
+export type VisionJudge = (input: VisionInput) => Promise<ReadonlyArray<{ region: string; ok: boolean; note: string }>>;
+
+/** The outside world of the mockup verifier: the dev server process, the browser and the vision judge. */
 export interface UiPorts {
   spawner: Spawner;
   browser: UiBrowser;
+  /** Production has none until an image path for the `visionJudge` model is confirmed (D-6). */
+  judge?: VisionJudge;
 }
 
 interface FakeUiBrowser extends UiBrowser {

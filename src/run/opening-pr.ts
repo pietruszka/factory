@@ -108,6 +108,25 @@ function bugLines(reader: EventLogReadOnly, runId: string, green: StoredCheck | 
   ];
 }
 
+/** The mockup and the screenshot that passed, by their path in the run folder. Empty for a run without a mockup. */
+function screenshotLines(reader: EventLogReadOnly, runId: string): string[] {
+  const row = reader.query(
+    "SELECT payload_json FROM events WHERE run_id = ? AND type = 'verifier' AND json_extract(payload_json, '$.verifier') = 'mockup' ORDER BY id DESC LIMIT 1",
+    runId,
+  )[0];
+  if (row === undefined) return [];
+  const { status, screenshot, vision } = readPayload(row, 'verifier');
+  return [
+    '## UI screenshots',
+    '',
+    // Plain paths: the files stay on the machine that ran the factory, so a link would not open on the code host.
+    `- Approved mockup: \`runs/${runId}/verify/mockup.png\``,
+    `- UI: \`runs/${runId}/${screenshot ?? 'verify/'}\``,
+    `- mockup-vs-UI: ${status}, vision: ${vision ?? 'not run'}`,
+    '',
+  ];
+}
+
 function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string, summary: string): string {
   const reader = run.context.reader;
   const runId = run.runId;
@@ -140,6 +159,7 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
     '| --- | --- | --- | --- |',
     ...gates,
     '',
+    ...screenshotLines(reader, runId),
     '## Review',
     '',
     ...reviewLines(reader, runId),

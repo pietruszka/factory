@@ -260,7 +260,7 @@ The reviewer runs after the verifiers, in reviewing, on the reviewer model, and 
 
 Frozen acceptance tests are visible in the worktree and protected from the builder; the record is frozen-tests.json in the run folder. See [Write scope](/reference/write-scope).
 
-The comparison uses a vision-capable model. The exact comparison method is still an open question in the requirements.
+The comparison is a pixel diff in a 4 by 4 grid: a region above 2% fails. A vision-capable model will judge the regions too, once a way to pass it an image is confirmed. See [Verifiers](/reference/verifiers).
 
 A different model family for the reviewer is recommended. One model for every role is valid, including `grok-4.7`, for budget or testing. It checks the diff against the plan and each acceptance criterion, with file and line evidence. Code rejects an approval that leaves a blocking item or an unmet criterion.
 

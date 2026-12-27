@@ -207,13 +207,15 @@ function warningLines(log: EventLogReadOnly, runId: string): string[] {
   return ['## Warnings', '', ...rows.map((row) => `- ${readPayload(row, 'review_warning').message}`), ''];
 }
 
-/**
- * The mockup verifier's line, once verifying has run.
- * shortcut: a run with a mockup only says it was not compared, until FAC-248 compares it.
- */
+/** The mockup verifier's latest result, once verifying has run. */
 function mockupLines(log: EventLogReadOnly, runId: string, mockup: string): string[] {
-  if (log.query("SELECT 1 AS ok FROM events WHERE run_id = ? AND type = 'verifier' LIMIT 1", runId).length === 0) return [];
-  const result = isFile(mockup) ? 'not run, this version captures the UI and does not compare it yet' : 'skipped, no approved mockup';
+  const verified = log
+    .query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'verifier' ORDER BY id DESC", runId)
+    .map((row) => readPayload(row, 'verifier'));
+  if (verified.length === 0) return [];
+  const latest = verified.find((payload) => payload.verifier === 'mockup');
+  const result =
+    latest !== undefined ? `${latest.status}, vision: ${latest.vision ?? 'not run'}` : isFile(mockup) ? 'not run' : 'skipped, no approved mockup';
   return ['## Mockup', '', `mockup-vs-UI: ${result}`, ''];
 }
 

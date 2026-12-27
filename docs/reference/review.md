@@ -43,7 +43,7 @@ A consistent approve moves the run to `opening_pr`. Factory then commits, pushes
 
 ### The draft pull request
 
-The title is `<ticket>: <summary>`. The body has the first paragraph of the plan, the acceptance criteria with the verifier and review result, the gates and the review.
+The title is `<ticket>: <summary>`. The body has the first paragraph of the plan, the acceptance criteria with the verifier and review result, the gates and the review. A run with a mockup also has `## UI screenshots`: the paths of the mockup and of the last screenshot in the run folder, and the mockup check's result. The images stay on your machine, so they do not show on GitHub.
 
 On flow H the title and the commit are `chore(<ticket>): <summary>`.
 
