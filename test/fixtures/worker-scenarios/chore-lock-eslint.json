@@ -1,0 +1,1 @@
+{"edits":[{"path":"package-lock.json","content":"{\"lockfileVersion\":3,\"packages\":{\"\":{\"devDependencies\":{\"eslint\":\"9.2.0\",\"vitest\":\"3.0.0\"}},\"node_modules/eslint\":{\"version\":\"9.2.0\",\"dependencies\":{\"espree\":\"10.1.0\"}},\"node_modules/espree\":{\"version\":\"10.1.0\"},\"node_modules/vitest\":{\"version\":\"3.0.0\"}}}\n"}],"costUsd":1}

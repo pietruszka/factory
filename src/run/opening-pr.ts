@@ -184,7 +184,8 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
     stop('pr_commit_failed', `Ticket ${ticket} has an empty summary, so nothing was committed and branch ${branch} was not pushed.`, 'commit');
   }
 
-  const committed = tree.commitAll(`${run.flow === 'E' ? 'fix' : 'feat'}(${ticket}): ${summary}`);
+  const type = run.flow === 'E' ? 'fix' : run.flow === 'H' ? 'chore' : undefined;
+  const committed = tree.commitAll(`${type ?? 'feat'}(${ticket}): ${summary}`);
   if (!committed.ok) {
     const command = committed.step === 'add' ? 'git add' : 'git commit';
     stop('pr_commit_failed', `${command} failed for ${ticket} on ${branch}: ${committed.stderr}`, 'commit');
@@ -210,7 +211,7 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
   let pullRequest: PullRequest;
   try {
     const body = redactText(pullRequestBody(run, input.checks, planPath, summary), collectSecretValues(env));
-    pullRequest = await input.codeHost.openDraftPr({ repo: slug, branch, base: input.config.base_branch, title: run.flow === 'E' ? `fix(${ticket}): ${summary}` : `${ticket}: ${summary}`, body });
+    pullRequest = await input.codeHost.openDraftPr({ repo: slug, branch, base: input.config.base_branch, title: type === undefined ? `${ticket}: ${summary}` : `${type}(${ticket}): ${summary}`, body });
   } catch (error) {
     const code = error instanceof FactoryError ? error.code : 'error';
     const text = error instanceof Error ? error.message : String(error);

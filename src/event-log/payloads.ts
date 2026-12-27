@@ -128,7 +128,7 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     log_path: text,
   }),
   verifier: z.strictObject({
-    verifier: z.enum(['plan_conformance', 'ac_check', 'repro']),
+    verifier: z.enum(['plan_conformance', 'ac_check', 'repro', 'lockfile']),
     status: z.enum(['pass', 'fail', 'inspected_nothing']),
   }),
   review: z.strictObject({

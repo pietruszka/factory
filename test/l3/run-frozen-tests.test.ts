@@ -55,6 +55,8 @@ const STORED_TICKET = {
 const COST = { rateTable: {}, minutes: 30, expectedUsage: [] };
 
 interface ArrangeOptions {
+  /** The ticket and its stored digest, when not `STORED_TICKET`. */
+  stored?: { ticket: typeof STORED_TICKET; digest: string };
   run?: Partial<RunInput>;
   plan?: string;
   pack?: string;
@@ -127,7 +129,7 @@ function arrange(opts: ArrangeOptions = {}): RunStateFixture {
   writeFileSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), opts.pack ?? PACK);
   writeFileSync(
     join(state.runFolder, 'runs', 'run-1', 'ticket.json'),
-    `${JSON.stringify({ ticket: STORED_TICKET, hash: { algorithm: 'sha256', digest: STORED_DIGEST } }, null, 2)}\n`,
+    `${JSON.stringify({ ticket: opts.stored?.ticket ?? STORED_TICKET, hash: { algorithm: 'sha256', digest: opts.stored?.digest ?? STORED_DIGEST } }, null, 2)}\n`,
   );
   injectApproval(state);
   createWorktree(state.fx.options());
@@ -159,6 +161,7 @@ function byStep(state: RunStateFixture, scenarios: StepScenarios): { runtime: Wo
 async function run(
   state: RunStateFixture,
   scenarios: StepScenarios,
+  ticket = STORED_TICKET,
 ): Promise<{ result: CliRun; requests: StepRequest[]; codeHost: RecordingCodeHost }> {
   const { runtime, requests } = byStep(state, scenarios);
   pointEnvAt(state);
@@ -172,7 +175,7 @@ async function run(
   const command = createRunCommand({
     codeHost,
     deps: state.fx.deps,
-    source: createRecordingTicketSource({ tickets: { 'FE-123': STORED_TICKET } }),
+    source: createRecordingTicketSource({ tickets: { 'FE-123': ticket } }),
     runtime: () => runtime,
     probe: probe(),
     loadCatalog: catalogSpy().loadCatalog,
@@ -183,6 +186,8 @@ async function run(
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
   return { result, requests, codeHost };
 }
+
+const lockfileRows = (state: RunStateFixture) => state.rows("SELECT item, ok, note FROM check_rows WHERE gate = 'lockfile'");
 
 function expectOpened(result: CliRun): void {
   expect(result.exitCode, result.stderr).toBe(0);
@@ -435,6 +440,7 @@ describe('flow H writes no tests (FAC-243)', () => {
     expect(existsSync(recordPath(state))).toBe(false);
     expect(state.rows("SELECT id FROM events WHERE type = 'frozen_tests'")).toEqual([]);
     expect(state.rows("SELECT item, ok, note FROM check_rows WHERE gate = 'ac_check'")).toEqual([{ item: 'ac-1', ok: 1, note: null }]);
+    expect(lockfileRows(state)).toEqual([{ item: 'lockfile', ok: 1, note: 'lockfile unchanged' }]);
   });
 
   test('a chore whose plan changed after the approval does not build', async () => {
@@ -451,5 +457,56 @@ describe('flow H writes no tests (FAC-243)', () => {
     });
     expect(requests).toEqual([]);
     expect(state.status()).toBe('awaiting_approval');
+  });
+});
+
+describe('flow H lockfile check (FAC-244)', () => {
+  const ticket = {
+    ...STORED_TICKET,
+    summary: 'Bump eslint to 9.2.0',
+    description: 'Patch bump.',
+    acceptanceCriteria: 'eslint is 9.2.0 and npm test passes.',
+    labels: ['chore'],
+  };
+  const arrangeBump = () => {
+    const state = arrange({
+      run: { flow: 'H', tier: 'T0' },
+      plan: '---\nallowed_paths:\n  - package-lock.json\ndeny_paths: []\nac_checks:\n  - ac: 1\n    manual: "checked by hand"\nopen_questions: []\n---\n\n# Goal\n\nBump eslint.\n',
+      pack: '{"criteria":[{"ac":1,"text":"First criterion"}],"protected_globs":["package-lock.json"]}\n',
+      files: {
+        'package-lock.json':
+          '{"lockfileVersion":3,"packages":{"":{"devDependencies":{"eslint":"9.1.0","vitest":"3.0.0"}},"node_modules/eslint":{"version":"9.1.0","dependencies":{"espree":"10.0.0"}},"node_modules/espree":{"version":"10.0.0"},"node_modules/vitest":{"version":"3.0.0"}}}\n',
+      },
+      stored: { ticket, digest: 'd0d523c7a98f465cd8e85b88608a3b9e91bde6b10ed27907e58b429ac619e8f1' },
+    });
+    appendFileSync(repoYaml(state), 'protected_globs:\n  - package-lock.json\n');
+    return state;
+  };
+
+  test('a bump of the named package opens a chore draft and the report says there is no build gate', async () => {
+    const state = arrangeBump();
+
+    const { result, codeHost } = await run(state, { write_tests: 'fix-ok', build: 'chore-lock-eslint' }, ticket);
+
+    expectOpened(result);
+    expect(lockfileRows(state)).toEqual([{ item: 'package-lock.json', ok: 1, note: null }]);
+    expect(codeHost.calls.find((call) => call.method === 'openDraftPr')?.args).toMatchObject({ title: 'chore(FE-123): Bump eslint to 9.2.0' });
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8')).toContain('- The build gate is not configured (gates.build).');
+  });
+
+  test('an unintended package still changed after two fix loops stops needs_human with no draft', async () => {
+    const state = arrangeBump();
+
+    const { result, requests, codeHost } = await run(state, { write_tests: 'fix-ok', build: 'chore-lock-vitest' }, ticket);
+
+    expectStop(result, {
+      exit: 1,
+      code: 'verify_failed',
+      message: 'Verifiers for FE-123 failed on lockfile: package-lock.json: unintended packages: vitest.',
+      nextCommand: 'factory status FE-123',
+    });
+    expect(requests.map((request) => request.stepId)).toEqual(['build', 'verify-fix-1', 'verify-fix-2']);
+    expect(state.status()).toBe('needs_human');
+    expect(codeHost.calls).toEqual([]);
   });
 });
