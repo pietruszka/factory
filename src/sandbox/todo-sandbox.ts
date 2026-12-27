@@ -114,14 +114,23 @@ export function unpackTodoSandbox(options: UnpackTodoSandboxOptions): TodoSandbo
   return { path };
 }
 
+/** The pack input folder of each tag that has private files. */
+const PRIVATE_INPUTS = new Map([
+  ['todo-v1', 'private'],
+  ['todo-v2', 'private-v2'],
+]);
+
 /**
- * Writes the planted-defect list and the hidden check of todo-v1 to `<private sibling>/todo-v1` (D-13), mode 0600.
+ * Writes the private files of a tag to `<private sibling>/<tag>` (D-13), mode 0600: the planted-defect list and the
+ * hidden check of todo-v1, the expected differing region of todo-v2. Other tags have none.
  * Nothing in the factory reads them back, so they reach no prompt, sandbox or worktree.
  */
-export function writePrivateSeed(env: NodeJS.ProcessEnv): void {
+export function writePrivateSeed(env: NodeJS.ProcessEnv, sample: string): void {
+  const source = PRIVATE_INPUTS.get(sample);
+  if (source === undefined) return;
   const { privateHome } = resolveFactoryPaths(env);
-  const inputs = checkoutFile(join(SAMPLE_INPUTS, 'private'));
-  const folder = join(privateHome, 'todo-v1');
+  const inputs = checkoutFile(join(SAMPLE_INPUTS, source));
+  const folder = join(privateHome, sample);
   const names = readdirSync(inputs);
   for (const path of [privateHome, folder, ...names.map((name) => join(folder, name))]) assertNoSymlink(path);
   for (const name of names) writeSecureFile(join(folder, name), readFileSync(join(inputs, name), 'utf8'));

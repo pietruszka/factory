@@ -18,7 +18,7 @@ The architecture said the factory repo holds no sample app, only a generator. Re
 | --- | --- |
 | Fixture zip | `test/fixtures/sandbox/todo-app.zip` (marked `binary` in `.gitattributes`) |
 | Manifest | `test/fixtures/sandbox/todo-app.manifest.json` |
-| Pack inputs | `scripts/sandbox/todo-app/` (`base/` is `todo-v0`; `v1/`, `v2/` and `review-v1/` hold the files that replace earlier ones; `tickets.json` holds the scripted tickets and `private/` the files for the private sibling, and neither is in the zip; `lock-toolchain.json` names the Node and npm that made the lockfile) |
+| Pack inputs | `scripts/sandbox/todo-app/` (`base/` is `todo-v0`; `v1/`, `v2/` and `review-v1/` hold the files that replace earlier ones; `tickets.json` holds the scripted tickets, `private/` and `private-v2/` the files for the private sibling, and none of them is in the zip; `lock-toolchain.json` names the Node and npm that made the lockfile) |
 | Pack script | `scripts/pack-todo-sandbox.ts`, run as `npm run sandbox:pack` |
 | Opt-in gates | `scripts/sample-gates.ts`, run as `npm run test:sample-gates` |
 | Sandbox ticket source and code host | `src/sandbox/sandbox-ports.ts` |
@@ -45,7 +45,7 @@ A local git repo on branch `main` with no remote. It has `package.json` (`engine
 | --- | --- |
 | `todo-v0` | A working app: add a todo, tick it, list the todos. `npm run lint` (ESLint), `npm run typecheck` (`tsc --noEmit`) and `npm test` (Vitest with Testing Library) all pass. Starter for a feature ticket. |
 | `todo-v1` | `todo-v0` plus one planted bug: `toggleTodo` compares the id with the row index, so ticking a todo ticks the row below it. Lint and typecheck pass; two unit tests fail (the `todo-v0` tests for toggling, unchanged). Starter for a bug-fix ticket. |
-| `todo-v2` | `todo-v1` plus a visible UI delta: the heading colour is nearly white on the white page. The bug stays and the same unit tests fail. Nothing in the unit tests sees the delta. The factory has no visual check yet. |
+| `todo-v2` | `todo-v1` plus a visible UI delta: the heading colour is nearly white on the white page. The bug stays and the same unit tests fail. Nothing in the unit tests sees the delta; the [mockup check](/reference/verifiers) does. Carries the [UI task](#the-ui-task-fac-249). |
 
 Every commit and tag has the author and committer `Factory Sandbox <factory-sandbox@example.invalid>` and a fixed date (one per tag, recorded in the manifest, with a non-UTC offset). The repo holds no real name, email, home path or token.
 
@@ -62,7 +62,7 @@ Every commit and tag has the author and committer `Factory Sandbox <factory-sand
 flowchart LR
   inputs["scripts/sandbox/todo-app"] -->|"npm run sandbox:pack"| zip["todo-app.zip"]
   zip -->|"unpackTodoSandbox"| sandbox["cache/sandbox/todo-app"]
-  inputs -->|"private/, writePrivateSeed"| sibling["home-private/todo-v1"]
+  inputs -->|"private/, private-v2/"| sibling["home-private/(tag)"]
   inputs -->|"tickets.json"| tickets["createSandboxTicketSource"]
   sandbox -->|"refs/heads/review/todo-v1"| host["createSandboxCodeHost"]
   tickets --> commands["factory plan, run, review"]
@@ -71,12 +71,24 @@ flowchart LR
 
 The private files have one way out of the pack inputs, to the private sibling. No arrow leads from there to a command, a prompt or the sandbox.
 
-- **Private files (D-13).** `dev-init --sample todo-v1` writes the planted-defect list and the hidden check for `TODO-1` to `<home>-private/todo-v1/`, mode 0600. The other samples write nothing there. The command does not print the folder, and no factory code reads it back. A symlink on that path is refused as `sandbox_symlink`. To grade a bug fix by hand, copy `toggle.hidden.test.tsx` into the `src/` of the finished worktree and run it there.
-- **Ticket source.** In the unpacked sample of the current home, `plan`, `run` and `review` read `TODO-1` and `TODO-2` from the file. Any other key, and any other checkout, goes to `acli`.
+- **Private files (D-13).** `dev-init --sample todo-v1` writes the planted-defect list and the hidden check for `TODO-1` to `<home>-private/todo-v1/`, and `dev-init --sample todo-v2` writes the expected differing region to `<home>-private/todo-v2/expected-region.json`, all mode 0600. `todo-v0` writes nothing there. The command does not print the folder, and no factory code reads it back. A symlink on that path is refused as `sandbox_symlink`. To grade a bug fix by hand, copy `toggle.hidden.test.tsx` into the `src/` of the finished worktree and run it there.
+- **Ticket source.** In the unpacked sample of the current home, `plan`, `run` and `review` read `TODO-1`, `TODO-2` and `TODO-3` from the file. Any other key, and any other checkout, goes to `acli`.
 - **Code host.** In that same checkout, `factory review` with the URL above reads the head commit from the local branch and fetches from `.`, so it needs no remote. `refs/pull/1/head` in the sample is that same commit. Every write throws `write_not_allowed`. The base is `main`, so the diff is the one review commit.
 - The unit tests fail on `review/todo-v1` too, because the `todo-v1` bug is still there. A red gate does not stop a review.
 
-The planted bug of `todo-v1` is named in a code comment and in the commit message of that tag. The tags keep their commit ids, so that text stays and an agent on `TODO-1` can read it.
+The files, commit messages and tag messages of `todo-v2` do not name its delta, but `git log -p` in the sample still shows the colour change. The planted bug of `todo-v1` is named in a code comment and in the commit message of that tag. The tags keep their commit ids, so that text stays and an agent on `TODO-1` can read it.
+
+### The UI task (FAC-249)
+
+`todo-v2` carries `TODO-3`, `Match the page to the approved design`. The ticket names no colour and no region. The approved mockup is a run input from the factory checkout, not a file of the sample:
+
+```sh
+factory run TODO-3 --mockup <factory checkout>/test/fixtures/sandbox/todo-v2-mockup.png
+```
+
+It is 480x320, the `mockup` viewport of the generated `ui` config. `todo-v2-screenshot.png` beside it is what `todo-v2` renders at that size; the two are fixtures for tests of the comparison. Both were rendered once with Chromium on Linux, so a machine with other system fonts can differ in text regions too.
+
+The `todo-v1` bug is still in `todo-v2`, so its unit tests fail there as well.
 
 ### Manifest and stability
 
@@ -123,7 +135,7 @@ All are `FactoryError` with exit 2.
 | --- | --- |
 | `sample_unknown` | The name is not `todo-v0`, `todo-v1` or `todo-v2`. `where` names it and `next` lists the known tags. Nothing is written. |
 | `protected_folder` | The resolved home, cache, sandbox or `todo-app` path is at or inside `~/Documents`, `~/Desktop` or `~/Downloads`, symlinks followed. Nothing is written there. |
-| `sandbox_symlink` | The cache folder, the sandbox folder or `todo-app` is a symbolic link, or, for `todo-v1`, a path in the private sibling is, or the unzip destination is. The link and its target are left alone. |
+| `sandbox_symlink` | The cache folder, the sandbox folder or `todo-app` is a symbolic link, or, for `todo-v1` and `todo-v2`, a path in the private sibling is, or the unzip destination is. The link and its target are left alone. |
 | `zip_unsafe` | An entry breaks a rule under [Unpack safety](#unpack-safety). |
 | `sample_fixture_missing` | The zip is not found next to the checkout. |
 
@@ -137,9 +149,9 @@ FACTORY_HOME=/tmp/example-factory-home factory dev-init --sample todo-v0
 `factory dev-init <path>` creates a throwaway home with the dev-home marker and a starter `config.yaml`, and nothing else; it does not unpack the sample. A path and `--sample` together are refused. `dev-init --sample` then:
 
 1. Refuses unless `FACTORY_HOME` is set to an existing home that has the dev-home marker.
-2. For `todo-v1`, writes the [private files](#the-bug-task-and-the-review-task-fac-132).
+2. For `todo-v1` and `todo-v2`, writes the [private files](#the-bug-task-and-the-review-task-fac-132).
 3. Unpacks the zip and checks out the tag (detached HEAD). It does not install anything.
-4. Writes `<home>/repos/todo-app.yaml` with `match.path` set to the absolute sample path (no `match.origin`), `base_branch: main`, `package_manager: npm`, `install: npm ci`, and `gates.lint`, `gates.typecheck` and `gates.test` as the sample's npm scripts, and `risk_tiers` with the starter T0, T1 and T2 lists. The file is rewritten on every run.
+4. Writes `<home>/repos/todo-app.yaml` with `match.path` set to the absolute sample path (no `match.origin`), `base_branch: main`, `package_manager: npm`, `install: npm ci`, and `gates.lint`, `gates.typecheck` and `gates.test` as the sample's npm scripts, `ui` (dev server on port 5199, viewport `mockup` 480x320), and `risk_tiers` with the starter T0, T1 and T2 lists. The file is rewritten on every run.
 
 `loadConfig({ env, repoPath: <sample path> })` then matches that file by path ([Factory config](/reference/factory-config)).
 

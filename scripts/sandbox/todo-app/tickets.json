@@ -13,5 +13,12 @@
     "description": "A long list fills up with done todos. Let people remove them in one click.\n\nThe list is on the screen in `src/App.tsx`.",
     "acceptanceCriteria": "- A \"Clear completed\" button removes every done todo and keeps the others in order\n- After a clear, a status line says how many todos were removed and how many are left, for example \"Cleared 2, 1 left\", and it stays until the next clear\n- When the list has no todos, the text \"Nothing to do\" is shown in its place\n- A test checks which todos are on the list after a clear",
     "status": "In Review"
+  },
+  {
+    "key": "TODO-3",
+    "summary": "Match the page to the approved design",
+    "description": "The to-do page should look like the approved mockup of this run.\n\nThe page is styled in `src/App.css`.",
+    "acceptanceCriteria": "- The page matches the approved mockup",
+    "status": "To Do"
   }
 ]
