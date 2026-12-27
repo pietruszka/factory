@@ -39,6 +39,10 @@ stateDiagram-v2
 
 The diagram is the legal happy-path edges. A jump from `awaiting_approval` to `building` on flow E is `illegal_transition`. After a flow E approval, `factory run` enters `reproducing` and leaves it for `building` only when the planned test failed.
 
+## Building without new tests (flow H)
+
+A chore is judged by the tests the repo already has. After a flow H approval, `factory run` moves the run to `building` and the first step is `build`. `runFrozenTests` returns at once, so there is no `write_tests` step and no `frozen-tests.json`, even when the plan maps a criterion to a test. The mapped tests are checked in `verifying` ([Verifiers](/reference/verifiers#the-verifiers)). The approval is still required: a missing or changed one is refused as on flow A.
+
 ## Reproducing (flow E)
 
 `runReproducing` (`src/run/reproducing.ts`) runs after the install and before any other builder step.

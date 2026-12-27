@@ -348,7 +348,7 @@ async function runTail(
  * `reviewing`; changes requested return to the builder at most twice, and a consistent approve commits, pushes
  * `factory/<ticket>-<run-id>` (the whole run id) and opens one draft pull request: the run is `passed` and the command exits 0.
  * A flow E plan first proves the bug in `reproducing` (`runReproducing`).
- * A plan with a test check runs write_tests first and freezes those files for the build step.
+ * A plan with a test check runs write_tests first and freezes those files for the build step. Flow H skips that.
  * A resume that already installed skips that call. The build step resumes the stored CLI session when the runtime can.
  * Every other exit throws. A failed install leaves the run in
  * `awaiting_approval`; `runSteps` is what moves it to `building`. A failure of the diff or of writing

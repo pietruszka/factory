@@ -351,6 +351,14 @@ describe('the repro block of a flow E plan', () => {
   });
 });
 
+test('every flow H prompt says the existing tests are the spec, and no flow A prompt does (FAC-243)', () => {
+  const line = 'The tests already in the repo are the spec. Plan no new test.';
+  expect(plannerPrompt('context/pack.json', 'H')).toContain(line);
+  expect(plannerRetryPrompt('context/pack.json', 'H', 'x')).toContain(line);
+  expect(plannerRevisePrompt('context/pack.json', 'H', 'x')).toContain(line);
+  expect(plannerPrompt('context/pack.json', 'A')).not.toContain(line);
+});
+
 describe('plan contract docs', () => {
   test('plan contract docs state the keys, the pack, the retry and the protected limit', () => {
     const root = join(import.meta.dirname, '..', '..', 'docs');

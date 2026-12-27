@@ -335,6 +335,12 @@ const REPRO_EXAMPLE = [
   '  expected_failure: "The first todo is done and the second is not."',
 ];
 
+const CHORE_PROMPT = [
+  'This is a chore. The tests already in the repo are the spec. Plan no new test.',
+  'The test of an ac_checks entry must be a test that already exists. Use manual when no existing test proves the criterion.',
+  '',
+];
+
 const evidencePlanLines = (evidence: PlanEvidence): string[] => [
   ...evidenceLines(evidence),
   `repro.approach must name ${evidence.name} and say how the test replays it.`,
@@ -347,6 +353,7 @@ export function plannerPrompt(packPath: string, flow: string, evidence?: PlanEvi
     `Read the context pack at ${packPath}. It is the only source for the ticket, the gates, the tier and the protected globs.`,
     'Write plan.md in the worktree root. Change no other file.',
     ...(bug ? REPRO_PROMPT : []),
+    ...(flow === 'H' ? CHORE_PROMPT : []),
     ...(evidence === undefined ? [] : evidencePlanLines(evidence)),
     'Start the file with YAML front matter between a line --- and a line ---. The front matter has these keys and no others:',
     'allowed_paths: a non-empty list of paths this plan may change.',

@@ -33,9 +33,9 @@ export interface WorktreeFixture {
  * clock and a disposable work repo at `<temp>/work/example-frontend`. Call `cleanupEventLogTest`
  * from afterEach.
  */
-export function worktreeFixture(opts: { configMode?: WorktreeMode; run?: Partial<RunInput> } = {}): WorktreeFixture {
+export function worktreeFixture(opts: { configMode?: WorktreeMode; run?: Partial<RunInput>; files?: Readonly<Record<string, string>> } = {}): WorktreeFixture {
   const sb = eventLogSandbox();
-  const repo = makeWorkRepo(join(sb.tmp, 'work', 'example-frontend'));
+  const repo = makeWorkRepo(join(sb.tmp, 'work', 'example-frontend'), opts.files);
 
   mkdirSync(join(sb.home, 'repos'), { recursive: true });
   writeFileSync(join(sb.home, 'config.yaml'), 'version: 1\n');

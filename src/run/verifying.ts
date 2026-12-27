@@ -197,7 +197,7 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
       'ac_check',
       acCheck({
         checks: options.checks,
-        frozenFiles,
+        frozenFiles: shared.run.flow === 'H' ? undefined : frozenFiles,
         presentFiles,
         testRows: shared.suite.latestTestRows(),
       }),

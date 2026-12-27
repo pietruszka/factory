@@ -48,12 +48,14 @@ export interface WorkRepo {
 /**
  * A disposable git repo at `path` (under a temp home) with two commits and a dirty state: one
  * unstaged edit, one staged file and one untracked file. The pinned commit is the first one.
+ * `files` are added to that first commit.
  */
-export function makeWorkRepo(path: string): WorkRepo {
+export function makeWorkRepo(path: string, files: Readonly<Record<string, string>> = {}): WorkRepo {
   mkdirSync(path, { recursive: true });
   git(path, 'init', '-q', '-b', 'main');
   put(path, 'src/app.ts', 'export const app = 1;\n');
   put(path, 'README.md', 'example\n');
+  for (const [file, content] of Object.entries(files)) put(path, file, content);
   git(path, 'add', '.');
   git(path, 'commit', '-q', '-m', 'first');
   const baseCommit = git(path, 'rev-parse', 'HEAD');
