@@ -21,7 +21,7 @@ The diagram is the choice after a stop. `passed` is not a new run. The other thr
 
 | Status | What you do |
 | --- | --- |
-| `needs_human` | Read `report.md`. After building, resume when a check failed and you want the same run to continue. Revise when the plan is what must change. A planning stop: abandon, then plan, or `factory plan <ticket> --replace`. |
+| `needs_human` | After `factory refine`: read `questions.md`, update the ticket, then abandon and plan. Otherwise read `report.md`. After building, resume when a check failed and you want the same run to continue. Revise when the plan is what must change. A planning stop: abandon, then plan, or `factory plan <ticket> --replace`. |
 | `budget` | After building, read `report.md` for this run, then `factory resume <ticket> --cap '+$2'`. During planning, abandon then plan. |
 | `timeout` | `factory resume <ticket> --minutes +15`. Without `--minutes` the command is refused. If planning died and `plan.md` is missing, that resume runs the planner again. |
 | `cost_missing` | Fix the model CLI's usage report or the `rate_table` entry. After building, resume. During planning, abandon then plan. |

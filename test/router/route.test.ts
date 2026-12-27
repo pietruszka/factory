@@ -264,35 +264,35 @@ describe('route: order of the decisions', () => {
 });
 
 describe('route: flow C (FAC-254)', () => {
-  const VAGUE_NEXT = 'Make the acceptance criteria testable in the ticket, then run factory plan FE-123 again.';
+  const VAGUE_NEXT = 'Run factory refine FE-123. Or make the acceptance criteria testable in the ticket, then run factory plan FE-123 again.';
 
   test.each([
-    [{ acceptanceCriteria: ' ' }, 'flow-c:empty-criteria+tier:T1', 'The acceptance criteria are empty.', QUESTIONS],
+    [{ acceptanceCriteria: ' ' }, 'flow-c:empty-criteria+tier:T1', 'The acceptance criteria are empty.', `Run factory refine FE-123. ${QUESTIONS}`],
     [{ acceptanceCriteria: '1. The page looks good.' }, 'flow-c:vague:looks good+tier:T1', 'The acceptance criteria are vague (`looks good`).', VAGUE_NEXT],
     [{ acceptanceCriteria: 'Copy: TBD', labels: ['bug'] }, 'flow-c:vague:tbd+tier:T1', 'The acceptance criteria are vague (`tbd`).', VAGUE_NEXT],
     [
       { acceptanceCriteria: '1. The list is sorted.\n2. Which order do we want?\n' },
       'flow-c:open-question+tier:T1',
       'The ticket has an open question.',
-      'Answer the open question in the ticket, then run factory plan FE-123 again.',
+      'Run factory refine FE-123. Or answer the open question in the ticket, then run factory plan FE-123 again.',
     ],
     [
       { description: '`src/todos.ts`\n\n## Open UX questions\n\n- Icon or text' },
       'flow-c:open-question+tier:T1',
       'The ticket has an open question.',
-      'Answer the open question in the ticket, then run factory plan FE-123 again.',
+      'Run factory refine FE-123. Or answer the open question in the ticket, then run factory plan FE-123 again.',
     ],
     [
       { description: '`src/app.css`' },
       'flow-c:ui-without-mockup+tier:T1',
       'The ticket changes UI files and has no approved mockup.',
-      'Attach the approved mockup with factory plan FE-123 --mockup <file>.',
+      'Run factory refine FE-123. Or attach the approved mockup with factory plan FE-123 --mockup <file>.',
     ],
     [
       { labels: ['refinement'] },
       'label:refinement+tier:T1',
       'The ticket asks for refinement (label:refinement).',
-      'Refine the ticket and remove that label or word, then run factory plan FE-123 again.',
+      'Run factory refine FE-123. Or refine the ticket yourself and remove that label or word, then run factory plan FE-123 again.',
     ],
   ])('%o is accepted as flow C', (overrides, rule, reason, next) => {
     expect(route(at('src/todos.ts', overrides), STARTER_RISK_TIERS)).toMatchObject({ flow: 'C', decision: 'accept', rule, reason, next });

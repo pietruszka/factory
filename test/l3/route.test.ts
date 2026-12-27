@@ -356,7 +356,7 @@ describe('factory plan routes before planning', () => {
     for (const [key, , message] of cases) {
       const planned = await plan(box, tickets, key);
       expect(planned.exitCode, key).toBe(2);
-      expect(errorOf(planned).errors[0]).toMatchObject({ code: 'route_refused', message });
+      expect(errorOf(planned)).toMatchObject({ next_command: `factory refine ${key}`, errors: [{ code: 'route_refused', message }] });
       expect(runRow(key)).toMatchObject({ flow: 'C', status: 'refused' });
       expect(routePayload(key)).toMatchObject({ flow: 'C', decision: 'refused' });
       expectNoWorktreeOrWorker(box, key);

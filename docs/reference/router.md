@@ -98,11 +98,12 @@ flowchart LR
   T["ticket"] --> R["route() in src/router/route.ts"]
   A["hasApprovedRefinement: an approved flow C run"] --> R
   M["--mockup"] --> R
-  R -->|"flow C"| X["planTicket in src/run/enter.ts: route_refused"]
+  R -->|"flow C, factory plan"| X["planTicket in src/run/enter.ts: route_refused"]
+  R -->|"flow C, factory refine"| G["enterRefine in src/run/refine.ts"]
   R -->|"flow A or E"| P["plan step"]
 ```
 
-A ticket with an `approved` flow C run, or a UI ticket with its mockup attached, is routed as if the signal were not there. No command starts a flow C run yet. Until then the next action says how to fix the ticket.
+A ticket with an `approved` flow C run, or a UI ticket with its mockup attached, is routed as if the signal were not there. [`factory refine <ticket>`](/reference/cli#factory-refine-ticket) starts the flow C run, and the refusal names it as `next_command`. No command can approve that run yet, so the next action also says how to fix the ticket yourself.
 
 ## Deployed-only bugs (FAC-126)
 

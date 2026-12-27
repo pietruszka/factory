@@ -41,8 +41,8 @@ export interface PlanCommandOptions {
   writeScope?: WriteScopeOptions;
 }
 
-interface TicketEnterInput {
-  command: 'plan' | 'run';
+interface TicketEnterInput<Command> {
+  command: Command;
   ticket: TicketKey;
   /** The value of `--evidence`. */
   evidence: unknown;
@@ -59,12 +59,12 @@ export function defaultTicketSource(env: NodeJS.ProcessEnv, checkout: string, ru
 }
 
 /**
- * Everything `enterTicket` needs: the process environment, the checkout and its config, and the defaults for the
- * ports the options leave out. The one place `factory plan` and `factory run` resolve them, so they cannot drift.
+ * Everything `enterTicket` and `enterRefine` need: the process environment, the checkout and its config, and the defaults for the
+ * ports the options leave out. The one place `factory plan`, `factory run` and `factory refine` resolve them, so they cannot drift.
  */
-export function ticketEnterOptions(
+export function ticketEnterOptions<Command extends 'plan' | 'run' | 'refine'>(
   options: PlanCommandOptions & { installRun?: CommandRunner; gateRun?: GateRunner; ui?: UiPorts | undefined; cost?: CostOptions; codeHost?: CodeHost },
-  { command, ticket, evidence, mockup, cwd, packageVersion }: TicketEnterInput,
+  { command, ticket, evidence, mockup, cwd, packageVersion }: TicketEnterInput<Command>,
 ) {
   const evidenceFile = jsonText.safeParse(evidence).data;
   const mockupFile = jsonText.safeParse(mockup).data;
