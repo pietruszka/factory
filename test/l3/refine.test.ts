@@ -123,11 +123,24 @@ function query(sql: string): Array<Record<string, unknown>> {
 }
 
 /** One `factory refine FE-123` in a marked throwaway home with the unpacked sample. */
-async function refine(scenario: WorkerScenario, acceptanceCriteria = 'It works well.') {
+interface RefineSetup {
+  acceptanceCriteria?: string;
+  description?: string;
+  /** Replies of the mockup steps, one per step in order. */
+  drawings?: readonly unknown[];
+  argv?: readonly string[];
+}
+
+const FAKE_FIGCRAFT = join(import.meta.dirname, '..', 'support', 'fake-figcraft-mcp.mjs');
+
+async function refine(
+  scenario: WorkerScenario,
+  { acceptanceCriteria = 'It works well.', description = 'Example `src/todos.ts`.', drawings = [], argv = [] }: RefineSetup = {},
+) {
   const factoryHome = realpathSync.native(mkdtempSync(join(tmpdir(), 'factory-refine-l3-')));
   createdHomes.push(factoryHome);
   writeFileSync(join(factoryHome, '.factory-dev-home'), 'factory dev home marker\n');
-  writeFileSync(join(factoryHome, 'config.yaml'), `version: 1\n\n${renderModelsSectionYaml()}\n`);
+  writeFileSync(join(factoryHome, 'config.yaml'), `version: 1\n\nfigcraft:\n  command: ${JSON.stringify(FAKE_FIGCRAFT)}\n\n${renderModelsSectionYaml()}\n`);
   process.env.FACTORY_HOME = factoryHome;
   const unpacked = await capture(['dev-init', '--sample', 'todo-v0', '--json'], factoryHome);
   expect(unpacked.exitCode, unpacked.stderr).toBe(0);
@@ -137,20 +150,23 @@ async function refine(scenario: WorkerScenario, acceptanceCriteria = 'It works w
   const requests: StepRequest[] = [];
   const source = createRecordingTicketSource({
     tickets: {
-      'FE-123': { key: 'FE-123', summary: 'Empty list', description: 'Example `src/todos.ts`.', acceptanceCriteria, status: 'To Do' },
+      'FE-123': { key: 'FE-123', summary: 'Empty list', description, acceptanceCriteria, status: 'To Do' },
     },
   });
-  const result = await capture(['refine', 'FE-123', '--json'], join(factoryHome, 'cache', 'sandbox', 'todo-app'), {
+  const result = await capture(['refine', 'FE-123', ...argv, '--json'], join(factoryHome, 'cache', 'sandbox', 'todo-app'), {
     refine: createRefineCommand({
       deps: createFakeDeps(),
       source,
       runtime: ({ deps, log, spawner, processTable }) => {
-        const fake = createFakeWorkerRuntime({ scenario, spawner, processTable, deps, eventLog: log });
+        const worker = (played: WorkerScenario) => createFakeWorkerRuntime({ scenario: played, spawner, processTable, deps, eventLog: log });
+        const fake = worker(scenario);
+        let drawing = 0;
         return {
           ...fake,
           start: (request) => {
             requests.push(request);
-            return fake.start(request);
+            if (!request.stepId.startsWith('mockup')) return fake.start(request);
+            return worker({ final: { json: drawings[drawing++] } }).start(request);
           },
         };
       },
@@ -168,6 +184,93 @@ async function refine(scenario: WorkerScenario, acceptanceCriteria = 'It works w
 function runFolder(): string {
   return join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'runs', String(query('SELECT run_id FROM runs')[0]?.run_id));
 }
+
+const text = (name: string, y: number) => ({ type: 'text', name, x: 10, y, width: 100, height: 20, text: name });
+const drawing = (...children: unknown[]) => ({ frames: [{ name: 'Empty list', width: 300, height: 200, fill: '#FFFFFF', children }] });
+const UI = { description: 'Example `src/todos.css`.' };
+
+const figcraftCalls = () =>
+  readFileSync(join(runFolder(), 'figcraft-calls.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { tool?: string; args?: string[]; env?: string[] });
+
+describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => {
+  test('a UI ticket gets a named version with a PNG and a PDF per frame, from a server confined to the run folder', async () => {
+    const { result, source } = await refine({ final: { json: GRILL } }, { ...UI, drawings: [drawing(text('Title', 10), text('Hint', 40))] });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const folder = runFolder();
+    const png = join(folder, 'mockup', 'v1-1-empty-list.png');
+    const pdf = join(folder, 'mockup', 'v1-1-empty-list.pdf');
+    expect(readFileSync(png, 'utf8')).toBe('fake png');
+    expect(readFileSync(pdf, 'utf8')).toBe('fake pdf');
+    expect(existsSync(join(folder, 'mockup.figcraft'))).toBe(true);
+
+    const [spawned, ...calls] = figcraftCalls();
+    expect(spawned?.args).toEqual(['mcp', '--headless', '--automation-read-root', folder, '--automation-write-root', folder]);
+    expect(spawned?.env?.filter((key) => key.startsWith('FIGCRAFT') || key.startsWith('FACTORY'))).toEqual([]);
+    // The overlap check (get_node) comes before the version, the save and the exports.
+    expect(calls.map((call) => call.tool)).toEqual(['create_node', 'get_node', 'run_command', 'save_file', 'export', 'export']);
+
+    const [event] = query("SELECT payload_json FROM events WHERE type = 'mockup_exported'");
+    expect(JSON.parse(String(event?.payload_json))).toEqual({
+      version_id: 'version-1',
+      version_name: 'FE-123 v1',
+      file: join(folder, 'mockup.figcraft'),
+      pngs: [png],
+      pdfs: [pdf],
+    });
+    expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+  });
+
+  test('overlapping layers are sent back to the model and nothing is exported for them', async () => {
+    const { result, requests } = await refine(
+      { final: { json: GRILL } },
+      { ...UI, drawings: [drawing(text('Title', 10), text('Hint', 20)), drawing(text('Title', 10), text('Hint', 40))] },
+    );
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(requests.map((request) => request.stepId)).toEqual(['grill', 'mockup-v1', 'mockup-v1-fix1']);
+    expect(requests[2]?.prompt).toContain('Empty list: "Title" overlaps "Hint"');
+    expect(figcraftCalls().filter((call) => call.tool === 'export')).toHaveLength(2);
+  });
+
+  test('layers that still overlap after three drawings stop the run with no export', async () => {
+    const overlapping = drawing(text('Title', 10), text('Hint', 20));
+    const { result } = await refine({ final: { json: GRILL } }, { ...UI, drawings: [overlapping, overlapping, overlapping] });
+
+    expect(result.exitCode).toBe(1);
+    expect(parseEnvelope(result)).toMatchObject({ errors: [{ code: 'mockup_overlap' }] });
+    expect(query('SELECT status FROM runs')).toEqual([{ status: 'needs_human' }]);
+    expect(existsSync(join(runFolder(), 'mockup'))).toBe(false);
+  });
+
+  test('--ref images are copied into the run folder and named in the mockup prompt', async () => {
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'factory-ref-')));
+    createdHomes.push(dir);
+    writeFileSync(join(dir, 'shot.png'), 'reference bytes');
+
+    const { result, requests } = await refine(
+      { final: { json: GRILL } },
+      { ...UI, drawings: [drawing(text('Title', 10))], argv: ['--ref', join(dir, 'shot.png')] },
+    );
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    const copy = join(runFolder(), 'context', 'refs', '1-shot.png');
+    expect(readFileSync(copy, 'utf8')).toBe('reference bytes');
+    expect(requests[1]?.prompt).toContain(copy);
+  });
+
+  test('a --ref that does not exist is refused before a run starts', async () => {
+    const { result, requests, source } = await refine({ final: { json: GRILL } }, { ...UI, argv: ['--ref', 'missing.png'] });
+
+    expect(result.exitCode).toBe(2);
+    expect(parseEnvelope(result)).toMatchObject({ errors: [{ code: 'reference_invalid' }] });
+    expect(requests).toEqual([]);
+    expect(source.calls).toEqual([]);
+  });
+});
 
 describe('factory refine at L3 (FAC-255)', () => {
   test('a vague ticket is questioned once and the three files are written to the run folder, with no ticket write', async () => {
@@ -213,7 +316,7 @@ describe('factory refine at L3 (FAC-255)', () => {
   });
 
   test('a ticket that is ready to plan is refused and starts no run', async () => {
-    const { result, requests } = await refine({ final: { json: GRILL } }, 'An empty list shows the text No todos yet.');
+    const { result, requests } = await refine({ final: { json: GRILL } }, { acceptanceCriteria: 'An empty list shows the text No todos yet.' });
 
     expect(result.exitCode).toBe(2);
     expect(parseEnvelope(result)).toMatchObject({ next_command: 'factory plan FE-123', errors: [{ code: 'refine_not_needed' }] });

@@ -1,4 +1,4 @@
-const TOOLS = 'gh|acli|security|pbcopy|pbpaste|agent|cursor-agent|opencode|copilot';
+const TOOLS = 'gh|acli|security|pbcopy|pbpaste|agent|cursor-agent|opencode|copilot|figcraft-cli';
 
 // A spawn-style call whose first argument is one of the outside tools.
 const SPAWN_OF_TOOL = new RegExp(

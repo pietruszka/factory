@@ -1,52 +1,32 @@
-import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { ticketEnterOptions } from '../cli/plan.js';
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import { FACTORY_INIT_COMMAND } from '../config/init-next.js';
 import { openBudget } from '../cost/budget.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
-import { FactoryError, internal, refused } from '../platform/errors.js';
+import { FactoryError, refused } from '../platform/errors.js';
 import { writeContextPack } from '../plan/context-pack.js';
 import { preflight } from '../preflight/preflight.js';
+import { copyReferences, type Reference } from '../refine/references.js';
 import { GRILL_OUTPUT_SCHEMA, grillPrompt, parseGrill, renderDecisions, renderQuestions, renderRefinedAcs, type Grill } from '../refine/grill.js';
 import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { intakeTicket } from '../run-folder/intake.js';
-import { refusalSuffix, runSteps } from '../run-state/step-runner.js';
+import { runSteps } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import { openSession, type Session } from '../session/session.js';
-import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { runGit } from '../worktree/git.js';
 import { openWorktree } from '../worktree/handle.js';
-import { replyValue } from './reviewing.js';
+import { checkedRuntime, stepReply } from './checked-step.js';
+import { runMockup, type MockupResult } from './mockup.js';
 
-type RefineOptions = Omit<ReturnType<typeof ticketEnterOptions>, 'command'>;
+type RefineOptions = Omit<ReturnType<typeof ticketEnterOptions>, 'command'> & { references: readonly Reference[] };
 
 const STEP = 'grill';
 
-/** The runtime, except that a finished reply is read as a grill before the step runner sees it. */
-function grillingRuntime(runtime: WorkerRuntime, stored: Grill[]): WorkerRuntime {
-  const judge = (result: StepResult): StepResult => {
-    if (result.exitReason !== 'ok') return result;
-    const parsed = parseGrill(replyValue(result));
-    if (!parsed.ok) return { ...result, exitReason: 'malformed', parseError: parsed.parseError };
-    stored.push(parsed.grill);
-    return result;
-  };
-  return {
-    id: runtime.id,
-    capabilities: () => runtime.capabilities(),
-    detectVersion: () => runtime.detectVersion(),
-    start: (request) => {
-      const running = runtime.start(request);
-      return { events: running.events, result: running.result.then(judge), kill: () => running.kill() };
-    },
-  };
-}
-
 /** Flow C `grilling`: one read-only step on the base commit. The model replies with JSON and writes no file. */
-async function runGrill(run: Run, options: RefineOptions, input: { worktree: string; packPath: string; model: string }): Promise<Grill> {
+async function runGrill(run: Run, options: RefineOptions, input: { worktree: string; packPath: string; model: string }) {
   const { env, deps, log, reader } = run.context;
   const { config, ticket } = options;
   const bindings = plannerBindings({
@@ -62,7 +42,14 @@ async function runGrill(run: Run, options: RefineOptions, input: { worktree: str
   const stored: Grill[] = [];
   const outcome = await runSteps({
     run,
-    runtime: grillingRuntime(bindings.runtime, stored),
+    runtime: checkedRuntime(
+      bindings.runtime,
+      (value) => {
+        const parsed = parseGrill(value);
+        return parsed.ok ? { ok: true, value: parsed.grill } : parsed;
+      },
+      stored,
+    ),
     phase: 'grilling',
     cwd: input.worktree,
     // Everything is protected: this step writes nothing, not even the plan.md the planner may write elsewhere.
@@ -70,29 +57,7 @@ async function runGrill(run: Run, options: RefineOptions, input: { worktree: str
     budget: openBudget(run, bindings.cost),
     steps: [{ stepId: STEP, role: 'planner', model: input.model, prompt: grillPrompt(input.packPath), readOnly: true, outputSchema: GRILL_OUTPUT_SCHEMA }],
   });
-  if (outcome.status !== 'grilling') {
-    const breach = outcome.status === 'breach';
-    throw new FactoryError({
-      code: breach ? 'refine_breach' : 'refine_stopped',
-      message: `The ${STEP} step for ${ticket} stopped as ${outcome.status}.${refusalSuffix(reader, run.runId)}`,
-      where: STEP,
-      next: breach
-        ? `Read factory status ${ticket}, then run factory refine ${ticket} again.`
-        : `Abandon it with factory abandon ${ticket}, then run factory refine ${ticket} again.`,
-      nextCommand: breach ? `factory status ${ticket}` : `factory abandon ${ticket}`,
-      exitCode: breach ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
-    });
-  }
-  const grill = stored[0];
-  if (grill === undefined) {
-    throw internal({
-      code: 'internal_error',
-      message: `The ${STEP} step for ${ticket} finished without a reply.`,
-      where: STEP,
-      next: `Check the run with \`factory status ${ticket}\`.`,
-    });
-  }
-  return grill;
+  return { grill: stepReply({ outcome, stored, phase: 'grilling', stepId: STEP, ticket, reader, runId: run.runId }), bindings };
 }
 
 async function refine(options: RefineOptions, session: Session) {
@@ -184,16 +149,36 @@ async function refine(options: RefineOptions, session: Session) {
     throw error;
   }
 
-  const grill = await runGrill(run, options, { worktree, packPath, model });
+  const { grill, bindings } = await runGrill(run, options, { worktree, packPath, model });
   writeSecureFile(folder.decisions.path, renderDecisions(ticket, grill));
   writeSecureFile(folder.refinedAcs.path, renderRefinedAcs(ticket, grill));
   writeSecureFile(folder.questions.path, renderQuestions(ticket, grill));
-  // shortcut: the run stops here for a person, move it to `mockup` when the FigCraft step exists (FAC-257).
-  const next = `Read ${folder.questions.path}. The mockup step is not built yet, so end this run with factory abandon ${ticket}.`;
+  let mockup: MockupResult | undefined;
+  if (routed.uiInvolvement === 'ui') {
+    try {
+      mockup = await runMockup(run, {
+        phase: 'mockup',
+        bindings,
+        worktree,
+        packPath,
+        model,
+        command: config.figcraft?.command,
+        references: copyReferences(folder.figcraft.refsDir, options.references),
+      });
+    } catch (error) {
+      // A step that stopped has already stopped the run.
+      if (run.status() === 'mockup') {
+        stop(run, 'needs_human', { next: error instanceof FactoryError ? error.next : `Run factory refine ${ticket} again.` });
+      }
+      throw error;
+    }
+  }
+  // shortcut: the run stops here for a person, move it to `awaiting_mockup_approval` when the pause exists (FAC-258).
+  const next = `Read ${folder.questions.path}${mockup === undefined ? '' : ` and the mockup ${mockup.pngs.join(', ')}`}. Approval is not built yet, so end this run with factory abandon ${ticket}.`;
   stop(run, 'needs_human', { next });
 
   return {
-    message: `Refined ${ticket} (run ${runId}): ${grill.answers.length} answered from the repo, ${grill.defaults.length} You Decide, ${grill.questions.length} open. Nothing was written to the ticket. ${next}`,
+    message: `Refined ${ticket} (run ${runId}): ${grill.answers.length} answered from the repo, ${grill.defaults.length} You Decide, ${grill.questions.length} open. ${mockup === undefined ? 'No UI, so no mockup.' : `Mockup ${mockup.versionName} exported.`} Nothing was written to the ticket. ${next}`,
     data: {
       run_id: runId,
       ticket,
@@ -204,6 +189,10 @@ async function refine(options: RefineOptions, session: Session) {
       refined_acs: folder.refinedAcs.path,
       questions: folder.questions.path,
       open_questions: grill.questions.length,
+      mockup:
+        mockup === undefined
+          ? null
+          : { version_id: mockup.versionId, version_name: mockup.versionName, file: mockup.file, pngs: mockup.pngs, pdfs: mockup.pdfs },
     },
   };
 }

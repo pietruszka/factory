@@ -21,7 +21,7 @@ factory <command> [arguments] [--json]
 | `abandon <ticket>` | Ends the open run of a ticket, keeps its worktree and frees its slot. See [factory abandon](#factory-abandon-ticket). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
 | `plan <ticket>` | Classifies the ticket, then for flow A or E at T0 or T1 runs preflight, reads the ticket into a snapshot, makes a new worktree folder named after the run id and runs the plan step, and stops at `awaiting_approval`. Flow F is refused and the next action names `factory review <PR>`. `--replace` first abandons an open run of that ticket, then plans. `--evidence <file>` attaches what was seen on a deployed app (flow E). `--mockup <file>` attaches the approved mockup PNG. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
-| `refine <ticket>` | Questions an unclear ticket once against the repo (flow C) and writes `decisions.md`, `refined-acs.md` and `questions.md` to the run folder. Writes nothing to the ticket. See [factory refine](#factory-refine-ticket). | yes |
+| `refine <ticket>` | Questions an unclear ticket once against the repo (flow C) and writes `decisions.md`, `refined-acs.md` and `questions.md` to the run folder, and for a UI ticket a FigCraft mockup with PNG and PDF exports (`--ref <file>` adds reference images). Writes nothing to the ticket. See [factory refine](#factory-refine-ticket). | yes |
 | `run <ticket>` | Plans a ticket that has no run. On an `awaiting_approval` run it checks the approval, re-reads the ticket, runs preflight, installs once and runs one builder step, then stops `needs_human`. A `passed` run is refused with its draft PR number. Takes `--evidence <file>` and `--mockup <file>` too. See [factory run](#factory-run-ticket). | yes |
 | `review <url>` | Reads a GitHub pull request and its ticket runs the gates on the PR head and checks the ticket's criteria with the reviewer and filters its findings with a second model, then drafts `review.md` and copies it to the clipboard (flow F). It writes nothing to any host. See [factory review](#factory-review-url). | yes |
 | `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
@@ -233,6 +233,7 @@ The build then reads the plan and the context pack, checks that the run may star
 ```sh
 cd path/to/example-frontend
 factory refine FE-123
+factory refine FE-123 --ref screenshot.png --ref sketch.jpg
 ```
 
 Flow C, for a ticket the [router](/reference/router#flow-c-refinement-fac-254) says is not ready to build. In order, it:
@@ -240,7 +241,11 @@ Flow C, for a ticket the [router](/reference/router#flow-c-refinement-fac-254) s
 1. Reads the ticket and routes it. A ticket that is not flow C is refused as `refine_not_needed` (exit 2) and starts no run.
 2. Starts a flow C run under `caps.C`, runs preflight, and in `context` writes `ticket.json` and `context/pack.json` and makes a worktree at the checkout's HEAD. It installs nothing.
 3. In `grilling`, runs one read-only step, `grill`, with `models.planner`. Any file it writes ends the run as `breach` (exit 3). A malformed reply is asked for once more; the second stops the run `needs_human` (exit 1, `refine_stopped`) and no file is written.
-4. Checks the reply, numbers it and writes three files to `runs/<runId>/`. Then the run stops as `needs_human` and the command exits 0, because the mockup step is not built yet. `factory abandon <ticket>` frees the slot.
+4. Checks the reply, numbers it and writes three files to `runs/<runId>/`.
+5. For a ticket with UI (the router's `ui_involvement`), draws the [mockup](#mockup-fac-257) in `mockup`. A ticket without UI skips this.
+6. Stops the run as `needs_human` and exits 0, because the approval wait is not built yet. `factory abandon <ticket>` frees the slot.
+
+`--ref <file>` (repeatable) passes a PNG, JPEG or WebP image of at most 10 MiB as visual context. A missing, unreadable or other file exits 2 (`reference_invalid`) before the ticket is read. The files are copied to `context/refs/` and the mockup prompt names the copies. No model CLI factory drives has a confirmed image input ([D-6](/reference/decisions)), so whether the model looks at them is not verified. Images attached to the ticket are not read.
 
 | File | Holds |
 | --- | --- |
@@ -258,6 +263,25 @@ flowchart LR
   P -->|"valid"| F["decisions.md, refined-acs.md, questions.md"]
   P -->|"malformed twice"| N["needs_human, no files"]
 ```
+
+#### Mockup (FAC-257)
+
+A read-only step (`mockup-v1`, `models.planner`) replies with frames as JSON. Factory checks the reply (only frames, rectangles, ellipses, lines and text; no layer named as an annotation or callout) and draws it through [FigCraft's MCP server](https://github.com/storytold/figcraft/blob/main/docs/mcp.md), started as `figcraft-cli mcp --headless` with both `--automation-read-root` and `--automation-write-root` set to the run folder, no `--automation-allow-server`, and only `PATH`, `HOME`, `TMPDIR` and `LANG` in its environment. Set `figcraft.command` when the binary is not on `PATH`.
+
+Before anything is saved, factory reads each frame back and compares the boxes of sibling layers. An overlap sends the step back with the pairs; a third overlapping drawing exits 1 as `mockup_overlap`. A clean one is saved as version `<ticket> v1` in `mockup.figcraft`, then exported as one PNG and one PDF per frame under `mockup/`, and a `mockup_exported` event records the version id and the paths.
+
+```mermaid
+flowchart LR
+  S["runMockup in src/run/mockup.ts"] --> R["runSteps: mockup-v1, read only"]
+  R --> C["connectFigcraft in src/ports/figcraft.ts"]
+  C --> D["create_node, get_node"]
+  D --> O["findOverlaps"]
+  O -->|"overlap"| R
+  O -->|"clean"| V["file.saveVersion, save_file, export"]
+  V --> E["mockup_exported event"]
+```
+
+The pure-UI check reads layer names only: a note drawn under an ordinary name passes it.
 
 The ticket is read once and never written: `TicketSource` has no write method. The citations are checked for shape only, so a cited file or line may not exist. `factory resume` does not continue a flow C run.
 
@@ -415,8 +439,12 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `ticket_not_found` | 2 | `acli` could not show the ticket; nothing was started | check the key and your access, then run `factory plan <ticket>` again |
 | `ticket_unreadable` | 2 | The `acli` response was not a ticket factory can map; nothing was started | check that `acli` can show the ticket, then run `factory plan <ticket>` again |
 | `refine_not_needed` | 2 | `refine` on a ticket that is not flow C; nothing was started | `factory plan <ticket>` |
-| `refine_stopped` | 1 | The `grill` step did not finish, or its reply was malformed twice; no file was written | `factory abandon <ticket>`, then `factory refine <ticket>` |
-| `refine_breach` | 3 | The `grill` step wrote a file | `factory status <ticket>` |
+| `refine_stopped` | 1 | The `grill` or a `mockup` step did not finish, or its reply was malformed twice | `factory abandon <ticket>`, then `factory refine <ticket>` |
+| `refine_breach` | 3 | The `grill` or a `mockup` step wrote a file | `factory status <ticket>` |
+| `reference_invalid` | 2 | A `--ref` file is missing, unreadable, not a PNG, JPEG or WebP, empty or over 10 MiB; nothing was started | pass another file |
+| `figcraft_unavailable` | 1 | `figcraft-cli` could not be started; the run is `needs_human` | set `figcraft.command`, `factory abandon <ticket>`, then refine again |
+| `figcraft_failed` | 1 | FigCraft refused a call, exited or did not answer in 120 seconds; the run is `needs_human` | `factory abandon <ticket>`, then refine again |
+| `mockup_overlap` | 1 | The third drawing still had overlapping layers; the run is `needs_human` and nothing was exported | `factory abandon <ticket>`, then refine again |
 | `route_refused` | 2 | `plan` refused the route: `risk_tiers` is empty or missing, tier T2, a flow M2 does not run, or a ticket that [needs flow C first](/reference/router#flow-c-refinement-fac-254); no worktree was made | the line in `next`; for `risk_tiers`, run `factory init` |
 | `route_questions` | 1 | `plan` found empty acceptance criteria on a flow H, F or G ticket; the message holds three questions | answer them on the ticket, then plan again |
 | `route_deployed_only` | 1 | `plan` found a bug that needs a deployed app or other repositories; no worktree was made | `factory plan <ticket> --replace --evidence <file>`, or handle the bug by hand and `factory abandon <ticket>` |
