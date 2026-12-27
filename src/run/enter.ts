@@ -23,7 +23,15 @@ import type { TicketSource } from '../ports/ticket-source.js';
 import { route } from '../router/route.js';
 import { createRunFolder } from '../run-folder/create.js';
 import type { EvidenceInput } from '../run-folder/evidence-input.js';
-import { assertTicketUnchanged, changedTicketFields, evidenceChanged, intakeTicket, readTicketSnapshot } from '../run-folder/intake.js';
+import {
+  assertTicketUnchanged,
+  changedTicketFields,
+  evidenceChanged,
+  intakeTicket,
+  mockupChanged,
+  readTicketSnapshot,
+} from '../run-folder/intake.js';
+import type { MockupInput } from '../run-folder/mockup-input.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { runPlan } from '../run-state/plan.js';
@@ -50,6 +58,8 @@ interface EnterTicketOptions {
   ticket: TicketKey;
   /** The `--evidence` file. A plan stores it, and a build compares it with the stored one. */
   evidence?: EvidenceInput | undefined;
+  /** The `--mockup` file. Same life as `evidence`. */
+  mockup?: MockupInput | undefined;
   packageVersion: string;
   source: TicketSource;
   runtime?: PlanCommandOptions['runtime'];
@@ -144,7 +154,16 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     createRunFolder({ env, repo, ticket, workRepoPath: checkout });
     openRunFolder(env, { repo, ticket }).run(runId).create();
     // Intake fetches again; this returns the ticket already read, so the source is read once.
-    await intakeTicket({ env, repo, ticket, runId, source: { fetchTicket: () => Promise.resolve(fetched) }, evidence });
+    await intakeTicket({
+      env,
+      repo,
+      ticket,
+      runId,
+      source: { fetchTicket: () => Promise.resolve(fetched) },
+      evidence,
+      mockup: options.mockup,
+      viewports: config.ui?.viewports,
+    });
     pack = writeContextPack({
       env,
       repo,
@@ -268,7 +287,10 @@ async function assertTicketCurrent(options: EnterTicketOptions, log: EventLog, r
     });
   }
   const fresh = await options.source.fetchTicket(ticket);
-  const evidence = evidenceChanged({ env, repo, ticket, runId }, snapshot.evidence, options.evidence) ? ['evidence'] : [];
+  const files = [
+    ...(evidenceChanged({ env, repo, ticket, runId }, snapshot.evidence, options.evidence) ? ['evidence'] : []),
+    ...(mockupChanged({ env, repo, ticket, runId }, snapshot.mockup, options.mockup) ? ['mockup'] : []),
+  ];
   let digestDiffers = false;
   try {
     assertTicketUnchanged({ hash: { digest: snapshot.hash.digest } }, fresh);
@@ -276,20 +298,23 @@ async function assertTicketCurrent(options: EnterTicketOptions, log: EventLog, r
     if (!(error instanceof FactoryError) || error.code !== 'ticket_changed') throw error;
     digestDiffers = true;
   }
-  if (!digestDiffers && evidence.length === 0) return;
-  const changed = [...changedTicketFields(snapshot.ticket, fresh), ...evidence];
+  if (!digestDiffers && files.length === 0) return;
+  const changed = [...changedTicketFields(snapshot.ticket, fresh), ...files];
   // No counted field differs, so the stored digest itself does not match the stored fields.
   const detail = changed.length === 0 ? 'the stored digest does not match its stored fields' : changed.join(', ');
   log.appendEvent({ run_id: runId, type: 'ticket_check', payload: { ok: false, changed } });
-  // With evidence there is no ready command: `factory plan <ticket>` alone would plan without the file.
-  const withEvidence = snapshot.evidence !== undefined || options.evidence !== undefined;
-  const next = `Re-plan with factory plan ${ticket}${withEvidence ? ' --replace --evidence <file>' : ''}.`;
+  // With a file there is no ready command: `factory plan <ticket>` alone would plan without it.
+  const flags = [
+    ...(snapshot.evidence !== undefined || options.evidence !== undefined ? ['--evidence <file>'] : []),
+    ...(snapshot.mockup !== undefined || options.mockup !== undefined ? ['--mockup <file>'] : []),
+  ];
+  const next = `Re-plan with factory plan ${ticket}${flags.length === 0 ? '' : ` --replace ${flags.join(' ')}`}.`;
   throw new FactoryError({
     code: 'ticket_changed',
     message: `Ticket changed since the snapshot (${detail}). ${next}`,
     where: 'ticket.json',
     next,
-    nextCommand: withEvidence ? undefined : `factory plan ${ticket}`,
+    nextCommand: flags.length > 0 ? undefined : `factory plan ${ticket}`,
     exitCode: 2,
   });
 }

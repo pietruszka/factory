@@ -127,6 +127,16 @@ describe('run report', () => {
     expect(fieldValue(text, 'Config hash')).toBe(`sha256:${CONFIG_HASH}`);
   });
 
+  test('after verifying, a run with a mockup is not reported as skipped, and before it there is no line', () => {
+    const fx = fixture();
+    put(fx.folder, 'context/mockup.png');
+    expect(report(fx)).not.toContain('mockup-vs-UI');
+
+    fx.writer.appendEvent({ run_id: 'run-1', type: 'verifier', payload: { verifier: 'ac_check', status: 'pass' } });
+
+    expect(report(fx)).toContain('\nmockup-vs-UI: not run, this version does not check the mockup yet\n');
+  });
+
   test('the report lists the role and model pairs from the run\'s steps or events', () => {
     const fx = fixture();
     fx.writer.upsertStep({ run_id: 'run-1', step: 'build', role: 'builder', model: 'example-model-a', status: 'done' });

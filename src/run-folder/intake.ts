@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 
+import type { Config } from '../config/schema.js';
 import { FactoryError } from '../platform/errors.js';
 import type { TicketKey } from '../platform/ticket-key.js';
 import type { PlanEvidence } from '../plan/contract.js';
@@ -11,6 +12,9 @@ import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { sha256Of, type EvidenceInput } from './evidence-input.js';
 import { writeSecureFile } from './files.js';
 import { openRunFolder } from './folder.js';
+import type { MockupInput } from './mockup-input.js';
+
+type Viewport = NonNullable<Config['ui']>['viewports'][number];
 
 export interface IntakeTicketOptions {
   env: NodeJS.ProcessEnv;
@@ -22,6 +26,10 @@ export interface IntakeTicketOptions {
   source: TicketSource;
   /** Copied, redacted, to `evidence/input/`. */
   evidence?: EvidenceInput | undefined;
+  /** Copied byte for byte to `context/mockup.png`. */
+  mockup?: MockupInput | undefined;
+  /** The `ui.viewports` entries of the repo config, to name the mockup's size. */
+  viewports?: readonly Viewport[] | undefined;
 }
 
 interface ReadTicketSnapshotOptions {
@@ -45,6 +53,10 @@ const ticketSnapshotSchema = z.object({
   hash: z.object({ algorithm: z.string().optional(), digest: z.string() }),
   /** `sha256` is of the file the person gave, `copy_sha256` of the redacted copy the prompts name. */
   evidence: z.object({ name: z.string(), path: z.string(), sha256: z.string(), copy_sha256: z.string() }).optional(),
+  /** `viewport` is the name of the `ui.viewports` entry of that size, absent when no entry has it. */
+  mockup: z
+    .object({ path: z.string(), sha256: z.string(), width: z.number(), height: z.number(), viewport: z.string().optional() })
+    .optional(),
 });
 
 type TicketSnapshot = z.infer<typeof ticketSnapshotSchema>;
@@ -95,22 +107,35 @@ export function evidenceOf(ids: ReadTicketSnapshotOptions): PlanEvidence | undef
   return { name: stored.name, path, excerpt: readBytes(path)?.toString('utf8').slice(0, EXCERPT_LENGTH) ?? '' };
 }
 
-/**
- * True when the evidence is no longer what the plan was made from: the copy was edited or removed, or the person's
- * file (`given` now, else the path it came from) differs. A person's file that is gone is not a change.
- */
+/** True when the run folder copy was edited or removed, or the person's file (`given` now, else `path`) differs. */
+function inputChanged(path: string, sha256: string, given: string | undefined, copy: string, copySha256: string): boolean {
+  const digest = (file: string): string | undefined => {
+    const bytes = readBytes(file);
+    return bytes && sha256Of(bytes);
+  };
+  // A person's file that is gone is not a change.
+  return (given ?? digest(path) ?? sha256) !== sha256 || digest(copy) !== copySha256;
+}
+
+/** True when the evidence is no longer what the plan was made from. */
 export function evidenceChanged(
   ids: ReadTicketSnapshotOptions,
   stored: TicketSnapshot['evidence'],
   given: EvidenceInput | undefined,
 ): boolean {
   if (stored === undefined) return given !== undefined;
-  const digest = (path: string): string | undefined => {
-    const bytes = readBytes(path);
-    return bytes && sha256Of(bytes);
-  };
-  const source = given?.sha256 ?? digest(stored.path) ?? stored.sha256;
-  return source !== stored.sha256 || digest(evidenceCopy(ids, stored.name)) !== stored.copy_sha256;
+  return inputChanged(stored.path, stored.sha256, given?.sha256, evidenceCopy(ids, stored.name), stored.copy_sha256);
+}
+
+/** True when the mockup is no longer the one the plan was approved with. */
+export function mockupChanged(
+  { env, repo, ticket, runId }: ReadTicketSnapshotOptions,
+  stored: TicketSnapshot['mockup'],
+  given: MockupInput | undefined,
+): boolean {
+  if (stored === undefined) return given !== undefined;
+  const copy = openRunFolder(env, { repo, ticket }).run(runId).mockup.path;
+  return inputChanged(stored.path, stored.sha256, given?.sha256, copy, stored.sha256);
 }
 
 /** Hashes the counted fields only: sorted keys, no whitespace, strings untouched (as `canonicalJson` in config). */
@@ -140,6 +165,7 @@ export function assertTicketUnchanged(snapshot: { hash: { digest: string } }, ti
  * Fetches the ticket and writes `ticket.json` (mode 0600) into the existing run folder:
  * the full ticket plus a sha256 of `summary`, `description`, `acceptanceCriteria` and `status`.
  * With `evidence`, also writes its redacted copy and records both digests.
+ * With `mockup`, also copies it and records its digest, pixel size and matching viewport name.
  * Returns the path.
  */
 export async function intakeTicket(options: IntakeTicketOptions): Promise<string> {
@@ -154,6 +180,13 @@ export async function intakeTicket(options: IntakeTicketOptions): Promise<string
     const text = redactText(evidence.text, collectSecretValues(env));
     writeSecureFile(evidenceCopy(options, name), text);
     snapshot.evidence = { name, path: from, sha256, copy_sha256: sha256Of(text) };
+  }
+  if (options.mockup !== undefined) {
+    const { path: from, bytes, sha256, width, height } = options.mockup;
+    writeSecureFile(folder.run(runId).mockup.path, bytes);
+    const viewport = options.viewports?.find((entry) => entry.width === width && entry.height === height)?.name;
+    snapshot.mockup = { path: from, sha256, width, height };
+    if (viewport !== undefined) snapshot.mockup.viewport = viewport;
   }
   writeSecureFile(path, `${JSON.stringify(snapshot, null, 2)}\n`);
   return path;

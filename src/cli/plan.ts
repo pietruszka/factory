@@ -17,6 +17,7 @@ import type { TicketSource } from '../ports/ticket-source.js';
 import { createSandboxTicketSource, isSandboxCheckout } from '../sandbox/sandbox-ports.js';
 import { enterTicket } from '../run/enter.js';
 import { readEvidenceInput } from '../run-folder/evidence-input.js';
+import { readMockupInput } from '../run-folder/mockup-input.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { CommandRunner } from '../worktree/install.js';
 import { runGitVersion, type EnvironmentProbe } from './version-check.js';
@@ -44,6 +45,8 @@ interface TicketEnterInput {
   ticket: TicketKey;
   /** The value of `--evidence`. */
   evidence: unknown;
+  /** The value of `--mockup`. */
+  mockup: unknown;
   cwd: string;
   packageVersion: string;
 }
@@ -60,9 +63,10 @@ export function defaultTicketSource(env: NodeJS.ProcessEnv, checkout: string, ru
  */
 export function ticketEnterOptions(
   options: PlanCommandOptions & { installRun?: CommandRunner; gateRun?: GateRunner; cost?: CostOptions; codeHost?: CodeHost },
-  { command, ticket, evidence, cwd, packageVersion }: TicketEnterInput,
+  { command, ticket, evidence, mockup, cwd, packageVersion }: TicketEnterInput,
 ) {
   const evidenceFile = jsonText.safeParse(evidence).data;
+  const mockupFile = jsonText.safeParse(mockup).data;
   const env = process.env;
   const deps = options.deps ?? createSystemDeps();
   const checkout = checkoutRoot(env, cwd, command);
@@ -79,6 +83,7 @@ export function ticketEnterOptions(
     ticket,
     // Read here, so a refused file stops the command before `--replace` abandons a run.
     evidence: evidenceFile === undefined ? undefined : readEvidenceInput(cwd, evidenceFile),
+    mockup: mockupFile === undefined ? undefined : readMockupInput(cwd, mockupFile),
     packageVersion,
     source: options.source ?? defaultTicketSource(env, checkout, options.run),
     runtime: options.runtime,
@@ -98,10 +103,11 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
   return {
     description: 'Plan a ticket: snapshot it, write plan.md and wait for approval.',
     positionals: ['ticket'],
-    options: { replace: { type: 'boolean' }, evidence: { type: 'string' } },
+    options: { replace: { type: 'boolean' }, evidence: { type: 'string' }, mockup: { type: 'string' } },
     run: async ({ positionals, values, cwd, packageVersion }) => {
       const ticket = parseTicketKey(positionals[0] ?? '', 'factory plan FE-123');
-      const enter = ticketEnterOptions(options, { command: 'plan', ticket, evidence: values.evidence, cwd, packageVersion });
+      const { evidence, mockup } = values;
+      const enter = ticketEnterOptions(options, { command: 'plan', ticket, evidence, mockup, cwd, packageVersion });
       if (values.replace === true) {
         try {
           await abandonOpenRun({
