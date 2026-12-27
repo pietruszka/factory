@@ -20,5 +20,13 @@
     "description": "The to-do page should look like the approved mockup of this run.\n\nThe page is styled in `src/App.css`.",
     "acceptanceCriteria": "- The page matches the approved mockup",
     "status": "To Do"
+  },
+  {
+    "key": "TODO-4",
+    "summary": "Bump typescript-eslint to 8.74.0",
+    "description": "Bump the dev dependency `typescript-eslint` from `8.73.0` to `8.74.0` in `package.json` and `package-lock.json`. Change no other package.",
+    "acceptanceCriteria": "- The existing tests pass with typescript-eslint 8.74.0",
+    "status": "To Do",
+    "labels": ["chore"]
   }
 ]

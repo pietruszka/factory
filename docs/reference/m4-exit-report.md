@@ -30,12 +30,15 @@ On 2026-12-27 the capture and the comparison ran against the real `todo-v2` dev 
 - With the heading colour corrected, the page passes.
 - The port is free again after the server is stopped.
 
-This called `captureUi` and `compareWithMockup` directly. It was not a whole `factory run`.
+That first check called `captureUi` and `compareWithMockup` directly. The same day two whole runs followed, `factory plan`, `dev-approve` and `run`, with a scripted worker, real `npm ci`, real gates and a recording code host:
+
+- `TODO-4`, a real bump of `typescript-eslint`, passed the lockfile check, all four gates and ended as a chore draft.
+- `TODO-3` failed the mockup check on the real `todo-v2` page, passed after one fix loop and ended as a draft. Its test gate left out the two unit tests that fail on `todo-v2` by design. With them the test gate is red, because the ticket does not cover the `todo-v1` bug.
 
 ## Not covered
 
-- **Capture from a real dev server.** No automated test does it. The opt-in browser tests (`npm run test:inspect-browser`) open only the inspector.
-- **A whole run with a real browser and a mockup.** It has not been done.
+- **Capture from a real dev server.** No automated test does it, only the checks by hand above. The opt-in browser tests (`npm run test:inspect-browser`) open only the inspector.
 - **Real models.** The optional live chore and live UI task have not been run. They need the owner's approval before any spend.
+- **The first build of a UI task does not see the mockup.** The planner and builder prompts do not name it. The builder gets its path only after the check has failed once.
 - **Vision judge.** None is connected (D-6), so results say `vision: not run` and the pixel comparison decides alone.
 - **Other fonts.** The mockup was rendered on Linux. On macOS, text can differ enough to fail regions that match on Linux.
