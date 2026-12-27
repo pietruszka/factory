@@ -38,6 +38,8 @@ The diagram shows the happy path. Any phase can also end in a stop status. `fact
 | `gating` | Your lint, typecheck, test and, when set, build and e2e commands run. A failure goes back to the builder, at most twice. | Nothing. |
 | `verifying` | Code checks that the change stays inside the plan and covers every acceptance criterion. On flow E also that the reproduction test is unchanged and passes. | Nothing. |
 | `reviewing` | A read-only reviewer reads the plan and the diff. | Nothing. |
+| `awaiting_mockup_approval` | Flow C. The decisions, the criteria and, for a UI ticket, the mockup are ready. Nothing runs or costs while it waits. | Read them, then `factory resume <ticket> --approve` or `factory resume <ticket> --changes --note "..."`. |
+| `changes_requested` | Flow C. The next version is being made from your note and comments. | Wait. |
 | `opening_pr` | Factory commits, pushes `factory/<ticket>-<run-id>` and opens one draft pull request. On flow E it shows the root cause and the regression test. | Nothing. |
 
 ## Done

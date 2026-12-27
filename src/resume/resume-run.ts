@@ -12,7 +12,7 @@ import { writeProgress } from '../run-folder/progress.js';
 import type { ContinueOutcome } from '../run/build.js';
 import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import { openPlanApproval } from '../run-state/approval.js';
-import { abandonThenPlan } from '../run-state/pre-approval-next.js';
+import { abandonThenPlan, pauseNext } from '../run-state/pre-approval-next.js';
 import { isStepDone, refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { phasesOf, phaseToResume } from '../run-state/transition.js';
 import { advanceRunTo, type Run } from '../session/run.js';
@@ -187,7 +187,7 @@ const latestSessionId = ({ reader }: RunStateContext, runId: string, spec: StepS
  * Continues a stopped run of `repo` and `ticket` from its checkpoints, in its existing worktree.
  *
  * Refused (exit 2) before anything is changed: no such run, a run that is `passed`, `approved`, `refused`, `breach` or `abandoned`,
- * a run still in `preflight`, `routing` or `planning`, or a stop that left `preflight` or `routing` (`plan_not_started`), an unknown `from`, a `from` in a phase the run already left, a missing worktree, a missing approval, or a
+ * a flow C run (`refine_not_resumable`), a run still in `preflight`, `routing` or `planning`, or a stop that left `preflight` or `routing` (`plan_not_started`), an unknown `from`, a `from` in a phase the run already left, a missing worktree, a missing approval, or a
  * run whose spend already reaches its dollar cap (unless `capIncrementUsd` lifts it), a `timeout` run resumed
  * without `minutesIncrement` (`minutes_required`; `capIncrementUsd` does not count), and a `minutesIncrement`
  * that still leaves the active time at or over the wall-clock cap (`minutes_reached`).
@@ -219,6 +219,19 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
       message: `Run ${runId} of ${ticket} is ${previousStatus}, so it cannot be resumed. Nothing was started.`,
       where: `runs.status (${runId})`,
       next: `A ${previousStatus} run is final. Start a new run for the ticket instead.`,
+    });
+  }
+  if (run.flow === 'C') {
+    const left = phaseToResume(context, runId);
+    const waits = left === 'awaiting_mockup_approval' || left === 'changes_requested';
+    throw refused({
+      code: 'refine_not_resumable',
+      message: `Run ${runId} of ${ticket} is a refinement (${previousStatus}), so it has no build to continue. Nothing was started.`,
+      where: `runs.status (${runId})`,
+      next: waits
+        ? `${pauseNext(ticket)} --changes also takes --cap and --minutes.`
+        : `Abandon it with factory abandon ${ticket}, then run factory refine ${ticket} again.`,
+      nextCommand: waits ? undefined : `factory abandon ${ticket}`,
     });
   }
   if (real && next === undefined) throw new Error('resumeRun needs stages or a continue callback.');

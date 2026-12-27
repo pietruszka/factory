@@ -9,7 +9,7 @@ const root = realpathSync(args[args.indexOf('--automation-write-root') + 1]);
 const log = (entry) => appendFileSync(join(root, 'figcraft-calls.jsonl'), `${JSON.stringify(entry)}\n`);
 log({ args, env: Object.keys(process.env).sort() });
 
-let doc = { nextId: 2, frames: [], versions: [] };
+let doc = { nextId: 2, frames: [], versions: [], comments: [] };
 
 const inside = (path) => {
   const full = resolve(path);
@@ -40,7 +40,20 @@ const tools = {
     return { id: made.id };
   },
   get_node: ({ id }) => doc.frames.find((frame) => frame.id === id),
+  set_properties: ({ ids, props }) => {
+    for (const id of ids) {
+      const frame = doc.frames.find((each) => each.id === id);
+      if (frame === undefined) throw new Error(`no layer ${id}`);
+      Object.assign(frame, props);
+    }
+    return { ids };
+  },
   run_command: ({ command, params }) => {
+    if (command === 'comment.list') return doc.comments.filter((comment) => !comment.resolved);
+    if (command === 'comment.resolve') {
+      doc.comments.find((comment) => comment.id === params.id).resolved = true;
+      return { ok: true };
+    }
     if (command === 'file.saveVersion') {
       doc.versions.push(params.name);
       return { id: `version-${doc.versions.length}`, name: params.name };

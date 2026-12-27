@@ -34,6 +34,11 @@ export function abandonThenPlan(ticket: string): RecoveryNext {
   };
 }
 
+/** What a person can do with a flow C run that waits for them. */
+export function pauseNext(ticket: string): string {
+  return `Approve it with factory resume ${ticket} --approve, or ask for changes with factory resume ${ticket} --changes --note "...".`;
+}
+
 function planMissing(env: NodeJS.ProcessEnv, repo: string, ticket: string, runId: string): boolean {
   return !existsSync(openRunFolder(env, { repo, ticket }).run(runId).plan.path);
 }

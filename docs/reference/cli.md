@@ -26,7 +26,7 @@ factory <command> [arguments] [--json]
 | `review <url>` | Reads a GitHub pull request and its ticket runs the gates on the PR head and checks the ticket's criteria with the reviewer and filters its findings with a second model, then drafts `review.md` and copies it to the clipboard (flow F). It writes nothing to any host. See [factory review](#factory-review-url). | yes |
 | `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
 | `revise <ticket>` | Takes `--changes "<text>"`. Reruns the planner on the current `plan.md`, prints what changed and voids the approval. Does not build. At most 2 revisions per run. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
-| `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>`, `--cap +$N`, and `--minutes +N`; `--approve` and `--changes` are aliases of `approve` and `revise`. See [factory resume](/reference/resume). | yes |
+| `resume <ticket>` | Continues a stopped run of a ticket from its checkpoint, in its existing worktree. Takes `--from <step>`, `--cap +$N`, and `--minutes +N`; `--approve` and `--changes` are aliases of `approve` and `revise`, and answer the [mockup pause](/reference/resume#mockup-pause-flow-c) of a flow C run. See [factory resume](/reference/resume). | yes |
 | `status [ticket]` | Lists the active and the 10 most recent runs, or only the runs of one ticket, without writing anything. See [factory status](/reference/status). | no |
 | `inspect` | Serves a read-only page on 127.0.0.1. See [factory inspect](/reference/inspect). | no |
 | `outcome <ticket> <outcome>` | Records an outcomes row for the latest ended run of the ticket in this checkout. See [factory outcome](#factory-outcome). | yes |
@@ -78,7 +78,7 @@ factory kill FE-123
 
 `kill` finds the repo from the current folder: the git top folder of `cwd`, the repo config that matches it, and the config file name without `.yaml` (for example `repos/example-frontend.yaml` gives `example-frontend`). A repo config whose name is not a slug is refused as `repo_name_invalid` before the event log is opened. It then takes the one run of that repo and ticket that is not `passed`, `approved`, `refused`, `breach` or `abandoned`. A run that is already `killed` counts.
 
-It stops the recorded process trees (children first, a polite stop before SIGKILL), moves the run to `killed`, writes a `killed` event and keeps the worktree. On success the text names the ticket, that the worktree was kept, and the run folder path. `next_command` is `factory resume FE-123` when the run had reached building. A kill in `preflight`, `routing`, `planning` or `awaiting_approval` names `factory abandon FE-123`. Details: [factory kill](/reference/kill); to continue a build-phase run, see [`factory resume`](#factory-resume-ticket).
+It stops the recorded process trees (children first, a polite stop before SIGKILL), moves the run to `killed`, writes a `killed` event and keeps the worktree. On success the text names the ticket, that the worktree was kept, and the run folder path. `next_command` is `factory resume FE-123` when the run had reached building. A kill in `preflight`, `routing`, `planning` or `awaiting_approval`, or of a flow C run, names `factory abandon FE-123`. Details: [factory kill](/reference/kill); to continue a build-phase run, see [`factory resume`](#factory-resume-ticket).
 
 A second `factory kill FE-123` on a run that is already `killed`, with no live matching process, exits 0, signals nothing and keeps the worktree.
 
@@ -243,7 +243,7 @@ Flow C, for a ticket the [router](/reference/router#flow-c-refinement-fac-254) s
 3. In `grilling`, runs one read-only step, `grill`, with `models.planner`. Any file it writes ends the run as `breach` (exit 3). A malformed reply is asked for once more; the second stops the run `needs_human` (exit 1, `refine_stopped`) and no file is written.
 4. Checks the reply, numbers it and writes three files to `runs/<runId>/`.
 5. When the `grill` reply says the ticket changes what a user sees (`ui`), draws the [mockup](#mockup-fac-257) in `mockup`. A ticket without UI skips this.
-6. Stops the run as `needs_human` and exits 0, because the approval wait is not built yet. `factory abandon <ticket>` frees the slot.
+6. Writes a `mockup_pause` event, moves the run to `awaiting_mockup_approval` and exits 0. Nothing runs while it waits. `next_command` is `factory resume <ticket> --approve` when no question is open, and null otherwise. Answer with [`factory resume --approve` or `--changes`](/reference/resume#mockup-pause-flow-c).
 
 `--ref <file>` (repeatable) passes a PNG, JPEG or WebP image of at most 10 MiB as visual context. A missing, unreadable or other file exits 2 (`reference_invalid`) before the ticket is read. The files are copied to `context/refs/` and the mockup prompt names the copies. No model CLI factory drives has a confirmed image input ([D-6](/reference/decisions)), so whether the model looks at them is not verified. Images attached to the ticket are not read.
 
@@ -283,7 +283,7 @@ flowchart LR
 
 The pure-UI check reads layer names only: a note drawn under an ordinary name passes it.
 
-The ticket is read once and never written: `TicketSource` has no write method. The citations are checked for shape only, so a cited file or line may not exist. `factory resume` does not continue a flow C run.
+The ticket is read once and never written: `TicketSource` has no write method. The citations are checked for shape only, so a cited file or line may not exist. A plain `factory resume` does not continue a flow C run; [`--approve` and `--changes`](/reference/resume#mockup-pause-flow-c) answer it.
 
 ### `factory review <url>`
 
@@ -334,9 +334,10 @@ factory resume FE-123 --minutes +15
 | `--cap +$N` | Add N dollars (`+$2`, `+$0.50`) to the run's dollar cap. Use single quotes, `--cap '+$2'`, because `$` is special in a shell. Nothing raises the cap automatically. |
 | `--minutes +N` | Add N whole minutes above zero (`+15`) to the wall-clock allowance. `--cap +$N` does not add minutes. Dollars do not extend minutes. A `timeout` resume needs this flag. |
 | `--approve` | The same as `factory approve <ticket>`, with the same message and `data`. `--client <name>` goes with it and with nothing else. |
-| `--changes "<text>"` | The same as `factory revise <ticket> --changes "<text>"`. |
+| `--changes "<text>"` | The same as `factory revise <ticket> --changes "<text>"`. The text follows the ticket, `factory resume <ticket> --changes "<text>"`; `--changes=<text>` is refused. |
+| `--note <text>` | The text of `--changes`, as a flag. It goes with `--changes` only. |
 
-`--approve` or `--changes` with `--from`, `--cap`, or `--minutes`, `--approve` with `--changes`, and `--client` without `--approve` are refused as `invalid_usage`. Only the envelope `command` differs from the command they alias.
+On a flow C run `--approve` and `--changes` [answer the mockup pause](/reference/resume#mockup-pause-flow-c) instead, and `--changes` may take `--cap` and `--minutes`. Otherwise `--approve` or `--changes` with `--from`, `--cap`, or `--minutes`, `--approve` with `--changes`, and `--client` without `--approve` are refused as `invalid_usage`. Only the envelope `command` differs from the command they alias.
 
 A resume that opens the pull request has `next_command` null. One that stops before `passed` keeps `next_command` as `factory resume FE-123`, except a `build` step that stops `needs_human`, which uses `factory status FE-123`. Details, the order of work and the limits: [factory resume](/reference/resume).
 
@@ -506,6 +507,8 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `review_fix_stopped` | 1 | A review fix step stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
 | `review_fix_breach` | 3 | A review fix step stopped as `breach` | `factory status <ticket>` |
 | `evidence_diff_failed` | 1 | The build step ended clean but `evidence/diff.patch` could not be saved (git could not diff the worktree, or the file could not be written); the run is `needs_human` and the worktree is kept | `factory status <ticket>` |
+| `not_awaiting_mockup_approval` | 2 | `resume --approve` on a flow C run that is not `awaiting_mockup_approval`, or `resume --changes` on one that never paused; nothing was changed | `factory status <ticket>` |
+| `refine_not_resumable` | 2 | A plain `resume` on a flow C run; nothing was started | `factory resume <ticket> --approve` or `--changes`, or `factory abandon <ticket>` when it never paused |
 | `not_awaiting_approval` | 2 | `approve` or `revise` on a run that is not `awaiting_approval`; nothing was written | `factory status <ticket>` |
 | `plan_missing` | 2 | `approve` or `revise` found no run-folder `plan.md` | `factory plan <ticket>` |
 | `pack_missing` | 2 | `approve`, `revise` or the build of `run` found no readable `context/pack.json` | `factory plan <ticket>` |

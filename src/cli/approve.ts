@@ -131,8 +131,8 @@ export function withTicketRun<T>(
   );
 }
 
-/** Records an approval of the current `plan.md`, or says it is already approved. Does not build. */
-export function runApprove({ ticket, cwd, packageVersion, client = 'cli', deps }: ApproveOptions) {
+/** The `--client` value, `cli` when it is absent. Another form is refused. */
+export function clientName(client = 'cli'): string {
   if (!CLIENT_PATTERN.test(client)) {
     throw refused({
       code: 'client_invalid',
@@ -141,6 +141,12 @@ export function runApprove({ ticket, cwd, packageVersion, client = 'cli', deps }
       next: 'Use letters, digits, ".", "_" or "-", up to 32 characters, starting with a letter or digit. For example --client opencode.',
     });
   }
+  return client;
+}
+
+/** Records an approval of the current `plan.md`, or says it is already approved. Does not build. */
+export function runApprove({ ticket, cwd, packageVersion, client: givenClient, deps }: ApproveOptions) {
+  const client = clientName(givenClient);
   return withTicketRun({ command: 'approve', ticket, cwd, packageVersion, deps }, (opened) => {
     const { env, checkout, repo, runId, markdown, pack, run } = opened;
     const verdict = validatePlan({
