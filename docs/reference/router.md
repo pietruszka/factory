@@ -91,12 +91,14 @@ A ticket that is not ready to build goes to flow C first. The flows stack in the
 
 Text in backticks in the criteria is skipped, and so are `no open questions` and `Open questions: none`. A bug (flow E) is not checked for a mockup, because its fix restores a look that was already agreed. The phrase list is fixed, so criteria that are vague in other words pass.
 
-The router accepts flow C at every tier, because flow C writes only to the run folder and a vague ticket often names no path. `factory plan` and `factory run` build, so they refuse such a ticket as `route_refused` with a message like `FE-123 needs an approved Flow C run before it is built. The acceptance criteria are vague (tbd).` The run is recorded as flow C and `refused`.
+The router accepts flow C at every tier, because flow C writes only to the run folder and a vague ticket often names no path.
+
+`factory plan` and `factory run` build, so they refuse such a ticket as `route_refused` with a message like `FE-123 needs an approved Flow C run before it is built. The acceptance criteria are vague (tbd).` The run is recorded as flow C and `refused`.
 
 ```mermaid
 flowchart LR
   T["ticket"] --> R["route() in src/router/route.ts"]
-  A["hasApprovedRefinement: an approved flow C run"] --> R
+  A["readHandoff in src/run/handoff.ts: an approved flow C run"] --> R
   M["--mockup"] --> R
   R -->|"flow C, factory plan"| X["planTicket in src/run/enter.ts: route_refused"]
   R -->|"flow C, factory refine"| G["enterRefine in src/run/refine.ts"]
@@ -104,6 +106,16 @@ flowchart LR
 ```
 
 A ticket with an `approved` flow C run, or a UI ticket with its mockup attached, is routed as if the signal were not there. [`factory refine <ticket>`](/reference/cli#factory-refine-ticket) starts the flow C run, and the refusal names it as `next_command`. [`factory resume <ticket> --approve`](/reference/resume#mockup-pause-flow-c) approves it. The next action also says how to fix the ticket yourself.
+
+### Planning from an approved run (FAC-259)
+
+With an `approved` flow C run, `factory plan` and `factory run` take the newest one and read only its run folder and events:
+
+- The ticket is routed as flow A or E. The numbered list of `refined-acs.md` replaces its acceptance criteria, for routing and in `context/pack.json`. `ticket.json` keeps the ticket as written. A ticket that names no file is still tier T2.
+- `context/pack.json` has a `refinement` key, and every planner prompt names `decisions.md`, `refined-acs.md`, the approved PNGs and the accepted answers to open questions.
+- The PNGs are not the mockup of the mockup check. Pass `--mockup` for that.
+
+Before a run starts, these exit 2: `refinement_not_approved` (an open flow C run), `ticket_changed` (summary, description, acceptance criteria or status differ from what the flow C run read) and `refinement_incomplete` (an approved file is gone). Nothing is written to the ticket.
 
 ## Deployed-only bugs (FAC-126)
 

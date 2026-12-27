@@ -8,6 +8,10 @@ import { runCli, type RunCliOptions } from '../../src/cli/main.js';
 import { createPlanCommand } from '../../src/cli/plan.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { openEventLogReadOnly } from '../../src/event-log/open.js';
+import { createRunFolder } from '../../src/run-folder/create.js';
+import { openRunFolder } from '../../src/run-folder/folder.js';
+import { intakeTicket } from '../../src/run-folder/intake.js';
+import type { TicketKey } from '../../src/platform/ticket-key.js';
 import { createRecordingTicketSource, type Ticket } from '../../src/ports/ticket-source.js';
 import { openSession } from '../../src/session/session.js';
 import { writeReport } from '../../src/run-folder/report.js';
@@ -379,7 +383,15 @@ describe('factory plan routes before planning', () => {
       });
       for (const to of ['routing', 'context', 'grilling', 'mockup', 'awaiting_mockup_approval'] as const) run.transition(to);
 
-      expect(errorOf(await plan(box, tickets, 'FE-605')).errors[0]?.message).toContain('already has an active run');
+      expect(errorOf(await plan(box, tickets, 'FE-605')).errors[0]?.message).toContain('is awaiting_mockup_approval, not approved');
+      // What the refine pass and the approval leave behind: `factory plan` reads them (FAC-259).
+      const folder = openRunFolder(process.env, { repo: 'todo-app', ticket: 'FE-605' }).run(run.runId);
+      createRunFolder({ env: process.env, repo: 'todo-app', ticket: 'FE-605', workRepoPath: box.checkout });
+      folder.create();
+      await intakeTicket({ env: process.env, repo: 'todo-app', ticket: 'FE-605' as TicketKey, runId: run.runId, source: createRecordingTicketSource({ tickets: { 'FE-605': tickets[0]! } }) });
+      writeFileSync(folder.decisions.path, '# Decisions: FE-605\n');
+      writeFileSync(folder.refinedAcs.path, '## Acceptance criteria\n\n1. [test] First.\n2. [test] Second.\n');
+      session.log.appendEvent({ run_id: run.runId, type: 'mockup_pause', payload: { approver: 'user', questions: [], mockup: null } });
       run.transition('approved');
     } finally {
       session.close();

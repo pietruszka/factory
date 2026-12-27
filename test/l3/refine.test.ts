@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { runCli } from '../../src/cli/main.js';
+import { createPlanCommand } from '../../src/cli/plan.js';
 import { createRefineCommand } from '../../src/cli/refine.js';
 import { createResumeCommand } from '../../src/cli/resume.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
@@ -12,10 +13,11 @@ import { createPosixProcessTable } from '../../src/ports/process-table.js';
 import { createPosixSpawner } from '../../src/ports/spawner.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { runFolderPath } from '../../src/run-folder/path.js';
+import { openSession } from '../../src/session/session.js';
 import type { StepRequest } from '../../src/worker-runtime/types.js';
 import { parseEnvelope, type CliRun } from '../support/cli-harness.js';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
-import { createFakeWorkerRuntime, type WorkerScenario } from '../support/fake-worker.js';
+import { createFakeWorkerRuntime, loadScenario, type WorkerScenario } from '../support/fake-worker.js';
 import { catalogSpy, probe } from '../support/preflight.js';
 import { scopeConfig } from '../support/write-scope.js';
 
@@ -210,6 +212,33 @@ async function resume(refined: Awaited<ReturnType<typeof refine>>, argv: readonl
   } finally {
     log.close();
   }
+}
+
+const PLAN_SCENARIO = join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios', 'plan-only.json');
+
+/** `factory plan FE-123` after `refine`, with the ticket as it is `now`. */
+async function plan(refined: Awaited<ReturnType<typeof refine>>, now: { acceptanceCriteria?: string } = {}) {
+  const requests: StepRequest[] = [];
+  const source = createRecordingTicketSource({
+    tickets: {
+      'FE-123': { key: 'FE-123', summary: 'Empty list', description: 'Example `src/todos.ts`.', acceptanceCriteria: 'It works well.', status: 'To Do', ...now },
+    },
+  });
+  const result = await capture(['plan', 'FE-123', '--json'], join(refined.factoryHome, 'cache', 'sandbox', 'todo-app'), {
+    plan: createPlanCommand({
+      deps: refined.deps,
+      source,
+      runtime: ({ deps, log, spawner, processTable }) => {
+        const fake = createFakeWorkerRuntime({ scenario: loadScenario(PLAN_SCENARIO), spawner, processTable, deps, eventLog: log });
+        return { ...fake, start: (request) => (requests.push(request), fake.start(request)) };
+      },
+      model: 'test-model',
+      probe: probe(),
+      loadCatalog: catalogSpy().loadCatalog,
+      writeScope: { config: scopeConfig(), tempDir: join(refined.factoryHome, 'scratch') },
+    }),
+  });
+  return { result, requests, source };
 }
 
 /** The per-run folder of the only run. */
@@ -519,5 +548,71 @@ describe('factory refine at L3 (FAC-255)', () => {
     expect(parseEnvelope(result)).toMatchObject({ next_command: 'factory plan FE-123', errors: [{ code: 'refine_not_needed' }] });
     expect(requests).toEqual([]);
     expect(query('SELECT run_id FROM runs')).toEqual([]);
+  });
+});
+
+describe('factory plan takes over an approved flow C run at L3 (FAC-259)', () => {
+  test('the planner gets the decisions, the refined criteria and the approved PNG, with no ticket write', async () => {
+    const refined = await refine(UI_GRILL, { drawings: [TITLE] });
+    const folder = runFolder();
+    expect((await resume(refined, ['--approve'])).result.exitCode).toBe(0);
+
+    const { result, requests, source } = await plan(refined);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(requests[0]?.prompt).toContain(
+      [
+        'Read these files before you plan:',
+        join(folder, 'decisions.md'),
+        join(folder, 'refined-acs.md'),
+        join(folder, 'mockup', 'v1-1-empty-list.png'),
+        'Also approved, the answers to the questions that were open:',
+        '- What does the empty list say? No todos yet.',
+        '- Is the list shared? No, it stays local.',
+      ].join('\n'),
+    );
+    const run = query("SELECT run_id, status FROM runs WHERE flow = 'A'")[0];
+    expect(run?.status).toBe('awaiting_approval');
+    const pack = JSON.parse(readFileSync(join(folder, '..', String(run?.run_id), 'context', 'pack.json'), 'utf8')) as { criteria: unknown };
+    expect(pack.criteria).toEqual([
+      { ac: 1, text: '[test] An empty list shows a text. Check: Render no todos and read the text.' },
+      { ac: 2, text: '[manual] The text is easy to read. Check: Open the page.' },
+    ]);
+    expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+  });
+
+  test('a paused run and a ticket changed after approval are refused with the reason', async () => {
+    const refined = await refine({ final: { json: GRILL } });
+    const refusal = async (now?: { acceptanceCriteria: string }) => {
+      const { result, requests, source } = await plan(refined, now);
+      expect(result.exitCode).toBe(2);
+      expect(requests).toEqual([]);
+      expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
+      return parseEnvelope(result);
+    };
+
+    expect(await refusal()).toMatchObject({
+      next_command: 'factory resume FE-123 --approve',
+      errors: [{ code: 'refinement_not_approved', message: expect.stringContaining('is awaiting_mockup_approval, not approved') }],
+    });
+    const session = openSession({ env: process.env, deps: refined.deps, factoryVersion: '0.0.0-test', create: true });
+    try {
+      session.findRun({ repo: 'todo-app', ticket: 'FE-123', which: 'open' })?.transition('changes_requested');
+    } finally {
+      session.close();
+    }
+    expect(await refusal()).toMatchObject({
+      errors: [{ code: 'refinement_not_approved', message: expect.stringContaining('is changes_requested, not approved') }],
+    });
+
+    const approved = await refine({ final: { json: GRILL } });
+    expect((await resume(approved, ['--approve'])).result.exitCode).toBe(0);
+    const changed = await plan(approved, { acceptanceCriteria: 'It works well and sorts.' });
+    expect(changed.result.exitCode).toBe(2);
+    expect(parseEnvelope(changed.result)).toMatchObject({
+      next_command: 'factory refine FE-123',
+      errors: [{ code: 'ticket_changed', message: expect.stringContaining('(acceptanceCriteria)') }],
+    });
+    expect(query('SELECT flow, status FROM runs')).toEqual([{ flow: 'C', status: 'approved' }]);
   });
 });

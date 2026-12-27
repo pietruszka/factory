@@ -10,6 +10,17 @@ import { createRunFolder } from './create.js';
 import { DIR_MODE, writeSecureFile } from './files.js';
 import { assertSlug, runFolderInvalid, runFolderPath } from './path.js';
 
+const refinementSchema = z.object({
+  decisions: z.string(),
+  refined_acs: z.string(),
+  /** The approved mockup, one PNG per frame. Empty for a ticket without UI. */
+  mockup_pngs: z.array(z.string()),
+  /** Questions left open at approval. Approving accepted the recommended answer. */
+  accepted_answers: z.array(z.object({ question: z.string(), answer: z.string() })),
+});
+
+export type Refinement = z.infer<typeof refinementSchema>;
+
 export interface ContextPackInput {
   fetched: Ticket;
   flow: string;
@@ -19,6 +30,8 @@ export interface ContextPackInput {
   gatesCwd: string;
   protectedGlobs: readonly string[];
   forbiddenGlobs: readonly string[];
+  /** The approved flow C run this pack is planned from. */
+  refinement?: Refinement | undefined;
 }
 
 /** Relative name of the approval file in a run folder. */
@@ -58,7 +71,7 @@ export interface RunScopedFolder {
   };
   readonly pack: {
     readonly path: string;
-    read(): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[]; flow: string } | undefined;
+    read(): ReadPack | undefined;
     write(input: ContextPackInput): { path: string; criteria: PlanCriterion[] };
   };
   readonly diff: {
@@ -121,7 +134,16 @@ const contextPackSchema = z.object({
   criteria: z.array(z.object({ ac: z.number().int(), text: z.string() })),
   protected_globs: z.array(z.string()),
   flow: z.string().default('A'),
+  refinement: refinementSchema.optional(),
 });
+
+export interface ReadPack {
+  path: string;
+  criteria: PlanCriterion[];
+  protectedGlobs: readonly string[];
+  flow: string;
+  refinement?: Refinement | undefined;
+}
 
 function readText(path: string): string | undefined {
   try {
@@ -143,7 +165,7 @@ function requireFolder(path: string): string {
   return path;
 }
 
-function readPack(path: string): { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[]; flow: string } | undefined {
+function readPack(path: string): ReadPack | undefined {
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(path, 'utf8'));
@@ -151,7 +173,9 @@ function readPack(path: string): { path: string; criteria: PlanCriterion[]; prot
     return undefined;
   }
   const result = contextPackSchema.safeParse(raw);
-  return result.success ? { path, criteria: result.data.criteria, protectedGlobs: result.data.protected_globs, flow: result.data.flow } : undefined;
+  if (!result.success) return undefined;
+  const { criteria, protected_globs, flow, refinement } = result.data;
+  return { path, criteria, protectedGlobs: protected_globs, flow, refinement };
 }
 
 function writePack(path: string, input: ContextPackInput) {
@@ -174,6 +198,7 @@ function writePack(path: string, input: ContextPackInput) {
     gates_cwd: input.gatesCwd,
     protected_globs: input.protectedGlobs,
     forbidden_globs: input.forbiddenGlobs,
+    refinement: input.refinement,
   };
   writeSecureFile(path, `${JSON.stringify(pack, null, 2)}\n`);
   return { path, criteria };

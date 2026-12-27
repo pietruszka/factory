@@ -35,7 +35,6 @@ import {
 import type { MockupInput } from '../run-folder/mockup-input.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
-import { hasApprovedRefinement } from '../run-state/find-run.js';
 import { runPlan } from '../run-state/plan.js';
 import { abandonThenPlan, recoveryOf } from '../run-state/pre-approval-next.js';
 import { refusalSuffix } from '../run-state/step-runner.js';
@@ -48,6 +47,7 @@ import type { CommandRunner } from '../worktree/install.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import type { EnvironmentProbe } from '../cli/version-check.js';
 import { runBuild } from './build.js';
+import { readHandoff } from './handoff.js';
 
 interface EnterTicketOptions {
   command: 'plan' | 'run';
@@ -94,10 +94,14 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
 
   const fetched = await source.fetchTicket(ticket);
   const routeStartedAt = deps.toIso(deps.now());
-  const routed = route(fetched, config.risk_tiers, {
+  // Before anything is written: a refused handoff starts no run.
+  const handoff = readHandoff({ env, repo, ticket, reader: session.reader, fetched });
+  // The refined criteria replace the ticket's for routing and the pack. `ticket.json` keeps the ticket as it was read.
+  const planned = handoff === undefined ? fetched : { ...fetched, acceptanceCriteria: handoff.acceptanceCriteria };
+  const routed = route(planned, config.risk_tiers, {
     evidence: evidence !== undefined,
     mockup: options.mockup !== undefined,
-    refined: hasApprovedRefinement(session.reader, repo, ticket),
+    refined: handoff !== undefined,
   });
   // This command builds, so a ticket that still needs flow C stops here (C -> D -> B -> A/E).
   const result =
@@ -181,7 +185,8 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
       repo,
       ticket,
       runId,
-      fetched,
+      fetched: planned,
+      refinement: handoff?.refinement,
       flow: result.flow,
       tier: result.tier,
       baseCommit,

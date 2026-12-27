@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Config } from '../config/schema.js';
 import { jsonText } from '../platform/json.js';
 import type { Budget } from '../cost/budget.js';
-import { MANIFEST_GLOBS, plannerPrompt, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
+import { MANIFEST_GLOBS, plannerPrompt, refinementLines, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
 import { evaluateShadowVerdict } from '../plan/shadow-verdict.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { evidenceOf } from '../run-folder/intake.js';
@@ -15,6 +15,7 @@ import type { WorkerRuntime } from '../worker-runtime/types.js';
 import { textAtCommit } from '../worktree/git.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { type RunStatus } from './context.js';
+import { readContextPack } from '../plan/context-pack.js';
 import { readPlanFile, restorePlanFile, snapshotPlanFile } from './plan-handoff.js';
 import { runSteps, type RunStepsOptions } from './step-runner.js';
 
@@ -110,6 +111,7 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
   const runId = run.runId;
   const evidence = evidenceOf({ env: context.env, repo: run.repo, ticket: run.ticket, runId });
   const protectedGlobs = evidence === undefined ? input.protectedGlobs : [...input.protectedGlobs, ...MANIFEST_GLOBS];
+  const refinement = readContextPack({ env: context.env, repo: run.repo, ticket: run.ticket, runId })?.refinement;
   const { phase, steps, output, stopAt } = FLOW_A_PLANNING;
   const attempt = (prompt: string, rerun?: readonly string[]) => {
     const stepOptions: RunStepsOptions = {
@@ -119,7 +121,8 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
       cwd: worktree,
       writeScope,
       budget,
-      steps: steps.map((step) => ({ ...step, prompt, model, readOnly: false, timeoutMs: budget.remainingMs() })),
+      // Here, so the first prompt, the retry and a revision all carry it.
+      steps: steps.map((step) => ({ ...step, prompt: refinement === undefined ? prompt : [prompt, ...refinementLines(refinement)].join('\n'), model, readOnly: false, timeoutMs: budget.remainingMs() })),
     };
     if (rerun !== undefined) stepOptions.rerun = rerun;
     return runSteps(stepOptions);

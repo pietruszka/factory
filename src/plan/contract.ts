@@ -1,3 +1,4 @@
+import type { Refinement } from '../run-folder/folder.js';
 import { isAbsolute } from 'node:path';
 
 import { parse } from 'yaml';
@@ -355,6 +356,19 @@ const evidencePlanLines = (evidence: PlanEvidence): string[] => [
   `repro.approach must name ${evidence.name} and say how the test replays it.`,
   '',
 ];
+
+/** What a planner is told about the approved flow C run of the pack. */
+export function refinementLines({ decisions, refined_acs, mockup_pngs, accepted_answers }: Refinement): string[] {
+  return [
+    'A person approved a refinement of this ticket. Where the ticket is unclear, follow it. Read these files before you plan:',
+    decisions,
+    refined_acs,
+    ...mockup_pngs,
+    ...(accepted_answers.length === 0
+      ? []
+      : ['Also approved, the answers to the questions that were open:', ...accepted_answers.map(({ question, answer }) => `- ${question} ${answer}`.replace(/\s+/g, ' '))]),
+  ];
+}
 
 export function plannerPrompt(packPath: string, flow: string, evidence?: PlanEvidence): string {
   const bug = flow === 'E';
