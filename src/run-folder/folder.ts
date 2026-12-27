@@ -83,6 +83,18 @@ export interface RunScopedFolder {
   readonly review: {
     readonly path: string;
   };
+  /** Flow C: the answers with their citations, and the You Decide defaults. */
+  readonly decisions: {
+    readonly path: string;
+  };
+  /** Flow C: the numbered criteria with their check, the open risks and what is out of scope. */
+  readonly refinedAcs: {
+    readonly path: string;
+  };
+  /** Flow C: the open questions, each with a recommended answer. */
+  readonly questions: {
+    readonly path: string;
+  };
   readonly gates: {
     readonly dir: string;
   };
@@ -219,6 +231,9 @@ function openScoped(ticketPath: string, runId: string): RunScopedFolder {
     pullRequest: { path: join(path, 'pull_request.json') },
     report: { path: join(path, 'report.md') },
     review: { path: join(path, 'review.md') },
+    decisions: { path: join(path, 'decisions.md') },
+    refinedAcs: { path: join(path, 'refined-acs.md') },
+    questions: { path: join(path, 'questions.md') },
     gates: { dir: join(path, 'evidence', 'gates') },
     evidenceInput: { dir: join(path, 'evidence', 'input') },
     mockup: { path: join(path, 'context', 'mockup.png') },

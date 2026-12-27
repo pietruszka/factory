@@ -174,13 +174,14 @@ interface Refinement {
 
 /** Why the ticket needs flow C before it is built, or undefined. A bug fix restores a known look, so it needs no mockup. */
 function refinementNeed(ticket: Ticket, text: string, { flow, rule }: Classified, uiWithoutMockup: boolean): Refinement | undefined {
+  const refine = `Run factory refine ${ticket.key}`;
   const again = `then run factory plan ${ticket.key} again.`;
   if (flow === 'C') {
-    return { rule, reason: `The ticket asks for refinement (${rule}).`, next: `Refine the ticket and remove that label or word, ${again}` };
+    return { rule, reason: `The ticket asks for refinement (${rule}).`, next: `${refine}. Or refine the ticket yourself and remove that label or word, ${again}` };
   }
   if (STACK_ORDER[flow] === undefined) return undefined;
   if (ticket.acceptanceCriteria.trim() === '') {
-    return { rule: 'flow-c:empty-criteria', reason: 'The acceptance criteria are empty.', next: QUESTIONS };
+    return { rule: 'flow-c:empty-criteria', reason: 'The acceptance criteria are empty.', next: `${refine}. ${QUESTIONS}` };
   }
   // A quoted literal such as `TBD` is what the page shows, not a gap in the criteria.
   const criteria = ticket.acceptanceCriteria.toLowerCase().replace(/`[^`\n]*`/g, ' ');
@@ -189,17 +190,17 @@ function refinementNeed(ticket: Ticket, text: string, { flow, rule }: Classified
     return {
       rule: `flow-c:vague:${vague}`,
       reason: `The acceptance criteria are vague (\`${vague}\`).`,
-      next: `Make the acceptance criteria testable in the ticket, ${again}`,
+      next: `${refine}. Or make the acceptance criteria testable in the ticket, ${again}`,
     };
   }
   if (/\?[ \t]*$/m.test(criteria) || OPEN_QUESTION.test(text.toLowerCase().replace(/\s+/g, ' '))) {
-    return { rule: 'flow-c:open-question', reason: 'The ticket has an open question.', next: `Answer the open question in the ticket, ${again}` };
+    return { rule: 'flow-c:open-question', reason: 'The ticket has an open question.', next: `${refine}. Or answer the open question in the ticket, ${again}` };
   }
   if (uiWithoutMockup && flow !== 'E') {
     return {
       rule: 'flow-c:ui-without-mockup',
       reason: 'The ticket changes UI files and has no approved mockup.',
-      next: `Attach the approved mockup with factory plan ${ticket.key} --mockup <file>.`,
+      next: `${refine}. Or attach the approved mockup with factory plan ${ticket.key} --mockup <file>.`,
     };
   }
   return undefined;

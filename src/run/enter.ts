@@ -202,6 +202,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
       where: 'routing',
       next: result.next,
     };
+    if (result.flow === 'C') routeStop.nextCommand = `factory refine ${ticket}`;
     if (result.rule === 'risk_tiers_missing') routeStop.nextCommand = FACTORY_INIT_COMMAND;
     throw status === 'refused' ? refused(routeStop) : new FactoryError({ ...routeStop, exitCode: EXIT_CODES.needsAttention });
   }

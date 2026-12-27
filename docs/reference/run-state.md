@@ -11,7 +11,7 @@ A run is always in exactly one status. This page covers the code that moves it b
 
 ## Statuses
 
-- **Phases**, in happy-path order. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E inserts `reproducing` after `awaiting_approval`. Flow F is `preflight`, `routing`, `gating`, `reviewing`, `drafting` (only `factory review` starts F). Flow C is `preflight`, `routing`, `context`, `grilling`, `mockup`, `awaiting_mockup_approval`, with `changes_requested` as a side step (no command starts C yet). An unknown flow uses the A/H list.
+- **Phases**, in happy-path order. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E inserts `reproducing` after `awaiting_approval`. Flow F is `preflight`, `routing`, `gating`, `reviewing`, `drafting` (only `factory review` starts F). Flow C is `preflight`, `routing`, `context`, `grilling`, `mockup`, `awaiting_mockup_approval`, with `changes_requested` as a side step (only `factory refine` starts C, and it stops as `needs_human` after `grilling`, because the later steps are not built yet). An unknown flow uses the A/H list.
 - **Done**: `passed`, or `approved` for flow C.
 - **Stop statuses**: `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`, `abandoned`.
 

@@ -32,6 +32,9 @@ runs/<repo>/<ticket>/
     ticket.json
     report.md
     review.md
+    decisions.md
+    refined-acs.md
+    questions.md
     frozen-tests.json
     context/
       pack.json
@@ -87,7 +90,7 @@ A `cursor-agent` build step also gets one prompt line and `FACTORY_SCREENSHOTS_D
 
 The pack holds the ticket, the numbered criteria, the gates, and the glob lists, and it holds no secrets. See [Plan contract](/reference/plan-contract).
 
-`decisions.md` is not written by product code yet. `review.md` is written by the review step into `runs/<runId>/`. On flow F it is the [review draft](/reference/review-flow#the-draft), written in `drafting`. The report still lists `review.md` when the file is present. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory approve` and `factory dev-approve` through `RunFolder.run(runId).planApproved`. The writers need the per-run folder to exist; call `createRunFolder`, then `.run(runId).create()`.
+`decisions.md`, `refined-acs.md` and `questions.md` are written by [`factory refine`](/reference/cli#factory-refine-ticket) (flow C), mode 0600, and nowhere else. `review.md` is written by the review step into `runs/<runId>/`. On flow F it is the [review draft](/reference/review-flow#the-draft), written in `drafting`. The report still lists `review.md` when the file is present. `plan.md` is written by the stub pipeline, and `factory resume` adds a progress section to it (see below). `plan.approved` is written by `factory approve` and `factory dev-approve` through `RunFolder.run(runId).planApproved`. The writers need the per-run folder to exist; call `createRunFolder`, then `.run(runId).create()`.
 
 `intakeTicket` fetches the ticket through a `TicketSource` and writes `ticket.json` (mode 0600) as `{ "ticket": <full Ticket>, "hash": { "algorithm": "sha256", "digest": "<64 hex chars>" } }`. The hash covers only `summary`, `description`, `acceptanceCriteria` and `status`: a canonical JSON object of those four keys (keys sorted, no insignificant whitespace, strings kept as they are), hashed as UTF-8. `key`, `labels` and `links` are stored but not counted. `assertTicketUnchanged(snapshot, ticket)` hashes the current ticket's counted fields the same way and compares the result with `snapshot.hash.digest`. It reads and writes no files and fetches nothing. A match returns. A mismatch is refused (`ticket_changed`, exit 2, `where` `ticket.json`) and the next action is `factory plan <key>`. A change only to `key`, `labels` or `links` does not count. A run with `--evidence` also stores `evidence: { name, path, sha256, copy_sha256 }`: the digest of the file as given and of the redacted copy. `evidenceChanged` compares both. A run with `--mockup` also stores `mockup: { path, sha256, width, height, viewport? }` and writes the file, unchanged, to `context/mockup.png` (mode 0600). `viewport` is the name of the `ui.viewports` entry of that pixel size. `mockupChanged` compares the digest of the copy and of the file. The [UI screenshots](/reference/ports#ui-browser) of such a run are `runs/<runId>/verify/ui-<step>.png` (mode 0600), beside `mockup.png`, `diff-<step>.png` and `regions-<step>.json` from the [mockup check](/reference/verifiers#the-verifiers).
 
@@ -122,7 +125,7 @@ The worktree path must be absolute and strictly inside the cache root, symlinks 
 | A, E, H | `plan.md`, `plan.approved`, `evidence/diff.patch`, `report.md` |
 | F | `review.md`, `report.md` |
 
-Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, the `context/`, `evidence/gates/`, `evidence/repro/` and `verify/` directories (even when empty), files under those folders, `evidence/input/` and `prompts/`, and the other flow's files. Paths are relative to `runs/<runId>/`. A later run that has not logged `frozen_tests` reads its own `frozen-tests.json` and does not see an earlier run's file. Resume of a run that has logged `frozen_tests` leaves that run's file.
+Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `decisions.md`, `refined-acs.md`, `questions.md`, the `context/`, `evidence/gates/`, `evidence/repro/` and `verify/` directories (even when empty), files under those folders, `evidence/input/` and `prompts/`, and the other flow's files. Paths are relative to `runs/<runId>/`. A later run that has not logged `frozen_tests` reads its own `frozen-tests.json` and does not see an earlier run's file. Resume of a run that has logged `frozen_tests` leaves that run's file.
 
 `canPassFromReport(runFolder)` takes the per-run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false. The function still sees only files. For flow A, `transition` also requires an approving `review` event and a `draft_pr` event.
 

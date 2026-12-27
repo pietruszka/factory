@@ -11,6 +11,7 @@ import { initCommand } from './init.js';
 import { killCommand } from './kill.js';
 import { outcomeCommand } from './outcome.js';
 import { planCommand } from './plan.js';
+import { refineCommand } from './refine.js';
 import { resumeCommand } from './resume.js';
 import { reviewCommand } from './review.js';
 import { reviseCommand } from './revise.js';
@@ -102,6 +103,7 @@ export const defaultCommands: CommandTable = {
   abandon: abandonCommand,
   kill: killCommand,
   plan: planCommand,
+  refine: refineCommand,
   run: runCommand,
   review: reviewCommand,
   approve: approveCommand,
