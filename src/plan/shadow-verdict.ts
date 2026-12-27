@@ -27,7 +27,7 @@ const TIER_RANK = new Map([
 ]);
 
 /** The highest tier whose globs match the entry (same order as the router); no match is T2. */
-function pathTier(entry: string, riskTiers: ShadowCheckInput['riskTiers']): string {
+export function pathTier(entry: string, riskTiers: ShadowCheckInput['riskTiers']): string {
   return ['T2', 'T1', 'T0'].find((id) => matchesAnyGlob(entry, riskTiers[id] ?? [])) ?? 'T2';
 }
 

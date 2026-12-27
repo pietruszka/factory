@@ -30,7 +30,7 @@ export interface RouteContext {
   evidence?: boolean;
   /** `--mockup` is attached, so a UI change has its approved mockup. */
   mockup?: boolean;
-  /** The ticket has an `approved` flow C run, so flow C is not asked for again. */
+  /** The ticket has an `approved` flow C run, so flow C is not asked for again, and it may name no path. */
   refined?: boolean;
 }
 
@@ -316,7 +316,9 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, known: R
       ? { tier: 'T2', suffix: `chore:${chore}` }
       : flow === 'H'
         ? choreTier(paths, riskTiers)
-        : tierOf(paths, riskTiers);
+        : known.refined === true && paths.length === 0
+          ? { tier: 'T1', suffix: 'refined' } // The plan's own paths are checked instead, in `validatePlan`.
+          : tierOf(paths, riskTiers);
   // Any tier: flow C writes only to the run folder, and a vague ticket often names no path.
   const decided =
     refinement === undefined

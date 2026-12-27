@@ -251,6 +251,16 @@ describe('factory plan routes before planning', () => {
     }
   });
 
+  test('a clear ticket that names no path and has no flow C run is refused as T2 (FAC-268)', async () => {
+    const box = await arrangeBox();
+    const planned = await plan(box, [ticket('FE-123', { description: 'The list is blank.' })], 'FE-123');
+
+    expect(planned.exitCode).toBe(2);
+    expect(errorOf(planned).errors[0]).toMatchObject({ code: 'route_refused', message: 'Tier T2 is refused.' });
+    expect(runRow('FE-123')).toMatchObject({ tier: 'T2', status: 'refused' });
+    expectNoWorktreeOrWorker(box, 'FE-123');
+  });
+
   test('a T2 path is refused with one line and a next action', async () => {
     const box = await arrangeBox();
     const planned = await plan(box, [ticket('FE-123', { description: '`package.json`' })], 'FE-123');

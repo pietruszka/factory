@@ -320,6 +320,15 @@ describe('route: flow C (FAC-254)', () => {
     expect(route(labelled, STARTER_RISK_TIERS, { refined: true })).toMatchObject({ flow: 'E', rule: 'label:bug+tier:T1' });
   });
 
+  test('an approved ticket that names no path is T1, and a named T2 or unmatched path stays T2 (FAC-268)', () => {
+    const refined = (overrides: Partial<Ticket>) => route(ticket(overrides), STARTER_RISK_TIERS, { refined: true });
+    expect(refined({})).toMatchObject({ flow: 'A', tier: 'T1', rule: 'default:A+tier:refined', decision: 'accept', paths: [] });
+    expect(refined({ labels: ['bug'] })).toMatchObject({ flow: 'E', rule: 'label:bug+tier:refined', decision: 'accept' });
+    expect(refined({ labels: ['chore'] })).toMatchObject({ flow: 'H', tier: 'T0' });
+    expect(refined({ description: '`package.json`' })).toMatchObject({ rule: 'default:A+tier:T2', decision: 'refused' });
+    expect(refined({ description: '`vite.config.ts`' })).toMatchObject({ rule: 'default:A+tier:unmatched', decision: 'refused' });
+  });
+
   test('stacked flows come in the order C, D, B, then A or E', () => {
     const flowOf = (labels: string[], overrides: Partial<Ticket> = {}) => route(at('src/todos.ts', { labels, ...overrides }), STARTER_RISK_TIERS).flow;
     expect(flowOf(['bug', 'epic', 'contract', 'refinement'])).toBe('C');

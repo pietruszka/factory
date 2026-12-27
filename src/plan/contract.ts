@@ -4,7 +4,9 @@ import { isAbsolute } from 'node:path';
 import { parse } from 'yaml';
 
 import { isJsonRecord, jsonBool, jsonInt, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
+import { allowedPathsOverlap } from '../worktree/overlap.js';
 import { globProblem, matchesAnyGlob } from '../write-scope/glob.js';
+import { pathTier } from './shadow-verdict.js';
 
 export interface PlanCriterion {
   ac: number;
@@ -271,6 +273,8 @@ export function validatePlan(input: {
   baseText?: (path: string) => string | undefined;
   /** Name of the evidence file. `repro.approach` must then name it. */
   evidence?: string | undefined;
+  /** Set when the ticket names no path. An allowed path that reaches T2 is then refused. */
+  riskTiers?: Readonly<Record<string, readonly string[]>> | undefined;
 }): PlanValidation {
   const fail = (error: string): PlanValidation => ({ ok: false, error, approvable: false, questions: [] });
   const plan = readContract(input.markdown, input.flow);
@@ -291,6 +295,8 @@ export function validatePlan(input: {
   if (protectedPath !== undefined) {
     return fail(`plan.md allowed_paths includes ${protectedPath}, which matches a protected glob.`);
   }
+  const tooRisky = input.riskTiers === undefined ? undefined : tierProblem(plan, input.riskTiers);
+  if (tooRisky !== undefined) return fail(tooRisky);
   if (plan.repro !== undefined) {
     const { test, approach } = plan.repro;
     if (input.evidence !== undefined && !approach.includes(input.evidence)) {
@@ -321,6 +327,18 @@ export function validatePlan(input: {
   );
   const questions = plan.open_questions.filter(({ blocking }) => blocking).map(({ question }) => question);
   return { ok: true, plan, approvable: questions.length === 0, questions };
+}
+
+/** Why the allowed paths reach T2, or undefined. A wide entry counts too, unless `deny_paths` lists the T2 glob it could reach. */
+function tierProblem({ allowed_paths, deny_paths }: PlanContract, riskTiers: Readonly<Record<string, readonly string[]>>): string | undefined {
+  const stay = 'The ticket names no file, so the plan must stay in T0 and T1.';
+  for (const entry of allowed_paths) {
+    if (pathTier(entry, riskTiers) === 'T2') return `plan.md allowed_paths includes ${entry}, which is tier T2. ${stay}`;
+    if (!/[*?]|\/$/.test(entry)) continue;
+    const reached = riskTiers.T2?.find((glob) => !deny_paths.includes(glob) && allowedPathsOverlap([entry], [glob]));
+    if (reached !== undefined) return `plan.md allowed_paths includes ${entry}, which can reach ${reached} (tier T2). Name the files, or list ${reached} in deny_paths. ${stay}`;
+  }
+  return undefined;
 }
 
 const REPRO_PROMPT = [
@@ -369,6 +387,10 @@ export function refinementLines({ decisions, refined_acs, mockup_pngs, accepted_
       : ['Also approved, the answers to the questions that were open:', ...accepted_answers.map(({ question, answer }) => `- ${question} ${answer}`.replace(/\s+/g, ' '))]),
   ];
 }
+
+/** What a planner is told when the ticket names no path. */
+export const NO_PATH_LINE =
+  'The ticket names no file, so you choose the files. risk_tiers in the pack lists globs per tier. Every allowed_paths entry must match a T0 or T1 glob and no T2 glob.';
 
 export function plannerPrompt(packPath: string, flow: string, evidence?: PlanEvidence): string {
   const bug = flow === 'E';

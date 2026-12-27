@@ -15,7 +15,7 @@ Paths come from the summary, description and acceptance criteria: backtick spans
 
 Each path is checked against the `risk_tiers` lists of the repo config: T2 globs, then T1, then T0. Lists can overlap. The highest tier wins: T2 > T1 > T0. For example `src/readme.md` matches `**/*.md` (T0) and `src/**` (T1), so it is T1. Several paths take the highest tier.
 
-A path that no list matches is T2. A ticket with no extracted path is T2. The rule then ends in `tier:unmatched`. Flow H has its own [tier rule](#flow-h-chores-fac-242).
+A path that no list matches is T2. A ticket with no extracted path is T2, unless it has an [approved flow C run](#planning-from-an-approved-run-fac-259). The rule then ends in `tier:unmatched`. Flow H has its own [tier rule](#flow-h-chores-fac-242).
 
 `risk_tiers` is required: `T0`, `T1` and `T2` must each be a non-empty list. Otherwise the run is refused as `risk_tiers_missing` before labels or paths are read. Extra keys are ignored. Run `factory init` to write the starter lists.
 
@@ -23,7 +23,7 @@ The next action is: Run `factory init` from the work-repo checkout to write star
 
 ## Flow
 
-Labels first (trimmed, lower-case, array order, the first known one wins), then keywords, then flow A. Flows C, D, B, A and E [stack](#flow-c-refinement-fac-254): when the first hit is one of them, the hit that comes first in that order wins. The rule is `<flow rule>+tier:<T0, T1, T2 or unmatched>`.
+Labels first (trimmed, lower-case, array order, the first known one wins), then keywords, then flow A. Flows C, D, B, A and E [stack](#flow-c-refinement-fac-254): when the first hit is one of them, the hit that comes first in that order wins. The rule is `<flow rule>+tier:<T0, T1, T2, unmatched or refined>`.
 
 | Label | Flow | Flow rule |
 | --- | --- | --- |
@@ -111,9 +111,24 @@ A ticket with an `approved` flow C run, or a UI ticket with its mockup attached,
 
 With an `approved` flow C run, `factory plan` and `factory run` take the newest one and read only its run folder and events:
 
-- The ticket is routed as flow A or E. The numbered list of `refined-acs.md` replaces its acceptance criteria, for routing and in `context/pack.json`. `ticket.json` keeps the ticket as written. A ticket that names no file is still tier T2.
+- The ticket is routed as flow A or E. The numbered list of `refined-acs.md` replaces its acceptance criteria, for routing and in `context/pack.json`. `ticket.json` keeps the ticket as written.
+- When neither the ticket nor `refined-acs.md` names a path, the ticket is T1 and the rule ends in `tier:refined`. The tier of the plan's `allowed_paths` is then checked [once the plan exists](/reference/plan-contract#tier-of-the-allowed-paths-fac-268). The files cited in `decisions.md` do not count: they are evidence, not the files the change will touch. A ticket that names a T2 path, or a path no list matches, is still refused.
 - `context/pack.json` has a `refinement` key, and every planner prompt names `decisions.md`, `refined-acs.md`, the approved PNGs and the accepted answers to open questions.
 - The PNGs are not the mockup of the mockup check. Pass `--mockup` for that.
+
+```mermaid
+flowchart LR
+  H["readHandoff: approved flow C run"] --> R["route() in src/router/route.ts"]
+  R -->|"T2 or unmatched path"| X["route_refused, exit 2"]
+  R -->|"no path: T1, tier:refined"| K["risk_tiers in context/pack.json"]
+  R -->|"T0 or T1 path"| P["plan step"]
+  K --> P
+  P --> V["validatePlan in src/plan/contract.ts"]
+  V -->|"pack has risk_tiers and an allowed path reaches T2"| I["sent back once, then plan_invalid"]
+  V -->|"valid"| W["awaiting_approval"]
+```
+
+The diagram shows where the tier is decided: from the ticket when it names a path, and from the plan when it does not.
 
 Before a run starts, these exit 2: `refinement_not_approved` (an open flow C run), `ticket_changed` (summary, description, acceptance criteria or status differ from what the flow C run read) and `refinement_incomplete` (an approved file is gone). Nothing is written to the ticket.
 

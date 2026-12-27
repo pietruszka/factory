@@ -172,6 +172,20 @@ describe('validatePlan checks paths and criteria', () => {
     expect(check(plan(paths('src/secret.ts'), DENY_LINE, CHECKS, QUESTIONS_LINE), ONE, ['**/*.lock'])).toMatchObject({ ok: true });
   });
 
+  test('with risk tiers, an allowed path that reaches T2 is refused by name (FAC-268)', () => {
+    const tiers = { T0: ['docs/**'], T1: ['src/**'], T2: ['package.json', 'src/auth/**'] };
+    const errorOf = (entry: string, denied = DENY_LINE) => {
+      const verdict = validatePlan({ markdown: plan(paths(entry), denied, CHECKS, QUESTIONS_LINE), criteria: ONE, protectedGlobs: [], flow: 'A', riskTiers: tiers });
+      return verdict.ok ? undefined : verdict.error;
+    };
+    expect(errorOf('src/todos.ts')).toBeUndefined();
+    expect(errorOf('docs/**')).toBeUndefined();
+    expect(errorOf('package.json')).toContain('includes package.json, which is tier T2.');
+    expect(errorOf('vite.config.ts')).toContain('includes vite.config.ts, which is tier T2.');
+    expect(errorOf('src/**')).toContain('includes src/**, which can reach src/auth/** (tier T2).');
+    expect(errorOf('src/**', 'deny_paths:\n  - src/auth/**\n')).toBeUndefined();
+  });
+
   const deny = (...entries: string[]) => `deny_paths:\n${entries.map((entry) => `  - ${entry}\n`).join('')}`;
   const never = (list: string, entry: string, fault: string) =>
     `plan.md ${list} entry "${entry}" has a "${fault}" segment; write it relative to the worktree.`;

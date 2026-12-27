@@ -32,6 +32,8 @@ export interface ContextPackInput {
   forbiddenGlobs: readonly string[];
   /** The approved flow C run this pack is planned from. */
   refinement?: Refinement | undefined;
+  /** Set when the ticket names no path: then the plan's allowed paths must stay below T2. */
+  riskTiers?: Config['risk_tiers'] | undefined;
 }
 
 /** Relative name of the approval file in a run folder. */
@@ -135,6 +137,7 @@ const contextPackSchema = z.object({
   protected_globs: z.array(z.string()),
   flow: z.string().default('A'),
   refinement: refinementSchema.optional(),
+  risk_tiers: z.record(z.string(), z.array(z.string())).optional(),
 });
 
 export interface ReadPack {
@@ -143,6 +146,7 @@ export interface ReadPack {
   protectedGlobs: readonly string[];
   flow: string;
   refinement?: Refinement | undefined;
+  riskTiers?: Config['risk_tiers'] | undefined;
 }
 
 function readText(path: string): string | undefined {
@@ -174,8 +178,8 @@ function readPack(path: string): ReadPack | undefined {
   }
   const result = contextPackSchema.safeParse(raw);
   if (!result.success) return undefined;
-  const { criteria, protected_globs, flow, refinement } = result.data;
-  return { path, criteria, protectedGlobs: protected_globs, flow, refinement };
+  const { criteria, protected_globs, flow, refinement, risk_tiers } = result.data;
+  return { path, criteria, protectedGlobs: protected_globs, flow, refinement, riskTiers: risk_tiers };
 }
 
 function writePack(path: string, input: ContextPackInput) {
@@ -199,6 +203,7 @@ function writePack(path: string, input: ContextPackInput) {
     protected_globs: input.protectedGlobs,
     forbidden_globs: input.forbiddenGlobs,
     refinement: input.refinement,
+    risk_tiers: input.riskTiers,
   };
   writeSecureFile(path, `${JSON.stringify(pack, null, 2)}\n`);
   return { path, criteria };

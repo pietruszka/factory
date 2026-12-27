@@ -187,6 +187,8 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
       runId,
       fetched: planned,
       refinement: handoff?.refinement,
+      // No path in the ticket put it at T1, so the plan's paths decide. Flow H without a path is T0 and may name its manifests.
+      riskTiers: handoff !== undefined && result.paths.length === 0 && result.flow !== 'H' ? config.risk_tiers : undefined,
       flow: result.flow,
       tier: result.tier,
       baseCommit,
