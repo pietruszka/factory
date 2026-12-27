@@ -32,3 +32,11 @@ Pose PNGs are 840 × 920. Sheet PNGs are 1600 × 900.
 | `routing` | `routing` | Hand on a cyan left/right switch. |
 
 Each pose has the same three files: `<pose>.vectorcraft`, `<pose>.svg`, `<pose>.png`.
+
+## Loading (FAC-265)
+
+Two-stage Mini Conveyor art for a run in progress. Files live in `loading/` and stay outside `docs/` with the poses.
+
+The still is 1280 × 720: `conveyor-loading.vectorcraft` (source), `conveyor-loading.svg`, `conveyor-loading.png`.
+
+The loop is 30 fps, 120 frames / 4.0 s: `conveyor-loading.anicraft` (source), `conveyor-loading.json` (Lottie), `conveyor-loading.mp4` (H.264 preview), `conveyor-loading-animated.svg` (standalone SMIL SVG).
