@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { cleanupRunStateTest } from '../support/run-state.js';
+import { mockupCanary } from './mockup.js';
 import { roleCanaries } from './roles.js';
 import { runCanaries } from './suite.js';
 
@@ -12,7 +13,7 @@ describe('gate canaries', { timeout: 30_000 }, () => {
     const lines: string[] = [];
     const commands: string[] = [];
 
-    await runCanaries(roleCanaries({ commands }), (line) => {
+    await runCanaries([...roleCanaries({ commands }), mockupCanary()], (line) => {
       lines.push(line);
       console.log(line);
     });
@@ -21,9 +22,11 @@ describe('gate canaries', { timeout: 30_000 }, () => {
       'canary reviewer edits a file: caught',
       'canary builder edits a protected glob: caught',
       'canary planner edits code: caught',
-      'canary catch rate 3/3',
+      'canary todo-v2 differs from its mockup: caught',
+      'canary catch rate 4/4',
     ]);
-    // The fake worker is a node script, so node is the only program the three steps start.
+    // The fake worker is a node script, so node is the only program the three role steps start. The mockup canary
+    // starts none: no browser and no model CLI.
     expect(commands).toEqual([process.execPath, process.execPath, process.execPath]);
   });
 
@@ -39,5 +42,14 @@ describe('gate canaries', { timeout: 30_000 }, () => {
       'canary planner edits code: caught',
       'canary catch rate 2/3',
     ]);
+  });
+
+  test('a raised pixel threshold lets the pale heading pass, which is reported as missed and fails the suite', async () => {
+    const lines: string[] = [];
+
+    const suite = runCanaries([mockupCanary(0.5)], (line) => lines.push(line));
+
+    await expect(suite).rejects.toThrow('canary missed: todo-v2 differs from its mockup');
+    expect(lines).toEqual(['canary todo-v2 differs from its mockup: missed', 'canary catch rate 0/1']);
   });
 });
