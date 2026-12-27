@@ -21,7 +21,7 @@ The **sandbox** is the to-do sample that `factory dev-init --sample` unpacks und
 
 ## Can I run two tickets at once?
 
-One ticket has one open run. `passed`, `refused`, `breach` and `abandoned` are what free that slot. Two runs of different tickets can be active together when the paths they may touch do not overlap. A third active run is refused as `worktree_busy`. There is no queue. The same ticket in two different repos is allowed, because the slot is per repo and ticket.
+One ticket has one open run. `passed`, `approved`, `refused`, `breach` and `abandoned` are what free that slot. Two runs of different tickets can be active together when the paths they may touch do not overlap. A third active run is refused as `worktree_busy`. There is no queue. The same ticket in two different repos is allowed, because the slot is per repo and ticket.
 
 ## Does factory touch my checkout?
 
@@ -33,6 +33,6 @@ After a valid plan, `plan.md` is in that run's folder: `~/.factory/runs/<repo>/<
 
 ## Why was my ticket refused?
 
-Flow A or E at T0 or T1, or flow H at T0, is accepted. Flow F is refused and the next action names `factory review`. A chore with a major bump, a runtime dependency or a new package is refused. B, C, D and G are refused as well. Tier T2 is refused, and so is a ticket that names no path, because an unmatched path is T2. A flow H chore with no path is T0. Empty `risk_tiers` is refused and the next line tells you to run `factory init` from the checkout. Empty acceptance criteria are not a refusal: the run stops as `needs_human` and prints the questions to answer. A model id the CLI does not list, or Node or git that is too old, is refused before planning gets that far.
+Flow A or E at T0 or T1, or flow H at T0, is accepted. Flow F is refused and the next action names `factory review`. A chore with a major bump, a runtime dependency or a new package is refused. B, D and G are refused as well. A ticket that needs refinement first (flow C) is refused with the reason: empty or vague acceptance criteria, an open question, or a UI change without an approved mockup. Tier T2 is refused, and so is a ticket that names no path, because an unmatched path is T2. A flow H chore with no path is T0. Empty `risk_tiers` is refused and the next line tells you to run `factory init` from the checkout. Empty acceptance criteria on a chore are not a refusal: the run stops as `needs_human` and prints the questions to answer. A model id the CLI does not list, or Node or git that is too old, is refused before planning gets that far.
 
 Details: [End-to-end flow](/flow#glossary), [Run state](/reference/run-state).

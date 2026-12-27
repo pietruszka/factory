@@ -11,11 +11,11 @@ A run is always in exactly one status. This page covers the code that moves it b
 
 ## Statuses
 
-- **Phases**, in happy-path order. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E inserts `reproducing` after `awaiting_approval`. Flow F is `preflight`, `routing`, `gating`, `reviewing`, `drafting` (only `factory review` starts F). An unknown flow uses the A/H list.
-- **Done**: `passed`.
+- **Phases**, in happy-path order. Flows A and H: `preflight`, `routing`, `planning`, `awaiting_approval`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`. Flow E inserts `reproducing` after `awaiting_approval`. Flow F is `preflight`, `routing`, `gating`, `reviewing`, `drafting` (only `factory review` starts F). Flow C is `preflight`, `routing`, `context`, `grilling`, `mockup`, `awaiting_mockup_approval`, with `changes_requested` as a side step (no command starts C yet). An unknown flow uses the A/H list.
+- **Done**: `passed`, or `approved` for flow C.
 - **Stop statuses**: `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`, `abandoned`.
 
-A run ends when it is `passed` or in a stop status. It is never left in a phase when a driver returns.
+A run ends when it is `passed`, `approved` or in a stop status. It is never left in a phase when a driver returns.
 
 ```mermaid
 stateDiagram-v2
@@ -35,6 +35,13 @@ stateDiagram-v2
   reviewing --> drafting: F
   opening_pr --> passed
   drafting --> passed
+  routing --> context: C
+  context --> grilling
+  grilling --> mockup
+  mockup --> awaiting_mockup_approval
+  awaiting_mockup_approval --> changes_requested
+  changes_requested --> awaiting_mockup_approval
+  awaiting_mockup_approval --> approved
 ```
 
 The diagram is the legal happy-path edges. A jump from `awaiting_approval` to `building` on flow E is `illegal_transition`. After a flow E approval, `factory run` enters `reproducing` and leaves it for `building` only when the planned test failed.
@@ -79,13 +86,15 @@ The builder writes the test and code decides. An attempt counts as a reproductio
 | --- | --- |
 | A phase | The next phase in that flow's order, or any stop status. `awaiting_approval` may also move back to `planning` (a revision); `building` may not. On flow E, `awaiting_approval` moves to `reproducing`, not `building`. |
 | The last phase of that flow (`opening_pr`, or `drafting` on F) | `passed`, but only when `canPassFromReport` is true, and for flow A an approving `review` event and a `draft_pr` event exist (below). |
+| `awaiting_mockup_approval` (flow C) | `approved`, `changes_requested`, or any stop status. Never `passed`. |
+| `changes_requested` (flow C) | `awaiting_mockup_approval`, or any stop status. |
 | A stop status other than `refused`, `breach` and `abandoned` | The phase the run left (library continue), or `abandoned`. |
-| `passed`, `refused`, `breach`, `abandoned` | Nothing. These are not resumable. |
+| `passed`, `approved`, `refused`, `breach`, `abandoned` | Nothing. These are not resumable. |
 
 - Moving to the status the run already has is a no-op: no write and no history entry.
 - An illegal move is a `FactoryError` with code `illegal_transition`, exit 2, and a next action that lists the legal targets. The stored status is unchanged.
 - Each real move writes one `events` row of type `run_status` with the old and new status. Continue reads the phase that was left from the latest such row. When the status was set without `transition`, the phase is unknown and any phase is accepted.
-- `ended_at` is set when the run moves to `passed` or to a stop status.
+- `ended_at` is set when the run moves to `passed`, `approved` or to a stop status.
 
 ### `passed` and the report
 
@@ -118,7 +127,7 @@ With the optional `budget` argument, `runSteps` also records usage, enforces the
 
 ## One active run
 
-`startRun(context, runInput)` inserts the run in `preflight` through the `runs_one_active` index. While another run of the same repo and ticket is not `passed`, `refused`, `breach` or `abandoned`, the insert is refused as `run_already_active` (exit 2); its next action names `factory status`, then `factory resume <ticket>` after building, or `factory abandon <ticket>` then `factory plan <ticket>` before building. No second run row is written.
+`startRun(context, runInput)` inserts the run in `preflight` through the `runs_one_active` index. While another run of the same repo and ticket is not `passed`, `approved`, `refused`, `breach` or `abandoned`, the insert is refused as `run_already_active` (exit 2); its next action names `factory status`, then `factory resume <ticket>` after building, or `factory abandon <ticket>` then `factory plan <ticket>` before building. No second run row is written.
 
 ## Continue and resume
 

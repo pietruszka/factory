@@ -104,6 +104,17 @@ describe('a budget enforces caps and reads the time that is left', () => {
     });
   });
 
+  test('remainingMs ignores time spent awaiting_mockup_approval', () => {
+    const state = runStateFixture({ run: { flow: 'C' } });
+    state.fx.deps.advance(5 * MINUTE_MS);
+    for (const to of ['routing', 'context', 'grilling', 'mockup', 'awaiting_mockup_approval'] as const) {
+      transition(state.context, 'run-1', to);
+    }
+    state.fx.deps.advance(40 * MINUTE_MS);
+
+    expect(openBudget(state.run, costOptions({ minutes: 30 })).remainingMs()).toBe(25 * MINUTE_MS);
+  });
+
   test('time in building after an approval wait still counts toward the cap', () => {
     const state = runStateFixture();
     toAwaiting(state);

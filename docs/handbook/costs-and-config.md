@@ -33,6 +33,6 @@ The global file is `~/.factory/config.yaml`. It holds `models`, the default `cap
 
 `secrets` names where a value lives. An entry is `{ env: VARIABLE_NAME }` or `{ keychain: item-name }`, never the value itself. A string that looks like a token, or a key whose name looks like a password, is refused when the file is loaded. Put the value in the environment or the keychain, and name it here.
 
-The config also has caps for flows E, F and H. `caps.E` applies to a bug run, and its `fix_loops` is how many times the reproduction test may be rewritten after the first attempt. F and H are not accepted today, so those numbers do not apply to a run you can start.
+The config also has caps for flows C, E, F and H. `caps.E` applies to a bug run, and its `fix_loops` is how many times the reproduction test may be rewritten after the first attempt. `caps.C` is $5 and 30 minutes, and no command starts a flow C run yet.
 
 Details: [Caps and cost](/reference/caps), [Factory config](/reference/factory-config), [Model IDs by role](/reference/models).

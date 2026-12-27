@@ -125,7 +125,6 @@ describe('route: flow', () => {
   });
 
   test.each([
-    ['flow-c', 'C'],
     ['flow-d', 'D'],
     ['flow-g', 'G'],
   ])('label %s is refused as flow %s', (label, flow) => {
@@ -220,9 +219,9 @@ describe('route: flow H (FAC-242)', () => {
 });
 
 describe('route: order of the decisions', () => {
-  test('empty acceptance criteria stop with the questions, before the T2 refusal', () => {
+  test('empty acceptance criteria of a chore stop with the questions, before the T2 refusal', () => {
     for (const acceptanceCriteria of ['', '   ']) {
-      expect(route(at('package.json', { acceptanceCriteria }), STARTER_RISK_TIERS)).toMatchObject({
+      expect(route(at('tsconfig.json', { acceptanceCriteria, labels: ['chore'] }), STARTER_RISK_TIERS)).toMatchObject({
         decision: 'needs_human',
         clarity: 'vague',
         reason: QUESTIONS,
@@ -261,6 +260,75 @@ describe('route: order of the decisions', () => {
   test('the same ticket routes twice to the same result', () => {
     const t = at('src/readme.md', { labels: ['m2'] });
     expect(route(t, STARTER_RISK_TIERS)).toEqual(route(t, STARTER_RISK_TIERS));
+  });
+});
+
+describe('route: flow C (FAC-254)', () => {
+  const VAGUE_NEXT = 'Make the acceptance criteria testable in the ticket, then run factory plan FE-123 again.';
+
+  test.each([
+    [{ acceptanceCriteria: ' ' }, 'flow-c:empty-criteria+tier:T1', 'The acceptance criteria are empty.', QUESTIONS],
+    [{ acceptanceCriteria: '1. The page looks good.' }, 'flow-c:vague:looks good+tier:T1', 'The acceptance criteria are vague (`looks good`).', VAGUE_NEXT],
+    [{ acceptanceCriteria: 'Copy: TBD', labels: ['bug'] }, 'flow-c:vague:tbd+tier:T1', 'The acceptance criteria are vague (`tbd`).', VAGUE_NEXT],
+    [
+      { acceptanceCriteria: '1. The list is sorted.\n2. Which order do we want?\n' },
+      'flow-c:open-question+tier:T1',
+      'The ticket has an open question.',
+      'Answer the open question in the ticket, then run factory plan FE-123 again.',
+    ],
+    [
+      { description: '`src/todos.ts`\n\n## Open UX questions\n\n- Icon or text' },
+      'flow-c:open-question+tier:T1',
+      'The ticket has an open question.',
+      'Answer the open question in the ticket, then run factory plan FE-123 again.',
+    ],
+    [
+      { description: '`src/app.css`' },
+      'flow-c:ui-without-mockup+tier:T1',
+      'The ticket changes UI files and has no approved mockup.',
+      'Attach the approved mockup with factory plan FE-123 --mockup <file>.',
+    ],
+    [
+      { labels: ['refinement'] },
+      'label:refinement+tier:T1',
+      'The ticket asks for refinement (label:refinement).',
+      'Refine the ticket and remove that label or word, then run factory plan FE-123 again.',
+    ],
+  ])('%o is accepted as flow C', (overrides, rule, reason, next) => {
+    expect(route(at('src/todos.ts', overrides), STARTER_RISK_TIERS)).toMatchObject({ flow: 'C', decision: 'accept', rule, reason, next });
+  });
+
+  test('a T2 ticket and a ticket with no path are accepted too', () => {
+    expect(route(at('package.json', { acceptanceCriteria: '' }), STARTER_RISK_TIERS)).toMatchObject({ flow: 'C', tier: 'T2', decision: 'accept' });
+    expect(route(ticket({ acceptanceCriteria: 'tbd' }), STARTER_RISK_TIERS)).toMatchObject({ flow: 'C', tier: 'T2', decision: 'accept' });
+  });
+
+  test.each([
+    [{ acceptanceCriteria: 'An empty cell shows `TBD`.' }, 'default:A+tier:T1'],
+    [{ description: '`src/todos.ts` Open questions: none.' }, 'default:A+tier:T1'],
+    [{ description: '`src/todos.ts` There are no open questions. Is it slow?' }, 'default:A+tier:T1'],
+    [{ description: 'Wrong colour in `src/app.css`', labels: ['bug'] }, 'label:bug+tier:T1'],
+  ])('%o needs no refinement', (overrides, rule) => {
+    expect(route(at('src/todos.ts', overrides), STARTER_RISK_TIERS)).toMatchObject({ decision: 'accept', rule });
+  });
+
+  test('an approved mockup or an approved flow C run lets the ticket through to flow A', () => {
+    const ui = at('src/app.css');
+    expect(route(ui, STARTER_RISK_TIERS, { mockup: true })).toMatchObject({ flow: 'A', uiInvolvement: 'ui', rule: 'default:A+tier:T1' });
+    expect(route(ui, STARTER_RISK_TIERS, { refined: true })).toMatchObject({ flow: 'A', decision: 'accept' });
+    const labelled = at('src/todos.ts', { labels: ['refinement', 'bug'], acceptanceCriteria: 'tbd' });
+    expect(route(labelled, STARTER_RISK_TIERS, { refined: true })).toMatchObject({ flow: 'E', rule: 'label:bug+tier:T1' });
+  });
+
+  test('stacked flows come in the order C, D, B, then A or E', () => {
+    const flowOf = (labels: string[], overrides: Partial<Ticket> = {}) => route(at('src/todos.ts', { labels, ...overrides }), STARTER_RISK_TIERS).flow;
+    expect(flowOf(['bug', 'epic', 'contract', 'refinement'])).toBe('C');
+    expect(flowOf(['bug', 'epic', 'contract'])).toBe('D');
+    expect(flowOf(['bug', 'epic'])).toBe('B');
+    expect(flowOf(['bug', 'flow-a'])).toBe('E');
+    expect(flowOf(['contract'], { acceptanceCriteria: 'tbd' })).toBe('C');
+    expect(flowOf(['chore', 'refinement'])).toBe('H');
+    expect(flowOf(['review'], { acceptanceCriteria: 'tbd' })).toBe('F');
   });
 });
 

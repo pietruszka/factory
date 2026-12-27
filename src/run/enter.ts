@@ -35,6 +35,7 @@ import {
 import type { MockupInput } from '../run-folder/mockup-input.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
+import { hasApprovedRefinement } from '../run-state/find-run.js';
 import { runPlan } from '../run-state/plan.js';
 import { abandonThenPlan, recoveryOf } from '../run-state/pre-approval-next.js';
 import { refusalSuffix } from '../run-state/step-runner.js';
@@ -93,7 +94,16 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
 
   const fetched = await source.fetchTicket(ticket);
   const routeStartedAt = deps.toIso(deps.now());
-  const result = route(fetched, config.risk_tiers, evidence !== undefined);
+  const routed = route(fetched, config.risk_tiers, {
+    evidence: evidence !== undefined,
+    mockup: options.mockup !== undefined,
+    refined: hasApprovedRefinement(session.reader, repo, ticket),
+  });
+  // This command builds, so a ticket that still needs flow C stops here (C -> D -> B -> A/E).
+  const result =
+    routed.flow === 'C' && routed.decision === 'accept'
+      ? { ...routed, decision: 'refused' as const, reason: `${ticket} needs an approved Flow C run before it is built. ${routed.reason}` }
+      : routed;
   // The route row needs the run id, so these times are taken around route() and written once that id exists.
   const routeEndedAt = deps.toIso(deps.now());
 
@@ -118,7 +128,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
       config_hash: options.configHash,
       factory_version: packageVersion,
     },
-    // Only A, E, F and H have caps; for the other flows `flowCaps` would throw `unknown_flow`.
+    // Only A, C, E, F and H have caps; for the other flows `flowCaps` would throw `unknown_flow`.
     Object.hasOwn(config.caps, result.flow) ? { caps: config.caps } : {},
   );
   const runId = run.runId;
@@ -353,7 +363,7 @@ async function buildApproved(options: EnterTicketOptions, run: Run) {
 
 /**
  * The one entry for a ticket. `plan` always plans. `run` plans when there is no run (or the last one is `refused`,
- * `breach` or `abandoned`), builds an `awaiting_approval` run once its approval, ticket and preflight gates pass, names the
+ * `breach`, `abandoned` or an `approved` flow C run), builds an `awaiting_approval` run once its approval, ticket and preflight gates pass, names the
  * draft PR of a `passed` run, and sends any other open run to `factory resume`.
  */
 export async function enterTicket(options: EnterTicketOptions) {
@@ -372,7 +382,7 @@ export async function enterTicket(options: EnterTicketOptions) {
     }
     const found = session.findRun({ repo, ticket, which: 'latest' });
     const status = found?.status();
-    if (found === undefined || status === 'refused' || status === 'breach' || status === 'abandoned') {
+    if (found === undefined || status === 'refused' || status === 'breach' || status === 'abandoned' || status === 'approved') {
       const planned = await planTicket(options, session);
       return { ...planned, message: prependUpgradeWarnings(warnings, planned.message) };
     }

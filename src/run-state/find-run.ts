@@ -27,6 +27,13 @@ export function findOpenRun(reader: EventLogReadOnly, repo: string, ticket: stri
   );
 }
 
+/** FAC-254: the ticket has a flow C run a person approved, so flows A and E may build it. */
+export function hasApprovedRefinement(reader: EventLogReadOnly, repo: string, ticket: string): boolean {
+  return (
+    reader.query("SELECT 1 FROM runs WHERE repo = ? AND ticket = ? AND flow = 'C' AND status = 'approved' LIMIT 1", repo, ticket).length > 0
+  );
+}
+
 /** The open run of `repo` and `ticket`, or else the most recent final one, so a refusal can name its status. */
 export function findLatestRun(reader: EventLogReadOnly, repo: string, ticket: string): FoundRun | undefined {
   return toFound(

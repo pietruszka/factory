@@ -147,7 +147,7 @@ async function intake(options: EnterReviewOptions, session: Session) {
   const found = options.ticket ?? linkedTicket(pull);
   const ticket = found === undefined ? undefined : parseTicketKey(found, `factory review ${url} --ticket FE-123`);
   const read = ticket === undefined ? undefined : { ticket, fetched: await options.source.fetchTicket(ticket) };
-  const routed = read === undefined ? undefined : route(read.fetched, config.risk_tiers, false);
+  const routed = read === undefined ? undefined : route(read.fetched, config.risk_tiers);
 
   // One open run per PR. A review changes nothing, so an unfinished one is simply replaced.
   const open = session.findRun({ repo, ticket: url, which: 'open' });

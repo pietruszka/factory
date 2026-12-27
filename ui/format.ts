@@ -2,7 +2,7 @@ import type { RunStatus } from '../src/event-log/schema';
 
 export const DASH = '\u2013';
 
-const LIVE = new Set<RunStatus>(['preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr', 'reproducing', 'drafting']);
+const LIVE = new Set<RunStatus>(['preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr', 'reproducing', 'drafting', 'context', 'grilling', 'mockup', 'changes_requested']);
 const AMBER = new Set<RunStatus>(['budget', 'timeout', 'cost_missing', 'cannot_reproduce', 'config_drift']);
 const NEUTRAL = new Set<RunStatus>(['refused', 'killed', 'interrupted', 'abandoned']);
 const COST_LABELS = ['reported + est.', 'reported', 'est.'] as const;
@@ -35,8 +35,8 @@ function trimZeros(value: number): string {
 
 export function variant(runStatus: RunStatus | null): StatusKind {
   if (runStatus !== null && LIVE.has(runStatus)) return 'live';
-  if (runStatus === 'awaiting_approval') return 'human';
-  if (runStatus === 'passed') return 'ok';
+  if (runStatus === 'awaiting_approval' || runStatus === 'awaiting_mockup_approval') return 'human';
+  if (runStatus === 'passed' || runStatus === 'approved') return 'ok';
   if (runStatus === 'needs_human') return 'attention';
   if (runStatus === 'breach') return 'solid';
   if (runStatus !== null && AMBER.has(runStatus)) return 'amber';

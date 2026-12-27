@@ -139,7 +139,7 @@ describe('the front-door skill contract', () => {
   test('the router decision order accepts flow H at T0', () => {
     const router = readFileSync(join(REPO_ROOT, 'docs', 'reference', 'router.md'), 'utf8');
 
-    expect(router).toContain('9. Flow A or E at T0 or T1, or flow H at T0: accepted.');
+    expect(router).toContain('10. Flow A or E at T0 or T1, or flow H at T0: accepted.');
     expect(router).not.toContain('flow H is not available');
   });
 

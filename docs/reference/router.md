@@ -5,7 +5,7 @@ description: How factory plan classifies a ticket into a flow and a tier, which 
 
 # Router
 
-`route(ticket, riskTiers, hasEvidence)` in `src/router/route.ts` is a pure function: no I/O, no git, no model call. `factory plan` calls it once after the ticket is read and before any preflight, run folder or worktree. It records the flow and tier on the run and writes one `route` event (flow, tier, size, clarity, `ui_involvement`, `contract_need`, rule, decision, reason, next, paths). See [factory plan](/reference/cli#factory-plan-ticket).
+`route(ticket, riskTiers, { evidence, mockup, refined })` in `src/router/route.ts` is a pure function: no I/O, no git, no model call. `factory plan` calls it once after the ticket is read and before any preflight, run folder or worktree. It records the flow and tier on the run and writes one `route` event (flow, tier, size, clarity, `ui_involvement`, `contract_need`, rule, decision, reason, next, paths). See [factory plan](/reference/cli#factory-plan-ticket).
 
 The Developer confirms the route by approving the plan. There is no separate confirmation step.
 
@@ -23,7 +23,7 @@ The next action is: Run `factory init` from the work-repo checkout to write star
 
 ## Flow
 
-Labels first (trimmed, lower-case, array order, the first known one wins), then keywords, then flow A. The rule is `<flow rule>+tier:<T0, T1, T2 or unmatched>`.
+Labels first (trimmed, lower-case, array order, the first known one wins), then keywords, then flow A. Flows C, D, B, A and E [stack](#flow-c-refinement-fac-254): when the first hit is one of them, the hit that comes first in that order wins. The rule is `<flow rule>+tier:<T0, T1, T2 or unmatched>`.
 
 | Label | Flow | Flow rule |
 | --- | --- | --- |
@@ -77,6 +77,33 @@ With no signal, a ticket whose only paths are `package.json`, `package-lock.json
 
 The router reads only the ticket, not the manifest. A bump of a package that is already a runtime dependency passes when the ticket does not say so.
 
+## Flow C refinement (FAC-254)
+
+A ticket that is not ready to build goes to flow C first. The flows stack in the order C, D, B, then A or E, so flow C wins over any of the others, whatever the label says. Flows F, G and H are not checked. The router looks for, in this order:
+
+| Signal | Rule |
+| --- | --- |
+| a `flow-c` or `refinement` label, or the word `refinement` | the flow rule above, such as `label:refinement` |
+| empty acceptance criteria | `flow-c:empty-criteria` |
+| criteria that contain `tbd`, `tbc`, `to be decided`, `to be defined`, `to be confirmed`, `user-friendly`, `intuitive`, `looks good`, `looks nice`, `looks better` or `works well` | `flow-c:vague:<phrase>` |
+| a criteria line that ends in `?`, or `open question` (also `open UX question`, `unresolved question`) anywhere in the text | `flow-c:open-question` |
+| a `.css`, `.scss`, `.html` or `.vue` path and no `--mockup` | `flow-c:ui-without-mockup` |
+
+Text in backticks in the criteria is skipped, and so are `no open questions` and `Open questions: none`. A bug (flow E) is not checked for a mockup, because its fix restores a look that was already agreed. The phrase list is fixed, so criteria that are vague in other words pass.
+
+The router accepts flow C at every tier, because flow C writes only to the run folder and a vague ticket often names no path. `factory plan` and `factory run` build, so they refuse such a ticket as `route_refused` with a message like `FE-123 needs an approved Flow C run before it is built. The acceptance criteria are vague (tbd).` The run is recorded as flow C and `refused`.
+
+```mermaid
+flowchart LR
+  T["ticket"] --> R["route() in src/router/route.ts"]
+  A["hasApprovedRefinement: an approved flow C run"] --> R
+  M["--mockup"] --> R
+  R -->|"flow C"| X["planTicket in src/run/enter.ts: route_refused"]
+  R -->|"flow A or E"| P["plan step"]
+```
+
+A ticket with an `approved` flow C run, or a UI ticket with its mockup attached, is routed as if the signal were not there. No command starts a flow C run yet. Until then the next action says how to fix the ticket.
+
 ## Deployed-only bugs (FAC-126)
 
 A flow E ticket that needs a deployed app, or changes in more than one repository, stops as `needs_human` before preflight, so it costs nothing. The router looks for, in this order:
@@ -94,14 +121,15 @@ A run with [`--evidence`](/reference/cli#factory-plan-ticket) skips this check. 
 1. Incomplete `risk_tiers`: refused.
 2. Classify the flow and the tier.
 3. Flow E with a deployed-only signal and no evidence: `needs_human`.
-4. Empty acceptance criteria (whitespace counts as empty): `needs_human`, with three questions. This comes before T2 and before the flow refusals.
-5. Tier T2: refused.
-6. Flow B, C, D or G: refused.
-7. Flow F: refused. The next action is `factory review <PR>`. That command does not ask the router to accept: it records flow F with rule `command:review` and keeps the tier the ticket gives ([factory review](/reference/cli#factory-review-url)).
-8. Flow H at T1: refused with `H runs only at T0.`
-9. Flow A or E at T0 or T1, or flow H at T0: accepted.
+4. Flow C, by a label, a keyword or a [signal](#flow-c-refinement-fac-254), with no approved flow C run: accepted as flow C, which `factory plan` refuses to build.
+5. Empty acceptance criteria (whitespace counts as empty) of any other ticket: `needs_human`, with three questions. This comes before T2 and before the flow refusals.
+6. Tier T2: refused.
+7. Flow B, D or G: refused.
+8. Flow F: refused. The next action is `factory review <PR>`. That command does not ask the router to accept: it records flow F with rule `command:review` and keeps the tier the ticket gives ([factory review](/reference/cli#factory-review-url)).
+9. Flow H at T1: refused with `H runs only at T0.`
+10. Flow A or E at T0 or T1, or flow H at T0: accepted.
 
-An H-3 signal on a flow H ticket is refused with its own reason at step 5.
+An H-3 signal on a flow H ticket is refused with its own reason at step 6.
 
 A `chore` label with a T1 path such as `src/todos.ts` is flow H at T1 with the rule `label:chore+tier:T1`, and the reason is `H runs only at T0.`
 

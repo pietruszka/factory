@@ -1,10 +1,11 @@
+import { matchesStatus } from './display';
 import type { ListBody } from '../../hooks/use-run-list';
 import { KpiSub, KpiTile } from '../../components/kpi-tile';
 import { splitCost } from '../../format';
 import { tiles } from './run-list.css';
 
 export function Tiles({ list }: { list: ListBody }) {
-  const approval = list.runs.filter((run) => run.status === 'awaiting_approval').length;
+  const approval = list.runs.filter((run) => matchesStatus(run.status, 'approval')).length;
   const human = list.runs.filter((run) => run.status === 'needs_human').length;
   const needCount = approval + human;
   const weekCost = splitCost(list.week.cost);

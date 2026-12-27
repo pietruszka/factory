@@ -69,6 +69,7 @@ const CONFIG_SHAPE = {
   models: CompleteModelsSectionSchema.partial(),
   caps: z.strictObject({
     A: FlowCapSchema,
+    C: FlowCapSchema,
     E: FlowCapSchema,
     F: FlowCapSchema,
     H: FlowCapSchema,

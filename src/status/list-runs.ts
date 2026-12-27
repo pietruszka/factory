@@ -130,7 +130,7 @@ function noted(notes: RouteNotes, next?: string): Pick<StatusRow, 'rule' | 'next
 
 /**
  * `passed` has no next step. `refused`, `breach` and `abandoned` start again with `factory run`.
- * A matching `run_stop` wins. Only `awaiting_approval` keeps the route next. `planning` waits.
+ * An `approved` flow C run is planned next. A matching `run_stop` wins. Only `awaiting_approval` keeps the route next. `planning` waits.
  * `needs_human` with no stored stop names abandon or plan. Every other status keeps the rule only.
  */
 function nextForEnded(
@@ -144,6 +144,7 @@ function nextForEnded(
   if (status === 'refused' || status === 'breach' || status === 'abandoned') {
     return noted(notes, `factory run ${rowTicket}`);
   }
+  if (status === 'approved') return noted(notes, `factory plan ${rowTicket}`);
   if (notes.stopNext !== undefined) return noted(notes, notes.stopNext);
   if (status === 'awaiting_approval') return noted(notes, notes.routeNext);
   if (status === 'planning') return noted(notes, 'Wait for the plan step to finish.');

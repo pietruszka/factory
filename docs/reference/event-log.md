@@ -31,7 +31,7 @@ Set on every writable open:
 
 ## Schema version and migrations
 
-`meta` holds `schema_version` (an integer as text) and `factory_version_created`. The current version is `3`. Version 2 rebuilds `runs` so `status` may be `abandoned`, and recreates `runs_one_active` so that status no longer holds the slot. Version 3 rebuilds `runs` so `status` may be `reproducing` or `drafting`, and recreates `runs_one_active` unchanged. The first writable open of an older file applies that batch once. Back up `factory.db` before opening it with this build. The upgrade turns foreign keys off for the batch, because a deferred check still fails at commit when `runs` is dropped, then turns them back on. `PRAGMA foreign_key_check` runs before the batches and again before the transaction commits. A row that was already broken is named in the command's success message, `Warning: foreign key violation already present: <table> rowid <rowid>`, and the file still upgrades. A row the upgrade itself introduces rolls the transaction back, so the file stays at its old version. A command that migrates and then refuses does not repeat the warning on the error.
+`meta` holds `schema_version` (an integer as text) and `factory_version_created`. The current version is `4`. Version 2 rebuilds `runs` so `status` may be `abandoned`, and recreates `runs_one_active` so that status no longer holds the slot. Version 3 rebuilds `runs` so `status` may be `reproducing` or `drafting`, and recreates `runs_one_active` unchanged. Version 4 rebuilds `runs` so `status` may be a flow C status (`context`, `grilling`, `mockup`, `awaiting_mockup_approval`, `changes_requested`, `approved`), and recreates `runs_one_active` so that `approved` no longer holds the slot. The first writable open of an older file applies that batch once. Back up `factory.db` before opening it with this build. The upgrade turns foreign keys off for the batch, because a deferred check still fails at commit when `runs` is dropped, then turns them back on. `PRAGMA foreign_key_check` runs before the batches and again before the transaction commits. A row that was already broken is named in the command's success message, `Warning: foreign key violation already present: <table> rowid <rowid>`, and the file still upgrades. A row the upgrade itself introduces rolls the transaction back, so the file stays at its old version. A command that migrates and then refuses does not repeat the warning on the error.
 
 Migrations are a numbered list of SQL batches in `src/event-log/migrations.ts`. A shipped batch is never edited; a change is a new batch with the next number.
 
@@ -40,7 +40,7 @@ Migrations are a numbered list of SQL batches in `src/event-log/migrations.ts`. 
 - A command that writes opens the writable log before its read-only reader, so the upgrade happens first. `status` and `inspect` stay read-only.
 - A read-only open of an older file is refused with `db_schema_older` and does not migrate. Open it with a command that writes once to migrate it.
 
-## Tables (version 3)
+## Tables (version 4)
 
 Columns named `*_at` are ISO-8601 text. Timestamp columns are ISO-8601 text. Nullable columns are those the Architecture sketch leaves optional, including `tier`, `ended_at`, `cap_usd_effective`, notes and reasons, and the usage, role and checkpoint fields on `events` and `steps`.
 
@@ -58,9 +58,9 @@ Columns named `*_at` are ISO-8601 text. Timestamp columns are ISO-8601 text. Nul
 
 Foreign keys: `steps.run_id`, `events.run_id`, `processes.run_id`, `approvals.run_id`, `shadow_verdicts.run_id` and `outcomes.run_id` reference `runs(run_id)`. `check_rows.event_id` references `events(id)`.
 
-Allowed `runs.status` values: the phases `preflight`, `routing`, `planning`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`, `awaiting_approval`, `reproducing`, `drafting`; the terminal `passed`; and the stop names `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`, `abandoned`.
+Allowed `runs.status` values: the phases `preflight`, `routing`, `planning`, `building`, `gating`, `verifying`, `reviewing`, `opening_pr`, `awaiting_approval`, `reproducing`, `drafting`, `context`, `grilling`, `mockup`, `awaiting_mockup_approval`, `changes_requested`; the terminal `passed` and, for flow C, `approved`; and the stop names `refused`, `config_drift`, `needs_human`, `cannot_reproduce`, `budget`, `timeout`, `cost_missing`, `breach`, `killed`, `interrupted`, `abandoned`.
 
-`passed`, `refused`, `breach` and `abandoned` are final. A phase can move to `timeout`, `killed`, `needs_human` or `abandoned`. Those three stops can also move to `abandoned`. The other open stops take that same edge and are not drawn. `abandoned` has no exit.
+`passed`, `approved`, `refused`, `breach` and `abandoned` are final. A phase can move to `timeout`, `killed`, `needs_human` or `abandoned`. Those three stops can also move to `abandoned`. The other open stops take that same edge and are not drawn. `abandoned` has no exit.
 
 ```mermaid
 stateDiagram-v2
@@ -106,7 +106,7 @@ CREATE UNIQUE INDEX runs_one_active ON runs (repo, ticket)
   WHERE status NOT IN ('passed', 'refused', 'breach', 'abandoned');
 ```
 
-`passed`, `refused`, `breach` and `abandoned` are the non-resumable statuses. A run in any other status, including `needs_human`, `killed` and `interrupted`, still holds the slot. A second run for the same repo and ticket is refused as `run_already_active`. Two runs for the same ticket in different repos are allowed. This is the database half of the one-run rule; marking dead runs as interrupted and path-overlap checks come later.
+`passed`, `approved`, `refused`, `breach` and `abandoned` are the non-resumable statuses. A run in any other status, including `needs_human`, `killed` and `interrupted`, still holds the slot. A second run for the same repo and ticket is refused as `run_already_active`. Two runs for the same ticket in different repos are allowed. This is the database half of the one-run rule; marking dead runs as interrupted and path-overlap checks come later.
 
 ## Redaction
 

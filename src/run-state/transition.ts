@@ -61,6 +61,9 @@ export function phaseToResume(context: RunStateContext, runId: string): RunStatu
 /** The statuses a run can move to from `from`. A stopped run goes back to the phase it left, or to any phase of its flow when that is not known. */
 function legalTargets(from: RunStatus, left: RunStatus | undefined, flow: string): readonly RunStatus[] {
   const phases = phasesOf(flow);
+  // Flow C ends as `approved`, never as `passed`, and a change request loops back to the wait.
+  if (from === 'awaiting_mockup_approval') return ['approved', 'changes_requested', ...STOP_STATUSES];
+  if (from === 'changes_requested') return ['awaiting_mockup_approval', ...STOP_STATUSES];
   if (isPhase(from)) {
     // SAFETY: phasesOf returns a tuple of RunStatus values; widening it only lets indexOf accept any RunStatus.
     const index = (phases as readonly RunStatus[]).indexOf(from);

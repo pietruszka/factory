@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 /** The schema version this build writes. Bump it together with a new entry in migrations.ts. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
-/** Phase names, the terminal `passed`, and the stop names of the run state machine. */
+/** Phase names, the terminal `passed` and `approved`, and the stop names of the run state machine. */
 export const RUN_STATUSES = [
   'preflight',
   'routing',
@@ -16,7 +16,13 @@ export const RUN_STATUSES = [
   'awaiting_approval',
   'reproducing',
   'drafting',
+  'context',
+  'grilling',
+  'mockup',
+  'awaiting_mockup_approval',
+  'changes_requested',
   'passed',
+  'approved',
   'refused',
   'config_drift',
   'needs_human',
@@ -58,11 +64,24 @@ const PHASES_E = [
 
 const PHASES_F = ['preflight', 'routing', 'gating', 'reviewing', 'drafting'] as const satisfies readonly (typeof RUN_STATUSES)[number][];
 
+/** Flow C ends as `approved`, not `passed`. `changes_requested` is a side step that goes back to the wait. */
+const PHASES_C = ['preflight', 'routing', 'context', 'grilling', 'mockup', 'awaiting_mockup_approval'] as const satisfies readonly (typeof RUN_STATUSES)[number][];
+
 /** Every phase name of every flow. Membership checks use this list. */
-export const ALL_PHASES = [...PHASES, 'reproducing', 'drafting'] as const satisfies readonly (typeof RUN_STATUSES)[number][];
+export const ALL_PHASES = [
+  ...PHASES,
+  'reproducing',
+  'drafting',
+  'context',
+  'grilling',
+  'mockup',
+  'awaiting_mockup_approval',
+  'changes_requested',
+] as const satisfies readonly (typeof RUN_STATUSES)[number][];
 
 /** Ordered happy-path phases of `flow`. Unknown flows use the A/H list. */
 export function phasesOf(flow: string): readonly (typeof ALL_PHASES)[number][] {
+  if (flow === 'C') return PHASES_C;
   if (flow === 'E') return PHASES_E;
   if (flow === 'F') return PHASES_F;
   return PHASES;
@@ -74,9 +93,9 @@ export function isPhase(status: string | null): boolean {
 
 /**
  * Statuses a run cannot be resumed from. Every other status still occupies the one active slot
- * of its repo and ticket. The `runs_one_active` index in migrations.ts lists the same four.
+ * of its repo and ticket. The `runs_one_active` index in migrations.ts lists the same five.
  */
-export const NON_RESUMABLE_RUN_STATUSES = ['passed', 'refused', 'breach', 'abandoned'] as const;
+export const NON_RESUMABLE_RUN_STATUSES = ['passed', 'approved', 'refused', 'breach', 'abandoned'] as const;
 
 const STEP_STATUSES = ['pending', 'running', 'done', 'failed'] as const;
 

@@ -104,8 +104,8 @@ A file that holds only a `models:` section, as `factory dev-init` writes it, is 
 | --- | --- | --- | --- |
 | `version` | `1` | `1` | |
 | `models` | map | none | The FAC-6 role-to-model section. Not defaulted here. |
-| `caps.<flow>.usd` | number > 0 | A 5, E 6, F 2, H 2 | Flows are `A`, `E`, `F`, `H`. |
-| `caps.<flow>.minutes` | number > 0 | A 30, E 45, F 15, H 15 | |
+| `caps.<flow>.usd` | number > 0 | A 5, C 5, E 6, F 2, H 2 | Flows are `A`, `C`, `E`, `F`, `H`. |
+| `caps.<flow>.minutes` | number > 0 | A 30, C 30, E 45, F 15, H 15 | |
 | `caps.<flow>.fix_loops` | integer >= 0 | 2 | |
 | `rate_table` | map | `{}` | Model id to `inputPer1M`, `outputPer1M`, `cacheReadPer1M`, `cacheWritePer1M` (number or null). |
 | `secrets` | map | `{}` | Names only. See below. |

@@ -13,7 +13,7 @@ The caps come from `config.caps[flow]` (see [Factory config](/reference/factory-
 
 | Flow | Dollars | Minutes |
 | --- | --- | --- |
-| `A` | 5 | 30 |
+| `A`, `C` | 5 | 30 |
 | `E` | 6 | 45 |
 | `F`, `H` | 2 | 15 |
 
@@ -28,7 +28,7 @@ A per-repo file replaces a flow's values for that repo only; other repos keep th
 A Budget's `enforce()` compares the run with its caps. `checkCaps` in `src/cost/budget.ts`, re-exported from `caps.ts`, returns `within`, `budget` or `timeout`.
 
 - **Cost** is the sum of `events.cost_usd` for the run, over every attempt. An event with no `cost_usd` adds nothing; an absent field is never counted as zero.
-- **Wall-clock** is cap time: `Deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase, minus every interval spent in `awaiting_approval`. The cap is the flow's minutes plus the sum of `minutes_added` over the run's `resumed` events. A run with no stop interval, no approval wait and no `resumed` event is still `Deps.now()` minus `runs.started_at`. A recorded `worktree_install` interval counts when it falls outside `awaiting_approval`. Install time counts toward the time cap, not toward model cost. Time the machine is asleep counts, because the cap uses wall time minus stopped intervals and approval waits only. The run report and the inspector still include approval wait in displayed duration.
+- **Wall-clock** is cap time: `Deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase, minus every interval spent in `awaiting_approval` or `awaiting_mockup_approval`. The cap is the flow's minutes plus the sum of `minutes_added` over the run's `resumed` events. A run with no stop interval, no approval wait and no `resumed` event is still `Deps.now()` minus `runs.started_at`. A recorded `worktree_install` interval counts when it falls outside `awaiting_approval`. Install time counts toward the time cap, not toward model cost. Time the machine is asleep counts, because the cap uses wall time minus stopped intervals and approval waits only. The run report and the inspector still include approval wait in displayed duration.
 - A cap counts as reached when the value is equal to it.
 
 ## Reported and estimated cost
