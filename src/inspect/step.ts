@@ -5,7 +5,7 @@ import type { SQLOutputValue } from 'node:sqlite';
 import { z } from 'zod';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload, type EventPayload } from '../event-log/payloads.js';
+import { readPayload } from '../event-log/payloads.js';
 import { isPhase } from '../event-log/schema.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { acCheckText, splitPlanFrontMatter, validatePlan, type AcCheck } from '../plan/contract.js';
@@ -56,7 +56,7 @@ interface StepOutputs {
 }
 
 interface ReviewFindingJson {
-  severity: 'blocking' | 'minor';
+  severity: 'blocking' | 'minor' | null;
   text: string;
   file: string | null;
   line: number | null;
@@ -68,6 +68,7 @@ interface ReviewCriterionJson {
 }
 
 interface ReviewOutputs {
+  gap: 'missing' | 'malformed' | null;
   outcome: 'approve' | 'changes_requested' | null;
   findings: ReviewFindingJson[] | null;
   criteria: ReviewCriterionJson[];
@@ -503,11 +504,16 @@ function outputsOf(reader: EventLogReadOnly, runId: string, step: string, attemp
   return EMPTY_OUTPUTS;
 }
 
+interface ReviewCardPayload {
+  outcome: 'approve' | 'changes_requested';
+  findings: ReviewFindingJson[] | undefined;
+}
+
 interface ParsedReview {
   id: number;
   step: string | null;
   attempt: number | null;
-  payload: EventPayload<'review'>;
+  payload: ReviewCardPayload | null;
 }
 
 interface FixStep {
@@ -522,6 +528,48 @@ function rowOk(value: SQLOutputValue | undefined): boolean {
   return big.success && big.data === 1n;
 }
 
+const findingText = z.string().min(1);
+const findingSeverity = z.enum(['blocking', 'minor']);
+const findingFile = z.string().min(1);
+const findingLine = z.number().int().min(1);
+const looseFinding = z.object({
+  text: findingText,
+  severity: z.unknown().optional(),
+  file: z.unknown().optional(),
+  line: z.unknown().optional(),
+});
+
+function findingOf(item: z.infer<typeof looseFinding>): ReviewFindingJson {
+  const severity = findingSeverity.safeParse(item.severity);
+  const file = findingFile.safeParse(item.file);
+  const line = findingLine.safeParse(item.line);
+  return {
+    severity: severity.success ? severity.data : null,
+    text: item.text,
+    file: file.success ? file.data : null,
+    line: line.success ? line.data : null,
+  };
+}
+
+function readReviewCard(row: { payload_json?: unknown }): ReviewCardPayload | null {
+  const raw = z.string().safeParse(row.payload_json);
+  if (!raw.success) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.data);
+  } catch {
+    return null;
+  }
+  const body = z.object({
+    outcome: z.enum(['approve', 'changes_requested']),
+    findings: z.array(looseFinding).optional(),
+  }).safeParse(parsed);
+  if (!body.success) return null;
+  if (body.data.findings === undefined) return { outcome: body.data.outcome, findings: undefined };
+  const findings = body.data.findings.map(findingOf);
+  return { outcome: body.data.outcome, findings };
+}
+
 function reviewEvents(reader: EventLogReadOnly, runId: string): ParsedReview[] {
   const parsed: ParsedReview[] = [];
   for (const row of reader.query(
@@ -530,16 +578,12 @@ function reviewEvents(reader: EventLogReadOnly, runId: string): ParsedReview[] {
   )) {
     const id = numberCell(row.id);
     if (id === null) continue;
-    try {
-      parsed.push({
-        id,
-        step: textCell(row.step),
-        attempt: numberCell(row.attempt),
-        payload: readPayload(row, 'review'),
-      });
-    } catch {
-      // A review row that does not parse is skipped.
-    }
+    parsed.push({
+      id,
+      step: textCell(row.step),
+      attempt: numberCell(row.attempt),
+      payload: readReviewCard(row),
+    });
   }
   return parsed;
 }
@@ -557,14 +601,9 @@ function matchReview(parsed: readonly ParsedReview[], step: string, attempt: num
 }
 
 function findingsOf(matched: ParsedReview): ReviewFindingJson[] | null {
-  const stored = matched.payload.findings;
+  const stored = matched.payload?.findings;
   if (stored === undefined) return null;
-  return stored.map((finding) => ({
-    severity: finding.severity,
-    text: finding.text,
-    file: finding.file ?? null,
-    line: finding.line ?? null,
-  }));
+  return stored;
 }
 
 function criteriaOf(reader: EventLogReadOnly, eventId: number): ReviewCriterionJson[] {
@@ -603,8 +642,10 @@ function reviewOutputs(input: {
 }): ReviewOutputs {
   const fix = fixOf(input.reader, input.runId, input.step);
   const matched = matchReview(reviewEvents(input.reader, input.runId), input.step, input.attempt);
-  if (matched === undefined) return { outcome: null, findings: null, criteria: [], ...fix };
+  if (matched === undefined) return { gap: 'missing', outcome: null, findings: null, criteria: [], ...fix };
+  if (matched.payload === null) return { gap: 'malformed', outcome: null, findings: null, criteria: [], ...fix };
   return {
+    gap: null,
     outcome: matched.payload.outcome,
     findings: findingsOf(matched),
     criteria: criteriaOf(input.reader, matched.id),

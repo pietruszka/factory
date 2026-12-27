@@ -169,10 +169,6 @@ export const minusInline = style({
   color: vars.color.err,
 });
 
-export const findingsEnd = style({
-  textAlign: 'right',
-});
-
 export const outputsFile = style({
   minWidth: 0,
   overflowWrap: 'anywhere',
@@ -245,10 +241,11 @@ export const severity = style({
   alignItems: 'center',
   height: '22px',
   padding: '0 8px',
+  border: '1px solid transparent',
   borderRadius: vars.radius.badge,
   selectors: {
-    '&[data-severity="blocking"]': { color: vars.color.err, background: vars.color.errSoft },
-    '&[data-severity="minor"]': { color: vars.color.muted, background: vars.color.panel2 },
+    '&[data-severity="blocking"]': { color: vars.color.err, background: vars.color.errSoft, borderColor: 'color-mix(in srgb, currentColor 40%, transparent)' },
+    '&[data-severity="minor"]': { color: vars.color.muted, background: vars.color.panel, borderColor: vars.color.borderStrong },
   },
 });
 
@@ -432,6 +429,14 @@ export const labelRow = style({
   padding: '2px 18px',
 });
 
+export const reviewRow = style([labelRow, {
+  columnGap: 0,
+}]);
+
+export const reviewPurpose = style({
+  marginLeft: '14px',
+});
+
 export const planRule = style({
   height: '1px',
   margin: '4px 18px',
@@ -578,24 +583,97 @@ export const fileKind = style({
   fontSize: vars.fontSize.mono,
 });
 
+export const reviewHead = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  flexWrap: 'wrap',
+  gap: vars.space.md,
+});
+
+export const reviewVerdict = style({
+  margin: 0,
+  color: vars.color.warn,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.summary,
+  fontWeight: 500,
+  lineHeight: '29px',
+});
+
 export const reviewCount = style({
   margin: 0,
-  color: vars.color.text,
-  fontSize: vars.fontSize.section,
-  fontWeight: 600,
-  lineHeight: '24px',
+  color: vars.color.text2,
+  fontSize: vars.fontSize.body,
+  fontWeight: 400,
+  lineHeight: '22px',
 });
 
 export const reviewScope = style({
   margin: '8px 18px 0',
-  color: vars.color.text2,
+  color: vars.color.muted,
   fontSize: vars.fontSize.body,
   lineHeight: '22px',
 });
 
+export const findingsHead = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  gap: vars.space.md,
+  margin: '14px 18px 0',
+});
+
+export const findingsNote = style({
+  margin: 0,
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+});
+
 export const findingsWrap = style({
-  margin: '8px 18px 0',
+  margin: '8px 0 0',
   overflow: 'auto',
+});
+
+export const findingsTable = style({
+  tableLayout: 'fixed',
+});
+
+export const findingSeverityCol = style({
+  width: '110px',
+});
+
+export const findingFileCol = style({
+  width: '264px',
+});
+
+export const findingText = style({
+  color: vars.color.text2,
+  fontFamily: vars.font.text,
+  fontSize: '13px',
+});
+
+export const findingPlace = style({
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+});
+
+export const reviewGap = style({
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+});
+
+export const reviewApproved = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '14px',
+  minHeight: '24px',
+  padding: '16px 18px 0',
+});
+
+export const reviewEmpty = style({
+  margin: '16px 18px',
 });
 
 export const tabCount = style({

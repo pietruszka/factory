@@ -39,9 +39,10 @@ const stepSchema = z.object({
       ticket: z.string().nullable(),
     }).nullable().default(null),
     review_outputs: z.object({
+      gap: z.enum(['missing', 'malformed']).nullable().default(null),
       outcome: z.enum(['approve', 'changes_requested']).nullable(),
       findings: z.array(z.object({
-        severity: z.enum(['blocking', 'minor']),
+        severity: z.enum(['blocking', 'minor']).nullable(),
         text: z.string(),
         file: z.string().nullable(),
         line: z.number().nullable(),
