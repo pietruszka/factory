@@ -30,6 +30,13 @@ const repoConfigYaml = (sandboxPath: string): string =>
       install: 'npm ci',
       gates: { lint: 'npm run lint', typecheck: 'npm run typecheck', test: 'npm test', test_one: 'npx vitest run {file} -t {name}' },
       risk_tiers: STARTER_RISK_TIERS,
+      // For a run with `--mockup`. The sample's mockup is 480x320.
+      ui: {
+        dev_server: 'npm run dev -- --host 127.0.0.1 --port "$PORT" --strictPort',
+        url: 'http://127.0.0.1:5199',
+        port: 5199,
+        viewports: [{ name: 'mockup', width: 480, height: 320 }],
+      },
     }),
   ].join('\n');
 
@@ -119,7 +126,7 @@ export const devInitCommand: CommandDef = {
     const home = throwawayHome(env);
     const { reposDir } = resolveFactoryPaths(env);
     // The output does not name the private folder: an agent may read it.
-    if (tag === 'todo-v1') writePrivateSeed(env);
+    writePrivateSeed(env, tag);
     const { path: sandboxPath } = unpackTodoSandbox({ env, sample: tag });
 
     mkdirSync(reposDir, { recursive: true });

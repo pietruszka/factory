@@ -49,7 +49,7 @@ The repository holds the TypeScript `factory` CLI (M1 foundation), its tests, ag
 │   ├── worker-runtime/           # worker steps + fake worker
 │   ├── worktree/                 # git worktree manager
 │   └── write-scope/              # role write scopes
-├── test/                         # Vitest suite (L3 under test/l3/)
+├── test/                         # Vitest suite (L3 under test/l3/, gate canaries under test/canaries/)
 ├── ui/                           # inspector page; Vite writes inspector-ui/
 ├── scripts/                      # L3 runner, sample gates, sandbox pack
 ├── skills/                       # front-door SKILL.md for agent clients (installed, not loaded here)

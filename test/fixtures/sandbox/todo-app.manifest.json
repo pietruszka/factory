@@ -1,5 +1,5 @@
 {
-  "zipSha256": "386dd1824eb63bc5df877b5881bc377975a7d0e36612c072593318a258663d9d",
+  "zipSha256": "d6621fb00a301dfdbb9fefdd0949234446929f35d055facacf63fd144ac94116",
   "identity": {
     "name": "Factory Sandbox",
     "email": "factory-sandbox@example.invalid"
@@ -19,8 +19,8 @@
       "commit": "ac4037c2feb80a4d40ed6b4d63f20be9d63a1299"
     },
     "todo-v2": {
-      "tagObject": "1faf981a26834200328c888d7d6cc4e29ed14c0c",
-      "commit": "26cfde3fc3284ef8e3dbf7b658064c3013609910"
+      "tagObject": "8ca0c0986fc3e3832d034a3aacb44f712da64b26",
+      "commit": "0f412a4bf4756edb36fe0a56acc90c086f02ae87"
     }
   },
   "branches": {

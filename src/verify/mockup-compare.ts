@@ -42,8 +42,9 @@ const differs = (a: PNG, b: PNG, at: number): boolean =>
 /**
  * Compares the screenshot with the mockup region by region. More than 2% of differing pixels fails a region, and so
  * does the judge; neither can overrule the other. Throws when an image cannot be decoded or the sizes differ.
+ * Only a canary test passes `maxShare`, to show that a weakened limit is noticed.
  */
-export async function compareWithMockup(mockupPng: Buffer, screenshotPng: Buffer, judge?: VisionJudge): Promise<MockupComparison> {
+export async function compareWithMockup(mockupPng: Buffer, screenshotPng: Buffer, judge?: VisionJudge, maxShare = MAX_SHARE): Promise<MockupComparison> {
   const mockup = PNG.sync.read(mockupPng);
   const shot = PNG.sync.read(screenshotPng);
   const { width, height } = mockup;
@@ -77,7 +78,7 @@ export async function compareWithMockup(mockupPng: Buffer, screenshotPng: Buffer
   const verdicts = await judge?.({ mockup: mockupPng, screenshot: screenshotPng, regions: measured.map(({ region, x, y, width: w, height: h }) => ({ region, x, y, width: w, height: h })) });
   const regions = measured.map(({ share, ...region }): RegionResult => {
     const problems: string[] = [];
-    if (share > MAX_SHARE) problems.push(`${(share * 100).toFixed(2)}% of the pixels differ, the limit is 2%`);
+    if (share > maxShare) problems.push(`${(share * 100).toFixed(2)}% of the pixels differ, the limit is 2%`);
     if (verdicts !== undefined) {
       const verdict = verdicts.find((item) => item.region === region.region);
       if (verdict?.ok !== true) problems.push(`vision: ${verdict?.note ?? 'no verdict'}`);
