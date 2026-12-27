@@ -5,7 +5,7 @@ description: L3 evidence for flow H, the canary catch rate and the mockup check 
 
 # M4 exit report (FAC-252)
 
-Status on 2026-12-27: every M4 exit criterion passes at L3, which is all this exit asks for. No real model was started. M3 is still open: its live passes have not been run ([M3 exit report](/reference/m3-exit-report)).
+Status on 2026-12-27: every M4 exit criterion passes at L3, which is all this exit asks for. No real model was started. M3 is still open: flow E failed its first live pass and has to run again ([M3 exit report](/reference/m3-exit-report)).
 
 ## Results
 
