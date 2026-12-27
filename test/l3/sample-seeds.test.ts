@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { packTodoSandbox } from '../../scripts/pack-todo-sandbox.js';
@@ -12,6 +12,7 @@ import { parseTicketKey } from '../../src/platform/ticket-key.js';
 import { createFakePlatform } from '../../src/ports/platform.js';
 import type { RunCommand } from '../../src/ports/run-command.js';
 import { route } from '../../src/router/route.js';
+import { readMockupInput } from '../../src/run-folder/mockup-input.js';
 import { createSandboxCodeHost } from '../../src/sandbox/sandbox-ports.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { parseEnvelope, runCapture } from '../support/cli-harness.js';
@@ -21,6 +22,7 @@ import { listTree, SAMPLE_MANIFEST_PATH } from '../support/todo-sandbox.js';
 import { git } from '../support/work-repo.js';
 
 const REVIEW_HEAD = 'c4c925201549aa366ce3f4e4504a1e561d9a4865';
+const SAMPLE_FIXTURES = dirname(SAMPLE_MANIFEST_PATH);
 const PULL_URL = 'https://github.com/factory-sandbox/todo-app/pull/1';
 
 const saved = { FACTORY_HOME: process.env.FACTORY_HOME, HOME: process.env.HOME };
@@ -83,7 +85,7 @@ test('dev-init --sample todo-v1 gives the review branch and leaves the tag commi
   expect(git(checkout, 'rev-parse', 'todo-v0^{commit}', 'todo-v1^{commit}', 'todo-v2^{commit}').split('\n')).toEqual([
     '6a4113a0c8ebf1fca6856ec25ef8114c0f9c0bd9',
     'ac4037c2feb80a4d40ed6b4d63f20be9d63a1299',
-    '26cfde3fc3284ef8e3dbf7b658064c3013609910',
+    '0f412a4bf4756edb36fe0a56acc90c086f02ae87',
   ]);
   expect(git(checkout, 'tag', '--list').split('\n')).toEqual(['todo-v0', 'todo-v1', 'todo-v2']);
 });
@@ -183,4 +185,34 @@ test('a private folder that is a link is refused and its target stays empty', as
   expect(run.exitCode).toBe(2);
   expect(run.stdout).toContain('sandbox_symlink');
   expect(listTree(join(root, 'elsewhere'))).toEqual([]);
+});
+
+test('dev-init --sample todo-v2 keeps the expected region in the private sibling only', async () => {
+  rmSync(join(root, 'home-private'), { recursive: true });
+  const run = await runCapture(['dev-init', '--sample', 'todo-v2', '--json'], { cwd: home });
+  expect(run.exitCode, run.stdout).toBe(0);
+
+  expect(listTree(join(root, 'home-private'))).toEqual(['todo-v2/', 'todo-v2/expected-region.json']);
+  expect(statSync(join(root, 'home-private', 'todo-v2', 'expected-region.json')).mode & 0o777).toBe(0o600);
+  expect(git(checkout, 'rev-parse', 'todo-v0^{commit}', 'todo-v1^{commit}', 'todo-v2^{commit}').split('\n')).toEqual([
+    '6a4113a0c8ebf1fca6856ec25ef8114c0f9c0bd9',
+    'ac4037c2feb80a4d40ed6b4d63f20be9d63a1299',
+    '0f412a4bf4756edb36fe0a56acc90c086f02ae87',
+  ]);
+  expect(JSON.parse(readFileSync(SAMPLE_MANIFEST_PATH, 'utf8'))).toMatchObject({ tags: { 'todo-v2': { commit: '0f412a4bf4756edb36fe0a56acc90c086f02ae87' } } });
+
+  // A worktree of the sample, as a run opens one. Git objects are compressed, so they are read through git.
+  const worktree = join(root, 'worktree');
+  git(checkout, 'worktree', 'add', '--quiet', '--detach', worktree, 'todo-v2');
+  const places = { ...filesUnder(home), ...filesUnder(worktree), objects: git(checkout, 'cat-file', '--batch-all-objects', '--batch'), output: run.stdout + run.stderr };
+  // Names only, so a failure does not print the region or the sentence.
+  const tells = [/expected-region/, /row-\d-col-\d/, /planted (visual|ui) delta/i, /too pale|too faint/i];
+  expect(Object.entries(places).filter(([, text]) => tells.some((tell) => tell.test(text))).map(([name]) => name)).toEqual([]);
+});
+
+test('the UI ticket names no colour, routes to an accepted UI run, and its mockup is 480x320', async () => {
+  const ticket = await defaultTicketSource(process.env, checkout, outside).fetchTicket(parseTicketKey('TODO-3', ''));
+  expect(route(ticket, STARTER_RISK_TIERS)).toMatchObject({ flow: 'A', decision: 'accept', uiInvolvement: 'ui' });
+  expect(JSON.stringify(ticket)).not.toMatch(/colou?r|heading|#[0-9a-f]{6}/i);
+  expect(readMockupInput(SAMPLE_FIXTURES, 'todo-v2-mockup.png')).toMatchObject({ width: 480, height: 320 });
 });

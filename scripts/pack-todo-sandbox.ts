@@ -1,7 +1,7 @@
 /**
  * Dev-only: `npm run sandbox:pack` rebuilds the to-do sample fixture from its inputs in
  * `scripts/sandbox/todo-app/` (base = todo-v0, v1, v2 and review-v1 = files that replace the
- * earlier ones; `private/` and `tickets.json` are never packed).
+ * earlier ones; `private/`, `private-v2/` and `tickets.json` are never packed).
  * It builds a git repo with a fixed identity and fixed dates, tags it todo-v0, todo-v1 and todo-v2,
  * adds the branch review/todo-v1 on top of todo-v1, and writes `todo-app.zip` and `todo-app.manifest.json` next to each other (default: test/fixtures/sandbox).
  * It never installs anything and needs no network: the lockfile is a committed input.
@@ -33,7 +33,7 @@ const IDENTITY = { name: 'Factory Sandbox', email: 'factory-sandbox@example.inva
 const VERSIONS = [
   { tag: 'todo-v0', inputs: 'base', date: '2024-01-01T12:00:00+01:00', message: 'A working to-do app: add, tick and list todos' },
   { tag: 'todo-v1', inputs: 'v1', date: '2024-01-02T12:00:00+01:00', message: 'Planted bug: ticking a todo ticks the row below it' },
-  { tag: 'todo-v2', inputs: 'v2', date: '2024-01-03T12:00:00+01:00', message: 'Planted UI delta: the heading is too pale to read' },
+  { tag: 'todo-v2', inputs: 'v2', date: '2024-01-03T12:00:00+01:00', message: 'Update the app styles' },
 ] as const;
 
 /** Not a tag. `refs/pull/1/head` is the ref a code host would serve for it, so a fetch from `.` finds it. */
