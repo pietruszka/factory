@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
 import type { StepResponse } from '../../hooks/use-run-step';
 import { DataTable, TableHead } from '../../components/data-table';
@@ -6,12 +8,14 @@ import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { DASH, hashPrefix, runStatusOf, variant } from '../../format';
 import { localClock, viewerZone } from './clock';
+import { FileRow } from './file-row';
+import { LabelRow } from './label-row';
 import { ScreenshotStrip } from './screenshot-strip';
 import { outputLayout } from './output-layout';
 import { PlanViewer } from './plan-viewer';
 import { FilterOutputs } from './filter-outputs';
 import { ReviewOutputs } from './review-outputs';
-import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
+import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, kicker, kickerInline, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
 
 type StepFiles = NonNullable<StepResponse['step']>;
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
@@ -90,16 +94,14 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
         </div>
       )}
       {outputs.gap || outputs.plan_hash === null ? null : (
-        <div className={labelRow}>
-          <span className={kickerInline}>Plan hash</span>
+        <LabelRow label="Plan hash">
           <span className={rowValue} data-testid="step-detail.outputs.hash">{`sha256 ${hashPrefix(outputs.plan_hash)}`}</span>
-        </div>
+        </LabelRow>
       )}
-      <div className={labelRow}>
-        <span className={kickerInline}>Approval</span>
+      <LabelRow label="Approval">
         <span className={rowValue} data-testid="step-detail.outputs.approval">{approvalNode(outputs)}</span>
         <span className={rowAside} data-testid="step-detail.outputs.approval.meta">{approvalMeta(outputs)}</span>
-      </div>
+      </LabelRow>
       <div className={planRule} />
       {outputs.approval === 'approved' ? (
         <>
@@ -117,10 +119,9 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
           <div className={planRule} />
         </>
       ) : null}
-      <div className={labelRow}>
-        <span className={kickerInline}>Diff · findings</span>
+      <LabelRow label="Diff · findings">
         <span className={rowValue} data-testid="step-detail.outputs.none">none for a plan step</span>
-      </div>
+      </LabelRow>
       <div className={planRule} />
     </>
   );
@@ -151,19 +152,16 @@ function StoppedOutputs({ outputs }: { outputs: Outputs }) {
   return (
     <>
       <p className={stoppedTitle} data-testid="step-detail.outputs.stopped">{'STOPPED \u00b7 NO OUTPUTS'}</p>
-      <div className={labelRow}>
-        <span className={kickerInline}>Stop reason</span>
+      <LabelRow label="Stop reason">
         <StatusBadge tone={variant(runStatusOf(outputs.run_status))} size="step" dot testId="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</StatusBadge>
         <span className={rowValue} data-testid="step-detail.outputs.exit-reason">{outputs.exit_reason ?? DASH}</span>
-      </div>
-      <div className={labelRow}>
-        <span className={kickerInline}>Next</span>
+      </LabelRow>
+      <LabelRow label="Next">
         <span className={rowValue} data-testid="step-detail.outputs.next">{DASH}</span>
-      </div>
-      <div className={labelRow}>
-        <span className={kickerInline}>Next command</span>
+      </LabelRow>
+      <LabelRow label="Next command">
         <span className={outputs.next_command === null ? rowValue : accentValue} data-testid="step-detail.outputs.next-command">{outputs.next_command ?? DASH}</span>
-      </div>
+      </LabelRow>
     </>
   );
 }
@@ -175,34 +173,6 @@ function NoChanges() {
       <p className={outputsMeta} data-testid="step-detail.outputs.no-changes">no changes in this step</p>
     </div>
   );
-}
-
-function renderOutputs(files: StepFiles, step: string, startedAt: string | null, runId: string) {
-  const state = files.outputs.state;
-  if (state === 'running') return <RunningOutputs startedAt={startedAt} pending={files.outputs.pending} />;
-  if (state === 'stopped') return <StoppedOutputs outputs={files.outputs} />;
-  if (state === 'no_changes') return <NoChanges />;
-  const layout = outputLayout(step);
-  if (layout === 'plan' && files.plan_outputs !== null) return <PlanCard outputs={files.plan_outputs} />;
-  if (layout === 'review' && files.review_outputs !== null) return <ReviewOutputs outputs={files.review_outputs} runId={runId} />;
-  if (layout === 'filter' && files.filter_outputs !== null) return <FilterOutputs outputs={files.filter_outputs} runId={runId} />;
-  if (layout === 'tests' && files.test_outputs !== null) return <TestsCard files={files} />;
-  if (layout === 'build' && files.builder_outputs !== null) return <BuilderOutputs files={files} />;
-  return <BuildOutputs files={files} />;
-}
-
-function headerNote(step: string, files: StepFiles): { text: string; marked: boolean } | null {
-  const state = files.outputs.state;
-  if (state === 'stopped') return { text: 'no outputs', marked: true };
-  if (state === 'running' || state === 'no_changes') return { text: 'evidence/diff.patch', marked: true };
-  const layout = outputLayout(step);
-  if (layout === 'plan' && files.plan_outputs !== null) return { text: 'plan.md \u00b7 approvals', marked: true };
-  if (layout === 'review' && files.review_outputs !== null) return { text: 'review event \u00b7 review.md', marked: true };
-  if (layout === 'filter' && files.filter_outputs !== null) return { text: 'review_filter event', marked: true };
-  if (layout === 'tests' && files.test_outputs !== null) return { text: 'frozen-tests.json', marked: true };
-  if (layout === 'build' && files.builder_outputs !== null) return { text: 'evidence/diff.patch', marked: true };
-  if (files.diff !== null) return { text: 'evidence/diff.patch', marked: false };
-  return null;
 }
 
 function RunTotal({ total }: { total: { files: number; added: number; removed: number } | null }) {
@@ -227,10 +197,9 @@ function changedLine(count: number): string {
 function ReviewFindings({ review }: { review: readonly string[] }) {
   if (review.length === 0) {
     return (
-      <div className={labelRow}>
-        <span className={kickerInline}>Review findings</span>
+      <LabelRow label="Review findings">
         <span className={rowValue} data-testid="step-detail.review.gap">none</span>
-      </div>
+      </LabelRow>
     );
   }
   return (
@@ -241,28 +210,20 @@ function ReviewFindings({ review }: { review: readonly string[] }) {
   );
 }
 
-function TestsCard({ files }: { files: StepFiles }) {
-  const tests = files.test_outputs;
-  if (tests === null) return null;
+function TestsCard({ tests }: { tests: NonNullable<StepFiles['test_outputs']> }) {
   return (
     <>
       <p className={kicker} data-testid="step-detail.outputs.frozen.label">current frozen list</p>
       {tests.frozen === null
         ? <p className={reviewScope} data-testid="step-detail.outputs.frozen.missing">frozen list is missing</p>
         : tests.frozen.map((file) => (
-          <div key={file.path} className={filePill}>
-            <span className={outputsFile} data-testid={`step-detail.outputs.frozen.${file.path}`}>{file.path}</span>
-            <span className={fileKind} data-testid={`step-detail.outputs.frozen.${file.path}.sha`}>{`sha256 ${hashPrefix(file.sha256)}`}</span>
-          </div>
+          <FileRow key={file.path} path={file.path} detail={`sha256 ${hashPrefix(file.sha256)}`} testId={`step-detail.outputs.frozen.${file.path}`} detailTestId={`step-detail.outputs.frozen.${file.path}.sha`} />
         ))}
       {tests.files === null ? null : (
         <>
           <p className={kicker} data-testid="step-detail.outputs.changed">this attempt</p>
           {tests.files.map((file) => (
-            <div key={file.path} className={filePill}>
-              <span className={outputsFile} data-testid={`step-detail.outputs.file.${file.path}`}>{file.path}</span>
-              <span className={fileKind} data-testid={`step-detail.outputs.file.${file.path}.kind`}>{file.kind}</span>
-            </div>
+            <FileRow key={file.path} path={file.path} detail={file.kind} testId={`step-detail.outputs.file.${file.path}`} detailTestId={`step-detail.outputs.file.${file.path}.kind`} />
           ))}
         </>
       )}
@@ -270,18 +231,16 @@ function TestsCard({ files }: { files: StepFiles }) {
   );
 }
 
-function BuildOutputs({ files }: { files: StepFiles }) {
+function BuildOutputs({ diff, review }: Pick<StepFiles, 'diff' | 'review'>) {
   return (
     <>
-      {files.diff === null ? null : <p className={diffLine} data-testid="step-detail.diff">{files.diff}</p>}
-      <ReviewFindings review={files.review} />
+      {diff === null ? null : <p className={diffLine} data-testid="step-detail.diff">{diff}</p>}
+      <ReviewFindings review={review} />
     </>
   );
 }
 
-function BuilderOutputs({ files }: { files: StepFiles }) {
-  const built = files.builder_outputs;
-  if (built === null) return <BuildOutputs files={files} />;
+function BuilderOutputs({ built, review }: { built: NonNullable<StepFiles['builder_outputs']>; review: StepFiles['review'] }) {
   return (
     <>
       <div className={deltaRow}>
@@ -289,14 +248,35 @@ function BuilderOutputs({ files }: { files: StepFiles }) {
         <p className={outputsMeta} data-testid="step-detail.outputs.run-total"><RunTotal total={built.run_total} /></p>
       </div>
       {built.changes.map((change) => (
-        <div className={filePill} key={change.path}>
-          <span className={outputsFile} data-testid={`step-detail.outputs.file.${change.path}`}>{change.path}</span>
-          <span className={fileKind} data-testid={`step-detail.outputs.kind.${change.path}`}>{change.kind}</span>
-        </div>
+        <FileRow key={change.path} path={change.path} detail={change.kind} testId={`step-detail.outputs.file.${change.path}`} detailTestId={`step-detail.outputs.kind.${change.path}`} />
       ))}
-      <ReviewFindings review={files.review} />
+      <ReviewFindings review={review} />
     </>
   );
+}
+
+interface OutputsCard {
+  body: ReactNode;
+  /** The line in the section header. `marked` gives it the note test id. */
+  note: { text: string; marked: boolean } | null;
+}
+
+function outputsCard(files: StepFiles, step: string, startedAt: string | null, runId: string): OutputsCard {
+  const marked = (text: string, body: ReactNode): OutputsCard => ({ body, note: { text, marked: true } });
+  const { outputs, plan_outputs, review_outputs, filter_outputs, test_outputs, builder_outputs } = files;
+  if (outputs.state === 'running') return marked('evidence/diff.patch', <RunningOutputs startedAt={startedAt} pending={outputs.pending} />);
+  if (outputs.state === 'stopped') return marked('no outputs', <StoppedOutputs outputs={outputs} />);
+  if (outputs.state === 'no_changes') return marked('evidence/diff.patch', <NoChanges />);
+  const layout = outputLayout(step);
+  if (layout === 'plan' && plan_outputs !== null) return marked('plan.md \u00b7 approvals', <PlanCard outputs={plan_outputs} />);
+  if (layout === 'review' && review_outputs !== null) return marked('review event \u00b7 review.md', <ReviewOutputs outputs={review_outputs} runId={runId} />);
+  if (layout === 'filter' && filter_outputs !== null) return marked('review_filter event', <FilterOutputs outputs={filter_outputs} runId={runId} />);
+  if (layout === 'tests' && test_outputs !== null) return marked('frozen-tests.json', <TestsCard tests={test_outputs} />);
+  if (layout === 'build' && builder_outputs !== null) return marked('evidence/diff.patch', <BuilderOutputs built={builder_outputs} review={files.review} />);
+  return {
+    body: <BuildOutputs diff={files.diff} review={files.review} />,
+    note: files.diff === null ? null : { text: 'evidence/diff.patch', marked: false },
+  };
 }
 
 export function StepMain({ files, step, attempt, startedAt, runId, strip, planSlice, onViewShots, onOpenShot }: {
@@ -312,7 +292,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, planSl
   onOpenShot: (file: string) => void;
 }) {
   const promptGap = files.gaps.find((gap) => gap === 'missing');
-  const noteLine = headerNote(step, files);
+  const card = outputsCard(files, step, startedAt, runId);
   return (
     <div className={stack}>
       <section className={stack} id="request">
@@ -327,14 +307,14 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, planSl
       </section>
       <section className={stack}>
         <SectionHeader title="Outputs" variant="step">
-          {noteLine === null ? null : (
-            <p className={note} {...(noteLine.marked ? { 'data-testid': 'step-detail.outputs.note' } : {})}>{noteLine.text}</p>
+          {card.note === null ? null : (
+            <p className={note} {...(card.note.marked ? { 'data-testid': 'step-detail.outputs.note' } : {})}>{card.note.text}</p>
           )}
         </SectionHeader>
         {files.outputs.state === 'stopped'
           ? (
             <Panel pad="stopped" tone="error">
-              {renderOutputs(files, step, startedAt, runId)}
+              {card.body}
               {step === 'plan' ? (
                 <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(runId, step, attempt)} />
               ) : null}
@@ -342,7 +322,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, planSl
           )
           : (
             <Panel className={outputsPad}>
-              {renderOutputs(files, step, startedAt, runId)}
+              {card.body}
               {step === 'plan' ? (
                 <PlanViewer plan={files.plan_md} outputs={files.plan_outputs} promptPath={promptFile(runId, step, attempt)} />
               ) : null}

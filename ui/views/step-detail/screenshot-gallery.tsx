@@ -1,20 +1,15 @@
-import { Link } from 'react-router';
-
 import type { RunStatus } from '../../../src/event-log/schema';
 import { EmptyPanel, QueryState } from '../../components/empty-state';
 import { Panel } from '../../components/panel';
-import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { TextButton } from '../../components/text-button';
 import type { ScreenshotsBody, ScreenshotShot } from '../../hooks/use-screenshots';
 import { byteSize, DASH, runStatusOf, variant } from '../../format';
+import { AttemptChips } from './attempt-chips';
 import { localClock, viewerZone } from './clock';
+import { seqOf, ShotThumb } from './shot-thumb';
+import { StopBanner } from './stop-banner';
 import {
-  attempt,
-  attempts,
-  bannerGrid,
-  bannerKey,
-  bannerTitle,
   emptyPrompt,
   liveDot,
   liveLine,
@@ -23,25 +18,18 @@ import {
   pendingBox,
   pendingRing,
   rowArrow,
-  seqBadge,
   shotArrow,
   shotButton,
-  shotCaption,
   shotCell,
   shotFilters,
-  shotFrame,
   shotGrid,
-  shotImg,
   shotMeta,
-  shotName,
   shotOrder,
   shotPad,
   slotGrid,
   stack,
-  partialBanner,
   stripFoot,
   trailRow,
-  warnTitle,
 } from './step-detail.css';
 
 export function shotLabel(shot: ScreenshotShot): string {
@@ -50,10 +38,6 @@ export function shotLabel(shot: ScreenshotShot): string {
 
 function clock(at: string | null): string {
   return localClock(at, viewerZone());
-}
-
-function seqOf(shot: { sequence: number }): string {
-  return String(shot.sequence).padStart(2, '0');
 }
 
 function nextShotName(shots: readonly { sequence: number }[]): string {
@@ -65,35 +49,6 @@ function rowsOf<T>(items: readonly T[], size: number): T[][] {
   const rows: T[][] = [];
   for (let index = 0; index < items.length; index += size) rows.push(items.slice(index, index + size));
   return rows;
-}
-
-function ShotButton({ shot, short, badge, column, onOpen }: {
-  shot: ScreenshotShot;
-  short: boolean;
-  badge: boolean;
-  column?: number;
-  onOpen: (file: string) => void;
-}) {
-  const placed = column === undefined ? undefined : { gridColumn: column, gridRow: '1 / span 3' };
-  return (
-    <button type="button" className={column === undefined ? shotButton : `${shotButton} ${shotCell}`} style={placed} onClick={() => onOpen(shot.file)}>
-      <span className={shotFrame}>
-        {badge ? <span className={seqBadge}>{seqOf(shot)}</span> : null}
-        <img className={shotImg} alt="" src={shot.url} />
-      </span>
-      {short ? (
-        <span className={shotCaption}>
-          <span className={shotName} data-testid={`step-detail.screenshots.shot.${shot.file}`}>{shot.file}</span>
-          <span className={shotMeta}>{` \u00b7 ${clock(shot.at)}`}</span>
-        </span>
-      ) : (
-        <>
-          <span className={shotName} data-testid={`step-detail.screenshots.shot.${shot.file}`}>{shot.file}</span>
-          <span className={shotMeta}>{`${clock(shot.at)}  \u00b7  ${shot.width}\u00d7${shot.height}  \u00b7  ${byteSize(shot.bytes)}`}</span>
-        </>
-      )}
-    </button>
-  );
 }
 
 function ShotTrail({ shots, onOpen }: { shots: readonly ScreenshotShot[]; onOpen: (file: string) => void }) {
@@ -110,7 +65,7 @@ function ShotTrail({ shots, onOpen }: { shots: readonly ScreenshotShot[]; onOpen
               const arrow = index === 0 ? null : (
                 <span key={`${shot.file}-next`} className={shotArrow} style={{ gridColumn: column - 1 }} aria-hidden="true">{'\u2192'}</span>
               );
-              return [arrow, <ShotButton key={shot.file} shot={shot} short={false} badge column={column} onOpen={onOpen} />];
+              return [arrow, <ShotThumb key={shot.file} shot={shot} className={shotCell} style={{ gridColumn: column, gridRow: '1 / span 3' }} onOpen={onOpen} />];
             })}
           </div>
         </div>
@@ -156,9 +111,6 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
   }
   const live = body.state === 'running';
   const partial = !live && outputsState === 'stopped' && body.shots.length > 0;
-  const tone = variant(runStatus);
-  const reason = runStatusOf(exitReason);
-  const pillTone = variant(reason ?? runStatus);
   const first = body.shots[0];
   const last = body.shots[body.shots.length - 1];
   const slotted = live || partial;
@@ -169,14 +121,15 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
       {body.shots.length === 0 ? null : (
         <div className={shotFilters}>
           <span className={shotMeta}>attempt</span>
-          <div className={attempts}>
-            {chips.map((chip) => {
-              const label = chip.count === null ? `attempt ${chip.attempt}` : `attempt ${chip.attempt} \u00b7 ${chip.count}`;
-              const id = `step-detail.screenshots.attempt.${chip.attempt}`;
-              if (String(chip.attempt) === current) return <span key={chip.attempt} className={attempt} aria-current="page" data-testid={id}>{label}</span>;
-              return <Link key={chip.attempt} className={attempt} data-testid={id} to={`/runs/${runId}/steps/build/${chip.attempt}?tab=screenshots`}>{label}</Link>;
-            })}
-          </div>
+          <AttemptChips
+            current={current}
+            chips={chips.map((chip) => ({
+              attempt: chip.attempt,
+              label: chip.count === null ? `attempt ${chip.attempt}` : `attempt ${chip.attempt} \u00b7 ${chip.count}`,
+              to: `/runs/${runId}/steps/build/${chip.attempt}?tab=screenshots`,
+              testId: `step-detail.screenshots.attempt.${chip.attempt}`,
+            }))}
+          />
           {trail && first !== undefined && last !== undefined ? (
             <span className={shotOrder}>{`order ${seqOf(first)} \u2192 ${seqOf(last)} \u00b7 oldest first \u00b7 click a screenshot to open it full-res`}</span>
           ) : null}
@@ -193,7 +146,7 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
         {trail ? <ShotTrail shots={body.shots} onOpen={onOpen} /> : (
           <div className={slotted ? slotGrid : shotGrid}>
             {body.shots.map((shot) => (
-              <ShotButton key={shot.file} shot={shot} short={slotted} badge={!slotted} onOpen={onOpen} />
+              <ShotThumb key={shot.file} shot={shot} short={slotted} onOpen={onOpen} />
             ))}
             {live ? (
               <div className={shotButton}>
@@ -215,21 +168,25 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
           </div>
         )}
         {partial ? (
-          <aside className={partialBanner} data-variant={tone === 'attention' ? 'attention' : 'amber'}>
-            <SectionHeader variant="step">
-              <p className={`${bannerTitle} ${warnTitle}`} data-variant={tone} data-testid="step-detail.screenshots.stopped">STOPPED · PARTIAL SCREENSHOT TRAIL</p>
-              <p className={shotMeta}>{clock(endedAt)}</p>
-            </SectionHeader>
-            <div className={bannerGrid}>
-              <span className={bannerKey}>STOP REASON</span>
-              <span>
-                <StatusBadge tone={pillTone} size="step" dot>{exitReason ?? runStatus ?? DASH}</StatusBadge>
-                {exitReason === null ? null : ` exit_reason ${exitReason}`}
-              </span>
-              <span className={bannerKey}>SCREENSHOTS</span>
-              <span>{`${body.shots.length} kept up to the stop \u00b7 ${body.dir}/`}</span>
-            </div>
-          </aside>
+          <StopBanner
+            look="screenshots"
+            tone={variant(runStatus)}
+            title="STOPPED · PARTIAL SCREENSHOT TRAIL"
+            testId="step-detail.screenshots.stopped"
+            at={clock(endedAt)}
+            rows={[
+              {
+                label: 'STOP REASON',
+                value: (
+                  <span>
+                    <StatusBadge tone={variant(runStatusOf(exitReason) ?? runStatus)} size="step" dot>{exitReason ?? runStatus ?? DASH}</StatusBadge>
+                    {exitReason === null ? null : ` exit_reason ${exitReason}`}
+                  </span>
+                ),
+              },
+              { label: 'SCREENSHOTS', value: <span>{`${body.shots.length} kept up to the stop \u00b7 ${body.dir}/`}</span> },
+            ]}
+          />
         ) : null}
       </Panel>
       {!slotted && first !== undefined && last !== undefined ? (

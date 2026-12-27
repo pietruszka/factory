@@ -1,10 +1,11 @@
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
 import { Breadcrumb, MetaItem, PageHeader } from '../../components/page-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { attemptsOf, DASH, fixLoopCount, purposeOf, runTicket, stepTone } from '../../format';
-import { attempt, attempts, loopChip, roleChip, stack } from './step-detail.css';
+import { AttemptChips } from './attempt-chips';
+import { loopChip, roleChip, stack } from './step-detail.css';
 
 type StepRow = DetailRun['steps'][number];
 
@@ -45,7 +46,6 @@ export function StepHeader({ run, row, step, attempt: current }: {
   const search = attemptSearch(step, params);
   const ticket = runTicket(run);
   const purpose = purposeOf(step, row.purpose);
-  const siblings = attemptsOf(run.steps, step);
   return (
     <header className={stack}>
       <PageHeader title={ticket} summary={purpose === step ? step : `${step} \u00b7 ${purpose}`}>
@@ -68,15 +68,14 @@ export function StepHeader({ run, row, step, attempt: current }: {
           <span>{run.status ?? DASH}</span>
         </MetaItem>
       </PageHeader>
-      <div className={attempts}>
-        {siblings.map((item) => {
-          const label = attemptLabel(item);
-          if (String(item.attempt) === current) {
-            return <span key={label} className={attempt} aria-current="page">{label}</span>;
-          }
-          return <Link key={label} className={attempt} to={`/runs/${run.run_id}/steps/${step}/${item.attempt}${search}`}>{label}</Link>;
-        })}
-      </div>
+      <AttemptChips
+        current={current}
+        chips={attemptsOf(run.steps, step).map((item) => ({
+          attempt: item.attempt,
+          label: attemptLabel(item),
+          to: `/runs/${run.run_id}/steps/${step}/${item.attempt}${search}`,
+        }))}
+      />
     </header>
   );
 }

@@ -6,6 +6,7 @@ import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { StepResponse } from '../../hooks/use-run-step';
 import { purposeOf } from '../../format';
+import { LabelRow } from './label-row';
 import {
   findingFileCol,
   findingPlace,
@@ -28,7 +29,6 @@ import {
   reviewGap,
   reviewHead,
   reviewPurpose,
-  reviewRow,
   reviewScope,
   reviewVerdict,
   rowValue,
@@ -131,8 +131,7 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
       ) : null}
       {findings === null ? <p className={reviewScope} data-testid="step-detail.outputs.findings-missing">findings not recorded</p> : null}
       {approved ? null : (
-        <div className={reviewRow}>
-          <span className={kickerInline}>FIX STEP</span>
+        <LabelRow label="FIX STEP" variant="review">
           {outputs.fix_step !== null && outputs.fix_attempt !== null ? (
             <a
               className={outputsLink}
@@ -147,19 +146,17 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
               {`${purposeOf(outputs.fix_step, null)} \u00b7 started after this review`}
             </span>
           )}
-        </div>
+        </LabelRow>
       )}
       {outputs.filter_step === null ? null : (
-        <div className={reviewRow}>
-          <span className={kickerInline}>FILTER</span>
+        <LabelRow label="FILTER" variant="review">
           <Link className={outputsLink} to={`/runs/${runId}/steps/${outputs.filter_step}`} data-testid="step-detail.outputs.filter">{`\u2192 ${outputs.filter_step}`}</Link>
           <span className={`${planStateAside} ${reviewPurpose}`}>findings above are before filtering</span>
-        </div>
+        </LabelRow>
       )}
-      <div className={reviewRow}>
-        <span className={kickerInline}>DIFF</span>
+      <LabelRow label="DIFF" variant="review">
         <span className={rowValue} data-testid="step-detail.outputs.diff">none for a review step</span>
-      </div>
+      </LabelRow>
       {outputs.outcome === 'changes_requested' ? (
         <>
           <div className={planRule} />

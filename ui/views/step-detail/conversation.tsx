@@ -10,14 +10,11 @@ import { TextButton } from '../../components/text-button';
 import { byteSize, hashEnds } from '../../format';
 import { localClock } from './clock';
 import { nextScroll, runningLabel, toolSpan, type ScrollState } from './conversation-scroll';
+import { StopBanner } from './stop-banner';
 import {
   agentText,
-  bannerGrid,
-  bannerKey,
   bannerNext,
-  bannerTitle,
   codeWell,
-  convBanner,
   convCount,
   convDot,
   convEnd,
@@ -566,19 +563,26 @@ export function ConversationView(props: {
           {paint(tail, head.length)}
         </div>
         {stopped ? (
-          <div className={convBanner} data-variant={variant}>
-            <p className={bannerTitle} data-testid="step-detail.conversation.stopped" data-variant={variant}>STOPPED · END OF CAPTURED STREAM</p>
-            <div className={bannerGrid}>
-              <span className={bannerKey}>STOP REASON</span>
-              <span data-testid="step-detail.conversation.stop-reason">{props.exitReason}</span>
-              <span className={bannerKey}>LOG</span>
-              <span data-testid="step-detail.conversation.stop-log">
-                {hasResult ? 'kept up to the stop' : 'kept up to the stop · no result event'}
-              </span>
-              {props.nextCommand === null ? null : <span className={bannerKey}>NEXT COMMAND</span>}
-              {props.nextCommand === null ? null : <span className={bannerNext} data-testid="step-detail.conversation.next">{props.nextCommand}</span>}
-            </div>
-          </div>
+          <StopBanner
+            look="conversation"
+            tone={variant}
+            title="STOPPED · END OF CAPTURED STREAM"
+            testId="step-detail.conversation.stopped"
+            rows={[
+              { label: 'STOP REASON', value: <span data-testid="step-detail.conversation.stop-reason">{props.exitReason}</span> },
+              {
+                label: 'LOG',
+                value: (
+                  <span data-testid="step-detail.conversation.stop-log">
+                    {hasResult ? 'kept up to the stop' : 'kept up to the stop · no result event'}
+                  </span>
+                ),
+              },
+              ...(props.nextCommand === null
+                ? []
+                : [{ label: 'NEXT COMMAND', value: <span className={bannerNext} data-testid="step-detail.conversation.next">{props.nextCommand}</span> }]),
+            ]}
+          />
         ) : null}
         {!props.running && !stopped && hasResult ? <p className={convEnd}>{`end of conversation · ${counts.all} events`}</p> : null}
         <div ref={endRef} />

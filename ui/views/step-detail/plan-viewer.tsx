@@ -10,11 +10,11 @@ import { ViewerHeader } from '../../components/viewer-header';
 import { viewerMeta } from '../../components/viewer-header.css';
 import type { StepResponse } from '../../hooks/use-run-step';
 import { byteSize, hashPrefix } from '../../format';
+import { LabelRow } from './label-row';
 import {
   code,
   emptyPrompt,
   kickerInline,
-  labelRow,
   pendingWord,
   planClip,
   planEmpty,
@@ -130,10 +130,9 @@ export function PlanViewer({ plan, outputs, promptPath }: {
   if (plan.state === 'pending') {
     return (
       <div data-testid="step-detail.plan-viewer">
-        <div className={labelRow}>
-          <span className={kickerInline}>PLAN.MD</span>
+        <LabelRow label="PLAN.MD">
           <span className={pendingWord} data-testid="step-detail.plan-viewer.pending">pending</span>
-        </div>
+        </LabelRow>
       </div>
     );
   }
