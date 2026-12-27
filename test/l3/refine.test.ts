@@ -45,6 +45,7 @@ const GRILL = {
   ],
   risks: ['The text may be cut on a small screen.'],
   out_of_scope: ['Sorting.'],
+  ui: false,
 };
 
 const DECISIONS = `# Decisions: FE-123
@@ -187,7 +188,7 @@ function runFolder(): string {
 
 const text = (name: string, y: number) => ({ type: 'text', name, x: 10, y, width: 100, height: 20, text: name });
 const drawing = (...children: unknown[]) => ({ frames: [{ name: 'Empty list', width: 300, height: 200, fill: '#FFFFFF', children }] });
-const UI = { description: 'Example `src/todos.css`.' };
+const UI_GRILL = { final: { json: { ...GRILL, ui: true } } };
 
 const figcraftCalls = () =>
   readFileSync(join(runFolder(), 'figcraft-calls.jsonl'), 'utf8')
@@ -197,7 +198,7 @@ const figcraftCalls = () =>
 
 describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => {
   test('a UI ticket gets a named version with a PNG and a PDF per frame, from a server confined to the run folder', async () => {
-    const { result, source } = await refine({ final: { json: GRILL } }, { ...UI, drawings: [drawing(text('Title', 10), text('Hint', 40))] });
+    const { result, source } = await refine(UI_GRILL, { drawings: [drawing(text('Title', 10), text('Hint', 40))] });
 
     expect(result.exitCode, result.stderr).toBe(0);
     const folder = runFolder();
@@ -226,8 +227,8 @@ describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => 
 
   test('overlapping layers are sent back to the model and nothing is exported for them', async () => {
     const { result, requests } = await refine(
-      { final: { json: GRILL } },
-      { ...UI, drawings: [drawing(text('Title', 10), text('Hint', 20)), drawing(text('Title', 10), text('Hint', 40))] },
+      UI_GRILL,
+      { drawings: [drawing(text('Title', 10), text('Hint', 20)), drawing(text('Title', 10), text('Hint', 40))] },
     );
 
     expect(result.exitCode, result.stderr).toBe(0);
@@ -238,7 +239,7 @@ describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => 
 
   test('layers that still overlap after three drawings stop the run with no export', async () => {
     const overlapping = drawing(text('Title', 10), text('Hint', 20));
-    const { result } = await refine({ final: { json: GRILL } }, { ...UI, drawings: [overlapping, overlapping, overlapping] });
+    const { result } = await refine(UI_GRILL, { drawings: [overlapping, overlapping, overlapping] });
 
     expect(result.exitCode).toBe(1);
     expect(parseEnvelope(result)).toMatchObject({ errors: [{ code: 'mockup_overlap' }] });
@@ -252,8 +253,8 @@ describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => 
     writeFileSync(join(dir, 'shot.png'), 'reference bytes');
 
     const { result, requests } = await refine(
-      { final: { json: GRILL } },
-      { ...UI, drawings: [drawing(text('Title', 10))], argv: ['--ref', join(dir, 'shot.png')] },
+      UI_GRILL,
+      { drawings: [drawing(text('Title', 10))], argv: ['--ref', join(dir, 'shot.png')] },
     );
 
     expect(result.exitCode, result.stderr).toBe(0);
@@ -263,7 +264,7 @@ describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => 
   });
 
   test('a --ref that does not exist is refused before a run starts', async () => {
-    const { result, requests, source } = await refine({ final: { json: GRILL } }, { ...UI, argv: ['--ref', 'missing.png'] });
+    const { result, requests, source } = await refine(UI_GRILL, { argv: ['--ref', 'missing.png'] });
 
     expect(result.exitCode).toBe(2);
     expect(parseEnvelope(result)).toMatchObject({ errors: [{ code: 'reference_invalid' }] });

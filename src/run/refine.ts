@@ -154,7 +154,8 @@ async function refine(options: RefineOptions, session: Session) {
   writeSecureFile(folder.refinedAcs.path, renderRefinedAcs(ticket, grill));
   writeSecureFile(folder.questions.path, renderQuestions(ticket, grill));
   let mockup: MockupResult | undefined;
-  if (routed.uiInvolvement === 'ui') {
+  // The model that read the ticket and the code decides, because a vague ticket rarely names a UI file.
+  if (grill.ui) {
     try {
       mockup = await runMockup(run, {
         phase: 'mockup',

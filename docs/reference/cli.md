@@ -242,7 +242,7 @@ Flow C, for a ticket the [router](/reference/router#flow-c-refinement-fac-254) s
 2. Starts a flow C run under `caps.C`, runs preflight, and in `context` writes `ticket.json` and `context/pack.json` and makes a worktree at the checkout's HEAD. It installs nothing.
 3. In `grilling`, runs one read-only step, `grill`, with `models.planner`. Any file it writes ends the run as `breach` (exit 3). A malformed reply is asked for once more; the second stops the run `needs_human` (exit 1, `refine_stopped`) and no file is written.
 4. Checks the reply, numbers it and writes three files to `runs/<runId>/`.
-5. For a ticket with UI (the router's `ui_involvement`), draws the [mockup](#mockup-fac-257) in `mockup`. A ticket without UI skips this.
+5. When the `grill` reply says the ticket changes what a user sees (`ui`), draws the [mockup](#mockup-fac-257) in `mockup`. A ticket without UI skips this.
 6. Stops the run as `needs_human` and exits 0, because the approval wait is not built yet. `factory abandon <ticket>` frees the slot.
 
 `--ref <file>` (repeatable) passes a PNG, JPEG or WebP image of at most 10 MiB as visual context. A missing, unreadable or other file exits 2 (`reference_invalid`) before the ticket is read. The files are copied to `context/refs/` and the mockup prompt names the copies. No model CLI factory drives has a confirmed image input ([D-6](/reference/decisions)), so whether the model looks at them is not verified. Images attached to the ticket are not read.
