@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { isPhase } from '../../src/event-log/schema';
-import { useServer } from './use-server';
+import { POLL_OPTIONS, request, runUrl } from './request';
+import { usePollInterval } from './use-poll-interval';
 
 const eventSchema = z.object({
   id: z.number().nullable(),
@@ -37,26 +38,20 @@ function newestId(events: RunEventsResponse['events'] | undefined): number {
 
 export function useRunEvents(runId: string | null, status: string | null) {
   const queryClient = useQueryClient();
-  const serverInfo = useServer();
-  const interval = serverInfo.data?.server.poll_interval_ms ?? 1000;
+  const interval = usePollInterval();
   return useQuery({
     queryKey: ['run-events', runId],
     enabled: runId !== null,
     refetchInterval: isPhase(status) ? interval : false,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: false,
+    ...POLL_OPTIONS,
     queryFn: async (): Promise<RunEventsResponse> => {
       const previous = queryClient.getQueryData<RunEventsResponse>(['run-events', runId]);
       const since = newestId(previous?.events);
-      const url = new URL(`/api/runs/${runId ?? ''}/events`, window.location.href);
+      const url = runUrl(runId, 'events');
       if (since > 0) url.searchParams.set('since', String(since));
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('events failed');
-      const json: unknown = await response.json();
-      const parsed = eventsSchema.safeParse(json);
-      if (!parsed.success) throw new Error('events body');
-      if (previous === undefined || since === 0) return parsed.data;
-      return { schema_version: 1, events: [...previous.events, ...parsed.data.events] };
+      const body = await request('events', url, eventsSchema);
+      if (previous === undefined || since === 0) return body;
+      return { schema_version: 1, events: [...previous.events, ...body.events] };
     },
   });
 }

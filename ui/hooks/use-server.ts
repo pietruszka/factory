@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
+import { request } from './request';
+
 const serverSchema = z.object({
   schema_version: z.literal(1),
   server: z.object({
@@ -12,8 +14,7 @@ const serverSchema = z.object({
   }),
 });
 
-export type ServerBody = z.infer<typeof serverSchema>;
-export type ServerInfo = ServerBody['server'];
+export type ServerInfo = z.infer<typeof serverSchema>['server'];
 
 export function useServer() {
   return useQuery({
@@ -21,14 +22,6 @@ export function useServer() {
     // One read per page load. host, port, version and the poll interval are fixed at listen, and a missing db is not opened later.
     staleTime: Infinity,
     refetchOnWindowFocus: false,
-    queryFn: async (): Promise<ServerBody> => {
-      // Node fetch rejects a path-only URL. The browser would resolve it against the page.
-      const response = await fetch(new URL('/api/server', window.location.href));
-      if (!response.ok) throw new Error('server failed');
-      const json: unknown = await response.json();
-      const parsed = serverSchema.safeParse(json);
-      if (!parsed.success) throw new Error('server body');
-      return parsed.data;
-    },
+    queryFn: () => request('server', '/api/server', serverSchema),
   });
 }

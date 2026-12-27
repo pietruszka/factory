@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { RUN_STATUSES } from '../../src/event-log/schema';
-import { useServer } from './use-server';
+import { POLL_OPTIONS, request } from './request';
+import { usePollInterval } from './use-poll-interval';
 
 const runStatus = z.enum(RUN_STATUSES);
 const laneState = z.enum(['pending', 'running', 'done', 'failed']);
@@ -57,21 +58,12 @@ const listBodySchema = z.object({
 export type ListBody = z.infer<typeof listBodySchema>;
 
 export function useRunList() {
-  const serverInfo = useServer();
+  const interval = usePollInterval();
   return useQuery({
     queryKey: ['runs'],
     // shortcut: interval overlap relies on React Query 5.108.5 not passing cancelRefetch, upgrade the guard if that package changes
-    refetchInterval: serverInfo.data?.server.poll_interval_ms ?? 1000,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: false,
-    queryFn: async (): Promise<ListBody> => {
-      // Node fetch rejects a path-only URL. The browser would resolve it against the page.
-      const response = await fetch(new URL('/api/list', window.location.href));
-      if (!response.ok) throw new Error('list failed');
-      const json: unknown = await response.json();
-      const parsed = listBodySchema.safeParse(json);
-      if (!parsed.success) throw new Error('list body');
-      return parsed.data;
-    },
+    refetchInterval: interval,
+    ...POLL_OPTIONS,
+    queryFn: () => request('list', '/api/list', listBodySchema),
   });
 }

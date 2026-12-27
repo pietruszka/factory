@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { isPhase } from '../../src/event-log/schema';
-import { useServer } from './use-server';
+import { POLL_OPTIONS, request, runUrl } from './request';
+import { usePollInterval } from './use-poll-interval';
 
 const checkSchema = z.object({
   item: z.string(),
@@ -44,21 +45,12 @@ const gateSchema = z.object({
 export type GateResponse = z.infer<typeof gateSchema>;
 
 export function useGateEvidence(runId: string | null, status: string | null) {
-  const serverInfo = useServer();
-  const interval = serverInfo.data?.server.poll_interval_ms ?? 1000;
+  const interval = usePollInterval();
   return useQuery({
     queryKey: ['gate-evidence', runId],
     enabled: runId !== null,
     refetchInterval: isPhase(status) ? interval : false,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: false,
-    queryFn: async (): Promise<GateResponse> => {
-      const response = await fetch(new URL(`/api/runs/${runId ?? ''}/gates`, window.location.href));
-      if (!response.ok) throw new Error('gates failed');
-      const json: unknown = await response.json();
-      const parsed = gateSchema.safeParse(json);
-      if (!parsed.success) throw new Error('gates body');
-      return parsed.data;
-    },
+    ...POLL_OPTIONS,
+    queryFn: () => request('gates', runUrl(runId, 'gates'), gateSchema),
   });
 }
