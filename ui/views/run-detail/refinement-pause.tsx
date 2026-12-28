@@ -2,13 +2,14 @@ import { Panel } from '../../components/panel';
 import { microLabel } from '../../components/section-header.css';
 import type { RefinementBody } from '../../hooks/use-refinement';
 import type { DetailRun } from '../../hooks/use-run-detail';
+import { DASH } from '../../format';
 import { chip, muted, pauseGrid } from './refinement.css';
 
 function stateLine(status: DetailRun['status'], version: string | null): string {
   if (status === 'awaiting_mockup_approval') return `${status} \u00b7 0 tokens`;
   if (status === 'changes_requested' && version !== null) return `${status} \u00b7 revising ${version}`;
   if (status === 'approved' && version !== null) return `${status} \u00b7 ${version}`;
-  return status ?? '\u2013';
+  return status ?? DASH;
 }
 
 /** Commands to copy into a terminal, only the ones factory accepts in this status. */

@@ -4,30 +4,11 @@ import { cell as cellVar, DataTable, head as headVar } from '../../components/da
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun } from '../../hooks/use-run-detail';
-import { compactTokens, DASH, exitReasonWords, purposeOf, span, stepLabel } from '../../format';
+import { DASH, exitReasonWords, offsetInRun, purposeOf, span, stepLabel, stepTone, tokenCount } from '../../format';
 import { stepLink, stepsCard, stepsNote, total } from './run-detail.css';
 
 const cell = cellVar.run;
 const head = headVar.run;
-
-function words(ms: number): string {
-  const seconds = Math.round(ms / 1000);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const rest = seconds % 60;
-  return hours > 0 ? `${hours}h ${minutes}m ${rest}s` : minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
-}
-
-function offset(runStart: string | null, stepStart: string | null): string {
-  if (runStart === null || stepStart === null) return DASH;
-  const ms = Date.parse(stepStart) - Date.parse(runStart);
-  if (!Number.isFinite(ms) || ms < 0) return DASH;
-  return `+${words(ms)}`;
-}
-
-function side(value: number | null): string {
-  return value === null ? DASH : compactTokens(String(Math.trunc(value)));
-}
 
 function contextCell(used: number | null, window: number | null): string {
   if (window === null || !Number.isInteger(window) || window <= 0) return DASH;
@@ -37,13 +18,6 @@ function contextCell(used: number | null, window: number | null): string {
 
 function laterAttempt(steps: DetailRun['steps'], step: string, attempt: number): boolean {
   return steps.some((row) => row.step === step && row.attempt > attempt);
-}
-
-function stepTone(status: string): 'live' | 'ok' | 'attention' | 'neutral' {
-  if (status === 'running') return 'live';
-  if (status === 'done') return 'ok';
-  if (status === 'failed') return 'attention';
-  return 'neutral';
 }
 
 export function Steps({ run }: { run: DetailRun }) {
@@ -77,10 +51,10 @@ export function Steps({ run }: { run: DetailRun }) {
                   </td>
                   <td className={cell} data-testid={`${prefix}.role`}>{step.role ?? DASH}</td>
                   <td className={cell} data-testid={`${prefix}.model`}>{step.model ?? DASH}</td>
-                  <td className={cell} data-testid={`${prefix}.start`}>{offset(run.started_at, step.started_at)}</td>
+                  <td className={cell} data-testid={`${prefix}.start`}>{offsetInRun(run.started_at, step.started_at)}</td>
                   <td className={cell} data-testid={`${prefix}.duration`}>{span(step.started_at, step.ended_at)}</td>
                   <td className={cell} data-testid={`${prefix}.cost`}>{step.usage.cost}</td>
-                  <td className={cell} data-testid={`${prefix}.tokens`}>{`${side(step.usage.input_tokens)} / ${side(step.usage.output_tokens)}`}</td>
+                  <td className={cell} data-testid={`${prefix}.tokens`}>{`${tokenCount(step.usage.input_tokens)} / ${tokenCount(step.usage.output_tokens)}`}</td>
                   <td className={cell} data-testid={`${prefix}.context`}>{contextCell(step.usage.context_used, step.usage.context_window)}</td>
                   <td className={cell} data-testid={`${prefix}.status`}>
                     <StatusBadge tone={stepTone(step.status)} size="log" dot>{step.status}</StatusBadge>
@@ -97,7 +71,7 @@ export function Steps({ run }: { run: DetailRun }) {
               <td className={cell} />
               <td className={cell} data-testid="run-detail.steps.total.duration">{run.duration}</td>
               <td className={cell} data-testid="run-detail.steps.total.cost">{run.totals.cost}</td>
-              <td className={cell} data-testid="run-detail.steps.total.tokens">{`${side(run.totals.input_tokens)} / ${side(run.totals.output_tokens)}`}</td>
+              <td className={cell} data-testid="run-detail.steps.total.tokens">{`${tokenCount(run.totals.input_tokens)} / ${tokenCount(run.totals.output_tokens)}`}</td>
               <td className={cell} />
               <td className={cell} />
               <td className={cell}>{approval === null ? null : <span data-testid="run-detail.steps.total.approval">{approval}</span>}</td>

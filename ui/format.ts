@@ -1,4 +1,4 @@
-import type { RunStatus } from '../src/event-log/schema';
+import { RUN_STATUSES, type RunStatus } from '../src/event-log/schema';
 
 export const DASH = '\u2013';
 
@@ -29,6 +29,31 @@ export function compactTokens(tokens: string): string {
   return tokens;
 }
 
+export function tokenCount(value: number | null): string {
+  return value === null ? DASH : compactTokens(String(Math.trunc(value)));
+}
+
+export function byteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${sizeFigure(kb)} KB`;
+  return `${sizeFigure(kb / 1024)} MB`;
+}
+
+function sizeFigure(value: number): string {
+  return value >= 10 ? String(Math.round(value)) : value.toFixed(1);
+}
+
+/** `12345678..` */
+export function hashPrefix(hash: string | null): string {
+  return hash === null || hash === '' ? DASH : `${hash.slice(0, 8)}..`;
+}
+
+/** `12345678…abcd`. A value of 16 characters or fewer stays whole. */
+export function hashEnds(hash: string): string {
+  return hash.length <= 16 ? hash : `${hash.slice(0, 8)}\u2026${hash.slice(-4)}`;
+}
+
 function trimZeros(value: number): string {
   return value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
 }
@@ -44,6 +69,30 @@ export function variant(runStatus: RunStatus | null): StatusKind {
   return 'neutral';
 }
 
+export function runStatusOf(value: string | null): RunStatus | null {
+  return RUN_STATUSES.find((status) => status === value) ?? null;
+}
+
+export function stepTone(status: string): 'live' | 'ok' | 'attention' | 'neutral' {
+  if (status === 'running') return 'live';
+  if (status === 'done') return 'ok';
+  if (status === 'failed') return 'attention';
+  return 'neutral';
+}
+
+// Flow F is keyed by the pull request URL, so its ticket key comes from the review.
+export function runTicket(run: { ticket: string | null; review: { ticket: string | null } | null }): string {
+  return run.review?.ticket ?? run.ticket ?? DASH;
+}
+
+export function fixLoopCount(loops: { count: number; cap: number | null }): string {
+  return `${loops.count} / ${loops.cap ?? DASH}`;
+}
+
+export function attemptsOf<T extends { step: string; attempt: number }>(steps: readonly T[], step: string): T[] {
+  return steps.filter((item) => item.step === step).sort((left, right) => left.attempt - right.attempt);
+}
+
 function words(ms: number): string {
   const seconds = Math.round(ms / 1000);
   const hours = Math.floor(seconds / 3600);
@@ -57,6 +106,11 @@ export function span(startedAt: string | null, endedAt: string | null): string {
   const ms = Date.parse(endedAt) - Date.parse(startedAt);
   if (!Number.isFinite(ms) || ms < 0) return DASH;
   return words(ms);
+}
+
+export function offsetInRun(runStart: string | null, stepStart: string | null): string {
+  const body = span(runStart, stepStart);
+  return body === DASH ? DASH : `+${body}`;
 }
 
 export function stepLabel(step: string, attempt: number | null): string {

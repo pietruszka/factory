@@ -7,9 +7,10 @@ import { useConversation } from '../../hooks/use-conversation';
 import { useRunDetail, type DetailRun } from '../../hooks/use-run-detail';
 import { useRunStep } from '../../hooks/use-run-step';
 import { useScreenshotCounts, useScreenshots } from '../../hooks/use-screenshots';
+import { attemptsOf, byteSize } from '../../format';
 import { ConversationView, conversationEventCount } from './conversation';
 import { nextScroll, type ScrollState } from './conversation-scroll';
-import { ScreenshotGallery, shotSize } from './screenshot-gallery';
+import { ScreenshotGallery } from './screenshot-gallery';
 import { ScreenshotViewer } from './screenshot-viewer';
 import { layout, main, page, tabCount, tabMeta } from './step-detail.css';
 import { StepCrumb, StepHeader } from './step-header';
@@ -118,25 +119,21 @@ export function StepDetail() {
   const tabNote = tabName === 'screenshots'
     ? shotBody !== null && shotBody.state === 'running'
       ? `live \u00b7 ${shotBody.shots.length} captured so far`
-      : shotCount === null || shotBody === null ? 'no screenshots' : `${shotBody.dir}/ \u00b7 ${shotCount} PNGs \u00b7 ${shotSize(shotBytes)} \u00b7 full-res`
+      : shotCount === null || shotBody === null ? 'no screenshots' : `${shotBody.dir}/ \u00b7 ${shotCount} PNGs \u00b7 ${byteSize(shotBytes)} \u00b7 full-res`
     : tabName !== 'conversation' || loaded === null
       ? null
       : loaded.empty_reason !== null ? 'no conversation log' : `runs/${run.run_id}/conversations/${loaded.stem}.ndjson`;
   const showStrip = build && shotBody !== null && shotCount !== null;
   const shotParam = params.get('shot');
   const openFile = build && tabName === 'screenshots' && shotParam !== null && SHOT_NAME.test(shotParam) ? shotParam : null;
-  const chips = (run.steps)
-    .filter((item) => item.step === named)
-    .slice()
-    .sort((left, right) => left.attempt - right.attempt)
-    .map((item) => {
-      const number = item.attempt;
-      const sibling = siblingCounts.find((item) => item.attempt === number)?.count ?? null;
-      const count = String(number) === resolved
-        ? (screenshots.data === undefined ? null : (shotBody?.shots.length ?? 0))
-        : sibling;
-      return { attempt: number, count };
-    });
+  const chips = attemptsOf(run.steps, named).map((item) => {
+    const number = item.attempt;
+    const sibling = siblingCounts.find((item) => item.attempt === number)?.count ?? null;
+    const count = String(number) === resolved
+      ? (screenshots.data === undefined ? null : (shotBody?.shots.length ?? 0))
+      : sibling;
+    return { attempt: number, count };
+  });
   return (
     <div className={page}>
       <StepCrumb run={run} step={named} />

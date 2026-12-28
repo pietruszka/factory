@@ -6,7 +6,7 @@ import { HighlightedText } from '../../components/highlighted-text';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { TextButton } from '../../components/text-button';
-import { compactTokens, DASH } from '../../format';
+import { DASH, hashEnds, stepTone, tokenCount } from '../../format';
 import {
   logApproval, logCheck, logColCost, logColDetail, logColId, logColRole, logColStatus, logColStep,
   logColTime, logColTokens, logColType, logDetail, logDetailBody, logEmpty, logExpand, logExpandOpen,
@@ -52,9 +52,7 @@ function clock(iso: string | null): string {
 
 function tokens(input: number | null, output: number | null): string {
   if (input === null && output === null) return DASH;
-  const left = input === null ? DASH : compactTokens(String(Math.trunc(input)));
-  const right = output === null ? DASH : compactTokens(String(Math.trunc(output)));
-  return `${left} / ${right}`;
+  return `${tokenCount(input)} / ${tokenCount(output)}`;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -163,13 +161,8 @@ function eventDetail(event: LogEvent, gaps: readonly string[]): string {
   return detailLine(event.type, event.payload) ?? DASH;
 }
 
-function shortHash(hash: string): string {
-  if (hash.length <= 16) return hash;
-  return `${hash.slice(0, 8)}\u2026${hash.slice(-4)}`;
-}
-
 function approvalDetail(approval: LogApproval): string {
-  const hash = approval.plan_hash === null ? DASH : shortHash(approval.plan_hash);
+  const hash = approval.plan_hash === null ? DASH : hashEnds(approval.plan_hash);
   const who = approval.approver ?? DASH;
   const client = approval.client ?? DASH;
   return `approvals row \u00b7 plan ${hash} \u00b7 ${who} \u00b7 ${client}`;
@@ -228,13 +221,6 @@ function rowsOf(events: readonly LogEvent[], approvals: readonly LogApproval[], 
     rows.splice(index, 0, { kind: 'approval', approval });
   }
   return rows;
-}
-
-function tone(status: string): 'live' | 'ok' | 'attention' | 'neutral' {
-  if (status === 'running') return 'live';
-  if (status === 'done') return 'ok';
-  if (status === 'failed') return 'attention';
-  return 'neutral';
 }
 
 function cellText(value: string | null): string {
@@ -418,7 +404,7 @@ function EventRow({
         <td className={rowCell} data-testid={`${prefix}.role`}>{cellText(event.role)}</td>
         <td className={rowCell} data-testid={`${prefix}.type`}>{cellText(event.type)}</td>
         <td className={rowCell} data-testid={`${prefix}.status`}>
-          {event.status === null ? DASH : <StatusBadge tone={tone(event.status)} size="log" dot>{event.status}</StatusBadge>}
+          {event.status === null ? DASH : <StatusBadge tone={stepTone(event.status)} size="log" dot>{event.status}</StatusBadge>}
         </td>
         <td className={rowCell} data-testid={`${prefix}.tokens`}>{tokens(event.input_tokens, event.output_tokens)}</td>
         <td className={rowCell} data-testid={`${prefix}.cost`}>{event.cost}</td>

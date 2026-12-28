@@ -6,6 +6,7 @@ import { FilterChip } from '../../components/filter-chip';
 import { HighlightedText } from '../../components/highlighted-text';
 import { Panel } from '../../components/panel';
 import { TextButton } from '../../components/text-button';
+import { byteSize, hashEnds } from '../../format';
 import { localClock } from './clock';
 import { nextScroll, runningLabel, toolSpan, type ScrollState } from './conversation-scroll';
 import {
@@ -284,13 +285,6 @@ function folded<T>(rows: readonly T[], open: boolean): { rows: T[]; hiddenRows: 
   };
 }
 
-function byteLabel(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  const figure = kb >= 10 ? String(Math.round(kb)) : kb.toFixed(1);
-  return `${figure} KB`;
-}
-
 function linesLabel(text: string): string {
   const trimmed = text.endsWith('\n') ? text.slice(0, -1) : text;
   if (trimmed === '') return '';
@@ -304,14 +298,9 @@ function excerpt(text: string): string {
   return lines.slice(0, 6).join('\n');
 }
 
-function shortId(value: string): string {
-  if (value.length <= 16) return value;
-  return `${value.slice(0, 8)}…${value.slice(-4)}`;
-}
-
 function systemLine(row: Extract<Row, { key: 'system' }>): string {
   const parts = [row.subtype];
-  if (row.session !== '') parts.push(`session ${shortId(row.session)}`);
+  if (row.session !== '') parts.push(`session ${hashEnds(row.session)}`);
   if (row.model !== '') parts.push(row.model);
   if (row.cwd !== '') parts.push(`cwd ${row.cwd}`);
   return parts.filter((part) => part !== '').join(' · ');
@@ -376,7 +365,7 @@ export function ConversationView(props: {
           <p className={emptyPrompt}>
             The prompt is still here:{' '}
             <TextButton testId="step-detail.conversation.empty.prompt" onClick={props.onOverview}>
-              {`${body.prompt_path} · ${byteLabel(body.prompt_bytes)} → Overview`}
+              {`${body.prompt_path} · ${byteSize(body.prompt_bytes)} → Overview`}
             </TextButton>
           </p>
         ) : null}
@@ -395,7 +384,7 @@ export function ConversationView(props: {
   const firstSystem = view.rows.findIndex((row) => row.key === 'system');
   const head = view.hiddenRows.length === 0 ? view.rows : view.rows.slice(0, 4);
   const tail = view.hiddenRows.length === 0 ? [] : view.rows.slice(4);
-  const promptBits = prompt === undefined ? [] : [prompt.path, body.prompt_bytes === null ? '' : byteLabel(body.prompt_bytes), linesLabel(prompt.text)].filter((part) => part !== '');
+  const promptBits = prompt === undefined ? [] : [prompt.path, body.prompt_bytes === null ? '' : byteSize(body.prompt_bytes), linesLabel(prompt.text)].filter((part) => part !== '');
 
   function toggleTool(id: string): void {
     setOpenIds((current) => {

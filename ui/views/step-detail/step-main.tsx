@@ -1,12 +1,10 @@
-import type { RunStatus } from '../../../src/event-log/schema';
-import { RUN_STATUSES } from '../../../src/event-log/schema';
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
 import type { StepResponse } from '../../hooks/use-run-step';
 import { DataTable, head as headVar } from '../../components/data-table';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
-import { DASH, variant } from '../../format';
+import { DASH, hashPrefix, runStatusOf, variant } from '../../format';
 import { localClock, viewerZone } from './clock';
 import { ScreenshotStrip } from './screenshot-strip';
 import { outputLayout } from './output-layout';
@@ -37,17 +35,8 @@ function pendingId(label: string): string {
   return PENDING_ID[label] ?? 'output';
 }
 
-function chipKind(status: string | null) {
-  if (status !== null && (RUN_STATUSES as readonly string[]).includes(status)) return variant(status as RunStatus);
-  return 'neutral' as const;
-}
-
 function promptFile(runId: string, step: string, attempt: string): string {
   return attempt === '1' ? `runs/${runId}/prompts/${step}.md` : `runs/${runId}/prompts/${step}-${attempt}.md`;
-}
-
-function shortHash(hash: string): string {
-  return `${hash.slice(0, 8)}..`;
 }
 
 function clockOf(value: string): string {
@@ -77,10 +66,10 @@ function approvalMeta(outputs: PlanOutputs): string {
   if (outputs.approval === 'awaiting') {
     return outputs.plan_hash === null
       ? 'no approval yet'
-      : `no approval yet · plan_hash sha256 ${shortHash(outputs.plan_hash)}`;
+      : `no approval yet · plan_hash sha256 ${hashPrefix(outputs.plan_hash)}`;
   }
-  const approved = outputs.approved_hash === null ? '' : `approved sha256 ${shortHash(outputs.approved_hash)}`;
-  const now = outputs.plan_hash === null ? '' : `plan.md now sha256 ${shortHash(outputs.plan_hash)}`;
+  const approved = outputs.approved_hash === null ? '' : `approved sha256 ${hashPrefix(outputs.approved_hash)}`;
+  const now = outputs.plan_hash === null ? '' : `plan.md now sha256 ${hashPrefix(outputs.plan_hash)}`;
   return [approved, now].filter((part) => part !== '').join(' · ');
 }
 
@@ -105,7 +94,7 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
       {outputs.gap || outputs.plan_hash === null ? null : (
         <div className={labelRow}>
           <span className={kickerInline}>Plan hash</span>
-          <span className={rowValue} data-testid="step-detail.outputs.hash">{`sha256 ${shortHash(outputs.plan_hash)}`}</span>
+          <span className={rowValue} data-testid="step-detail.outputs.hash">{`sha256 ${hashPrefix(outputs.plan_hash)}`}</span>
         </div>
       )}
       <div className={labelRow}>
@@ -166,7 +155,7 @@ function StoppedOutputs({ outputs }: { outputs: Outputs }) {
       <p className={stoppedTitle} data-testid="step-detail.outputs.stopped">{'STOPPED \u00b7 NO OUTPUTS'}</p>
       <div className={labelRow}>
         <span className={kickerInline}>Stop reason</span>
-        <StatusBadge tone={chipKind(outputs.run_status)} size="step" dot testId="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</StatusBadge>
+        <StatusBadge tone={variant(runStatusOf(outputs.run_status))} size="step" dot testId="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</StatusBadge>
         <span className={rowValue} data-testid="step-detail.outputs.exit-reason">{outputs.exit_reason ?? DASH}</span>
       </div>
       <div className={labelRow}>
@@ -219,7 +208,7 @@ function headerNote(step: string, files: StepFiles): { text: string; marked: boo
 }
 
 function RunTotal({ total }: { total: { files: number; added: number; removed: number } | null }) {
-  if (total === null) return <>{'run total \u2013'}</>;
+  if (total === null) return <>{`run total ${DASH}`}</>;
   const files = total.files === 1 ? '1 file' : `${String(total.files)} files`;
   return (
     <>
@@ -265,7 +254,7 @@ function TestsCard({ files }: { files: StepFiles }) {
         : tests.frozen.map((file) => (
           <div key={file.path} className={filePill}>
             <span className={outputsFile} data-testid={`step-detail.outputs.frozen.${file.path}`}>{file.path}</span>
-            <span className={fileKind} data-testid={`step-detail.outputs.frozen.${file.path}.sha`}>{`sha256 ${shortHash(file.sha256)}`}</span>
+            <span className={fileKind} data-testid={`step-detail.outputs.frozen.${file.path}.sha`}>{`sha256 ${hashPrefix(file.sha256)}`}</span>
           </div>
         ))}
       {tests.files === null ? null : (

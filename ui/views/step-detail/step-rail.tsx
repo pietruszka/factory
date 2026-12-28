@@ -2,7 +2,7 @@ import { label as tileLabel, runSub as sub } from '../../components/kpi-tile.css
 import { Panel } from '../../components/panel';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { localClock, viewerZone } from './clock';
-import { DASH, span, splitCost } from '../../format';
+import { DASH, offsetInRun, span, splitCost } from '../../format';
 import {
   bar, command, costFigure, costLine, fill, kv, kvKey, kvList, mark, percent, percentNote, percentRow, pill,
   rail, railCard, segment, swatch, tokenList, tokenName, tokenRow, tokenValue, track,
@@ -20,11 +20,6 @@ const TOKENS = [
 
 type StepRow = DetailRun['steps'][number];
 type Usage = StepRow['usage'];
-
-function offset(runStart: string | null, stepStart: string | null): string {
-  const body = span(runStart, stepStart);
-  return body === DASH ? DASH : `+${body}`;
-}
 
 function contextPercent(usage: Usage): number | null {
   const window = usage.context_window;
@@ -57,7 +52,7 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: StepRow; ste
           <p className={kv}><span className={kvKey}>started</span><span data-testid="step-detail.rail.started">{localClock(row.started_at, viewerZone())}</span></p>
           <p className={kv}><span className={kvKey}>ended</span><span data-testid="step-detail.rail.ended">{localClock(row.ended_at, viewerZone())}</span></p>
           <p className={kv}><span className={kvKey}>duration</span><span>{span(row.started_at, row.ended_at)}</span></p>
-          <p className={kv}><span className={kvKey}>offset in run</span><span>{offset(run.started_at, row.started_at)}</span></p>
+          <p className={kv}><span className={kvKey}>offset in run</span><span>{offsetInRun(run.started_at, row.started_at)}</span></p>
         </div>
       </Panel>
       <Panel as="section" pad="rail" className={railCard}>

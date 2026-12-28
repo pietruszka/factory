@@ -1,13 +1,13 @@
 import { Link } from 'react-router';
 
-import { RUN_STATUSES, type RunStatus } from '../../../src/event-log/schema';
+import type { RunStatus } from '../../../src/event-log/schema';
 import { emptyMark, emptyPanel, emptyTitle, emptyWhy, errorLine } from '../../components/empty-state.css';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { TextButton } from '../../components/text-button';
 import type { ScreenshotsBody, ScreenshotShot } from '../../hooks/use-screenshots';
-import { variant } from '../../format';
+import { byteSize, DASH, runStatusOf, variant } from '../../format';
 import { localClock, viewerZone } from './clock';
 import {
   attempt,
@@ -44,21 +44,8 @@ import {
   warnTitle,
 } from './step-detail.css';
 
-/** Byte size for a screenshot. Kept here so the conversation label stays as it is. */
-export function shotSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) {
-    const kb = bytes / 1024;
-    const figure = kb >= 10 ? String(Math.round(kb)) : kb.toFixed(1);
-    return `${figure} KB`;
-  }
-  const mb = bytes / (1024 * 1024);
-  const figure = mb >= 10 ? String(Math.round(mb)) : mb.toFixed(1);
-  return `${figure} MB`;
-}
-
 export function shotLabel(shot: ScreenshotShot): string {
-  return `${shot.width}\u00d7${shot.height} \u00b7 ${shotSize(shot.bytes)}`;
+  return `${shot.width}\u00d7${shot.height} \u00b7 ${byteSize(shot.bytes)}`;
 }
 
 function clock(at: string | null): string {
@@ -102,7 +89,7 @@ function ShotButton({ shot, short, badge, column, onOpen }: {
       ) : (
         <>
           <span className={shotName} data-testid={`step-detail.screenshots.shot.${shot.file}`}>{shot.file}</span>
-          <span className={shotMeta}>{`${clock(shot.at)}  \u00b7  ${shot.width}\u00d7${shot.height}  \u00b7  ${shotSize(shot.bytes)}`}</span>
+          <span className={shotMeta}>{`${clock(shot.at)}  \u00b7  ${shot.width}\u00d7${shot.height}  \u00b7  ${byteSize(shot.bytes)}`}</span>
         </>
       )}
     </button>
@@ -168,7 +155,7 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
   const live = body.state === 'running';
   const partial = !live && outputsState === 'stopped' && body.shots.length > 0;
   const tone = variant(runStatus);
-  const reason = exitReason !== null && (RUN_STATUSES as readonly string[]).includes(exitReason) ? exitReason as RunStatus : null;
+  const reason = runStatusOf(exitReason);
   const pillTone = variant(reason ?? runStatus);
   const first = body.shots[0];
   const last = body.shots[body.shots.length - 1];
@@ -234,7 +221,7 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
             <div className={bannerGrid}>
               <span className={bannerKey}>STOP REASON</span>
               <span>
-                <StatusBadge tone={pillTone} size="step" dot>{exitReason ?? runStatus ?? '\u2013'}</StatusBadge>
+                <StatusBadge tone={pillTone} size="step" dot>{exitReason ?? runStatus ?? DASH}</StatusBadge>
                 {exitReason === null ? null : ` exit_reason ${exitReason}`}
               </span>
               <span className={bannerKey}>SCREENSHOTS</span>
