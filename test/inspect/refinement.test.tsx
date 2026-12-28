@@ -16,7 +16,7 @@ const REFINEMENT = {
     version_name: 'FE-123 v1',
     version_id: 'version-1',
     file: 'mockup.figcraft',
-    pngs: [{ file: 'v1-1-empty-list.png', url: '/api/runs/run-1/refinement/png/v1-1-empty-list.png' }],
+    pngs: [{ file: 'v1-1-empty-list.png', url: '/api/runs/run-1/refinement/png/v1-1-empty-list.png', width: 1440, height: 900 }],
   },
   approval: null,
 };
@@ -58,8 +58,41 @@ test('a revision shows no resume command, because factory would refuse it', asyn
 test('an approved run without UI names the approver, the accepted answers, the plan command and no mockup', async () => {
   open('approved', { ...REFINEMENT, mockup: null, approval: { approver: 'user', client: 'cli', at: null } });
   expect(await see('refinement.pause.approval')).toBe(' approved by user with cli');
-  expect(text('refinement.questions.count')).toBe('1 · recommended answers accepted');
+  expect(text('refinement.questions.count')).toBe('1 · answered · recommended answers accepted on approval');
   expect(text('refinement.questions.1')).toContain('Accepted recommended: No todos yet.');
   expect(text('refinement.pause.command.1')).toBe('factory plan FE-123');
   expect(text('refinement.mockup.none')).toBe('No mockup saved for this run.');
+});
+
+test('an approved run shows the accepted version, the plan command and every accepted question as a decision, with no control', async () => {
+  open('approved', {
+    ...REFINEMENT,
+    questions: [
+      { number: 1, question: 'What does the empty list say?', recommended: 'No todos yet.' },
+      { number: 2, question: 'Do the filters stay?', recommended: 'Yes, disabled.' },
+      { number: 3, question: 'Is the list shared?', recommended: 'No, it stays local.' },
+    ],
+    mockup: {
+      ...REFINEMENT.mockup,
+      version_name: 'FE-123 v2',
+      pngs: ['empty.png', 'list.png', 'error.png'].map((file) => ({ file, url: `/api/runs/run-1/refinement/png/${file}`, width: 1440, height: 900 })),
+    },
+    approval: { approver: 'user', client: 'cli', at: null },
+  });
+  expect(await see('refinement.pause.state')).toBe('approved · FE-123 v2');
+  expect(text('refinement.pause.approval')).toBe(' approved by user with cli');
+  expect(text('refinement.pause.command.1')).toBe('factory plan FE-123');
+  expect(text('refinement.pause.hint')).toBe('Read-only hint · run this in the terminal');
+  expect(text('refinement.questions.count')).toBe('3 · answered · recommended answers accepted on approval');
+  expect(text('refinement.questions.1')).toContain('Accepted recommended: No todos yet.');
+  expect(text('refinement.questions.2')).toContain('Accepted recommended: Yes, disabled.');
+  expect(text('refinement.questions.3')).toContain('Accepted recommended: No, it stays local.');
+  expect(text('refinement.decisions.count')).toBe('4 decisions · local run folder');
+  expect(text('refinement.decisions.1.by')).toBe('agent · cited');
+  expect(text('refinement.decisions.4')).toContain('Is the list shared?');
+  expect(text('refinement.decisions.4.source')).toBe('question 3 · accepted');
+  expect(text('refinement.decisions.4.by')).toBe('accepted · recommended');
+  expect(text('refinement.mockup.version')).toBe('saved version FE-123 v2 · 3 PNG · approved');
+  expect(text('refinement.mockup.png.empty.png')).toBe('empty.png1440×900 · FE-123 v2');
+  expect(screen.queryByRole('button', { name: /approve|change|plan/i })).toBeNull();
 });

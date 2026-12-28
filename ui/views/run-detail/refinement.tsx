@@ -18,8 +18,8 @@ export function Refinement() {
     <div className={stack}>
       <Pause run={run} body={body} />
       <Questions questions={body.questions} approval={body.approval} />
-      <Documents decisions={body.decisions} criteria={body.criteria} />
-      <Mockup mockup={body.mockup} />
+      <Documents decisions={body.decisions} criteria={body.criteria} accepted={body.approval === null ? [] : body.questions} />
+      <Mockup mockup={body.mockup} approval={body.approval} />
     </div>
   );
 }

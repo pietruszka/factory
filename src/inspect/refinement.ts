@@ -8,6 +8,7 @@ import { isWithinOrSamePath } from '../platform/path-helpers.js';
 import { QUESTION_KINDS, readGrill, type Grill } from '../refine/grill.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { isSlug } from '../run-folder/path.js';
+import { pngSize } from './screenshots.js';
 import { textCell } from './sql-cells.js';
 
 /** Read side of flow C for the inspector: what the latest pause saved, and `grill.json` of the run folder. */
@@ -35,7 +36,8 @@ interface RefinementBody {
     version_name: string;
     version_id: string;
     file: string;
-    pngs: { file: string; url: string }[];
+    /** `width` and `height` are null when the file is gone or is not a PNG. */
+    pngs: { file: string; url: string; width: number | null; height: number | null }[];
   } | null;
   approval: { approver: string; client: string; at: string | null } | null;
 }
@@ -115,10 +117,17 @@ export function readRefinement(options: Options): RefinementPage {
               version_name: mockup.version_name,
               version_id: mockup.version_id,
               file: basename(mockup.file),
-              pngs: mockup.pngs.map((path) => ({
-                file: basename(path),
-                url: `/api/runs/${encodeURIComponent(runId)}/refinement/png/${encodeURIComponent(basename(path))}`,
-              })),
+              pngs: mockup.pngs.map((path) => {
+                const file = basename(path);
+                const real = exportedPng(folder, file);
+                const size = real === undefined ? undefined : pngSize(real);
+                return {
+                  file,
+                  url: `/api/runs/${encodeURIComponent(runId)}/refinement/png/${encodeURIComponent(file)}`,
+                  width: size?.width ?? null,
+                  height: size?.height ?? null,
+                };
+              }),
             },
       approval: approved === undefined ? null : { approver: approved.payload.approver, client: approved.payload.client, at: approved.at },
     },

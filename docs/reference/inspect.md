@@ -30,9 +30,9 @@ flowchart LR
   hook --> tab["Refinement tab"]
 ```
 
-The body comes from the latest pause in the event log and `grill.json` in the run folder. `refinement` is null for an unknown run and for a run of another flow. It holds `questions` (numbered as in `questions.md`), `decisions`, `criteria`, `mockup` (version name and id, file names, PNG URLs) and `approval`. `decisions` and `criteria` are null when `grill.json` is missing or invalid. `mockup` is null for a ticket without UI. The PNG route serves only a file named by the latest pause that lies inside the run folder.
+The body comes from the latest pause in the event log and `grill.json` in the run folder. `refinement` is null for an unknown run and for a run of another flow. It holds `questions` (numbered as in `questions.md`), `decisions`, `criteria`, `mockup` (version name and id, the file name, and each PNG's name, URL and size) and `approval`. `decisions` and `criteria` are null when `grill.json` is missing or invalid. `mockup` is null for a ticket without UI. The PNG route serves only a file named by the latest pause that lies inside the run folder.
 
-The tab shows `factory resume <ticket> --approve` and `--changes --note "..."` only in `awaiting_mockup_approval`, and `factory plan <ticket>` in `approved`. An approved run lists its questions as answered, because approving accepts the recommended answers. While the run is in `changes_requested` no command is shown, because factory refuses an approval then. The note of a change request is not stored in the event log, so the page does not show it.
+The tab shows `factory resume <ticket> --approve` and `--changes --note "..."` only in `awaiting_mockup_approval`, and `factory plan <ticket>` in `approved`. An approved run lists its questions as answered, because approving accepts the recommended answers, and adds one `accepted · recommended` row per question to `decisions.md`. Its mockup note counts the PNGs. While the run is in `changes_requested` no command is shown, because factory refuses an approval then. The note of a change request is not stored in the event log, so the page does not show it.
 
 On `GET /api/list` each run has `refinement_line`: `paused · 0 tokens · FE-123 v1`, `revising mockup · next version v2` or `mockup v2 approved · ready for plan`, and null otherwise. The card shows it in place of the route reason.
 

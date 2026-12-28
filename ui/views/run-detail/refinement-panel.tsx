@@ -7,7 +7,7 @@ import { muted } from './refinement.css';
 /** A titled refinement block. `note` is the line beside the title. */
 export function RefinementPanel({ title, note, children }: { title: string; note?: { text: string; testId: string }; children: ReactNode }) {
   return (
-    <Panel pad="rail">
+    <Panel pad="refinement">
       <SectionHeader title={title}>
         {note === undefined ? null : <span className={muted} data-testid={note.testId}>{note.text}</span>}
       </SectionHeader>
