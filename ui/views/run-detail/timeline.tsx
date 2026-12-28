@@ -4,6 +4,7 @@ import { Panel } from '../../components/panel';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { DASH, purposeOf, span, stepLabel } from '../../format';
 import { packLane } from './pack-lane';
+import { axisLabel, axisOf, BAND, gapText, HATCH, pct, place, terminalAt, visual, type Axis } from './timeline-axis';
 import {
   axisRow, axisTrack, band, bar, caption, captionStack, contextLine, contextTrack, endMark, endWord, gap, gridline, heading, lane, laneGutter, laneKind, laneName,
   lanes, legend, legendAgent, legendCode, legendContext, legendFailed, legendHuman, marker, note, pill, pillCode, pillFailed,
@@ -11,9 +12,6 @@ import {
 } from './run-detail.css';
 
 const DOT = '\u00b7';
-const BAND = 0.12;
-const HATCH = 0.18;
-const MIN_AXIS_MS = 1000;
 const ROW = 48;
 const EDGE = 72;
 const CRAMP = 10;
@@ -33,15 +31,6 @@ type LaneId = (typeof LANE_ROWS)[number]['id'];
 type Mark = DetailRun['marks'][number];
 type Step = DetailRun['steps'][number];
 
-interface Axis {
-  start: number;
-  end: number;
-  scale: number;
-  gapMs: number | null;
-  waitStart: number | null;
-  waitEnd: number | null;
-}
-
 interface LaneDraw {
   id: string;
   left: number;
@@ -51,103 +40,8 @@ interface LaneDraw {
   node: (row: number) => ReactNode;
 }
 
-function finite(iso: string | null): number | null {
-  if (iso === null) return null;
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? ms : null;
-}
-
-function lastActivity(run: DetailRun): number | null {
-  const stamps: (string | null)[] = [];
-  for (const step of run.steps) stamps.push(step.started_at, step.ended_at);
-  for (const mark of run.marks) stamps.push(mark.started_at, mark.ended_at);
-  for (const approval of run.approvals) stamps.push(approval.approved_at);
-  let max: number | null = null;
-  for (const iso of stamps) {
-    const ms = finite(iso);
-    if (ms !== null && (max === null || ms > max)) max = ms;
-  }
-  return max;
-}
-
-function axisOf(run: DetailRun, showBand: boolean): Axis {
-  const start = finite(run.started_at) ?? 0;
-  const storedEnd = finite(run.ended_at);
-  const activity = lastActivity(run);
-  // shortcut: open bars end at the latest stored time, not the server clock, upgrade when a ticket draws the now line
-  let end = storedEnd ?? activity ?? start;
-  if (activity !== null && activity > end) end = activity;
-  let gapMs: number | null = null;
-  // shortcut: a tail breaks out when it is at least a minute and at least ten times the work, so a few seconds of bookkeeping stays on the scale
-  if (storedEnd !== null && activity !== null && storedEnd > activity) {
-    const work = Math.max(activity - start, 0);
-    const tail = storedEnd - activity;
-    if (tail >= 60_000 && tail >= work * 10) {
-      end = Math.max(activity, start);
-      gapMs = tail;
-    }
-  }
-  if (end - start < MIN_AXIS_MS) end = start + MIN_AXIS_MS;
-  const waitStart = showBand ? finite(run.approval_from) : null;
-  const waitEnd = waitStart === null ? null : run.approval_ended_at !== null ? finite(run.approval_ended_at) : end;
-  return { start, end, scale: gapMs === null ? 1 : 1 - HATCH, gapMs, waitStart, waitEnd: waitEnd ?? end };
-}
-
-function timeAt(t: number, axis: Axis): number {
-  const spanMs = axis.end - axis.start;
-  if (axis.waitStart === null || axis.waitEnd === null) return (t - axis.start) / spanMs;
-  const before = Math.max(0, axis.waitStart - axis.start);
-  const after = Math.max(0, axis.end - axis.waitEnd);
-  const work = before + after;
-  const left = work <= 0 ? 0 : (1 - BAND) * (before / work);
-  if (t <= axis.waitStart) return before <= 0 ? 0 : left * ((t - axis.start) / before);
-  if (t >= axis.waitEnd) {
-    const right = 1 - BAND - left;
-    return after <= 0 ? left + BAND : left + BAND + right * ((t - axis.waitEnd) / after);
-  }
-  const waitSpan = axis.waitEnd - axis.waitStart;
-  return left + BAND * (waitSpan <= 0 ? 0 : (t - axis.waitStart) / waitSpan);
-}
-
-function visual(t: number, axis: Axis): number {
-  return timeAt(t, axis) * axis.scale;
-}
-
-function axisLabel(offsetMs: number, spanMs: number): string {
-  const seconds = Math.round(offsetMs / 1000);
-  const spanSeconds = Math.max(Math.round(spanMs / 1000), 0);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const rest = seconds % 60;
-  if (spanSeconds >= 3600) return `${hours}h ${minutes}m ${rest}s`;
-  if (spanSeconds >= 60) return `${minutes}m ${rest}s`;
-  return `${rest}s`;
-}
-
-function gapText(ms: number): string {
-  const seconds = Math.round(ms / 1000);
-  const days = Math.floor(seconds / 86400);
-  if (days > 0) {
-    const hours = Math.floor((seconds % 86400) / 3600);
-    return `ended ${hours > 0 ? `${days}d ${hours}h` : `${days}d`} later, no events`;
-  }
-  return `ended ${axisLabel(ms, ms)} later, no events`;
-}
-
-function pct(value: number): string {
-  return `${Math.min(Math.max(value, 0), 1) * 100}%`;
-}
-
 function along(fraction: number): string {
   return `calc(${laneGutter} + (100% - ${laneGutter}) * ${fraction})`;
-}
-
-function place(startIso: string | null, endIso: string | null, axis: Axis): { left: string; width: string } {
-  const start = finite(startIso) ?? axis.start;
-  const end = finite(endIso) ?? axis.end;
-  const left = visual(Math.min(start, end), axis);
-  const right = visual(Math.max(start, end), axis);
-  return { left: pct(left), width: pct(right - left) };
 }
 
 function stepLane(role: string | null): LaneId | null {
@@ -222,6 +116,52 @@ function Tip({ id, title, detail, context }: { id: string; title: string; detail
   );
 }
 
+function isCramped(placed: ReturnType<typeof place>): boolean {
+  return Number.parseFloat(placed.width) < CRAMP;
+}
+
+/** One bar on a lane: its place, its state, its pill, the captions under it and its tip. */
+function barDraw({ id, placed, state, look, visible, pillBody, captions, tip: tipNode }: {
+  id: string;
+  placed: ReturnType<typeof place>;
+  state: 'done' | 'failed' | 'running';
+  look: string;
+  /** The longest line drawn outside the pill. Its length is the room the bar needs. */
+  visible: string;
+  pillBody: ReactNode;
+  captions: ReactNode;
+  tip: ReactNode;
+}): LaneDraw {
+  const left = Number.parseFloat(placed.left);
+  const width = Number.parseFloat(placed.width);
+  const labelWidth = visible.length * CHAR;
+  const edge = left > EDGE;
+  return {
+    id,
+    left,
+    barRight: left + width,
+    labelWidth,
+    edge,
+    node: (row) => (
+      <div
+        key={id}
+        className={bar}
+        data-testid={id}
+        data-state={state}
+        data-row={row}
+        data-cramped={isCramped(placed) ? '' : undefined}
+        data-edge={edge ? 'end' : undefined}
+        tabIndex={0}
+        style={{ ...placed, top: row * ROW, '--tip-out': tipOut(width, labelWidth) } as CSSProperties}
+      >
+        <div className={state === 'failed' ? pillFailed : look}>{pillBody}</div>
+        {captions === null ? null : <div className={captionStack}>{captions}</div>}
+        {tipNode}
+      </div>
+    ),
+  };
+}
+
 function barNode(step: Step, axis: Axis): LaneDraw | null {
   const state = barState(step.status);
   const id = step.step;
@@ -235,11 +175,8 @@ function barNode(step: Step, axis: Axis): LaneDraw | null {
     ? 0
     : (step.usage.context_used ?? 0) / step.usage.context_window;
   const placed = place(step.started_at, state === 'running' || step.ended_at === null ? null : step.ended_at, axis);
-  const left = Number.parseFloat(placed.left);
-  const width = Number.parseFloat(placed.width);
   const showDuration = step.ended_at !== null && duration !== DASH;
-  const cramped = width < CRAMP;
-  const edge = left > EDGE;
+  const cramped = isCramped(placed);
   const purpose = purposeOf(id, step.purpose);
   const short = withDuration(stepLabel(id, step.attempt), duration, showDuration);
   const shortName = (
@@ -258,41 +195,30 @@ function barNode(step: Step, axis: Axis): LaneDraw | null {
   );
   const tipDetail = showModel && step.model !== null ? `${step.model} ${DOT} ${purpose}` : purpose;
   const visible = cramped ? short : [purpose, context ?? ''].reduce((best, line) => (line.length > best.length ? line : best), '');
-  return {
+  return barDraw({
     id: prefix,
-    left,
-    barRight: left + width,
-    labelWidth: visible.length * CHAR,
-    edge,
-    node: (row) => (
-      <div
-        key={prefix}
-        className={bar}
-        data-testid={prefix}
-        data-state={state}
-        data-row={row}
-        data-cramped={cramped ? '' : undefined}
-        data-edge={edge ? 'end' : undefined}
-        tabIndex={0}
-        style={{ ...placed, top: row * ROW, '--tip-out': tipOut(width, visible.length * CHAR) } as CSSProperties}
-      >
-        <div className={state === 'failed' ? pillFailed : pill}>
-          {cramped ? null : name}
-          {context === null ? null : (
-            <span className={contextTrack}>
-              <span className={contextLine} style={{ width: pct(ratio) }} />
-            </span>
-          )}
-        </div>
-        <div className={captionStack}>
-          {cramped ? <span className={caption}>{shortName}</span> : null}
-          {cramped ? null : <span className={caption} data-testid={`${prefix}.purpose`}>{purpose}</span>}
-          {cramped || context === null ? null : <span className={caption} data-testid={`${prefix}.context`}>{context}</span>}
-        </div>
-        <Tip id={`${prefix}.tip`} title={short} detail={tipDetail} context={tipContext} />
-      </div>
+    placed,
+    state,
+    look: pill,
+    visible,
+    pillBody: (
+      <>
+        {cramped ? null : name}
+        {context === null ? null : (
+          <span className={contextTrack}>
+            <span className={contextLine} style={{ width: pct(ratio) }} />
+          </span>
+        )}
+      </>
     ),
-  };
+    captions: cramped ? <span className={caption}>{shortName}</span> : (
+      <>
+        <span className={caption} data-testid={`${prefix}.purpose`}>{purpose}</span>
+        {context === null ? null : <span className={caption} data-testid={`${prefix}.context`}>{context}</span>}
+      </>
+    ),
+    tip: <Tip id={`${prefix}.tip`} title={short} detail={tipDetail} context={tipContext} />,
+  });
 }
 
 function codeBarNode(mark: Mark, axis: Axis, status: string | null): LaneDraw | null {
@@ -302,11 +228,8 @@ function codeBarNode(mark: Mark, axis: Axis, status: string | null): LaneDraw | 
   const prefix = `run-detail.timeline.bar.${mark.id}`;
   const duration = span(mark.started_at, mark.ended_at);
   const placed = place(mark.started_at, mark.ended_at, axis);
-  const left = Number.parseFloat(placed.left);
-  const width = Number.parseFloat(placed.width);
   const showDuration = duration !== DASH;
-  const cramped = width < CRAMP;
-  const edge = left > EDGE;
+  const cramped = isCramped(placed);
   const short = mark.type === 'gate' && mark.command !== null
     ? gateShort(mark.command)
     : mark.type === 'verifier' && mark.verifier !== null && mark.outcome !== null
@@ -320,34 +243,17 @@ function codeBarNode(mark: Mark, axis: Axis, status: string | null): LaneDraw | 
       {showDuration ? <span data-testid={`${prefix}.duration`}>{duration}</span> : null}
     </>
   );
-  const tipTitleText = withDuration(short, duration, showDuration);
-  const visible = cramped ? withDuration(short, duration, showDuration) : '';
-  return {
+  const titled = withDuration(short, duration, showDuration);
+  return barDraw({
     id: prefix,
-    left,
-    barRight: left + width,
-    labelWidth: visible.length * CHAR,
-    edge,
-    node: (row) => (
-      <div
-        key={prefix}
-        className={bar}
-        data-testid={prefix}
-        data-state={state}
-        data-row={row}
-        data-cramped={cramped ? '' : undefined}
-        data-edge={edge ? 'end' : undefined}
-        tabIndex={0}
-        style={{ ...placed, top: row * ROW, '--tip-out': tipOut(width, visible.length * CHAR) } as CSSProperties}
-      >
-        <div className={state === 'failed' ? pillFailed : pillCode}>
-          {cramped ? null : name}
-        </div>
-        {cramped ? <div className={captionStack}><span className={caption}>{name}</span></div> : null}
-        <Tip id={`${prefix}.tip`} title={tipTitleText} detail={label} context={null} />
-      </div>
-    ),
-  };
+    placed,
+    state,
+    look: pillCode,
+    visible: cramped ? titled : '',
+    pillBody: cramped ? null : name,
+    captions: cramped ? <span className={caption}>{name}</span> : null,
+    tip: <Tip id={`${prefix}.tip`} title={titled} detail={label} context={null} />,
+  });
 }
 
 function markerDraw(mark: Mark, axis: Axis, status: string | null): LaneDraw | null {
@@ -380,16 +286,6 @@ function markerDraw(mark: Mark, axis: Axis, status: string | null): LaneDraw | n
       </div>
     ),
   };
-}
-
-function terminalAt(run: DetailRun, axis: Axis): { at: number; word: 'timeout' | 'refused' } | null {
-  if (run.status !== 'timeout' && run.status !== 'refused') return null;
-  if (axis.gapMs !== null) return null;
-  const at = finite(run.ended_at);
-  if (at === null) return null;
-  // A one-second floor puts a 16ms refusal on the route marker, which already says refused.
-  if (visual(at, axis) < 0.5) return null;
-  return { at, word: run.status };
 }
 
 export function Timeline({ run }: { run: DetailRun }) {
