@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
   navButton,
@@ -29,7 +29,7 @@ export function PngViewer({ shots, file, sub, facts, scope, testId, onClose, onM
   shots: readonly { file: string; url: string }[];
   file: string;
   sub: string;
-  facts: readonly { id: string; label: string; value: string }[];
+  facts: readonly { id: string; label: string; value: ReactNode }[];
   /** What `shots` holds, for the hint: `attempt` or `version`. */
   scope: string;
   testId: string;

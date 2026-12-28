@@ -152,6 +152,22 @@ export function appRunCommand(path: string, command: string): string {
   return `cd ${shellPath(path)} && ${command}`;
 }
 
+/**
+ * `vscode://file/<root>/<path>:<line>:<column>`. Null when `path` is not a plain relative path inside `root`.
+ * A line or column that is not a positive integer is left out.
+ */
+export function editorUri(editor: 'vscode' | 'cursor', root: string, path: string, line?: number | null, column?: number | null): string | null {
+  if (path === '' || path.startsWith('/') || path.includes('\\') || path.split('/').includes('..')) return null;
+  const position = (value: number | null | undefined): value is number => Number.isInteger(value) && Number(value) > 0;
+  const at = !position(line) ? '' : position(column) ? `:${String(line)}:${String(column)}` : `:${String(line)}`;
+  try {
+    return `${editor}://file${`${root}/${path}`.split('/').map(encodeURIComponent).join('/')}${at}`;
+  } catch {
+    // A lone surrogate has no UTF-8 form, so no link can name that file.
+    return null;
+  }
+}
+
 // shortcut: purpose phrases are fixed in the UI, remove them when a writer stores steps.purpose
 export function purposeOf(step: string, stored: string | null): string {
   if (stored !== null) return stored;

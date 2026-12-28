@@ -4,6 +4,7 @@ import type { ScreenshotsBody } from '../../hooks/use-screenshots';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import type { StepFiles } from '../../hooks/use-run-step';
 import { DataTable, TableHead } from '../../components/data-table';
+import { EditorLink } from '../../components/editor-link';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
@@ -37,6 +38,9 @@ const PENDING_ID: Record<string, string> = {
 function pendingId(label: string): string {
   return PENDING_ID[label] ?? 'output';
 }
+
+const DIFF_PATCH = <EditorLink root="run" path="evidence/diff.patch">evidence/diff.patch</EditorLink>;
+const PLAN_MD = <EditorLink root="run" path="plan.md">plan.md</EditorLink>;
 
 function promptFile(runId: string, step: string, attempt: string): string {
   return attempt === '1' ? `runs/${runId}/prompts/${step}.md` : `runs/${runId}/prompts/${step}-${attempt}.md`;
@@ -268,30 +272,30 @@ interface StepMainProps {
 interface OutputsCard {
   body: ReactNode;
   /** The line in the section header. `marked` gives it the note test id. */
-  note: { text: string; marked: boolean } | null;
+  note: { text: ReactNode; marked: boolean } | null;
 }
 
 function outputsCard({ run, row, files, onViewShots, onOpenShot }: StepMainProps): OutputsCard {
   const { step } = row;
   const runId = run.run_id;
-  const marked = (text: string, body: ReactNode): OutputsCard => ({ body, note: { text, marked: true } });
+  const marked = (text: ReactNode, body: ReactNode): OutputsCard => ({ body, note: { text, marked: true } });
   const { outputs, plan_outputs, review_outputs, filter_outputs, grill_outputs, mockup_outputs, test_outputs, builder_outputs } = files;
-  if (outputs.state === 'running') return marked('evidence/diff.patch', <RunningOutputs startedAt={row.started_at} pending={outputs.pending} />);
+  if (outputs.state === 'running') return marked(DIFF_PATCH, <RunningOutputs startedAt={row.started_at} pending={outputs.pending} />);
   if (outputs.state === 'stopped') return marked('no outputs', <StoppedOutputs outputs={outputs} />);
-  if (outputs.state === 'no_changes') return marked('evidence/diff.patch', <NoChanges />);
+  if (outputs.state === 'no_changes') return marked(DIFF_PATCH, <NoChanges />);
   const layout = outputLayout(step);
-  if (layout === 'plan' && plan_outputs !== null) return marked('plan.md \u00b7 approvals', <PlanCard outputs={plan_outputs} />);
+  if (layout === 'plan' && plan_outputs !== null) return marked(<>{PLAN_MD}{' \u00b7 approvals'}</>, <PlanCard outputs={plan_outputs} />);
   if (layout === 'review' && review_outputs !== null) return marked('review event \u00b7 review.md', <ReviewOutputs outputs={review_outputs} runId={runId} />);
   if (layout === 'filter' && filter_outputs !== null) return marked('review_filter event', <FilterOutputs outputs={filter_outputs} runId={runId} />);
   if (layout === 'grill' && grill_outputs !== null) return marked('grill.json', <GrillOutputs outputs={grill_outputs} runId={runId} />);
   if (layout === 'mockup' && mockup_outputs !== null) {
     return marked('mockup_exported event', <MockupOutputs outputs={mockup_outputs} run={run} step={step} onViewAll={onViewShots} onOpen={onOpenShot} />);
   }
-  if (layout === 'tests' && test_outputs !== null) return marked('frozen-tests.json', <TestsCard tests={test_outputs} />);
-  if (layout === 'build' && builder_outputs !== null) return marked('evidence/diff.patch', <BuilderOutputs built={builder_outputs} review={files.review} />);
+  if (layout === 'tests' && test_outputs !== null) return marked(<EditorLink root="run" path="frozen-tests.json">frozen-tests.json</EditorLink>, <TestsCard tests={test_outputs} />);
+  if (layout === 'build' && builder_outputs !== null) return marked(DIFF_PATCH, <BuilderOutputs built={builder_outputs} review={files.review} />);
   return {
     body: <BuildOutputs diff={files.diff} review={files.review} />,
-    note: files.diff === null ? null : { text: 'evidence/diff.patch', marked: false },
+    note: files.diff === null ? null : { text: DIFF_PATCH, marked: false },
   };
 }
 
@@ -306,7 +310,7 @@ export function StepMain(props: StepMainProps) {
     <div className={stack}>
       <section className={stack} id="request">
         <SectionHeader title="Request and prompt" variant="step">
-          <p className={note}>{prompt}</p>
+          <p className={note} data-testid="step-detail.prompt.path"><EditorLink root="run" path={prompt}>{prompt}</EditorLink></p>
         </SectionHeader>
         <Panel>
           {promptGap !== undefined
@@ -353,7 +357,7 @@ export function StepMain(props: StepMainProps) {
           <SectionHeader title="Plan slice" variant="step">
             {files.gaps.includes('plan.md')
               ? <p className={note} data-testid="step-detail.plan.gap">plan.md</p>
-              : <p className={note}>plan.md · AC-to-check map</p>}
+              : <p className={note} data-testid="step-detail.plan.note">{PLAN_MD} · AC-to-check map</p>}
           </SectionHeader>
           {files.plan.length === 0 ? null : (
             <DataTable density="run" tableClassName={planTable}>

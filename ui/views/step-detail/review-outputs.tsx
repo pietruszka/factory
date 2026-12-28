@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { DataTable, TableHead } from '../../components/data-table';
+import { EditorLink } from '../../components/editor-link';
 import { EmptyPanel } from '../../components/empty-state';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
@@ -45,9 +47,9 @@ function countLine(count: number): string {
   return `${noun} in this review step \u00b7 no diff`;
 }
 
-function placeOf(finding: Finding): string {
-  if (finding.file !== null && finding.line !== null) return `${finding.file}:${String(finding.line)}`;
-  return GAP;
+function placeOf({ file, line }: Finding): ReactNode {
+  if (file === null || line === null) return GAP;
+  return <EditorLink root="worktree" path={file} line={line}>{`${file}:${String(line)}`}</EditorLink>;
 }
 
 function EmptyReview({ gap }: { gap: 'missing' | 'malformed' }) {

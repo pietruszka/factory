@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 
+import { EditorLink } from '../../components/editor-link';
 import { EmptyPanel } from '../../components/empty-state';
 import { HighlightedText } from '../../components/highlighted-text';
 import { SafeMarkdown } from '../../components/markdown-safe';
@@ -147,7 +148,7 @@ export function PlanViewer({ plan, outputs, promptPath }: {
           {` ${mismatchLine(outputs)}`}
         </p>
       ) : null}
-      <ViewerHeader layout="stacked" title="PLAN.MD" meta={metaLine(plan, outputs)} metaTestId="step-detail.plan-viewer.meta">
+      <ViewerHeader layout="stacked" title={<EditorLink root="run" path="plan.md">PLAN.MD</EditorLink>} meta={metaLine(plan, outputs)} metaTestId="step-detail.plan-viewer.meta">
         <RenderedRaw mode={mode} onMode={setMode} testId="step-detail.plan-viewer.toggle" />
       </ViewerHeader>
       <Panel tone="page" className={planPanel}>

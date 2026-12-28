@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { EditorLink } from '../../components/editor-link';
 import { EmptyPanel } from '../../components/empty-state';
 import { FilterChip } from '../../components/filter-chip';
 import { Panel } from '../../components/panel';
@@ -93,7 +94,7 @@ export function ConversationView(props: {
   const firstSystem = view.rows.findIndex((row) => row.key === 'system');
   const head = view.hiddenRows.length === 0 ? view.rows : view.rows.slice(0, 4);
   const tail = view.hiddenRows.length === 0 ? [] : view.rows.slice(4);
-  const promptBits = prompt === undefined ? [] : [prompt.path, body.prompt_bytes === null ? '' : byteSize(body.prompt_bytes), linesLabel(prompt.text)].filter((part) => part !== '');
+  const promptFacts = prompt === undefined ? [] : [body.prompt_bytes === null ? '' : byteSize(body.prompt_bytes), linesLabel(prompt.text)].filter((part) => part !== '');
 
   function paint(list: readonly Row[], offset: number) {
     return list.map((row, position) => {
@@ -150,7 +151,10 @@ export function ConversationView(props: {
               <div>
                 <div className={promptHead}>
                   <span className={promptLabel}>PROMPT</span>
-                  <span className={promptMeta}>{promptBits.join(' · ')}</span>
+                  <span className={promptMeta} data-testid="step-detail.conversation.prompt.path">
+                    <EditorLink root="run" path={prompt.path}>{prompt.path}</EditorLink>
+                    {promptFacts.map((fact) => ` · ${fact}`)}
+                  </span>
                   <TextButton className={overviewLink} onClick={props.onOverview}>full prompt in Overview →</TextButton>
                 </div>
                 <pre className={codeWell} data-testid="step-detail.conversation.prompt">{excerpt(prompt.text)}</pre>

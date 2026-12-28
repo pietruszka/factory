@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 
+import { EditorLink } from '../../components/editor-link';
 import { Panel } from '../../components/panel';
 import { StatusBadge } from '../../components/status-badge';
 import type { StepResponse } from '../../hooks/use-run-step';
@@ -55,7 +56,11 @@ export function FilterOutputs({ outputs, runId }: { outputs: Filter; runId: stri
                 <StatusBadge tone={DECISION_TONE[finding.decision]} size="log" dot={false} testId={`${id}.decision`}>{finding.decision}</StatusBadge>
                 <StatusBadge tone={finding.severity === 'blocking' ? 'attention' : 'neutral'} size="log" dot={false} testId={`${id}.severity`}>{finding.severity}</StatusBadge>
                 {finding.file === null ? null : (
-                  <code className={filterChip} data-testid={`${id}.place`}>{finding.line === null ? finding.file : `${finding.file}:${String(finding.line)}`}</code>
+                  <code className={filterChip} data-testid={`${id}.place`}>
+                    <EditorLink root="worktree" path={finding.file} line={finding.line}>
+                      {finding.line === null ? finding.file : `${finding.file}:${String(finding.line)}`}
+                    </EditorLink>
+                  </code>
                 )}
               </div>
               <p className={filterText} data-decision={finding.decision} data-testid={`${id}.text`}>{finding.text}</p>
