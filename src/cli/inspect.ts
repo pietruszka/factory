@@ -60,14 +60,18 @@ function defaultUiDir(): string {
   return join(packageRoot(), 'inspector-ui');
 }
 
-/** `inspector.host` and `inspector.port` from the global file, or the defaults. Writes nothing. */
+/** `inspector.host`, `inspector.port` and `inspector.editor` from the global file, or the defaults. Writes nothing. */
 function inspectorSettings() {
-  const defaults = { host: LOOPBACK, port: 0 };
+  const defaults = { host: LOOPBACK, port: 0, editor: 'vscode' };
   const { configPath } = resolveFactoryPaths(process.env);
   if (!existsSync(configPath)) return defaults;
   // shortcut: global file only; a repo inspector override needs git, which this command skips.
   const inspector = loadGlobalConfig({ env: process.env }).config.inspector;
-  return { host: inspector?.host ?? defaults.host, port: inspector?.port ?? defaults.port };
+  return {
+    host: inspector?.host ?? defaults.host,
+    port: inspector?.port ?? defaults.port,
+    editor: inspector?.editor ?? defaults.editor,
+  };
 }
 
 function notFound(res: { status: (code: number) => { type: (value: string) => { send: (body: string) => void } } }): void {
@@ -174,7 +178,7 @@ function dbSchemaVersion(reader: EventLogReadOnly): number | null {
   return Number.isInteger(version) && version >= 0 ? version : null;
 }
 
-function serverInfo(server: Server, reader: EventLogReadOnly | undefined, factoryVersion: string) {
+function serverInfo(server: Server, reader: EventLogReadOnly | undefined, factoryVersion: string, editor: string) {
   const bound = BoundAddress.safeParse(server.address());
   return {
     host: LOOPBACK,
@@ -182,6 +186,7 @@ function serverInfo(server: Server, reader: EventLogReadOnly | undefined, factor
     factory_version: factoryVersion,
     db_schema_version: reader === undefined ? null : dbSchemaVersion(reader),
     poll_interval_ms: 1000,
+    editor,
   };
 }
 
@@ -192,7 +197,7 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
     description: 'Serve a read-only page on 127.0.0.1.',
     skipGitCheck: true,
     run: async () => {
-      const { host, port } = inspectorSettings();
+      const { host, port, editor } = inspectorSettings();
       if (host !== LOOPBACK) {
         throw refused({
           code: 'inspect_host_refused',
@@ -422,7 +427,7 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         tick();
       });
       app.get('/api/server', (_req, res) => {
-        res.json({ schema_version: 1, server: serverInfo(server, reader, factoryVersion) });
+        res.json({ schema_version: 1, server: serverInfo(server, reader, factoryVersion, editor) });
       });
       app.get('/api/list', (_req, res, next) => {
         if (reader === undefined) {

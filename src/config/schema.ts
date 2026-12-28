@@ -79,6 +79,8 @@ const CONFIG_SHAPE = {
   inspector: z.strictObject({
     host: nonEmpty,
     port: z.int().min(0).max(65535),
+    /** No default in `DEFAULTS`: a config without this key keeps its hash. */
+    editor: z.enum(['vscode', 'cursor']).optional(),
   }),
   dev_harness: z.strictObject({ repeats: z.int().min(1) }),
 

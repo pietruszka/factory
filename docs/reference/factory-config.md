@@ -111,6 +111,7 @@ A file that holds only a `models:` section, as `factory dev-init` writes it, is 
 | `secrets` | map | `{}` | Names only. See below. |
 | `inspector.host` | string | `127.0.0.1` | `inspect` refuses any other value and does not bind it. |
 | `inspector.port` | integer 0..65535 | `0` | |
+| `inspector.editor` | `vscode` or `cursor` | none | Optional. The editor that `inspect` reports to its page; it reports `vscode` when the key is absent. Only the global file is read. The key is not defaulted in the merged config, so a config without it keeps its hash. |
 | `dev_harness.repeats` | integer >= 1 | `3` | |
 | `base_branch` | string | none | Required in the merged result. |
 | `package_manager` | `npm`, `pnpm` or `yarn` | none | Required in the merged result. |

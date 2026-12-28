@@ -477,6 +477,7 @@ describe('inspect read model', () => {
           { source: 'step', step: 'implement', attempt: 1, lane: 'builder' },
         ],
         worktree: null,
+        run_folder: null,
         app_run: null,
       },
     });
