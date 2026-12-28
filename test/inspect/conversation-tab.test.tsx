@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { ConversationView, type ConversationLine } from '../../ui/views/step-detail/conversation';
+import { ConversationView } from '../../ui/views/step-detail/conversation';
+import type { ConversationLine } from '../../ui/views/step-detail/conversation-rows';
 import { nextScroll, runningLabel, toolSpan } from '../../ui/views/step-detail/conversation-scroll';
+import { useConversationScroll } from '../../ui/views/step-detail/use-conversation-scroll';
 import { EMPTY_TOTALS, runDetailBody } from '../support/inspect-fixtures';
 import { server } from '../support/msw';
 import { openAt } from '../support/render-routes';
@@ -322,4 +324,62 @@ test('the stream opens on the Conversation tab only and closes when the tab is l
   click('step-detail.tabs.overview');
   await waitFor(() => expect(closed).toBe(1));
   expect(opened).toHaveLength(1);
+});
+
+test('a running log attaches one scroll listener, pauses when the reader scrolls up and resumes on jump', () => {
+  const attached = vi.spyOn(window, 'addEventListener');
+  const detached = vi.spyOn(window, 'removeEventListener');
+  const scrolls = (spy: { mock: { calls: readonly (readonly unknown[])[] } }) => spy.mock.calls.filter(([type]) => type === 'scroll').length;
+  const tail = vi.fn();
+  // jsdom has no layout, so the end of the log is placed by hand.
+  let bottom = window.innerHeight;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, bottom, 0, 0));
+  Element.prototype.scrollIntoView = tail;
+
+  function Log({ records }: { records: ConversationLine[] }) {
+    const [scroll, setScroll] = useConversationScroll(records.length);
+    return (
+      <ConversationView
+        body={{ secrets: 0, empty_reason: null, prompt_path: 'prompts/build.md', prompt_bytes: 12, records }}
+        loading={false}
+        running
+        exitReason={null}
+        runStatus="building"
+        nextCommand={null}
+        onOverview={() => undefined}
+        scroll={scroll}
+        onScroll={setScroll}
+      />
+    );
+  }
+
+  try {
+    const view = render(<Log records={[PROMPT, SYSTEM]} />);
+    expect(scrolls(attached)).toBe(1);
+    const before = tail.mock.calls.length;
+
+    view.rerender(<Log records={[PROMPT, SYSTEM, ASSISTANT]} />);
+    expect(scrolls(attached)).toBe(1);
+    expect(scrolls(detached)).toBe(0);
+    expect(tail.mock.calls.length).toBeGreaterThan(before);
+
+    fireEvent.scroll(window);
+    expect(screen.queryByTestId('step-detail.conversation.paused')).toBeNull();
+
+    bottom = window.innerHeight + 121;
+    fireEvent.scroll(window);
+    expect(text('step-detail.conversation.paused')).toBe('auto-scroll paused');
+    const paused = tail.mock.calls.length;
+
+    view.rerender(<Log records={[PROMPT, SYSTEM, ASSISTANT, TOOL]} />);
+    expect(tail.mock.calls.length).toBe(paused);
+    expect(text('step-detail.conversation.jump')).toBe('↓ Jump to latest · 1 new events');
+
+    click('step-detail.conversation.jump');
+    expect(screen.queryByTestId('step-detail.conversation.paused')).toBeNull();
+    expect(tail.mock.calls.length).toBe(paused + 1);
+  } finally {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  }
 });

@@ -1,7 +1,8 @@
 import type { useConversation } from '../../hooks/use-conversation';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import type { StepFiles } from '../../hooks/use-run-step';
-import { ConversationView, conversationEventCount } from './conversation';
+import { ConversationView } from './conversation';
+import { conversationEventCount } from './conversation-rows';
 import type { ScrollState } from './conversation-scroll';
 
 type Conversation = ReturnType<typeof useConversation>;
