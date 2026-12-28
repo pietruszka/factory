@@ -29,7 +29,8 @@ const layerSchema = z.strictObject({
   stroke: colour.optional(),
   cornerRadius: size.optional(),
   fontSize: z.number().min(1).max(400).optional(),
-  fontStyle: z.enum(['Regular', 'Medium', 'Bold']).optional(),
+  // Headless FigCraft draws Inter in these; it has no Medium.
+  fontStyle: z.enum(['Regular', 'SemiBold', 'Bold']).optional(),
   get children() {
     return z.array(layerSchema).optional();
   },

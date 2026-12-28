@@ -77,13 +77,8 @@ export async function approveMockup(run: Run, input: { config: Config; client: s
   };
 }
 
-/** The docs name the fields of a thread but not the wrapper of the list, so both a bare list and a keyed one are read. */
-const thread = z.looseObject({ id: z.number() });
-const threadsSchema = z.union([
-  z.array(thread),
-  z.object({ comments: z.array(thread) }).transform(({ comments }) => comments),
-  z.object({ threads: z.array(thread) }).transform(({ threads }) => threads),
-]);
+/** The answer of `comment.list` in figcraft-cli 0.21.0. */
+const threadsSchema = z.object({ comments: z.array(z.looseObject({ id: z.number() })) });
 
 /** The open comment threads of the file. An answer of another shape throws: it must not read as "no comments". */
 async function openThreads(run: Run, config: Config, file: string) {
@@ -92,7 +87,7 @@ async function openThreads(run: Run, config: Config, file: string) {
     return figcraft.callTool('run_command', { command: 'comment.list', params: { page: 'all', filter: 'open' } });
   });
   const parsed = threadsSchema.safeParse(answer);
-  if (parsed.success) return parsed.data;
+  if (parsed.success) return parsed.data.comments;
   throw new FactoryError({
     code: 'figcraft_failed',
     message: 'FigCraft comment.list returned a list factory cannot read. Nothing was changed.',

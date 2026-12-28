@@ -49,7 +49,7 @@ const tools = {
     return { ids };
   },
   run_command: ({ command, params }) => {
-    if (command === 'comment.list') return doc.comments.filter((comment) => !comment.resolved);
+    if (command === 'comment.list') return { comments: doc.comments.filter((comment) => !comment.resolved) };
     if (command === 'comment.resolve') {
       doc.comments.find((comment) => comment.id === params.id).resolved = true;
       return { ok: true };
