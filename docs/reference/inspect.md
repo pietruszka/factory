@@ -46,6 +46,37 @@ On `GET /api/list` each run has `refinement_line`: `paused · 0 tokens · FE-123
 
 The mockups route serves a PNG only for the drawing that exported it, only when that version's event names it, and only from inside the run folder.
 
+## Editor links
+
+A file name on the page is a link that the browser hands to VS Code or Cursor on the same computer. The server has no route for it: a click sends no request and starts no process.
+
+```mermaid
+flowchart LR
+  readRun["readRun run_folder, worktree"] --> runDetail["useRunDetail"]
+  settings["inspectorSettings editor"] --> useServer["useServer"]
+  runDetail --> provider["EditorProvider in RunDetail and StepDetail"]
+  useServer --> provider
+  provider --> link["EditorLink"]
+  link --> uri["editorUri in ui/format.ts"]
+  uri --> editor["vscode://file or cursor://file"]
+```
+
+The two route screens put the run and the editor in `EditorProvider`. Each `EditorLink` below them asks `editorUri` for `vscode://file/<path>:<line>`, with every path segment encoded. `inspector.editor: cursor` changes the scheme. See [Factory config](/reference/factory-config).
+
+| Kind | Resolved under | Where |
+| --- | --- | --- |
+| Run artifact | `run_folder.path`, after `runs/<runId>/` is taken off the front | prompt path, `plan.md`, `evidence/diff.patch`, `frozen-tests.json`, the open screenshot, `review.md`, gate logs, `decisions.md`, `refined-acs.md`, the mockup Files list |
+| Source file | `worktree.path` | changed files, frozen tests, review and filter findings, tests in the AC-to-test map, Refinement citations |
+
+The text stays plain, with no link, in these cases:
+
+- A run artifact that is not in `run_folder.files`, and a changed file whose kind is `deleted`.
+- A source file when `worktree` is null, `removed` is true or `exists` is false. Its title says the worktree is unavailable. The page does not fall back to the original checkout, which can hold different code. Run artifacts stay links after `factory clean`.
+- A path that is empty, absolute, has a `..` segment or has a backslash.
+- Any path before `GET /api/server` has answered.
+
+A line is added only when it is a positive integer. Text inside Markdown, gate notes, the Event log, the Timeline and tool arguments is not linked. A finished run is not polled, so reload the page after `factory clean` to see the change.
+
 ## Requests
 
 Only `GET` and `HEAD` are answered. Any other method, including `OPTIONS`, is 405 with an empty body and `Allow: GET, HEAD`. The server does not send `X-Powered-By`.
