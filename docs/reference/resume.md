@@ -139,7 +139,7 @@ Approving ends the run. A change goes round the loop once more and pauses again.
 - **`--approve [--client <name>]`** marks the exported frames `readyForDev` in `mockup.figcraft`, writes `mockup_approved` with the version id, the approver and the client (the event's `started_at` is the time), and moves the run to `approved`. It accepts the recommended answer of every open question. `next_command` is `factory plan <ticket>`. When FigCraft fails, nothing is recorded and the run still waits.
 - **`--changes [--note <text>]`** reads the open comments of `mockup.figcraft` and the note, then runs one revision: the `grill` step again (`grill-v2`), which rewrites the three files, and for a ticket that has a mockup the drawing again (`mockup-v2`), saved as `<ticket> v2` with new exports. The comments it used are resolved in the same save. With no note and no open comment it is refused as `changes_missing`. A revision that stopped or crashed is repeated with the same command and the same note. There is no limit on the number of revisions besides the run's caps; `--cap` and `--minutes` raise them here.
 
-Close `mockup.figcraft` in FigCraft, or save it, before either command: both open and save the file on disk. The approval names the exported version. A layer you edit by hand after the export is not in the PNG and PDF, and factory does not notice it.
+Close `mockup.figcraft` in FigCraft, or save it, before either command: both open and save the file on disk. The approval names the exported version. A layer you edit by hand after the export is not in the PNG, and factory does not notice it.
 
 Nothing is written to the ticket. A plain `factory resume`, or one with `--from`, is refused as `refine_not_resumable`.
 

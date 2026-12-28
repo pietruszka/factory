@@ -118,7 +118,7 @@ export interface RunScopedFolder {
   readonly questions: {
     readonly path: string;
   };
-  /** Flow C: the mockup source, its PNG and PDF exports, and the copies of the `--ref` images. */
+  /** Flow C: the mockup source, its PNG exports, and the copies of the `--ref` images. */
   readonly figcraft: {
     readonly file: string;
     readonly exportDir: string;

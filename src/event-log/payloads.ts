@@ -48,7 +48,8 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     version_name: text,
     file: text,
     pngs: z.array(text),
-    pdfs: z.array(text),
+    // Written by older runs only; factory no longer exports PDFs.
+    pdfs: z.array(text).optional(),
   }),
   /** Flow C: what waits for a person. Written before the run enters `awaiting_mockup_approval`; the latest one counts. */
   mockup_pause: z.strictObject({
@@ -62,7 +63,8 @@ export const EVENT_PAYLOAD_SCHEMAS = {
         file: text,
         frame_ids: z.array(z.number().int()),
         pngs: z.array(text),
-        pdfs: z.array(text),
+        // Written by older runs only.
+        pdfs: z.array(text).optional(),
       })
       .nullable(),
   }),

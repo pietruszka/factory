@@ -51,7 +51,7 @@ Every file is written under `runs/<runId>/`, and nowhere else. Mode is `0600`.
 | `refined-acs.md` | `grilling` | Numbered acceptance criteria, each with a check method, then open risks and out-of-scope items. |
 | `questions.md` | `grilling` | Open questions, grouped, each with a numbered recommended answer. |
 | `mockup.figcraft` | `mockup` | The FigCraft document. Only for a UI ticket. |
-| `mockup/` | `mockup` | One PNG and one PDF export per frame, per saved version, such as `FE-123 v1`. |
+| `mockup/` | `mockup` | One PNG export per frame, per saved version, such as `FE-123 v1`. |
 
 `--ref <file>` on `factory refine` copies a reference image into the run folder. The model reads it as visual context. Layers are not rebuilt from the image.
 
@@ -79,7 +79,7 @@ Only UI frames are exported. Annotation banners and pop-up descriptions are not 
 | Command | Effect |
 | --- | --- |
 | `factory resume <ticket> --approve [--client <name>]` | Sets the frames of the mockup to `readyForDev` in FigCraft, writes `mockup_approved` with the approver and the client, and moves the run to `approved`. The ticket is not written. |
-| `factory resume <ticket> --changes [--note <text>]` | Reads the open FigCraft comments (`comment.list`) and the note, writes the next version (`v2`), exports PNG and PDF again, and moves back to `awaiting_mockup_approval`. With no note and no open comment, it exits 2 and nothing starts. |
+| `factory resume <ticket> --changes [--note <text>]` | Reads the open FigCraft comments (`comment.list`) and the note, writes the next version (`v2`), exports PNG again, and moves back to `awaiting_mockup_approval`. With no note and no open comment, it exits 2 and nothing starts. |
 | `factory resume <ticket>` (no flag) | Refused as `refine_not_resumable`, exit 2. |
 | `factory resume --approve` on a run that is not paused | Refused as `not_awaiting_mockup_approval`, exit 2. |
 

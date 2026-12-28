@@ -36,7 +36,6 @@ interface RefinementBody {
     version_id: string;
     file: string;
     pngs: { file: string; url: string }[];
-    pdfs: string[];
   } | null;
   approval: { approver: string; client: string; at: string | null } | null;
 }
@@ -116,7 +115,6 @@ export function readRefinement(options: Options): RefinementPage {
                 file: basename(path),
                 url: `/api/runs/${encodeURIComponent(runId)}/refinement/png/${encodeURIComponent(basename(path))}`,
               })),
-              pdfs: mockup.pdfs.map((path) => basename(path)),
             },
       approval: approved === undefined ? null : { approver: approved.payload.approver, client: approved.payload.client, at: approved.at },
     },

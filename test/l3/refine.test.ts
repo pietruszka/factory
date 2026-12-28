@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -266,22 +266,21 @@ const figcraftCalls = () =>
     .map((line) => JSON.parse(line) as { tool?: string; args?: string[]; env?: string[] });
 
 describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => {
-  test('a UI ticket gets a named version with a PNG and a PDF per frame, from a server confined to the run folder', async () => {
+  test('a UI ticket gets a named version with a PNG per frame and no PDF, from a server confined to the run folder', async () => {
     const { result, source } = await refine(UI_GRILL, { drawings: [drawing(text('Title', 10), text('Hint', 40))] });
 
     expect(result.exitCode, result.stderr).toBe(0);
     const folder = runFolder();
     const png = join(folder, 'mockup', 'v1-1-empty-list.png');
-    const pdf = join(folder, 'mockup', 'v1-1-empty-list.pdf');
     expect(readFileSync(png, 'utf8')).toBe('fake png');
-    expect(readFileSync(pdf, 'utf8')).toBe('fake pdf');
+    expect(readdirSync(join(folder, 'mockup'))).toEqual(['v1-1-empty-list.png']);
     expect(existsSync(join(folder, 'mockup.figcraft'))).toBe(true);
 
     const [spawned, ...calls] = figcraftCalls();
     expect(spawned?.args).toEqual(['mcp', '--headless', '--automation-read-root', folder, '--automation-write-root', folder]);
     expect(spawned?.env?.filter((key) => key.startsWith('FIGCRAFT') || key.startsWith('FACTORY'))).toEqual([]);
     // The overlap check (get_node) comes before the version, the save and the exports.
-    expect(calls.map((call) => call.tool)).toEqual(['create_node', 'get_node', 'run_command', 'save_file', 'export', 'export']);
+    expect(calls.map((call) => call.tool)).toEqual(['create_node', 'get_node', 'run_command', 'save_file', 'export']);
 
     const [event] = query("SELECT payload_json FROM events WHERE type = 'mockup_exported'");
     expect(JSON.parse(String(event?.payload_json))).toEqual({
@@ -289,7 +288,6 @@ describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => 
       version_name: 'FE-123 v1',
       file: join(folder, 'mockup.figcraft'),
       pngs: [png],
-      pdfs: [pdf],
     });
     expect(source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-123' }]);
   });
@@ -303,7 +301,7 @@ describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(requests.map((request) => request.stepId)).toEqual(['grill', 'mockup-v1', 'mockup-v1-fix1']);
     expect(requests[2]?.prompt).toContain('Empty list: "Title" overlaps "Hint"');
-    expect(figcraftCalls().filter((call) => call.tool === 'export')).toHaveLength(2);
+    expect(figcraftCalls().filter((call) => call.tool === 'export')).toHaveLength(1);
   });
 
   test('layers that still overlap after three drawings stop the run with no export', async () => {
@@ -378,7 +376,6 @@ describe('the mockup pause and factory resume at L3 (FAC-258)', () => {
           file: join(folder, 'mockup.figcraft'),
           frame_ids: [2],
           pngs: [join(folder, 'mockup', 'v1-1-empty-list.png')],
-          pdfs: [join(folder, 'mockup', 'v1-1-empty-list.pdf')],
         },
       },
     ]);
@@ -411,7 +408,7 @@ describe('the mockup pause and factory resume at L3 (FAC-258)', () => {
     }
     const folder = runFolder();
     expect(readFileSync(join(folder, 'mockup', 'v2-1-empty-list.png'), 'utf8')).toBe('fake png');
-    expect(readFileSync(join(folder, 'mockup', 'v2-1-empty-list.pdf'), 'utf8')).toBe('fake pdf');
+    expect(readdirSync(join(folder, 'mockup'))).toEqual(['v1-1-empty-list.png', 'v2-1-empty-list.png']);
     expect(readFileSync(join(folder, 'questions.md'), 'utf8')).toBe('# Open questions: FE-123\n\nNone.\n');
     expect(readDoc()).toMatchObject({ versions: ['FE-123 v1', 'FE-123 v2'], comments: [{ id: 7, resolved: true }] });
     expect(payloads('mockup_pause')).toMatchObject([{ mockup: { version_id: 'version-1' } }, { questions: [], mockup: { version_id: 'version-2', version_name: 'FE-123 v2' } }]);
@@ -708,6 +705,31 @@ describe('factory plan takes over an approved flow C run at L3 (FAC-259)', () =>
 });
 
 describe('the paused run in factory inspect at L3 (FAC-260)', () => {
+  test('mockup events written with PDFs by an older run are still read (FAC-296)', async () => {
+    const refined = await refine(UI_GRILL, { drawings: [TITLE] });
+    const runId = String(query('SELECT run_id FROM runs')[0]?.run_id);
+    const saved = { version_id: 'version-0', version_name: 'FE-123 v0', file: '/old/mockup.figcraft', pngs: ['/old/v0-1-a.png'], pdfs: ['/old/v0-1-a.pdf'] };
+    const session = openSession({ env: process.env, deps: refined.deps, factoryVersion: '0.0.0-test', create: true });
+    try {
+      session.log.appendEvent({ run_id: runId, type: 'mockup_exported', payload: saved });
+      session.log.appendEvent({ run_id: runId, type: 'mockup_pause', payload: { approver: 'user', questions: [], mockup: { ...saved, frame_ids: [2] } } });
+    } finally {
+      session.close();
+    }
+
+    const reader = openEventLogReadOnly({ env: process.env });
+    try {
+      expect(readRefinement({ reader, env: process.env, runId }).refinement?.mockup).toEqual({
+        version_name: 'FE-123 v0',
+        version_id: 'version-0',
+        file: 'mockup.figcraft',
+        pngs: [{ file: 'v0-1-a.png', url: `/api/runs/${runId}/refinement/png/v0-1-a.png` }],
+      });
+    } finally {
+      reader.close();
+    }
+  });
+
   test('list, detail and PNG are served for a paused run, every write is refused and no ticket is written', async () => {
     const refined = await refine(UI_GRILL, { drawings: [TITLE] });
     expect(refined.result.exitCode, refined.result.stderr).toBe(0);

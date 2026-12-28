@@ -22,7 +22,7 @@ The diagram shows the path through the run. The waiting step costs nothing, and 
 ## The steps
 
 1. Run `factory refine FE-123` from the checkout of the repo. A UI ticket also gets a FigCraft mockup. Add `--ref <file>` to give a reference image.
-2. Read `questions.md` and `decisions.md` in the run folder, `runs/<runId>/`. For a UI ticket, open `mockup/` for the PNG and PDF of the mockup.
+2. Read `questions.md` and `decisions.md` in the run folder, `runs/<runId>/`. For a UI ticket, open `mockup/` for the PNG of the mockup.
 3. Decide:
    - `factory resume FE-123 --approve` approves the mockup and accepts the recommended answers. The frames are marked ready for development in FigCraft.
    - `factory resume FE-123 --changes --note "make the empty-state text larger"` makes the next version, `v2`, from your note and any open FigCraft comment, then waits again. `--changes` with no note and no comment starts nothing.

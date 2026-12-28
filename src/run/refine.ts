@@ -138,7 +138,6 @@ export async function refinePass(run: Run, input: RefinePassInput) {
               file: mockup.file,
               frame_ids: mockup.frameIds,
               pngs: mockup.pngs,
-              pdfs: mockup.pdfs,
             },
     },
   });
@@ -162,7 +161,7 @@ export async function refinePass(run: Run, input: RefinePassInput) {
       mockup:
         mockup === undefined
           ? null
-          : { version_id: mockup.versionId, version_name: mockup.versionName, file: mockup.file, pngs: mockup.pngs, pdfs: mockup.pdfs },
+          : { version_id: mockup.versionId, version_name: mockup.versionName, file: mockup.file, pngs: mockup.pngs },
     },
   };
   return open === 0 ? { ...result, nextCommand: `factory resume ${ticket} --approve` } : result;

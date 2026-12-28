@@ -21,7 +21,6 @@ const refinementSchema = z.object({
       version_id: z.string(),
       file: z.string(),
       pngs: z.array(z.object({ file: z.string(), url: z.string() })),
-      pdfs: z.array(z.string()),
     }).nullable(),
     approval: z.object({ approver: z.string(), client: z.string(), at: z.string().nullable() }).nullable(),
   }).nullable(),
