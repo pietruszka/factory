@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
 
 import { EmptyPanel } from '../../components/empty-state';
 import { Panel } from '../../components/panel';
-import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { StepFiles } from '../../hooks/use-run-step';
+import { OutputGroup } from './output-group';
+import { RefineHead } from './refine-head';
 import {
-  filterChip, filterTags, grillBody, grillCheck, grillGroup, grillKey, grillList, grillLine, grillNumber, grillRow, grillTitle,
-  kickerInline, note, outputsLink, refineHead,
+  filterChip, filterTags, grillBody, grillCheck, grillKey, grillList, grillLine, grillNumber, grillRow, grillTitle,
+  kickerInline, outputsLink,
 } from './step-detail.css';
 
 type Grill = NonNullable<StepFiles['grill_outputs']>;
@@ -47,12 +47,7 @@ function CitationCheck({ outputs }: { outputs: Grill }) {
 
 /** One list of the reply. An empty list keeps its heading, so a count of 0 is visible. */
 function Group({ title, about, children }: { title: string; about: string; children: ReactNode }) {
-  return (
-    <section className={grillGroup}>
-      <SectionHeader title={title}><span className={note}>{about}</span></SectionHeader>
-      <ul className={grillList}>{children}</ul>
-    </section>
-  );
+  return <OutputGroup title={title} about={about}><ul className={grillList}>{children}</ul></OutputGroup>;
 }
 
 function Entry({ id, lead, title, tag, line, citations = [] }: {
@@ -100,12 +95,9 @@ export function GrillOutputs({ outputs, runId }: { outputs: Grill; runId: string
   const { answers, defaults, questions, criteria } = outputs;
   return (
     <>
-      <div className={refineHead}>
-        <span data-testid="step-detail.grill.summary">
-          {`${String(answers.length)} answered from the repo \u00b7 ${String(defaults.length)} You Decide \u00b7 ${String(questions.length)} open questions \u00b7 ${String(criteria.length)} criteria`}
-        </span>
-        <Link className={outputsLink} to={`/runs/${runId}/refinement`} data-testid="step-detail.grill.refinement">{'Refinement tab \u2192'}</Link>
-      </div>
+      <RefineHead runId={runId} screen="grill">
+        {`${String(answers.length)} answered from the repo \u00b7 ${String(defaults.length)} You Decide \u00b7 ${String(questions.length)} open questions \u00b7 ${String(criteria.length)} criteria`}
+      </RefineHead>
       <CitationCheck outputs={outputs} />
       <Group title="Answered from the repo" about={`${String(answers.length)} \u00b7 from decisions.md`}>
         {answers.map((item, index) => (

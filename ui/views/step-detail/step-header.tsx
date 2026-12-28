@@ -28,7 +28,11 @@ export function StepCrumb({ run, step }: { run: DetailRun; step: string }) {
 }
 
 /** What the attempts of a flow C step are, and why there is more than one. */
-function attemptsAbout({ step, attempt }: DetailStep, { grill_outputs: grill }: StepFiles): string | undefined {
+function attemptsAbout({ step, attempt }: DetailStep, { grill_outputs: grill, mockup_outputs: mockup }: StepFiles): string | undefined {
+  if (mockup !== null) {
+    const [drawing = step, fix = '1'] = step.split('-fix');
+    return `attempts of ${step} only \u00b7 a fix drawing is its own step (${drawing} \u2192 ${drawing}-fix${fix})`;
+  }
   if (grill === null) return undefined;
   const sentBack = grill.sent_back ? ` \u00b7 attempt ${attempt - 1} was sent back once${byCitationCheck(grill) ? ' by the citation check' : ''}` : '';
   return `attempts of ${step} only${sentBack}`;

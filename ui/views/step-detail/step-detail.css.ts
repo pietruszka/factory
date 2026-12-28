@@ -1256,6 +1256,13 @@ export const shotCell = style({
   alignContent: 'start',
 });
 
+/** Mockup PNGs in three columns. They are drawn at 16:10. */
+export const mockupGrid = style({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+  gap: '42px 21px',
+});
+
 export const shotFrame = style({
   position: 'relative',
   display: 'block',
@@ -1264,6 +1271,9 @@ export const shotFrame = style({
   border: `1px solid ${vars.color.border}`,
   borderRadius: vars.radius.control,
   background: vars.color.panel2,
+  selectors: {
+    [`${mockupGrid} &`]: { aspectRatio: '16 / 10', marginBottom: vars.space.sm },
+  },
 });
 
 export const seqBadge = style({
@@ -1287,6 +1297,9 @@ export const shotImg = style({
   width: '100%',
   height: '100%',
   objectFit: 'cover',
+  selectors: {
+    [`${mockupGrid} &`]: { objectPosition: 'top' },
+  },
 });
 
 export const shotName = style({
@@ -1360,6 +1373,7 @@ export const pendingBox = style({
       color: vars.color.accentText,
       borderColor: vars.color.accentBorder,
     },
+    [`${mockupGrid} &`]: { aspectRatio: '16 / 10', marginBottom: vars.space.sm },
   },
 });
 
@@ -1901,7 +1915,7 @@ export const grillRow = style({
   margin: '8px 0 0',
 });
 
-export const grillGroup = style({
+export const groupBox = style({
   margin: '24px 17px 0',
   selectors: {
     '&:last-child': { marginBottom: '5px' },
@@ -1954,3 +1968,30 @@ export const grillLine = style({
 
 globalStyle(`${grillCheck} > p:first-child, ${grillBody} p`, { marginTop: 0, marginBottom: 0 });
 globalStyle(`${grillBody} p + p + p`, { marginTop: '6px' });
+
+export const answerRow = style({
+  display: 'grid',
+  gridTemplateColumns: '132px minmax(0, 1fr)',
+  alignItems: 'baseline',
+});
+
+export const mockupCard = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space.sm,
+  marginTop: '12px',
+});
+
+export const mockupStrip = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space.md,
+  marginTop: vars.space.md,
+});
+
+export const mockupPad = style({
+  padding: '19px 19px 18px',
+});
+
+globalStyle(`${mockupCard} p`, { marginTop: 0, marginBottom: 0 });
+globalStyle(`${answerRow} p + p`, { marginTop: '6px' });
