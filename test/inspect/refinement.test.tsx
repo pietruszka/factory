@@ -41,7 +41,8 @@ test('a paused run shows its questions, documents, saved version, PNG and resume
   expect(await see('refinement.pause.state')).toBe('awaiting_mockup_approval · 0 tokens');
   expect(text('refinement.pause.command.1')).toBe('factory resume FE-123 --approve');
   expect(text('refinement.pause.command.2')).toBe('factory resume FE-123 --changes --note "..."');
-  expect(text('refinement.questions.1')).toContain('What does the empty list say?');
+  expect(text('refinement.questions.1')).toContain('What does the empty list say?Recommended: No todos yet.');
+  expect(text('refinement.questions.count')).toBe('1 · each has a recommended default');
   expect(text('refinement.decisions.1')).toContain('src/todos.ts:1');
   expect(text('refinement.criteria.AC-1')).toContain('An empty list shows a text.');
   expect(text('refinement.mockup.version')).toBe('saved version FE-123 v1 · id version-1');
@@ -55,9 +56,11 @@ test('a revision shows no resume command, because factory would refuse it', asyn
   expect(screen.queryByTestId('refinement.pause.command.1')).toBeNull();
 });
 
-test('an approved run without UI names the approver, the plan command and no mockup', async () => {
+test('an approved run without UI names the approver, the accepted answers, the plan command and no mockup', async () => {
   open('approved', { ...REFINEMENT, mockup: null, approval: { approver: 'user', client: 'cli', at: null } });
   expect(await see('refinement.pause.approval')).toBe(' approved by user with cli');
+  expect(text('refinement.questions.count')).toBe('1 · recommended answers accepted');
+  expect(text('refinement.questions.1')).toContain('Accepted recommended: No todos yet.');
   expect(text('refinement.pause.command.1')).toBe('factory plan FE-123');
   expect(text('refinement.mockup.none')).toBe('No mockup saved for this run.');
 });

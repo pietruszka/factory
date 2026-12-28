@@ -99,3 +99,4 @@ With an `approved` flow C run, `factory plan <ticket>` takes the criteria from `
 - [`factory resume` in detail](/reference/resume#mockup-pause-flow-c)
 - [Run folder layout](/reference/run-folder)
 - [Handbook: Flow C](/handbook/flow-c)
+- [M8 exit report](/reference/m8-exit-report)
