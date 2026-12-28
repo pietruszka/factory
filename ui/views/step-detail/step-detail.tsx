@@ -44,8 +44,8 @@ export function StepDetail() {
       <StepCrumb run={run} step={step} />
       <div className={layout}>
         <div className={main}>
-          <StepHeader run={run} row={row} tab={tab} />
-          {files.filter_outputs === null ? null : <WhyItRan outputs={files.filter_outputs} run={run} />}
+          <StepHeader run={run} row={row} files={files} tab={tab} />
+          <WhyItRan run={run} row={row} files={files} />
           <TabBar active={tab} trailing={tabNote === null ? null : <span className={tabMeta}>{tabNote}</span>}>
             <TabButton on={tab === 'overview'} testId="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</TabButton>
             <TabButton on={tab === 'conversation'} testId="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
