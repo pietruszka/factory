@@ -276,6 +276,7 @@ test('a PNG no event names, or one outside the run folder, is not found', async 
   expect(await status('v2-1-empty.png')).toBe(404);
   expect(await status('..%2F..%2Fgrill.json')).toBe(404);
   expect((await step('mockup-v2-fix1')).mockup_outputs).toMatchObject({ gap: null, pngs: [{ file: 'v2-1-empty.png', url: null }, {}, {}, {}, {}] });
+  expect(await (await at(`/api/runs/${box.runId()}/refinement`)).json()).toMatchObject({ refinement: { mockup: { pngs: [{ file: 'v2-1-empty.png', url: null }, {}, {}, {}, {}] } } });
 });
 
 test('an event that names a PNG outside the run folder serves nothing', async () => {

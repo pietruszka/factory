@@ -123,22 +123,4 @@ export const previews = style({
   marginTop: vars.space.lg,
 });
 
-export const preview = style({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '10px',
-  width: '253px',
-  color: vars.color.text,
-  textDecoration: 'none',
-});
-
-globalStyle(`${preview} img`, {
-  width: '100%',
-  height: '158px',
-  objectFit: 'cover',
-  objectPosition: 'top',
-  borderRadius: vars.radius.chip,
-  border: `1px solid ${vars.color.border}`,
-});
-
-globalStyle(`${preview} span`, { margin: 0 });
+globalStyle(`${previews} > :not(${files})`, { width: '253px' });

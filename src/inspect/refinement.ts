@@ -36,8 +36,8 @@ interface RefinementBody {
     version_name: string;
     version_id: string;
     file: string;
-    /** `width` and `height` are null when the file is gone or is not a PNG. */
-    pngs: { file: string; url: string; width: number | null; height: number | null }[];
+    /** `url` is null when the file is gone. `width` and `height` are null then, or when it is not a PNG. */
+    pngs: { file: string; url: string | null; width: number | null; height: number | null }[];
   } | null;
   approval: { approver: string; client: string; at: string | null } | null;
 }
@@ -123,7 +123,7 @@ export function readRefinement(options: Options): RefinementPage {
                 const size = real === undefined ? undefined : pngSize(real);
                 return {
                   file,
-                  url: `/api/runs/${encodeURIComponent(runId)}/refinement/png/${encodeURIComponent(file)}`,
+                  url: real === undefined ? null : `/api/runs/${encodeURIComponent(runId)}/refinement/png/${encodeURIComponent(file)}`,
                   width: size?.width ?? null,
                   height: size?.height ?? null,
                 };

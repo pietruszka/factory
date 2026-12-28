@@ -4,6 +4,7 @@ import { EmptyPanel } from '../../components/empty-state';
 import { Panel } from '../../components/panel';
 import { StatusBadge } from '../../components/status-badge';
 import type { StepFiles } from '../../hooks/use-run-step';
+import { CheckCard } from './check-card';
 import { OutputGroup } from './output-group';
 import { RefineHead } from './refine-head';
 import {
@@ -28,11 +29,7 @@ function checkLine(outputs: Grill, passed: number | undefined): string {
 
 function CitationCheck({ outputs }: { outputs: Grill }) {
   return (
-    <Panel radius="table" pad="finding" className={grillCheck}>
-      <p className={filterTags}>
-        <StatusBadge tone="ok" size="log" dot={false}>passed</StatusBadge>
-        <span className={grillTitle} data-testid="step-detail.grill.check">{checkLine(outputs, outputs.attempts.at(-1)?.attempt)}</span>
-      </p>
+    <CheckCard title={checkLine(outputs, outputs.attempts.at(-1)?.attempt)} testId="step-detail.grill.check" className={grillCheck}>
       {outputs.sent_back ? outputs.attempts.map((item) => (
         <p key={item.attempt} className={grillRow}>
           <span className={kickerInline}>{`Attempt ${item.attempt}`}</span>
@@ -41,7 +38,7 @@ function CitationCheck({ outputs }: { outputs: Grill }) {
           </span>
         </p>
       )) : null}
-    </Panel>
+    </CheckCard>
   );
 }
 

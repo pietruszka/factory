@@ -1,6 +1,6 @@
 import { EmptyPanel } from '../../components/empty-state';
 import { Panel } from '../../components/panel';
-import { byteSize, DASH } from '../../format';
+import { byteSize, DASH, pixelSize } from '../../format';
 import { MockupGrid, mockupGap, type Mockup } from './mockup-grid';
 import { PngViewer } from './png-viewer';
 import { mockupPad, note, stack, stripFoot } from './step-detail.css';
@@ -22,7 +22,7 @@ function MockupViewer({ outputs, version, file, onOpen, onClose }: {
   const index = saved.findIndex((png) => png.file === file);
   const png = saved[index];
   if (png === undefined) return null;
-  const size = [png.width === null || png.height === null ? null : `${png.width}\u00d7${png.height}`, png.bytes === null ? null : byteSize(png.bytes)];
+  const size = [pixelSize(png), png.bytes === null ? null : byteSize(png.bytes)];
   return (
     <PngViewer
       shots={saved}

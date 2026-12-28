@@ -46,7 +46,7 @@ function open(step: string, mockup: Record<string, unknown> | null, search = '')
   return openAt(`/runs/run-1/steps/${step}/1${search}`);
 }
 
-const shown = () => screen.queryAllByTestId(/^step-detail\.mockups\.png\./).map((node) => node.textContent);
+const shown = () => screen.queryAllByTestId(/^step-detail\.mockups\.png\./).map((node) => node.dataset.testid?.replace('step-detail.mockups.png.', ''));
 
 test('a fix drawing shows the request, the overlap check and three PNGs, and View all opens the Mockups tab', async () => {
   const router = open('mockup-v2-fix1', {});

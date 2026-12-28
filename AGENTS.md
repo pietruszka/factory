@@ -86,6 +86,8 @@ Before writing a component, a style or a helper, find the need in this table, re
 | A block with nothing to show, and why | `EmptyPanel` | `empty-state.tsx` |
 | The head of a file viewer | `ViewerHeader` | `viewer-header.tsx` |
 | Switch a viewer between rendered and raw | `RenderedRaw` | `segmented.tsx` |
+| A saved PNG that opens, or the place of one that is missing | `PngThumb`, `PngGap` | `png-thumb.tsx` |
+| One PNG of a mockup version | `MockupThumb` | `png-thumb.tsx` |
 | Syntax-coloured source | `HighlightedText` | `highlighted-text.tsx` |
 | Markdown from a run file | `SafeMarkdown` | `markdown-safe.tsx` |
 

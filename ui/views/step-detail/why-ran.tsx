@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import type { StepFiles } from '../../hooks/use-run-step';
 import { decisionCount } from './filter-outputs';
-import type { Mockup } from './mockup-grid';
+import { drawingBefore, type Mockup } from './mockup-grid';
 import { why, whyKey } from './step-detail.css';
 
 type Filter = NonNullable<StepFiles['filter_outputs']>;
@@ -35,7 +35,7 @@ function mockupReason({ answering, drawings, version_name }: Mockup, { step }: D
   const { note, comments } = answering;
   const asked = note !== null ? `The owner asked for changes with the note \u201c${note}\u201d. `
     : comments !== 0 ? 'The owner asked for changes in FigCraft comments. ' : '';
-  const before = drawings[drawings.findIndex((drawing) => drawing.step === step) - 1];
+  const before = drawingBefore(drawings, step);
   if (before !== undefined) return `${asked}${before.step} drew overlapping layers, so this fix step redrew version ${version_name}.`;
   return asked === '' ? `The grill found UI work, so the planner drew version ${version_name}.` : `${asked}The planner drew version ${version_name} to answer them.`;
 }

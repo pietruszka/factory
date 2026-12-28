@@ -1,6 +1,6 @@
+import { MockupThumb } from '../../components/png-thumb';
 import type { StepFiles } from '../../hooks/use-run-step';
-import { PngThumb } from './shot-thumb';
-import { mockupGrid, pendingBox, shotButton, shotMeta, shotName } from './step-detail.css';
+import { mockupGrid } from './step-detail.css';
 
 export type Mockup = NonNullable<StepFiles['mockup_outputs']>;
 
@@ -12,27 +12,16 @@ export function mockupGap({ gap, sent_back_to }: Mockup): { title: string; why: 
   return { title: 'No mockup exported by this step', why: 'There is no mockup_exported event for this step, so there are no PNGs to show.' };
 }
 
-/** The PNGs of one version. A file that is gone keeps its tile and says so. */
+/** The drawing of the same version that ran before `step`. Undefined for the first one. */
+export function drawingBefore(drawings: Mockup['drawings'], step: string): Mockup['drawings'][number] | undefined {
+  return drawings[drawings.findIndex((drawing) => drawing.step === step) - 1];
+}
+
+/** The PNGs of one version. */
 export function MockupGrid({ pngs, version, onOpen }: { pngs: Mockup['pngs']; version: string; onOpen: (file: string) => void }) {
   return (
     <div className={mockupGrid}>
-      {pngs.map(({ file, url, width, height }) => {
-        const name = <span className={shotName} data-testid={`step-detail.mockups.png.${file}`}>{file}</span>;
-        if (url === null) {
-          return (
-            <div key={file} className={shotButton}>
-              <div className={pendingBox} data-testid={`step-detail.mockups.missing.${file}`}>not in the run folder</div>
-              {name}
-            </div>
-          );
-        }
-        return (
-          <PngThumb key={file} file={file} url={url} onOpen={onOpen}>
-            {name}
-            <span className={shotMeta}>{width === null || height === null ? version : `${width}\u00d7${height} \u00b7 ${version}`}</span>
-          </PngThumb>
-        );
-      })}
+      {pngs.map((png) => <MockupThumb key={png.file} png={png} version={version} testId="step-detail.mockups" onOpen={onOpen} />)}
     </div>
   );
 }
