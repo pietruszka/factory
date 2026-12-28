@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterAll, afterEach, expect, test } from 'vitest';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect.js';
 import { createRefineCommand } from '../../src/cli/refine.js';
@@ -129,13 +129,31 @@ async function inspect({ factory, runId }: Factory) {
   return { at, step };
 }
 
-/** A v1 that is changed to v2, whose first drawing overlaps. */
-async function revised(note = 'Make the title bigger') {
+const NOTE = 'Two lines:\n- bigger title';
+let revisedRun: { box: Factory; home: string; copy: string } | undefined;
+
+afterAll(() => {
+  if (revisedRun !== undefined) rmSync(revisedRun.copy, { recursive: true, force: true });
+});
+
+/** A v1 that is changed to v2, whose first drawing overlaps. Run once: later tests get its home back at the same path, because the events hold absolute paths. */
+async function revised() {
+  if (revisedRun !== undefined) {
+    const { box, home, copy } = revisedRun;
+    cpSync(copy, home, { recursive: true, verbatimSymlinks: true });
+    homes.push(home);
+    process.env.FACTORY_HOME = home;
+    return box;
+  }
   const box = await arrange([grill(999), grill(1), V1, grill(1, 'In a map.'), OVERLAPPING, V2]);
   const first = await box.factory('refine', 'FE-123');
   expect(first.exitCode, first.printed).toBe(0);
-  const second = await box.factory('resume', 'FE-123', '--changes', '--note', note);
+  const second = await box.factory('resume', 'FE-123', '--changes', '--note', NOTE);
   expect(second.exitCode, second.printed).toBe(0);
+  const home = process.env.FACTORY_HOME ?? '';
+  const copy = realpathSync.native(mkdtempSync(join(tmpdir(), 'factory-inspect-refine-l3-copy-')));
+  cpSync(home, copy, { recursive: true, verbatimSymlinks: true });
+  revisedRun = { box, home, copy };
   return box;
 }
 
@@ -216,7 +234,7 @@ test('the fix drawing that exported v2 has its PNGs, note, overlap and both draw
       { file: 'v2-4-loading.png', url: url('v2-4-loading.png'), bytes: 8, width: null, height: null },
       { file: 'v2-5-filter-empty.png', url: null, bytes: null, width: null, height: null },
     ],
-    answering: { note: 'Make the title bigger', comments: 0, overlaps: ['Empty list: "Title" overlaps "Hint"'] },
+    answering: { note: NOTE, comments: 0, overlaps: ['Empty list: "Title" overlaps "Hint"'] },
     drawings: [
       { step: 'mockup-v2', overlaps: 1, sent_back_to: 'mockup-v2-fix1' },
       { step: 'mockup-v2-fix1', overlaps: 0, sent_back_to: null },
@@ -292,14 +310,14 @@ test('three overlapping drawings export nothing, so the last one is a gap and no
 });
 
 test('the open comments of a revision are counted, and comments that cannot be read are not', async () => {
-  const box = await revised('Two lines:\n- bigger title');
+  const box = await revised();
   const { step } = await inspect(box);
   const path = join(box.folder(), 'prompts', 'mockup-v2-fix1.md');
   const saved = readFileSync(path, 'utf8');
   const withComments = (json: string) => writeFileSync(path, saved.replace('- bigger title\n', `- bigger title\nComments on the mockup, as JSON: ${json}\n`));
 
   withComments('[{"id":7,"text":"Larger"},{"id":8,"text":"Darker"}]');
-  expect((await step('mockup-v2-fix1')).mockup_outputs).toMatchObject({ answering: { note: 'Two lines:\n- bigger title', comments: 2 } });
+  expect((await step('mockup-v2-fix1')).mockup_outputs).toMatchObject({ answering: { note: NOTE, comments: 2 } });
   withComments('[{"id":7');
-  expect((await step('mockup-v2-fix1')).mockup_outputs).toMatchObject({ answering: { note: 'Two lines:\n- bigger title', comments: null } });
+  expect((await step('mockup-v2-fix1')).mockup_outputs).toMatchObject({ answering: { note: NOTE, comments: null } });
 });
