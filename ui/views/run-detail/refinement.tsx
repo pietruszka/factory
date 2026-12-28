@@ -17,7 +17,7 @@ export function Refinement() {
   return (
     <div className={stack}>
       <Pause run={run} body={body} />
-      <Questions questions={body.questions} />
+      <Questions questions={body.questions} approval={body.approval} />
       <Documents decisions={body.decisions} criteria={body.criteria} />
       <Mockup mockup={body.mockup} />
     </div>
