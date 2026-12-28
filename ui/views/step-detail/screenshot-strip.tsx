@@ -2,8 +2,8 @@ import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { TextButton } from '../../components/text-button';
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
-import { localClock, viewerZone } from './clock';
-import { note, shotButton, shotCaption, shotFrame, shotImg, shotMeta, shotName, stack, stripFoot, stripGrid, stripLine, stripPad, stripShot, viewAll } from './step-detail.css';
+import { ShotThumb } from './shot-thumb';
+import { note, stack, stripFoot, stripGrid, stripLine, stripPad, stripShot, viewAll } from './step-detail.css';
 
 export function ScreenshotStrip({ dir, attempt, shots, onViewAll, onOpen }: {
   dir: string;
@@ -26,13 +26,7 @@ export function ScreenshotStrip({ dir, attempt, shots, onViewAll, onOpen }: {
         </SectionHeader>
         <div className={stripGrid}>
           {recent.map((shot) => (
-            <button key={shot.file} type="button" className={`${shotButton} ${stripShot}`} onClick={() => onOpen(shot.file)}>
-              <span className={shotFrame}><img className={shotImg} alt="" src={shot.url} /></span>
-              <span className={shotCaption}>
-                <span className={shotName} data-testid={`step-detail.screenshots.shot.${shot.file}`}>{shot.file}</span>
-                <span className={shotMeta}>{` \u00b7 ${localClock(shot.at, viewerZone())}`}</span>
-              </span>
-            </button>
+            <ShotThumb key={shot.file} shot={shot} short className={stripShot} onOpen={onOpen} />
           ))}
         </div>
       </Panel>
