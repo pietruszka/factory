@@ -17,7 +17,6 @@ const REFINEMENT = {
     version_id: 'version-1',
     file: 'mockup.figcraft',
     pngs: [{ file: 'v1-1-empty-list.png', url: '/api/runs/run-1/refinement/png/v1-1-empty-list.png' }],
-    pdfs: ['v1-1-empty-list.pdf'],
   },
   approval: null,
 };

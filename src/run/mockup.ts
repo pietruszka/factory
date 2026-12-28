@@ -46,7 +46,6 @@ export interface MockupResult {
   /** The top-level frames of this version, in FigCraft's ids. */
   frameIds: number[];
   pngs: string[];
-  pdfs: string[];
 }
 
 const createdSchema = z.object({ id: z.number() });
@@ -86,7 +85,7 @@ async function draw(figcraft: FigcraftClient, file: string, spec: MockupSpec): P
 
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'frame';
 
-/** Saves the named version and the file, then exports one PNG and one PDF per frame. */
+/** Saves the named version and the file, then exports one PNG per frame. */
 async function publish(
   figcraft: FigcraftClient,
   input: { file: string; exportDir: string; number: number; versionName: string; frameIds: number[]; spec: MockupSpec; resolveComments: readonly number[] },
@@ -99,16 +98,12 @@ async function publish(
   await figcraft.callTool('save_file', { path: file });
   mkdirSync(exportDir, { recursive: true, mode: DIR_MODE });
   const pngs: string[] = [];
-  const pdfs: string[] = [];
   for (const [index, id] of frameIds.entries()) {
-    const stem = join(exportDir, `v${number}-${index + 1}-${slug(spec.frames[index]?.name ?? '')}`);
-    for (const [format, paths] of [['png', pngs], ['pdf', pdfs]] as const) {
-      const path = `${stem}.${format}`;
-      await figcraft.callTool('export', { ids: [id], format, path });
-      paths.push(path);
-    }
+    const path = join(exportDir, `v${number}-${index + 1}-${slug(spec.frames[index]?.name ?? '')}.png`);
+    await figcraft.callTool('export', { ids: [id], format: 'png', path });
+    pngs.push(path);
   }
-  return { versionId: String(version.id), versionName, file, frameIds, pngs, pdfs };
+  return { versionId: String(version.id), versionName, file, frameIds, pngs };
 }
 
 /**
@@ -184,7 +179,7 @@ export async function runMockup(run: Run, input: MockupInput): Promise<MockupRes
       log.appendEvent({
         run_id: runId,
         type: 'mockup_exported',
-        payload: { version_id: result.versionId, version_name: result.versionName, file: result.file, pngs: result.pngs, pdfs: result.pdfs },
+        payload: { version_id: result.versionId, version_name: result.versionName, file: result.file, pngs: result.pngs },
       });
       return result;
     } finally {

@@ -153,7 +153,6 @@ test('M8 exit: a vague UI ticket goes through flow C to a draft pull request', a
   const runId = String(query("SELECT run_id FROM runs WHERE status = 'awaiting_mockup_approval'")[0]?.run_id);
   const folder = join(runFolderPath(process.env, 'todo-app', 'TODO-9'), 'runs', runId);
   expect(readFileSync(join(folder, 'mockup', 'v1-1-empty-list.png'), 'utf8')).toBe('fake png');
-  expect(readFileSync(join(folder, 'mockup', 'v1-1-empty-list.pdf'), 'utf8')).toBe('fake pdf');
 
   // A week of waiting, a refused plan and the inspector spend nothing.
   expect(spent()).toEqual({ tokens: 300, usd: 0.3, open: 0 });

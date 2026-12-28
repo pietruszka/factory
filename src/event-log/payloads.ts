@@ -48,7 +48,6 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     version_name: text,
     file: text,
     pngs: z.array(text),
-    pdfs: z.array(text),
   }),
   /** Flow C: what waits for a person. Written before the run enters `awaiting_mockup_approval`; the latest one counts. */
   mockup_pause: z.strictObject({
@@ -62,7 +61,6 @@ export const EVENT_PAYLOAD_SCHEMAS = {
         file: text,
         frame_ids: z.array(z.number().int()),
         pngs: z.array(text),
-        pdfs: z.array(text),
       })
       .nullable(),
   }),

@@ -21,7 +21,7 @@ export function Mockup({ mockup }: { mockup: RefinementBody['mockup'] }) {
         ))}
         <div>
           <p className={muted}>Files</p>
-          {[mockup.file, ...mockup.pngs.map((png) => png.file), ...mockup.pdfs].map((file) => <p key={file} className={muted}>{file}</p>)}
+          {[mockup.file, ...mockup.pngs.map((png) => png.file)].map((file) => <p key={file} className={muted}>{file}</p>)}
           <p className={muted}>Approval happens with factory resume, not from this page.</p>
         </div>
       </div>

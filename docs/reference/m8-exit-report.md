@@ -12,7 +12,7 @@ One test, `test/l3/flow-c-exit.test.ts`, drives a single ticket through the real
 | Step | What the test checks |
 | --- | --- |
 | `factory plan` | Refused before any model step, and the next command is `factory refine` |
-| `factory refine` | A citation of a line that does not exist goes back to the model, the second reply passes, and version `v1` is exported as PNG and PDF |
+| `factory refine` | A citation of a line that does not exist goes back to the model, the second reply passes, and version `v1` is exported as PNG |
 | A week of waiting | No token, no cost and no open process. A second `factory plan` is refused as `refinement_not_approved` |
 | `factory inspect` | Shows the open question and `v1`, refuses a `POST`, and changes nothing |
 | `factory resume --changes --note` | One revision exports `v2`, and the run waits for a second week |
