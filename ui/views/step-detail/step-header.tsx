@@ -1,8 +1,10 @@
 import { Breadcrumb, MetaItem, PageHeader } from '../../components/page-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
+import type { StepFiles } from '../../hooks/use-run-step';
 import { attemptsOf, DASH, fixLoopCount, purposeOf, runTicket, stepTone } from '../../format';
 import { AttemptChips } from './attempt-chips';
+import { byCitationCheck } from './grill-outputs';
 import { loopChip, roleChip, stack } from './step-detail.css';
 import type { StepTab } from './use-step-tab';
 
@@ -25,9 +27,17 @@ export function StepCrumb({ run, step }: { run: DetailRun; step: string }) {
   );
 }
 
-export function StepHeader({ run, row, tab }: {
+/** What the attempts of a flow C step are, and why there is more than one. */
+function attemptsAbout({ step, attempt }: DetailStep, { grill_outputs: grill }: StepFiles): string | undefined {
+  if (grill === null) return undefined;
+  const sentBack = grill.sent_back ? ` \u00b7 attempt ${attempt - 1} was sent back once${byCitationCheck(grill) ? ' by the citation check' : ''}` : '';
+  return `attempts of ${step} only${sentBack}`;
+}
+
+export function StepHeader({ run, row, files, tab }: {
   run: DetailRun;
   row: DetailStep;
+  files: StepFiles;
   tab: StepTab;
 }) {
   const { step } = row;
@@ -58,6 +68,7 @@ export function StepHeader({ run, row, tab }: {
       </PageHeader>
       <AttemptChips
         current={String(row.attempt)}
+        about={attemptsAbout(row, files)}
         chips={attemptsOf(run.steps, step).map((item) => ({
           attempt: item.attempt,
           label: attemptLabel(item),

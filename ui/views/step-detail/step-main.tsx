@@ -14,6 +14,7 @@ import { ScreenshotStrip } from './screenshot-strip';
 import { outputLayout } from './output-layout';
 import { PlanViewer } from './plan-viewer';
 import { FilterOutputs } from './filter-outputs';
+import { GrillOutputs } from './grill-outputs';
 import { ReviewOutputs } from './review-outputs';
 import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, kicker, kickerInline, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
 
@@ -262,7 +263,7 @@ interface OutputsCard {
 
 function outputsCard(files: StepFiles, step: string, startedAt: string | null, runId: string): OutputsCard {
   const marked = (text: string, body: ReactNode): OutputsCard => ({ body, note: { text, marked: true } });
-  const { outputs, plan_outputs, review_outputs, filter_outputs, test_outputs, builder_outputs } = files;
+  const { outputs, plan_outputs, review_outputs, filter_outputs, grill_outputs, test_outputs, builder_outputs } = files;
   if (outputs.state === 'running') return marked('evidence/diff.patch', <RunningOutputs startedAt={startedAt} pending={outputs.pending} />);
   if (outputs.state === 'stopped') return marked('no outputs', <StoppedOutputs outputs={outputs} />);
   if (outputs.state === 'no_changes') return marked('evidence/diff.patch', <NoChanges />);
@@ -270,6 +271,7 @@ function outputsCard(files: StepFiles, step: string, startedAt: string | null, r
   if (layout === 'plan' && plan_outputs !== null) return marked('plan.md \u00b7 approvals', <PlanCard outputs={plan_outputs} />);
   if (layout === 'review' && review_outputs !== null) return marked('review event \u00b7 review.md', <ReviewOutputs outputs={review_outputs} runId={runId} />);
   if (layout === 'filter' && filter_outputs !== null) return marked('review_filter event', <FilterOutputs outputs={filter_outputs} runId={runId} />);
+  if (layout === 'grill' && grill_outputs !== null) return marked('grill.json', <GrillOutputs outputs={grill_outputs} runId={runId} />);
   if (layout === 'tests' && test_outputs !== null) return marked('frozen-tests.json', <TestsCard tests={test_outputs} />);
   if (layout === 'build' && builder_outputs !== null) return marked('evidence/diff.patch', <BuilderOutputs built={builder_outputs} review={files.review} />);
   return {
@@ -336,8 +338,8 @@ export function StepMain({ run, row, files, strip, onViewShots, onOpenShot }: {
           onOpen={onOpenShot}
         />
       )}
-      {/* Flow F writes no plan.md. */}
-      {run.flow !== 'F' ? (
+      {/* Flow F writes no plan.md, and a grill runs before there is one. */}
+      {run.flow !== 'F' && files.grill_outputs === null ? (
         <section className={stack} id="plan-slice">
           <SectionHeader title="Plan slice" variant="step">
             {files.gaps.includes('plan.md')

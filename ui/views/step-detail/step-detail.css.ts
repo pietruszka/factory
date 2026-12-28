@@ -79,6 +79,7 @@ export const loopChip = style({
 export const attempts = style({
   display: 'flex',
   flexWrap: 'wrap',
+  alignItems: 'center',
   gap: vars.space.sm,
 });
 
@@ -1875,3 +1876,81 @@ export const whyKey = style({
   fontWeight: 500,
   letterSpacing: '1px',
 });
+
+/** The first row of a flow C Outputs card: what was stored, and the way to the Refinement tab. */
+export const refineHead = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  gap: vars.space.md,
+  margin: '0 17px',
+  padding: '17px 0 14px',
+  borderBottom: `1px solid ${vars.color.border}`,
+  fontSize: vars.fontSize.body,
+});
+
+export const grillCheck = style({
+  margin: '15px 17px 0',
+});
+
+export const grillRow = style({
+  display: 'grid',
+  gridTemplateColumns: '92px minmax(0, 1fr)',
+  alignItems: 'baseline',
+  margin: '8px 0 0',
+});
+
+export const grillGroup = style({
+  margin: '24px 17px 0',
+  selectors: {
+    '&:last-child': { marginBottom: '5px' },
+  },
+});
+
+export const grillList = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '10px',
+  margin: '12px 0 0',
+  padding: 0,
+  listStyle: 'none',
+});
+
+export const grillBody = style({
+  display: 'flex',
+  gap: '10px',
+});
+
+export const grillKey = style({
+  display: 'flex',
+  flex: 'none',
+  alignItems: 'center',
+  gap: '10px',
+  height: '24px',
+  minWidth: '16px',
+});
+
+export const grillNumber = style({
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.body,
+});
+
+export const grillTitle = style({
+  color: vars.color.text2,
+  fontSize: '13px',
+  lineHeight: '24px',
+});
+
+export const grillLine = style({
+  margin: '0 0 4px',
+  color: vars.color.muted,
+  fontSize: vars.fontSize.body,
+  lineHeight: '20px',
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+});
+
+globalStyle(`${grillCheck} > p:first-child, ${grillBody} p`, { marginTop: 0, marginBottom: 0 });
+globalStyle(`${grillBody} p + p + p`, { marginTop: '6px' });

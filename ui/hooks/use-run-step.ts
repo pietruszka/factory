@@ -67,6 +67,21 @@ const stepSchema = z.object({
         reason: z.string(),
       })),
     }).nullable().default(null),
+    grill_outputs: z.object({
+      gap: z.enum(['missing', 'replaced']).nullable(),
+      replaced_by: z.object({ step: z.string(), attempt: z.number() }).nullable(),
+      sent_back: z.boolean(),
+      attempts: z.array(z.object({
+        attempt: z.number(),
+        status: z.string(),
+        exit_reason: z.string().nullable(),
+        problems: z.string().nullable(),
+      })),
+      answers: z.array(z.object({ question: z.string(), answer: z.string(), citations: z.array(z.string()) })),
+      defaults: z.array(z.object({ question: z.string(), choice: z.string(), undo: z.string(), citations: z.array(z.string()) })),
+      questions: z.array(z.object({ number: z.number(), kind: z.string(), question: z.string(), recommended: z.string() })),
+      criteria: z.array(z.object({ number: z.number(), check: z.string(), text: z.string(), how: z.string() })),
+    }).nullable().default(null),
     builder_outputs: z.object({
       changes: z.array(z.object({
         path: z.string().min(1),
