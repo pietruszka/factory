@@ -94,7 +94,7 @@ function insideDir(dirReal: string, name: string): string | undefined {
   return real;
 }
 
-function pngSize(path: string): { width: number; height: number } | undefined {
+export function pngSize(path: string): { width: number; height: number } | undefined {
   let fd: number;
   try {
     fd = openSync(path, 'r');

@@ -14,6 +14,8 @@ import { isSlug } from '../run-folder/path.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { folderOf, openStepArtifacts, parseAttempt } from '../run-folder/step-artifacts.js';
 import { approvalCurrencyOf, readPlanApproval, type ApprovalFacts, type ApprovalRow } from '../run-state/approval.js';
+import { readText } from './read-text.js';
+import { grillOutputs, mockupOutputs } from './refine-step.js';
 import { textCell } from './sql-cells.js';
 
 interface PlanRow {
@@ -142,6 +144,8 @@ interface StepFiles {
   filter_outputs: FilterOutputs | null;
   builder_outputs: BuilderOutputs | null;
   test_outputs: TestOutputs | null;
+  grill_outputs: ReturnType<typeof grillOutputs>;
+  mockup_outputs: ReturnType<typeof mockupOutputs>;
   outputs: StepOutputs;
 }
 
@@ -152,14 +156,6 @@ const REVIEW = /^review-[1-9]\d*$/;
 interface StepPage {
   schema_version: 1;
   step: StepFiles | null;
-}
-
-function readText(path: string): string | undefined {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    return undefined;
-  }
 }
 
 function planSlice(markdown: string | undefined, pack: ReturnType<typeof readContextPack>): PlanSlice {
@@ -829,6 +825,8 @@ export function readStep(options: {
       filter_outputs: step === 'filter-1' ? filterOutputs(reader, runId) : null,
       builder_outputs: builderOutputs({ reader, runId, step, attempt: attemptNumber, patch }),
       test_outputs: testOutputs(reader, runId, step, attemptNumber, outputs.state),
+      grill_outputs: grillOutputs({ reader, env, runId, step, attempt: attemptNumber }),
+      mockup_outputs: mockupOutputs({ reader, env, runId, step, attempt: attemptNumber }),
       outputs,
     },
   };
