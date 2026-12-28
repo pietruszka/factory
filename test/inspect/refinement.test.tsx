@@ -60,7 +60,7 @@ test('an approved run without UI names the approver, the accepted answers, the p
   open('approved', { ...REFINEMENT, mockup: null, approval: { approver: 'user', client: 'cli', at: null } });
   expect(await see('refinement.pause.approval')).toBe(' approved by user with cli');
   expect(text('refinement.questions.count')).toBe('1 · recommended answers accepted');
-  expect(text('refinement.questions.1')).toContain('Answered: No todos yet.');
+  expect(text('refinement.questions.1')).toContain('Accepted recommended: No todos yet.');
   expect(text('refinement.pause.command.1')).toBe('factory plan FE-123');
   expect(text('refinement.mockup.none')).toBe('No mockup saved for this run.');
 });

@@ -16,7 +16,7 @@ export function Questions({ questions, approval }: Pick<RefinementBody, 'questio
             <span className={accent}>{entry.number}</span>
             <div>
               <p className={title}>{entry.question}</p>
-              <p className={muted}>{`${approved ? 'Answered' : 'Recommended'}: ${entry.recommended}`}</p>
+              <p className={muted}>{`${approved ? 'Accepted recommended' : 'Recommended'}: ${entry.recommended}`}</p>
             </div>
           </li>
         ))}
