@@ -1,9 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import { crumb, crumbLink, meta, summary, title, titleRow } from './page-header.css';
-
-export { metaItem, metaKey } from './page-header.css';
+import { crumb, crumbLink, meta, metaItem, metaKey, summary, title, titleRow } from './page-header.css';
 
 export function Breadcrumb({ items }: { items: readonly { label: string; to?: string }[] }) {
   return (
@@ -15,6 +13,16 @@ export function Breadcrumb({ items }: { items: readonly { label: string; to?: st
         </Fragment>
       ))}
     </p>
+  );
+}
+
+/** One value in the meta row of `PageHeader`, after its key when it has one. */
+export function MetaItem({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <span className={metaItem}>
+      {label === undefined ? null : <span className={metaKey}>{label}</span>}
+      {children}
+    </span>
   );
 }
 

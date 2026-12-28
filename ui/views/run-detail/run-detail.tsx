@@ -1,6 +1,6 @@
 import { Outlet, useParams } from 'react-router';
 
-import { QueryState } from '../../components/empty-state';
+import { QueryGate } from '../../components/empty-state';
 import { useRun, type RunOutlet } from '../../hooks/use-run';
 import { useRunDetail } from '../../hooks/use-run-detail';
 import { useRunEvents } from '../../hooks/use-run-events';
@@ -16,8 +16,7 @@ export function RunDetail() {
   const { runId = '' } = useParams();
   const id = runId === '' ? null : runId;
   const runDetail = useRunDetail(id);
-  if (runDetail.isError && runDetail.data === undefined) return <QueryState error testId="run-detail.error">could not load run</QueryState>;
-  if (runDetail.data === undefined) return <QueryState>Loading</QueryState>;
+  if (runDetail.data === undefined) return <QueryGate query={runDetail} error="could not load run" testId="run-detail.error" />;
   const run = runDetail.data.run;
   if (run == null) return <p data-testid="run-detail.empty">run not found</p>;
   return (
@@ -46,7 +45,6 @@ export function RunTimeline() {
 export function RunEvents() {
   const run = useRun();
   const runEvents = useRunEvents(run.run_id, run.status);
-  if (runEvents.isError && runEvents.data === undefined) return <QueryState error testId="run-detail.events.error">could not load events</QueryState>;
-  if (runEvents.data === undefined) return <QueryState>Loading</QueryState>;
+  if (runEvents.data === undefined) return <QueryGate query={runEvents} error="could not load events" testId="run-detail.events.error" />;
   return <EventLog events={runEvents.data.events} gaps={run.gaps} approvals={run.approvals} />;
 }

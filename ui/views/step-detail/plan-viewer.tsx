@@ -1,10 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 
-import { emptyMark, emptyPanel, emptyTitle, emptyWhy } from '../../components/empty-state.css';
+import { EmptyPanel } from '../../components/empty-state';
 import { HighlightedText } from '../../components/highlighted-text';
-import { PlanImage, PlanLink } from '../../components/markdown-safe';
+import { SafeMarkdown } from '../../components/markdown-safe';
 import { Panel } from '../../components/panel';
 import { RenderedRaw } from '../../components/segmented';
 import { TextButton } from '../../components/text-button';
@@ -86,15 +84,18 @@ function EmptyPlan({ state, promptPath }: { state: keyof typeof REASON; promptPa
         <span className={kickerInline}>PLAN.MD</span>
         <p className={viewerMeta}>{'plan.md \u00b7 not found'}</p>
       </div>
-      <div className={`${emptyPanel} ${planEmpty}`}>
-        <span className={emptyMark} aria-hidden="true">∅</span>
-        <p className={emptyTitle} data-testid="step-detail.plan-viewer.empty">No plan.md to show</p>
-        <p className={emptyWhy} data-testid="step-detail.plan-viewer.empty.why">{REASON[state]}</p>
+      <EmptyPanel
+        title="No plan.md to show"
+        why={REASON[state]}
+        titleTestId="step-detail.plan-viewer.empty"
+        whyTestId="step-detail.plan-viewer.empty.why"
+        className={planEmpty}
+      >
         <p className={emptyPrompt}>
           The prompt is still here:{' '}
           <TextButton href="#request" testId="step-detail.plan-viewer.empty.prompt">{`${promptPath} → Request and prompt`}</TextButton>
         </p>
-      </div>
+      </EmptyPanel>
     </div>
   );
 }
@@ -112,9 +113,7 @@ function Rendered({ plan }: { plan: PlanMd }) {
         </>
       )}
       <div className={planProse} data-testid="step-detail.plan-viewer.body">
-        <Markdown remarkPlugins={[remarkGfm]} components={{ a: PlanLink, img: PlanImage, code: PlanCode }}>
-          {plan.body ?? ''}
-        </Markdown>
+        <SafeMarkdown code={PlanCode}>{plan.body ?? ''}</SafeMarkdown>
       </div>
     </>
   );

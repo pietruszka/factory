@@ -43,3 +43,10 @@ test('the reuse table in AGENTS.md names every shared component', () => {
     });
   expect(missing).toEqual([]);
 });
+
+test('a view uses the shared component instead of its classes', () => {
+  const classes = /\b(emptyMark|emptyPanel|emptyTitle|emptyWhy|metaItem|metaKey|tabClass|tabButton|tabOn|tabMark)\b|components\/tab-bar\.css/;
+  const found = readdirSync(VIEWS, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/.test(file) && classes.test(readFileSync(join(VIEWS, file), 'utf8')));
+  expect(found).toEqual([]);
+});

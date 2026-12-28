@@ -1,4 +1,4 @@
-import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
+import { cell as cellVar, DataTable, TableHead } from '../../components/data-table';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { DASH } from '../../format';
@@ -6,7 +6,6 @@ import type { GateResponse } from '../../hooks/use-gate-evidence';
 import { lines, lookedCol, miss, note, quiet, rowsCol, section, verifierCol, verifierResultCol } from './gate-evidence.css';
 
 const cell = cellVar.gate;
-const head = headVar.gate;
 
 interface Shown {
   text: string;
@@ -26,14 +25,7 @@ export function Verifiers({ verifiers }: { verifiers: Array<GateResponse['verifi
             <col className={lookedCol} />
             <col className={verifierResultCol} />
           </colgroup>
-          <thead>
-            <tr>
-              <th className={`${cell} ${head}`}>Verifier</th>
-              <th className={`${cell} ${head}`}>Rows</th>
-              <th className={`${cell} ${head}`}>What it looked at</th>
-              <th className={`${cell} ${head}`}>Result</th>
-            </tr>
-          </thead>
+          <TableHead density="gate" columns={['Verifier', 'Rows', 'What it looked at', 'Result']} />
           <tbody>
             {verifiers.map((verifier) => {
               const id = verifier.id === null ? 'unknown' : String(verifier.id);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { cell as cellVar, DataTable, head as headVar } from '../../components/data-table';
+import { cell as cellVar, DataTable, TableHead } from '../../components/data-table';
 import { FilterChip } from '../../components/filter-chip';
 import { HighlightedText } from '../../components/highlighted-text';
 import { SectionHeader } from '../../components/section-header';
@@ -15,7 +15,6 @@ import {
 } from './run-detail.css';
 
 const cell = cellVar.run;
-const head = headVar.run;
 
 const ROLES = ['router', 'planner', 'builder', 'gates', 'verifiers', 'reviewer'] as const;
 
@@ -337,13 +336,7 @@ export function EventLog({
               <col className={logColCost} />
               <col className={logColDetail} />
             </colgroup>
-            <thead>
-              <tr>
-                {['#', 'Time', 'Step', 'Role', 'Type', 'Status', 'Tokens in / out', 'Cost', 'Detail'].map((name) => (
-                  <th key={name} className={`${cell} ${head}`}>{name}</th>
-                ))}
-              </tr>
-            </thead>
+            <TableHead density="run" columns={['#', 'Time', 'Step', 'Role', 'Type', 'Status', 'Tokens in / out', 'Cost', 'Detail']} />
             <tbody>
               {rows.map((row, index) => row.kind === 'event' ? (
                 <EventRow

@@ -1,6 +1,6 @@
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
 import type { StepResponse } from '../../hooks/use-run-step';
-import { DataTable, head as headVar } from '../../components/data-table';
+import { DataTable, TableHead } from '../../components/data-table';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
@@ -12,8 +12,6 @@ import { PlanViewer } from './plan-viewer';
 import { FilterOutputs } from './filter-outputs';
 import { ReviewOutputs } from './review-outputs';
 import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, fileKind, filePill, kicker, kickerInline, labelRow, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsFile, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
-
-const head = headVar.run;
 
 type StepFiles = NonNullable<StepResponse['step']>;
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
@@ -369,13 +367,7 @@ export function StepMain({ files, step, attempt, startedAt, runId, strip, planSl
           </SectionHeader>
           {files.plan.length === 0 ? null : (
             <DataTable density="run" tableClassName={planTable}>
-                <thead>
-                  <tr>
-                    <th className={`${planCell} ${head} ${acCell}`}>AC</th>
-                    <th className={`${planCell} ${head}`}>Criterion</th>
-                    <th className={`${planCell} ${head}`}>Check</th>
-                  </tr>
-                </thead>
+                <TableHead density="run" cellClassName={planCell} columns={[{ label: 'AC', className: acCell }, 'Criterion', 'Check']} />
                 <tbody>
                   {files.plan.map((item) => {
                     const prefix = `step-detail.plan.${item.ac}`;

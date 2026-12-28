@@ -72,19 +72,22 @@ Before writing a component, a style or a helper, find the need in this table, re
 | A bordered box | `Panel` | `panel.tsx` |
 | A heading row over a block | `SectionHeader` | `section-header.tsx` |
 | The page title, its summary and meta row | `PageHeader` | `page-header.tsx` |
+| One key and value in that meta row | `MetaItem` | `page-header.tsx` |
 | The path back to a parent page | `Breadcrumb` | `page-header.tsx` |
-| A row of tabs with the sliding accent line | `TabBar`, with `tabClass` on each tab | `tab-bar.tsx` |
+| A row of tabs with the sliding accent line | `TabBar`, with a `TabLink` or `TabButton` for each tab | `tab-bar.tsx` |
 | A number tile and the line under it | `KpiTile`, `KpiSub` | `kpi-tile.tsx` |
-| A table | `DataTable` | `data-table.tsx` |
+| A table and its header row | `DataTable`, `TableHead` | `data-table.tsx` |
 | A status or verdict label | `StatusBadge` | `status-badge.tsx` |
 | A toggle that filters a list | `FilterChip` | `filter-chip.tsx` |
 | A button or link that looks like text | `TextButton` | `text-button.tsx` |
 | Copy text to the clipboard | `CopyButton` | `copy-button.tsx` |
-| A loading or error line | `QueryState` | `empty-state.tsx` |
+| A screen whose query has no data yet | `QueryGate` | `empty-state.tsx` |
+| Any other loading or error line | `QueryState` | `empty-state.tsx` |
+| A block with nothing to show, and why | `EmptyPanel` | `empty-state.tsx` |
 | The head of a file viewer | `ViewerHeader` | `viewer-header.tsx` |
 | Switch a viewer between rendered and raw | `RenderedRaw` | `segmented.tsx` |
 | Syntax-coloured source | `HighlightedText` | `highlighted-text.tsx` |
-| Links and images in untrusted markdown | `PlanLink`, `PlanImage` | `markdown-safe.tsx` |
+| Markdown from a run file | `SafeMarkdown` | `markdown-safe.tsx` |
 
 - Extract on the second copy, in the same screen or another. A piece used by one screen goes in a file in that screen's folder. A piece used by two screens goes in `ui/components/`, with a row in this table. A display helper goes in `ui/format.ts`.
 - `ui/components/` exports components, not CSS classes. Do not add to the class exports that are already there.

@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 
 import type { RunStatus } from '../../../src/event-log/schema';
-import { emptyMark, emptyPanel, emptyTitle, emptyWhy, errorLine } from '../../components/empty-state.css';
+import { EmptyPanel, QueryState } from '../../components/empty-state';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
@@ -134,22 +134,24 @@ export function ScreenshotGallery({ body, failed, runId, attempt: current, chips
   onConversation: () => void;
   onOpen: (file: string) => void;
 }) {
-  if (failed) return <p className={errorLine} data-testid="step-detail.screenshots.error">could not load screenshots</p>;
+  if (failed) return <QueryState error testId="step-detail.screenshots.error">could not load screenshots</QueryState>;
   if (body === undefined) return null;
   if (body === null || body.state === 'empty') {
     const label = conversation?.linked === true
       ? `runs/${runId}/conversations/${conversation.stem}.ndjson \u2192 Conversation`
       : 'Conversation \u2192';
     return (
-      <div className={emptyPanel}>
-        <div className={emptyMark} aria-hidden="true">{'\u2205'}</div>
-        <h2 className={emptyTitle} data-testid="step-detail.screenshots.empty">No screenshots saved for this step</h2>
-        <p className={emptyWhy}>This build step attempt did not use the browser, so no browser MCP screenshots were taken.</p>
+      <EmptyPanel
+        as="h2"
+        title="No screenshots saved for this step"
+        why="This build step attempt did not use the browser, so no browser MCP screenshots were taken."
+        titleTestId="step-detail.screenshots.empty"
+      >
         <p className={emptyPrompt}>
           {'The conversation is still here: '}
           <TextButton testId="step-detail.screenshots.empty.conversation" onClick={onConversation}>{label}</TextButton>
         </p>
-      </div>
+      </EmptyPanel>
     );
   }
   const live = body.state === 'running';
