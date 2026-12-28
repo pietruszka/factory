@@ -12,7 +12,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 | File | What it shows |
 | --- | --- |
-| `inspector.figcraft` | FigCraft source, 37 frames on one page. Open it in FigCraft. |
+| `inspector.figcraft` | FigCraft source, 40 frames on one page. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
@@ -52,6 +52,9 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `20-step-detail-grill.png` | Step detail for the Flow C `grill` step (FE-123, role `planner`, status `done`, model `gpt-5.3-codex-high`), FAC-294. The attempt chips read `attempt 1 · failed` and `attempt 2 · done` (`attempt 1 was sent back once by the citation check`). The tab row is `Overview` (active) and `Conversation 6`. The Outputs card reads `grill.json` (`3 answered from the repo · 1 You Decide · 3 open questions · 4 criteria`) with the link `Refinement tab →`, and shows the `Citation check` summary (`passed`, sent the reply back once, passed on attempt 2), `Answered from the repo` (3 answers, each with a `file:line` chip), `You Decide` (1 default from repo precedent, reversible), `Open questions` (3, each with a recommended answer) and `Criteria` (`AC-1`–`AC-4` from `refined-acs.md`). 1440 × 2376. |
 | `21-step-detail-mockup-fix.png` | Step detail for the Flow C `mockup-v2-fix1` step (FE-123, role `planner`, status `done`), FAC-294. The attempt chip reads `attempt 1 · done` (`a fix drawing is its own step (mockup-v2 → mockup-v2-fix1)`). The tab row is `Overview` (active), `Conversation 5` and `Mockups 5`, following the frame 13d pattern. The Outputs card reads `mockup_exported event` (`saved version FE-123 v2 · 5 PNG · 1 PDF · overlap check passed`) with the link `Refinement tab →`, and shows the `Answering` card (the note `make the empty-state text larger` from `factory resume FE-123 --changes --note "…"`, `open FigCraft comments: 0`, and the `mockup-v2` overlap that this fix step redrew) and the `Overlap check` card (`passed · 0 overlapping layers in 5 frames`). The `PNG exports` section shows a preview strip of 3 thumbnails, `3 of 5 · version FE-123 v2`, and `View all 5 →`, which opens the Mockups tab. 1440 × 1655. |
 | `21a-step-detail-mockup-gallery.png` | The same `mockup-v2-fix1` step on the dedicated `Mockups 5` tab (`?tab=mockups`), FAC-294, following the frame 13 Screenshots gallery. The gallery header reads `version FE-123 v2 · 5 frames · click a mockup to open it full-res` and shows all 5 exported PNGs (`empty.png`, `list.png`, `error.png`, `loading.png`, `filter-empty.png`) in a wrapping 3-column grid; clicking one opens it full-res. The footer reads `runs/run_0001/mockup/ · 5 PNGs · full-res PNG`. 1440 × 1282. |
+| `22a-run-list-loading.png` | Run list loading (FAC-266), dark theme. Same 56 px navbar as frame 01, with the 28 px `idle` automaton head (`design/automaton/idle.svg` cropped to the head, no enclosing box) in place of the cyan hex icon. The canvas is the edge-to-edge `#07080B` grid and cyan/violet glows. A centered two-stage Mini Conveyor (`design/automaton/loading/conveyor-loading.svg`, transparent background, no outer card) sits above the monospace label `loading runs...`. 1440 × 1500. |
+| `22b-run-list-gate-scan-sweep.png` | Gate Scan Handoff mid-transition (FAC-266), about 450–500 ms. The 56 px navbar stays static. A glowing cyan scan plane (`#3DF5FF`) sweeps left to right across the content area, revealing the frame 01 Runs screen on the left and wiping the conveyor loading view on the right. 1440 × 1500. |
+| `22c-run-list-revealed.png` | The full frame 01 Runs screen after the handoff (FAC-266), with the 28 px `idle` automaton head in the navbar. 1440 × 1500. |
 
 All frame PNGs are 1440 px wide at 1x, except the Outputs state variants (03a, 03b, 03c, 10a, 10b), the Conversation state variants (12a, 12b, 12c) and the Screenshots state variants (13b, 13c), which are 904 px wide. `00-overview.png` is 2760 × 1612.
 
@@ -141,8 +144,9 @@ Type, sizes and radii:
 - **KPI tiles:** padding 14×16. The figure is 28 px JetBrains Mono. The subline is 12 px JetBrains Mono.
 - **Tables:** header fill `panel-2`, cell padding 10×14, radius 12, header labels JetBrains Mono.
 - **Filter chips:** JetBrains Mono 12.5, including the run-list `All` chip. The active chip uses `accent-text`. Attempt chips use the same type and active ink.
-- **Empty, loading, and error:** frames 12c, 13c and 10b keep the shared empty panel. There is no frame for `Loading` or `could not load …`. Frame 06 stays the unbuilt gaps page.
-- **Top bar:** 56 px, bg at 78%, 1 px bottom border. The nav has one item, `Runs`.
+- **Empty, loading, and error:** frames 12c, 13c and 10b keep the shared empty panel. Frame 22a is the branded run-list loading screen. There is no frame for `could not load …`. Frame 06 stays the unbuilt gaps page.
+- **Top bar:** 56 px, bg at 78%, 1 px bottom border. The nav has one item, `Runs`. Frames 22a–22c replace the cyan hex icon with the 28 px `idle` automaton head, 12 px before `factory`.
+- **Gate Scan Handoff (FAC-266):** after load, a `#3DF5FF` vertical scan plane sweeps the content area left to right in about 450–500 ms. The navbar stays static. Frame 22b is the mid-sweep still.
 - **Callouts:** 3 px left bar in the tone colour on its soft fill.
 - **`later` tag:** 18 px pill, 10.5 px mono, muted text, dashed `border-strong` outline.
 
@@ -233,3 +237,5 @@ Frames 14–16 (FAC-263) were approved by the owner as FigCraft version `FAC-263
 Frames 17–18 (FAC-270) were approved by the owner in `inspector.figcraft`. They are the design target for FAC-271.
 
 Frames 19, 20, 21 and 21a (FAC-294) were approved by the owner in `inspector.figcraft`.
+
+Frames 22a, 22b and 22c (FAC-266) are the design target for the inspector loading screen, Gate Scan Handoff, and navbar automaton head. Runtime work is tracked separately.
