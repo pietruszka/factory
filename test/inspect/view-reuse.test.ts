@@ -30,3 +30,16 @@ test('a view uses Panel instead of rebuilding its box', () => {
   // Exact match, so an exception that no longer applies has to be removed too.
   expect(found.sort()).toEqual(ALLOWED);
 });
+
+test('the reuse table in AGENTS.md names every shared component', () => {
+  const root = join(import.meta.dirname, '../..');
+  const rows = readFileSync(join(root, 'AGENTS.md'), 'utf8').split('\n').filter((line) => line.startsWith('| '));
+  const missing = readdirSync(join(root, 'ui/components'))
+    .filter((file) => file.endsWith('.tsx'))
+    .flatMap((file) => {
+      const source = readFileSync(join(root, 'ui/components', file), 'utf8');
+      const names = [...source.matchAll(/^export function ([A-Z]\w*)/gm)].map((match) => match[1]);
+      return names.filter((name) => !rows.some((row) => row.includes(`\`${name}\``) && row.includes(`\`${file}\``)));
+    });
+  expect(missing).toEqual([]);
+});

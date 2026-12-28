@@ -54,7 +54,7 @@ The page in `ui/` is the inspector.
 - `ui/routes.tsx` is the route table. It mounts the query client from `ui/query-client.ts` through `Providers`.
 - `ui/app.tsx` exports `AppWrapper`. It owns the theme class and the nav. A view does not.
 - `ui/hooks/` is the only place that calls `fetch`. Each request is a React Query hook. Name the result after the hook, without `use`: `const runList = useRunList()`. Do not destructure `data`.
-- A screen is `ui/views/<name>/<name>.tsx` plus `<name>.css.ts` beside it. Pieces of that screen sit in the same folder, one file per block a person can name. A piece does not fetch and does not call React Query. Styles stay in the screen css file until a second screen needs the same class. Shared primitives live in `ui/components/`: `tab-bar`, `status-badge`, `section-header` (`microLabel`), `text-button`, `panel`, `kpi-tile`, `data-table`, `filter-chip`, `page-header` (`Breadcrumb`, `PageHeader`), `highlighted-text`, `empty-state` (`QueryState`), `copy-button`, `viewer-header` and `segmented` (`RenderedRaw`). Shared display helpers live in `ui/format.ts`. The run page and the step page share `ui/components/tab-bar.tsx`: one accent line slides under the active tab.
+- A screen is `ui/views/<name>/<name>.tsx` plus `<name>.css.ts` beside it. Pieces of that screen sit in the same folder, one file per block a person can name. A piece does not fetch and does not call React Query. Styles stay in the screen css file.
 - `data-testid` is `<screen>.<block>.<instance>` (`run-list.card.FE-101`, `run-list.tiles.active`). The shell uses `app` (`app.nav.runs`, `app.theme`). The instance is a domain id, not the visible label and not the index. Do not put an id on every node.
 - Tests find those nodes with `getByTestId`, `findByTestId`, or `queryByTestId`. A role query is for a control that must be absent. Do not add a test whose only assertion is that a node exists.
 - `ui/theme.css.ts` is tokens and document resets only. It exports `vars`, including `vars.space`, `vars.fontSize`, and `vars.radius` (`sm`, `control`, `table`). Token values are copied from [design/inspector/README.md](design/inspector/README.md). Do not add another colour file.
@@ -62,6 +62,33 @@ The page in `ui/` is the inspector.
 - Relative imports in `ui/` and `test/inspect/**/*.tsx` omit the extension. `src/` and `test/**/*.ts` keep `.js` because `NodeNext` requires the emitted filename.
 
 Do not call `fetch` in a component, and do not call React Query outside `ui/hooks/`. View styles use `vars` from `ui/theme.css.ts`. Hook tests use the exported `Providers` and the MSW server from `test/support/msw.ts`. A run `status` is `RunStatus | null` from `src/event-log/schema.ts`. Do not import `src/inspect/` into `ui/`. That folder uses `node:sqlite`.
+
+### Reuse first
+
+Before writing a component, a style or a helper, find the need in this table, read `ui/format.ts` and `ui/lib/`, open what could fit, and tell the user which you will reuse. Extend a shared component with a variant instead of copying its CSS or logic.
+
+| Need | Use | File in `ui/components/` |
+| --- | --- | --- |
+| A bordered box | `Panel` | `panel.tsx` |
+| A heading row over a block | `SectionHeader` | `section-header.tsx` |
+| The page title, its summary and meta row | `PageHeader` | `page-header.tsx` |
+| The path back to a parent page | `Breadcrumb` | `page-header.tsx` |
+| A row of tabs with the sliding accent line | `TabBar`, with `tabClass` on each tab | `tab-bar.tsx` |
+| A number tile and the line under it | `KpiTile`, `KpiSub` | `kpi-tile.tsx` |
+| A table | `DataTable` | `data-table.tsx` |
+| A status or verdict label | `StatusBadge` | `status-badge.tsx` |
+| A toggle that filters a list | `FilterChip` | `filter-chip.tsx` |
+| A button or link that looks like text | `TextButton` | `text-button.tsx` |
+| Copy text to the clipboard | `CopyButton` | `copy-button.tsx` |
+| A loading or error line | `QueryState` | `empty-state.tsx` |
+| The head of a file viewer | `ViewerHeader` | `viewer-header.tsx` |
+| Switch a viewer between rendered and raw | `RenderedRaw` | `segmented.tsx` |
+| Syntax-coloured source | `HighlightedText` | `highlighted-text.tsx` |
+| Links and images in untrusted markdown | `PlanLink`, `PlanImage` | `markdown-safe.tsx` |
+
+- Extract on the second copy, in the same screen or another. A piece used by one screen goes in a file in that screen's folder. A piece used by two screens goes in `ui/components/`, with a row in this table. A display helper goes in `ui/format.ts`.
+- `ui/components/` exports components, not CSS classes. Do not add to the class exports that are already there.
+- Check for null where data enters, in the zod schema of the hook. Do not check again in a component. A field the schema allows to be null is still handled where it is shown.
 
 ## Explaining
 
