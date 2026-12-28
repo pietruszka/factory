@@ -3,14 +3,10 @@ import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
-import { checkCol, command, commandCol, durationCol, evidence, evidenceCol, exitCol, gateCol, lines, note, prompt, quiet, resultCol, section } from './gate-evidence.css';
+import { CheckLines, type Shown } from './check-lines';
+import { checkCol, command, commandCol, durationCol, evidence, evidenceCol, exitCol, gateCol, note, prompt, quiet, resultCol, section } from './gate-evidence.css';
 
 const cell = cellVar.gate;
-
-interface Shown {
-  text: string;
-  data: 'pass' | 'failed' | 'inspected_nothing';
-}
 
 function gateName(checks: readonly { item: string }[]): string {
   const item = checks.find((check) => check.item.startsWith('gates.'))?.item;
@@ -50,21 +46,7 @@ export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number
                   </td>
                   <td className={cell} data-testid={`gate-evidence.gate.${id}.exit`}>{gate.exit_code === null ? DASH : String(gate.exit_code)}</td>
                   <td className={cell}>
-                    {gate.checks.length === 0 ? DASH : (
-                      <span className={lines}>
-                        {gate.checks.map((check) => (
-                          <span key={check.item}>
-                            <span data-testid={`gate-evidence.gate.${id}.row.${check.item}`}>{check.item}</span>
-                            {check.note === null ? null : (
-                              <>
-                                {' \u00b7 '}
-                                <span data-testid={`gate-evidence.gate.${id}.row.${check.item}.note`}>{check.note}</span>
-                              </>
-                            )}
-                          </span>
-                        ))}
-                      </span>
-                    )}
+                    {gate.checks.length === 0 ? DASH : <CheckLines checks={gate.checks} testId={`gate-evidence.gate.${id}`} />}
                   </td>
                   <td className={`${cell} ${quiet}`}>{DASH}</td>
                   <td className={cell}>

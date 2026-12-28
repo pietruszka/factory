@@ -2,14 +2,10 @@ import { QueryGate } from '../../components/empty-state';
 import { useGateEvidence } from '../../hooks/use-gate-evidence';
 import { useRun } from '../../hooks/use-run';
 import { AcMap } from './ac-map';
+import type { Shown } from './check-lines';
 import { CodeGates } from './code-gates';
 import { pair, stack } from './gate-evidence.css';
 import { Verifiers } from './verifiers';
-
-interface Shown {
-  text: string;
-  data: 'pass' | 'failed' | 'inspected_nothing';
-}
 
 // Event row status is `failed` for inspected_nothing; the payload status and the rows decide the word.
 function stateOf(checks: readonly { ok: boolean }[], status: string | null): Shown {

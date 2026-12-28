@@ -1,6 +1,5 @@
-import { Panel } from '../../components/panel';
-import { SectionHeader } from '../../components/section-header';
 import type { RefinementBody } from '../../hooks/use-refinement';
+import { RefinementPanel } from './refinement-panel';
 import { accent, columns, list, muted, row, title } from './refinement.css';
 
 const BY = { cited: 'agent · cited', you_decide: 'You Decide · reversible' } as const;
@@ -9,10 +8,7 @@ const BY = { cited: 'agent · cited', you_decide: 'You Decide · reversible' } a
 export function Documents({ decisions, criteria }: Pick<RefinementBody, 'decisions' | 'criteria'>) {
   return (
     <div className={columns}>
-      <Panel pad="rail">
-        <SectionHeader title="decisions.md">
-          <span className={muted} data-testid="refinement.decisions.count">{decisions === null ? 'not in the run folder' : `${decisions.length} decisions`}</span>
-        </SectionHeader>
+      <RefinementPanel title="decisions.md" note={{ text: decisions === null ? 'not in the run folder' : `${decisions.length} decisions`, testId: 'refinement.decisions.count' }}>
         <ul className={list}>
           {decisions?.map((entry, index) => (
             <li key={index} data-testid={`refinement.decisions.${index + 1}`}>
@@ -23,11 +19,8 @@ export function Documents({ decisions, criteria }: Pick<RefinementBody, 'decisio
             </li>
           ))}
         </ul>
-      </Panel>
-      <Panel pad="rail">
-        <SectionHeader title="refined-acs.md">
-          <span className={muted} data-testid="refinement.criteria.count">{criteria === null ? 'not in the run folder' : `${criteria.length} ACs`}</span>
-        </SectionHeader>
+      </RefinementPanel>
+      <RefinementPanel title="refined-acs.md" note={{ text: criteria === null ? 'not in the run folder' : `${criteria.length} ACs`, testId: 'refinement.criteria.count' }}>
         <ul className={list}>
           {criteria?.map((entry) => (
             <li key={entry.number} className={row} data-testid={`refinement.criteria.AC-${entry.number}`}>
@@ -39,7 +32,7 @@ export function Documents({ decisions, criteria }: Pick<RefinementBody, 'decisio
             </li>
           ))}
         </ul>
-      </Panel>
+      </RefinementPanel>
     </div>
   );
 }

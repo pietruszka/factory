@@ -1,14 +1,10 @@
-import { Panel } from '../../components/panel';
-import { SectionHeader } from '../../components/section-header';
 import type { RefinementBody } from '../../hooks/use-refinement';
+import { RefinementPanel } from './refinement-panel';
 import { accent, list, muted, row, title } from './refinement.css';
 
 export function Questions({ questions }: { questions: RefinementBody['questions'] }) {
   return (
-    <Panel pad="rail">
-      <SectionHeader title="Pending questions">
-        <span className={muted} data-testid="refinement.questions.count">{`${questions.length} · each has a recommended default`}</span>
-      </SectionHeader>
+    <RefinementPanel title="Pending questions" note={{ text: `${questions.length} · each has a recommended default`, testId: 'refinement.questions.count' }}>
       <ol className={list}>
         {questions.map((entry) => (
           <li key={entry.number} className={row} data-testid={`refinement.questions.${entry.number}`}>
@@ -20,6 +16,6 @@ export function Questions({ questions }: { questions: RefinementBody['questions'
           </li>
         ))}
       </ol>
-    </Panel>
+    </RefinementPanel>
   );
 }
