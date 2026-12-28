@@ -28,6 +28,7 @@ export const padding = styleVariants({
   document: { padding: '28px 31px 34px' },
   finding: { padding: '13px 17px 12px' },
   strip: { padding: '13px 20px' },
+  refinement: { padding: '16px 19px 24px' },
 });
 
 export const tone = styleVariants({

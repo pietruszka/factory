@@ -22,7 +22,7 @@ function commands(status: DetailRun['status'], ticket: string): string[] {
 export function Pause({ run, body }: { run: DetailRun; body: RefinementBody }) {
   const hints = commands(run.status, run.ticket ?? '');
   return (
-    <Panel pad="rail">
+    <Panel pad="strip">
       <div className={pauseGrid}>
         <span className={microLabel}>{run.status === 'awaiting_mockup_approval' ? 'Pause' : 'State'}</span>
         <span>
@@ -36,7 +36,7 @@ export function Pause({ run, body }: { run: DetailRun; body: RefinementBody }) {
             <span className={microLabel}>{run.status === 'approved' ? 'Next' : 'Resume'}</span>
             <span>
               {hints.map((hint, index) => <code key={hint} className={chip} data-testid={`refinement.pause.command.${index + 1}`}>{hint}</code>)}
-              <span className={muted}>Read-only hint · run in the terminal</span>
+              <span className={muted} data-testid="refinement.pause.hint">{`Read-only hint · run ${hints.length === 1 ? 'this' : 'these'} in the terminal`}</span>
             </span>
           </>
         )}
