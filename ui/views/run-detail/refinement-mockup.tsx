@@ -1,7 +1,8 @@
+import { MockupThumb } from '../../components/png-thumb';
 import { microLabel } from '../../components/section-header.css';
 import type { RefinementBody } from '../../hooks/use-refinement';
 import { RefinementPanel } from './refinement-panel';
-import { fileName, files, muted, preview, previews } from './refinement.css';
+import { fileName, files, muted, previews } from './refinement.css';
 
 export function Mockup({ mockup, approval }: Pick<RefinementBody, 'mockup' | 'approval'>) {
   const approved = approval !== null;
@@ -15,13 +16,7 @@ export function Mockup({ mockup, approval }: Pick<RefinementBody, 'mockup' | 'ap
   return (
     <RefinementPanel title="Mockup" note={{ text: `saved version ${mockup.version_name} · ${approved ? `${mockup.pngs.length} PNG · approved` : `id ${mockup.version_id}`}`, testId: 'refinement.mockup.version' }}>
       <div className={previews}>
-        {mockup.pngs.map((png) => (
-          <a key={png.file} className={preview} href={png.url} target="_blank" rel="noreferrer" data-testid={`refinement.mockup.png.${png.file}`}>
-            <img src={png.url} alt={`${png.file}, ${mockup.version_name}`} />
-            <span className={fileName}>{png.file}</span>
-            <span className={muted}>{png.width === null ? mockup.version_name : `${png.width}×${png.height} · ${mockup.version_name}`}</span>
-          </a>
-        ))}
+        {mockup.pngs.map((png) => <MockupThumb key={png.file} png={png} version={mockup.version_name} testId="refinement.mockup" />)}
         <div className={files}>
           <p className={microLabel}>Files</p>
           {[mockup.file, ...mockup.pngs.map((png) => png.file)].map((file) => <p key={file} className={fileName}>{file}</p>)}

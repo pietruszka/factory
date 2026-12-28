@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react';
 
+import { PngThumb } from '../../components/png-thumb';
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
-import { byteSize, localClock, viewerZone } from '../../format';
-import { seqBadge, shotButton, shotCaption, shotFrame, shotImg, shotMeta, shotName } from './step-detail.css';
+import { byteSize, localClock, pixelSize, viewerZone } from '../../format';
+import { shotCaption, shotMeta, shotName } from './step-detail.css';
 
 export function seqOf(shot: { sequence: number }): string {
   return String(shot.sequence).padStart(2, '0');
@@ -19,11 +20,7 @@ export function ShotThumb({ shot, short = false, className, style, onOpen }: {
   const name = <span className={shotName} data-testid={`step-detail.screenshots.shot.${shot.file}`}>{shot.file}</span>;
   const clock = localClock(shot.at, viewerZone());
   return (
-    <button type="button" className={className === undefined ? shotButton : `${shotButton} ${className}`} style={style} onClick={() => onOpen(shot.file)}>
-      <span className={shotFrame}>
-        {short ? null : <span className={seqBadge}>{seqOf(shot)}</span>}
-        <img className={shotImg} alt="" src={shot.url} />
-      </span>
+    <PngThumb file={shot.file} url={shot.url} badge={short ? undefined : seqOf(shot)} className={className} style={style} onOpen={onOpen}>
       {short ? (
         <span className={shotCaption}>
           {name}
@@ -32,9 +29,9 @@ export function ShotThumb({ shot, short = false, className, style, onOpen }: {
       ) : (
         <>
           {name}
-          <span className={shotMeta}>{`${clock}  \u00b7  ${shot.width}\u00d7${shot.height}  \u00b7  ${byteSize(shot.bytes)}`}</span>
+          <span className={shotMeta}>{`${clock}  \u00b7  ${pixelSize(shot)}  \u00b7  ${byteSize(shot.bytes)}`}</span>
         </>
       )}
-    </button>
+    </PngThumb>
   );
 }

@@ -15,6 +15,7 @@ import { outputLayout } from './output-layout';
 import { PlanViewer } from './plan-viewer';
 import { FilterOutputs } from './filter-outputs';
 import { GrillOutputs } from './grill-outputs';
+import { MockupOutputs } from './mockup-outputs';
 import { ReviewOutputs } from './review-outputs';
 import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, kicker, kickerInline, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
 
@@ -255,16 +256,27 @@ function BuilderOutputs({ built, review }: { built: NonNullable<StepFiles['build
   );
 }
 
+interface StepMainProps {
+  run: DetailRun;
+  row: DetailStep;
+  files: StepFiles;
+  strip: ScreenshotsBody | null;
+  onViewShots: () => void;
+  onOpenShot: (file: string) => void;
+}
+
 interface OutputsCard {
   body: ReactNode;
   /** The line in the section header. `marked` gives it the note test id. */
   note: { text: string; marked: boolean } | null;
 }
 
-function outputsCard(files: StepFiles, step: string, startedAt: string | null, runId: string): OutputsCard {
+function outputsCard({ run, row, files, onViewShots, onOpenShot }: StepMainProps): OutputsCard {
+  const { step } = row;
+  const runId = run.run_id;
   const marked = (text: string, body: ReactNode): OutputsCard => ({ body, note: { text, marked: true } });
-  const { outputs, plan_outputs, review_outputs, filter_outputs, grill_outputs, test_outputs, builder_outputs } = files;
-  if (outputs.state === 'running') return marked('evidence/diff.patch', <RunningOutputs startedAt={startedAt} pending={outputs.pending} />);
+  const { outputs, plan_outputs, review_outputs, filter_outputs, grill_outputs, mockup_outputs, test_outputs, builder_outputs } = files;
+  if (outputs.state === 'running') return marked('evidence/diff.patch', <RunningOutputs startedAt={row.started_at} pending={outputs.pending} />);
   if (outputs.state === 'stopped') return marked('no outputs', <StoppedOutputs outputs={outputs} />);
   if (outputs.state === 'no_changes') return marked('evidence/diff.patch', <NoChanges />);
   const layout = outputLayout(step);
@@ -272,6 +284,9 @@ function outputsCard(files: StepFiles, step: string, startedAt: string | null, r
   if (layout === 'review' && review_outputs !== null) return marked('review event \u00b7 review.md', <ReviewOutputs outputs={review_outputs} runId={runId} />);
   if (layout === 'filter' && filter_outputs !== null) return marked('review_filter event', <FilterOutputs outputs={filter_outputs} runId={runId} />);
   if (layout === 'grill' && grill_outputs !== null) return marked('grill.json', <GrillOutputs outputs={grill_outputs} runId={runId} />);
+  if (layout === 'mockup' && mockup_outputs !== null) {
+    return marked('mockup_exported event', <MockupOutputs outputs={mockup_outputs} run={run} step={step} onViewAll={onViewShots} onOpen={onOpenShot} />);
+  }
   if (layout === 'tests' && test_outputs !== null) return marked('frozen-tests.json', <TestsCard tests={test_outputs} />);
   if (layout === 'build' && builder_outputs !== null) return marked('evidence/diff.patch', <BuilderOutputs built={builder_outputs} review={files.review} />);
   return {
@@ -280,19 +295,13 @@ function outputsCard(files: StepFiles, step: string, startedAt: string | null, r
   };
 }
 
-export function StepMain({ run, row, files, strip, onViewShots, onOpenShot }: {
-  run: DetailRun;
-  row: DetailStep;
-  files: StepFiles;
-  strip: ScreenshotsBody | null;
-  onViewShots: () => void;
-  onOpenShot: (file: string) => void;
-}) {
+export function StepMain(props: StepMainProps) {
+  const { run, row, files, strip, onViewShots, onOpenShot } = props;
   const { step } = row;
   const attempt = String(row.attempt);
   const prompt = promptFile(run.run_id, step, attempt);
   const promptGap = files.gaps.find((gap) => gap === 'missing');
-  const card = outputsCard(files, step, row.started_at, run.run_id);
+  const card = outputsCard(props);
   return (
     <div className={stack}>
       <section className={stack} id="request">
@@ -338,8 +347,8 @@ export function StepMain({ run, row, files, strip, onViewShots, onOpenShot }: {
           onOpen={onOpenShot}
         />
       )}
-      {/* Flow F writes no plan.md, and a grill runs before there is one. */}
-      {run.flow !== 'F' && files.grill_outputs === null ? (
+      {/* Flow F writes no plan.md, and a flow C grill or drawing runs before there is one. */}
+      {run.flow !== 'F' && files.grill_outputs === null && files.mockup_outputs === null ? (
         <section className={stack} id="plan-slice">
           <SectionHeader title="Plan slice" variant="step">
             {files.gaps.includes('plan.md')

@@ -8,6 +8,7 @@ import { useRunStep } from '../../hooks/use-run-step';
 import { useScreenshots } from '../../hooks/use-screenshots';
 import { attemptsOf } from '../../format';
 import { ConversationTab, conversationCount, conversationNote } from './conversation-tab';
+import { MockupsTab, mockupsNote } from './mockups-tab';
 import { ScreenshotsTab, screenshotsNote } from './screenshots-tab';
 import { layout, main, page, tabCount, tabMeta } from './step-detail.css';
 import { StepCrumb, StepHeader } from './step-header';
@@ -19,7 +20,7 @@ import { WhyItRan } from './why-ran';
 
 export function StepDetail() {
   const { runId = '', step = '', attempt } = useParams();
-  const { tab, shot, setTab, openShot, closeShot } = useStepTab(step);
+  const { tab, shot, setTab, viewShots, openShot, closeShot } = useStepTab(step);
   const runDetail = useRunDetail(runId);
   const run = runDetail.data?.run ?? null;
   const attempts = run === null ? [] : attemptsOf(run.steps, step);
@@ -38,7 +39,8 @@ export function StepDetail() {
   const eventCount = conversationCount(conversation);
   const shotBody = screenshots.data?.screenshots ?? null;
   const saved = shotBody === null || shotBody.state === 'empty' || shotBody.shots.length === 0 ? null : shotBody;
-  const tabNote = tab === 'screenshots' ? screenshotsNote(shotBody) : tab === 'conversation' ? conversationNote(conversation, run.run_id) : null;
+  const mockups = files.mockup_outputs;
+  const tabNote = tab === 'mockups' ? mockupsNote(mockups) : tab === 'screenshots' ? screenshotsNote(shotBody) : tab === 'conversation' ? conversationNote(conversation, run.run_id) : null;
   return (
     <div className={page}>
       <StepCrumb run={run} step={step} />
@@ -58,9 +60,15 @@ export function StepDetail() {
                 {saved === null ? null : <span className={tabCount} data-testid="step-detail.tabs.screenshots.count">{saved.shots.length}</span>}
               </TabButton>
             ) : null}
+            {mockups === null ? null : (
+              <TabButton on={tab === 'mockups'} testId="step-detail.tabs.mockups" onClick={() => setTab('mockups')}>
+                Mockups
+                {mockups.gap !== null ? null : <span className={tabCount} data-testid="step-detail.tabs.mockups.count">{mockups.pngs.length}</span>}
+              </TabButton>
+            )}
           </TabBar>
           {tab === 'overview' ? (
-            <StepMain run={run} row={row} files={files} strip={saved} onViewShots={() => setTab('screenshots')} onOpenShot={openShot} />
+            <StepMain run={run} row={row} files={files} strip={saved} onViewShots={viewShots} onOpenShot={openShot} />
           ) : tab === 'conversation' ? (
             <ConversationTab
               run={run}
@@ -71,6 +79,8 @@ export function StepDetail() {
               onScroll={setScroll}
               onOverview={() => setTab('overview')}
             />
+          ) : tab === 'mockups' ? (
+            mockups === null ? null : <MockupsTab runId={run.run_id} outputs={mockups} shot={shot} onOpen={openShot} onClose={closeShot} />
           ) : (
             <ScreenshotsTab
               run={run}

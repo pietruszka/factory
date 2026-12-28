@@ -82,6 +82,24 @@ const stepSchema = z.object({
       questions: z.array(z.object({ number: z.number(), kind: z.string(), question: z.string(), recommended: z.string() })),
       criteria: z.array(z.object({ number: z.number(), check: z.string(), text: z.string(), how: z.string() })),
     }).nullable().default(null),
+    mockup_outputs: z.object({
+      gap: z.enum(['sent_back', 'not_exported', 'malformed']).nullable(),
+      sent_back_to: z.string().nullable(),
+      version_name: z.string().nullable(),
+      pngs: z.array(z.object({
+        file: z.string(),
+        url: z.string().nullable(),
+        bytes: z.number().nullable(),
+        width: z.number().nullable(),
+        height: z.number().nullable(),
+      })),
+      answering: z.object({
+        note: z.string().nullable(),
+        comments: z.number().nullable(),
+        overlaps: z.array(z.string()).nullable(),
+      }).nullable(),
+      drawings: z.array(z.object({ step: z.string(), overlaps: z.number().nullable(), sent_back_to: z.string().nullable() })),
+    }).nullable().default(null),
     builder_outputs: z.object({
       changes: z.array(z.object({
         path: z.string().min(1),

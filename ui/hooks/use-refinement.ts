@@ -20,7 +20,7 @@ const refinementSchema = z.object({
       version_name: z.string(),
       version_id: z.string(),
       file: z.string(),
-      pngs: z.array(z.object({ file: z.string(), url: z.string(), width: z.number().nullable(), height: z.number().nullable() })),
+      pngs: z.array(z.object({ file: z.string(), url: z.string().nullable(), width: z.number().nullable(), height: z.number().nullable() })),
     }).nullable(),
     approval: z.object({ approver: z.string(), client: z.string(), at: z.string().nullable() }).nullable(),
   }).nullable(),

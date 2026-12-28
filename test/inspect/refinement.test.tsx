@@ -96,3 +96,9 @@ test('an approved run shows the accepted version, the plan command and every acc
   expect(text('refinement.mockup.png.empty.png')).toBe('empty.png1440×900 · FE-123 v2');
   expect(screen.queryByRole('button', { name: /approve|change|plan/i })).toBeNull();
 });
+
+test('a PNG that is gone keeps its tile and says so', async () => {
+  open('approved', { ...REFINEMENT, mockup: { ...REFINEMENT.mockup, pngs: [{ file: 'empty.png', url: null, width: null, height: null }] } });
+  expect(await see('refinement.mockup.missing.empty.png')).toBe('not in the run folder');
+  expect(text('refinement.mockup.png.empty.png')).toBe('empty.png');
+});

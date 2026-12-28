@@ -44,6 +44,11 @@ function sizeFigure(value: number): string {
   return value >= 10 ? String(Math.round(value)) : value.toFixed(1);
 }
 
+/** `1440×900`. Null when the size of the picture is not known. */
+export function pixelSize({ width, height }: { width: number | null; height: number | null }): string | null {
+  return width === null || height === null ? null : `${width}\u00d7${height}`;
+}
+
 /** `12345678..` */
 export function hashPrefix(hash: string | null): string {
   return hash === null || hash === '' ? DASH : `${hash.slice(0, 8)}..`;

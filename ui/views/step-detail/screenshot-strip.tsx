@@ -1,9 +1,9 @@
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
-import { TextButton } from '../../components/text-button';
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
 import { ShotThumb } from './shot-thumb';
-import { note, stack, stripFoot, stripGrid, stripLine, stripPad, stripShot, viewAll } from './step-detail.css';
+import { StripHeader } from './strip-header';
+import { note, stack, stripFoot, stripGrid, stripLine, stripPad } from './step-detail.css';
 
 export function ScreenshotStrip({ dir, attempt, shots, onViewAll, onOpen }: {
   dir: string;
@@ -20,13 +20,10 @@ export function ScreenshotStrip({ dir, attempt, shots, onViewAll, onOpen }: {
         <p className={note}>{`${shots.length} saved \u00b7 ${dir}/`}</p>
       </SectionHeader>
       <Panel className={stripPad}>
-        <SectionHeader variant="step">
-          <p className={stripLine} data-testid="step-detail.screenshots.strip">{line}</p>
-          <TextButton className={viewAll} testId="step-detail.screenshots.view-all" onClick={onViewAll}>{`View all ${shots.length} \u2192`}</TextButton>
-        </SectionHeader>
+        <StripHeader line={line} lineClass={stripLine} total={shots.length} testId="step-detail.screenshots" onViewAll={onViewAll} />
         <div className={stripGrid}>
           {recent.map((shot) => (
-            <ShotThumb key={shot.file} shot={shot} short className={stripShot} onOpen={onOpen} />
+            <ShotThumb key={shot.file} shot={shot} short onOpen={onOpen} />
           ))}
         </div>
       </Panel>

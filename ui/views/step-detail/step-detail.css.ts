@@ -434,6 +434,12 @@ export const reviewRow = style([labelRow, {
   columnGap: 0,
 }]);
 
+export const cardRow = style({
+  display: 'grid',
+  gridTemplateColumns: '132px minmax(0, 1fr)',
+  alignItems: 'baseline',
+});
+
 export const reviewPurpose = style({
   marginLeft: '14px',
 });
@@ -1169,10 +1175,6 @@ export const stripLine = style({
   fontSize: vars.fontSize.sm,
 });
 
-export const stripShot = style({
-  gap: vars.space.sm,
-});
-
 export const shotFilters = style({
   display: 'flex',
   flexWrap: 'wrap',
@@ -1235,58 +1237,19 @@ export const rowArrow = style({
   fontFamily: vars.font.mono,
 });
 
-export const shotButton = style({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: vars.space.xxs,
-  minWidth: 0,
-  margin: 0,
-  padding: 0,
-  border: 'none',
-  background: 'none',
-  color: 'inherit',
-  textAlign: 'left',
-  cursor: 'pointer',
-});
-
 export const shotCell = style({
-  display: 'grid',
   gridTemplateRows: 'subgrid',
   gridRow: 'span 3',
   alignContent: 'start',
+  // `&&` wins over the tile of `PngThumb`, whichever stylesheet loads first.
+  selectors: { '&&': { display: 'grid' } },
 });
 
-export const shotFrame = style({
-  position: 'relative',
-  display: 'block',
-  aspectRatio: '16 / 9',
-  overflow: 'hidden',
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.control,
-  background: vars.color.panel2,
-});
-
-export const seqBadge = style({
-  position: 'absolute',
-  top: '8px',
-  left: '8px',
+/** Mockup PNGs in three columns. */
+export const mockupGrid = style({
   display: 'grid',
-  placeItems: 'center',
-  height: '20px',
-  minWidth: '26px',
-  padding: '0 6px',
-  borderRadius: vars.radius.sm,
-  background: vars.color.bg,
-  color: vars.color.text,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.micro,
-});
-
-export const shotImg = style({
-  display: 'block',
-  width: '100%',
-  height: '100%',
-  objectFit: 'cover',
+  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+  gap: '42px 21px',
 });
 
 export const shotName = style({
@@ -1340,27 +1303,6 @@ export const liveWord = style({
 
 export const liveRest = style({
   color: vars.color.muted,
-});
-
-export const pendingBox = style({
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: vars.space.xs,
-  aspectRatio: '16 / 9',
-  border: `1px dashed ${vars.color.borderStrong}`,
-  borderRadius: vars.radius.control,
-  color: vars.color.muted,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
-  textAlign: 'center',
-  selectors: {
-    '&[data-state="live"]': {
-      color: vars.color.accentText,
-      borderColor: vars.color.accentBorder,
-    },
-  },
 });
 
 export const pendingRing = style({
@@ -1901,7 +1843,7 @@ export const grillRow = style({
   margin: '8px 0 0',
 });
 
-export const grillGroup = style({
+export const groupBox = style({
   margin: '24px 17px 0',
   selectors: {
     '&:last-child': { marginBottom: '5px' },
@@ -1954,3 +1896,24 @@ export const grillLine = style({
 
 globalStyle(`${grillCheck} > p:first-child, ${grillBody} p`, { marginTop: 0, marginBottom: 0 });
 globalStyle(`${grillBody} p + p + p`, { marginTop: '6px' });
+
+export const mockupCard = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space.sm,
+  marginTop: '12px',
+});
+
+export const mockupStrip = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space.md,
+  marginTop: vars.space.md,
+});
+
+export const mockupPad = style({
+  padding: '19px 19px 18px',
+});
+
+globalStyle(`${mockupCard} p`, { marginTop: 0, marginBottom: 0 });
+globalStyle(`${cardRow} p + p`, { marginTop: '6px' });

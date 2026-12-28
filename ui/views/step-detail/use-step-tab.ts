@@ -1,22 +1,32 @@
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 
-export type StepTab = 'overview' | 'conversation' | 'screenshots';
+import { outputLayout } from './output-layout';
+
+export type StepTab = 'overview' | 'conversation' | 'screenshots' | 'mockups';
 
 const SHOT_NAME = /^\d{2,}\.png$/;
 
-function chosenTab(step: string, tab: string | null): StepTab {
-  if (tab === 'conversation') return 'conversation';
-  if (tab === 'screenshots' && step === 'build') return 'screenshots';
-  return 'overview';
+/** The tab with this step's pictures. Null for a step that saves none. */
+function picturesTab(step: string): 'screenshots' | 'mockups' | null {
+  if (step === 'build') return 'screenshots';
+  return outputLayout(step) === 'mockup' ? 'mockups' : null;
 }
 
-/** `?tab=` and `?shot=` of the step page. `shot` is null unless the Screenshots tab is open on a valid file name. */
+function chosenTab(step: string, tab: string | null): StepTab {
+  if (tab === 'conversation') return 'conversation';
+  const pictures = picturesTab(step);
+  return pictures !== null && tab === pictures ? pictures : 'overview';
+}
+
+/** `?tab=` and `?shot=` of the step page. `shot` is null unless the Screenshots or Mockups tab is open on a file name. */
 export function useStepTab(step: string) {
   const [params, setSearchParams] = useSearchParams();
   const tab = chosenTab(step, params.get('tab'));
   const named = params.get('shot');
-  const shot = tab === 'screenshots' && named !== null && SHOT_NAME.test(named) ? named : null;
+  // A mockup PNG is named after its frame, so only the list of the version can tell a valid name.
+  const shot = named !== null && (tab === 'mockups' || (tab === 'screenshots' && SHOT_NAME.test(named))) ? named : null;
+  const pictures = picturesTab(step) ?? 'overview';
   function go(nextTab: StepTab, nextShot: string | null): void {
     const copy = new URLSearchParams(params);
     if (nextTab === 'overview') copy.delete('tab');
@@ -25,7 +35,8 @@ export function useStepTab(step: string) {
     else copy.set('shot', nextShot);
     setSearchParams(copy);
   }
-  const stray = step !== 'build' && params.get('tab') === 'screenshots';
+  const asked = params.get('tab');
+  const stray = (asked === 'screenshots' || asked === 'mockups') && tab !== asked;
   useEffect(() => {
     if (!stray) return;
     setSearchParams((current) => {
@@ -39,7 +50,8 @@ export function useStepTab(step: string) {
     tab,
     shot,
     setTab: (next: StepTab) => go(next, null),
-    openShot: (file: string) => go('screenshots', file),
-    closeShot: () => go('screenshots', null),
+    viewShots: () => go(pictures, null),
+    openShot: (file: string) => go(pictures, file),
+    closeShot: () => go(pictures, null),
   };
 }

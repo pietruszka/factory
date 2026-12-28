@@ -1,12 +1,13 @@
 import { EmptyPanel, QueryState } from '../../components/empty-state';
 import { Panel } from '../../components/panel';
+import { PngGap } from '../../components/png-thumb';
 import { StatusBadge } from '../../components/status-badge';
 import { TextButton } from '../../components/text-button';
 import type { ConversationBody } from '../../hooks/use-conversation';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import type { StepFiles } from '../../hooks/use-run-step';
 import type { ScreenshotsBody, ScreenshotShot } from '../../hooks/use-screenshots';
-import { byteSize, DASH, localClock, runStatusOf, variant, viewerZone } from '../../format';
+import { byteSize, DASH, localClock, pixelSize, runStatusOf, variant, viewerZone } from '../../format';
 import { AttemptChips } from './attempt-chips';
 import { seqOf, ShotThumb } from './shot-thumb';
 import { StopBanner } from './stop-banner';
@@ -16,11 +17,9 @@ import {
   liveLine,
   liveRest,
   liveWord,
-  pendingBox,
   pendingRing,
   rowArrow,
   shotArrow,
-  shotButton,
   shotCell,
   shotFilters,
   shotGrid,
@@ -34,7 +33,7 @@ import {
 } from './step-detail.css';
 
 export function shotLabel(shot: ScreenshotShot): string {
-  return `${shot.width}\u00d7${shot.height} \u00b7 ${byteSize(shot.bytes)}`;
+  return `${pixelSize(shot)} \u00b7 ${byteSize(shot.bytes)}`;
 }
 
 function clock(at: string | null): string {
@@ -147,21 +146,17 @@ export function ScreenshotGallery({ run, row, files, body, failed, chips, conver
               <ShotThumb key={shot.file} shot={shot} short={slotted} onOpen={onOpen} />
             ))}
             {live ? (
-              <div className={shotButton}>
-                <div className={pendingBox} data-state="live">
-                  <span className={pendingRing} aria-hidden="true" />
-                  <span data-testid="step-detail.screenshots.pending">{`waiting for ${nextName}`}</span>
-                </div>
+              <PngGap
+                state="live"
+                why={<><span className={pendingRing} aria-hidden="true" /><span data-testid="step-detail.screenshots.pending">{`waiting for ${nextName}`}</span></>}
+              >
                 <span className={shotMeta}>{'next capture \u00b7 pending'}</span>
-              </div>
+              </PngGap>
             ) : null}
             {partial ? (
-              <div className={shotButton}>
-                <div className={pendingBox} data-state="stopped">
-                  <span>{`${nextName} \u00b7 not captured`}</span>
-                </div>
+              <PngGap state="stopped" why={`${nextName} \u00b7 not captured`}>
                 <span className={shotMeta} data-testid="step-detail.screenshots.pending">stopped before capture</span>
-              </div>
+              </PngGap>
             ) : null}
           </div>
         )}
