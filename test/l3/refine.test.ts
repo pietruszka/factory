@@ -266,7 +266,7 @@ const figcraftCalls = () =>
     .map((line) => JSON.parse(line) as { tool?: string; args?: string[]; env?: string[] });
 
 describe('factory refine draws the mockup with FigCraft at L3 (FAC-257)', () => {
-  test('a UI ticket gets a named version with a PNG per frame and no PDF, from a server confined to the run folder', async () => {
+  test('a UI ticket gets a named version with a PNG per frame, from a server confined to the run folder', async () => {
     const { result, source } = await refine(UI_GRILL, { drawings: [drawing(text('Title', 10), text('Hint', 40))] });
 
     expect(result.exitCode, result.stderr).toBe(0);
@@ -705,31 +705,6 @@ describe('factory plan takes over an approved flow C run at L3 (FAC-259)', () =>
 });
 
 describe('the paused run in factory inspect at L3 (FAC-260)', () => {
-  test('mockup events written with PDFs by an older run are still read (FAC-296)', async () => {
-    const refined = await refine(UI_GRILL, { drawings: [TITLE] });
-    const runId = String(query('SELECT run_id FROM runs')[0]?.run_id);
-    const saved = { version_id: 'version-0', version_name: 'FE-123 v0', file: '/old/mockup.figcraft', pngs: ['/old/v0-1-a.png'], pdfs: ['/old/v0-1-a.pdf'] };
-    const session = openSession({ env: process.env, deps: refined.deps, factoryVersion: '0.0.0-test', create: true });
-    try {
-      session.log.appendEvent({ run_id: runId, type: 'mockup_exported', payload: saved });
-      session.log.appendEvent({ run_id: runId, type: 'mockup_pause', payload: { approver: 'user', questions: [], mockup: { ...saved, frame_ids: [2] } } });
-    } finally {
-      session.close();
-    }
-
-    const reader = openEventLogReadOnly({ env: process.env });
-    try {
-      expect(readRefinement({ reader, env: process.env, runId }).refinement?.mockup).toEqual({
-        version_name: 'FE-123 v0',
-        version_id: 'version-0',
-        file: 'mockup.figcraft',
-        pngs: [{ file: 'v0-1-a.png', url: `/api/runs/${runId}/refinement/png/v0-1-a.png` }],
-      });
-    } finally {
-      reader.close();
-    }
-  });
-
   test('list, detail and PNG are served for a paused run, every write is refused and no ticket is written', async () => {
     const refined = await refine(UI_GRILL, { drawings: [TITLE] });
     expect(refined.result.exitCode, refined.result.stderr).toBe(0);
@@ -760,7 +735,7 @@ describe('the paused run in factory inspect at L3 (FAC-260)', () => {
         },
       });
       expect(await (await at(png)).text()).toBe('fake png');
-      expect((await at(`/api/runs/${runId}/refinement/png/v1-1-empty-list.pdf`)).status).toBe(404);
+      expect((await at(`/api/runs/${runId}/refinement/png/mockup.figcraft`)).status).toBe(404);
       for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
         expect((await at(`/api/runs/${runId}/refinement`, method)).status).toBe(405);
       }

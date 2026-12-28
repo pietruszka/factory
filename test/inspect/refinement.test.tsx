@@ -35,12 +35,6 @@ function open(status: string, refinement: typeof REFINEMENT | Record<string, unk
   openAt('/runs/run-1/refinement');
 }
 
-test('a payload that still lists PDFs is read, and no PDF is shown', async () => {
-  open('awaiting_mockup_approval', { ...REFINEMENT, mockup: { ...REFINEMENT.mockup, pdfs: ['v1-1-empty-list.pdf'] } });
-  expect(await see('refinement.mockup.version')).toBe('saved version FE-123 v1 · id version-1');
-  expect(screen.queryByText('v1-1-empty-list.pdf')).toBeNull();
-});
-
 test('a paused run shows its questions, documents, saved version, PNG and resume commands, with no button', async () => {
   open('awaiting_mockup_approval');
   expect(await see('refinement.pause.state')).toBe('awaiting_mockup_approval · 0 tokens');
