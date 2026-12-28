@@ -132,6 +132,25 @@ describe('inspect socket', () => {
     expect(openInspectServers).toEqual([]);
   });
 
+  test('inspector.editor: cursor is served, and any other editor is config_invalid', async () => {
+    const sb = useHome();
+    mkdirSync(sb.home, { recursive: true });
+    const config = join(sb.home, 'config.yaml');
+    writeFileSync(config, 'version: 1\ninspector:\n  editor: cursor\n');
+    const run = await inspect();
+    expect(run.exitCode, run.stderr).toBe(0);
+    const server = openInspectServers[0];
+    if (!server) throw new Error('inspect did not listen');
+    const body = JSON.parse((await httpCall(listenInfo(server).port, 'GET', '/api/server')).body) as { server: { editor: string } };
+    expect(body.server.editor).toBe('cursor');
+
+    writeFileSync(config, 'version: 1\ninspector:\n  editor: vim\n');
+    const refused = await inspect(['--json']);
+    expect(refused.exitCode).toBe(2);
+    expect(parseEnvelope(refused).errors[0]).toMatchObject({ code: 'config_invalid', where: `${config}:3` });
+    expect(openInspectServers).toHaveLength(1);
+  });
+
   test('a second inspect on a taken port exits without writing, and the db and run folder match the bytes from before either start', async () => {
     const sb = useHome();
     const dbBefore = writeSchema(sb, '4');
@@ -286,6 +305,7 @@ describe('inspect routes', () => {
         factory_version: '0.1.0',
         db_schema_version: 4,
         poll_interval_ms: 1000,
+        editor: 'vscode',
       },
     });
 
@@ -319,6 +339,7 @@ describe('inspect routes', () => {
         factory_version: '0.1.0',
         db_schema_version: null,
         poll_interval_ms: 1000,
+        editor: 'vscode',
       },
     });
     expect(existsSync(empty.dbPath)).toBe(false);

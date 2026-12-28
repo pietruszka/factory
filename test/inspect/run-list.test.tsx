@@ -467,6 +467,7 @@ test('seven day tile counts two runs and 1.25 reported plus est', async () => {
       factory_version: '0.1.0',
       db_schema_version: 4,
       poll_interval_ms: 1000,
+      editor: 'vscode',
     },
   });
   renderAt(listed);

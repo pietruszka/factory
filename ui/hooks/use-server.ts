@@ -11,6 +11,7 @@ const serverSchema = z.object({
     factory_version: z.string(),
     db_schema_version: z.number().nullable(),
     poll_interval_ms: z.number(),
+    editor: z.enum(['vscode', 'cursor']).default('vscode'),
   }),
 });
 

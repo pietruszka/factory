@@ -855,6 +855,17 @@ describe('loadConfig merge and hash', () => {
     expect(load(box).hash.digest).toBe(before);
   });
 
+  test('a config without inspector.editor keeps the hash it had before that key existed, and the key is not filled in', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\ninspector:\n  port: 4317\n');
+    box.writeRepo(repoText());
+
+    const { config, hash } = load(box);
+
+    expect(hash.digest).toBe('586fb7e4eb7afb53e33b9380400e9f250bbf05d85eccd71bde3f80b8e34ab54c');
+    expect(config.inspector).toEqual({ host: '127.0.0.1', port: 4317 });
+  });
+
   test('changing a merged value does change the hash', () => {
     const box = sandbox();
     box.writeGlobal('version: 1\n');
