@@ -65,7 +65,7 @@ A missing `factory.db` still answers `{"schema_version":1,"runs":[],"active":{"c
 
 `totals` and each step's `usage` sum only `type = 'usage'` rows. `cost` on the run is unchanged and this page does not read it. A `run_status`, `gate`, `verifier`, `route`, `preflight`, `loop` or `draft_pr` row does not make `totals` partial. `cost` inside the bucket uses the same words as the run `cost`, scoped to that bucket. `detail` is `$0.40 reported + $0.25 est.` when both sources have a priced row, otherwise null. `reported_usd` and `estimated_usd` are the dollar sums (0 when none). The five token columns are null when every value is null, otherwise the sum, and nulls add nothing. `context_used` and `context_window` are the pair on the latest usage row in the bucket. A step's `usage` is the usage rows whose `step` and `attempt` match that row. Unmatched usage still counts in `totals`.
 
-`gaps` names a bad field and the rest of the run is still returned. A payload `readPayload` rejects, or a non-JSON payload on any other type, is `events.<id>.payload` and that event's `payload` is `null`. A `usage` row whose `(step, attempt)` matches no steps row, or whose `step` or `attempt` is null, is `events.<id>.step`. A `gate`, `verifier`, `route`, `preflight` or `draft_pr` row with no step is not a gap. A step whose status is `done` or `failed` with no `ended_at` is `steps.<step>.ended_at`. Event gaps come first, in id order (a payload gap before the step gap of the same event), then step gaps in insert order. A `running` or `pending` step may omit `ended_at`. After those, a missing run folder adds `runs/<repo>/<ticket>` (no absolute path). A `passed` run with no `outcomes` row adds `outcome missing` when `ended_at` is 7 days or more before the inspect clock. Any other status, a younger end, or any outcomes row adds nothing. The clock is this command's `Deps`, and both day counts are inclusive. `factory clean` is not called and still uses a strict greater-than ([factory clean](/reference/clean)). The run page lists `run.gaps` on the timeline tab and writes nothing.
+`gaps` names a bad field and the rest of the run is still returned. A payload `readPayload` rejects, or a non-JSON payload on any other type, is `events.<id>.payload` and that event's `payload` is `null`. A `usage` row whose `(step, attempt)` matches no steps row, or whose `step` or `attempt` is null, is `events.<id>.step`. A `gate`, `verifier`, `route`, `preflight` or `draft_pr` row with no step is not a gap. A step whose status is `done` or `failed` with no `ended_at` is `steps.<step>.ended_at`. A steps row with no readable `step`, `attempt` or `status` is left out of `steps` and `lanes`, and each bad field is a gap: `steps.unknown.step`, `steps.<step>.attempt` or `steps.<step>.status` (`steps.unknown.` when the name is bad too). Its usage still counts in `totals`. Event gaps come first, in id order (a payload gap before the step gap of the same event), then step gaps in insert order. A `running` or `pending` step may omit `ended_at`. After those, a missing run folder adds `runs/<repo>/<ticket>` (no absolute path). A `passed` run with no `outcomes` row adds `outcome missing` when `ended_at` is 7 days or more before the inspect clock. Any other status, a younger end, or any outcomes row adds nothing. The clock is this command's `Deps`, and both day counts are inclusive. `factory clean` is not called and still uses a strict greater-than ([factory clean](/reference/clean)). The run page lists `run.gaps` on the timeline tab and writes nothing.
 
 `worktree` and `app_run` sit on the run, after `lanes`. `schema_version` stays `1`. A missing run is still `{ "schema_version": 1, "run": null }` with no new keys. `worktree` is the latest `worktree_created` for the run, parsed with `readPayload`: `path`, `mode` (`linked` or `standalone`), `removed` and `exists`. A missing event or a rejected payload is `worktree: null`. `removed` is true when a later `worktree_removed` names the same folder (`resolveComparablePath`, the same rule as `recordedWorktree`). `exists` is `existsSync(path)` only. A later create after a remove uses the latest create. The path is the stored value; the inspector does not invent one from `runs.repo` or the ticket, and it does not rewrite the path to `~`. `app_run` is `{ "command", "url" }` from `<home>/repos/<runs.repo>.yaml` only. `runs.repo` must be a slug. The reader does not call `loadConfig` or `readRepoFiles`, and it does not run git. A missing file, an unreadable file, invalid yaml, a failed `RepoFileSchema` parse, or no `ui` block is `app_run: null`, and the run page still answers. `command` is `ui.dev_server`. `url` is `ui.url` when it matches `/^https?:\/\/\S+$/`, otherwise null. Global `<home>/config.yaml` `ui` is ignored.
 
@@ -316,23 +316,23 @@ flowchart TD
   routes["ui/routes.tsx"] --> run["RunDetail /runs/:runId"]
   routes --> step["StepDetail /runs/:runId/steps/:step/:attempt?"]
   run --> header["header.tsx NavLink"]
-  run --> outlet["Outlet context run"]
+  run --> outlet["Outlet context, read with useRun()"]
   run --> runApi["useRunDetail GET /api/runs/:id"]
   outlet --> timeline["index RunTimeline"]
   outlet --> events["RunEvents path events"]
-  outlet --> gates["RunGates path gates"]
+  outlet --> gates["GateEvidence path gates"]
   outlet --> unknown["UnknownRunTab :tab"]
   timeline --> eventsApi["useRunEvents GET /api/runs/:id/events"]
   events --> eventsApi
   events --> log["EventLog"]
-  gates --> gateApi["GateEvidence useGateEvidence"]
+  gates --> gateApi["useGateEvidence GET /api/runs/:id/gates"]
   header --> timeline
   header --> events
   header --> gates
   unknown -->|"Navigate replace"| timeline
 ```
 
-The parent route stays mounted across the timeline, events and gates tabs, so `useRunDetail` runs once. The index child and the events child load events. The event log renders on the events child. The gates child loads gate evidence. The step page is a sibling and does not render this header. An unknown segment replaces the entry with the index route.
+The parent route stays mounted across the timeline, events and gates tabs, so `useRunDetail` runs once. A tab reads the run, and its id, from `useRun()` in `ui/hooks/use-run.ts`, not from the URL. The index child and the events child load events. The event log renders on the events child. The gates child loads gate evidence. The step page is a sibling and does not render this header. An unknown segment replaces the entry with the index route.
 
 `GateEvidence` loads `GET /api/runs/<id>/gates` through `useGateEvidence` on the gates route. `StepDetail` loads the run through `useRunDetail` and the prompt, diff, plan and review through `useRunStep`. A steps-table label links to the numbered step URL. The shorter step URL picks the greatest attempt and uses the same step request. The shell fetches `GET /api/server` once. The run list reads that same response for the footer and does not poll it. Only the run list calls `GET /api/list`. When `GET /api/server` fails, including a stale inspect that answers HTML for that path, the run list still shows. The footer keeps the showing count and omits the version, schema, address and poll interval. The chip stays `read-only`.
 

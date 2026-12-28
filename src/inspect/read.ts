@@ -34,7 +34,7 @@ const nullableText = text.nullable();
 type SqlRow = Record<string, SQLOutputValue>;
 
 interface RunSummary {
-  run_id: string | null;
+  run_id: string;
   ticket: string | null;
   repo: string | null;
   flow: string | null;
@@ -59,13 +59,13 @@ interface UsageJson {
 }
 
 interface StepJson {
-  step: string | null;
-  attempt: number | null;
+  step: string;
+  attempt: number;
   role: string | null;
   model: string | null;
   purpose: string | null;
   exit_reason: string | null;
-  status: string | null;
+  status: string;
   started_at: string | null;
   ended_at: string | null;
   usage: UsageJson;
@@ -416,11 +416,10 @@ function prOf(rows: readonly SqlRow[]): { number: number; url?: string } | null 
   }
 }
 
-function summaryOf(row: SqlRow, gaps: string[]): Omit<RunSummary, 'cost' | 'stale'> {
-  const runId = text.safeParse(row.run_id).success ? String(row.run_id) : 'unknown';
+function summaryOf(runId: string, row: SqlRow, gaps: string[]): Omit<RunSummary, 'cost' | 'stale'> {
   const prefix = `runs.${runId}`;
   return {
-    run_id: cell(row.run_id, `${prefix}.run_id`, gaps),
+    run_id: runId,
     ticket: cell(row.ticket, `${prefix}.ticket`, gaps),
     repo: cell(row.repo, `${prefix}.repo`, gaps),
     flow: cell(row.flow, `${prefix}.flow`, gaps),
@@ -502,17 +501,21 @@ function readEvent(row: SqlRow, gaps: string[]): EventJson {
   return event;
 }
 
+/** A row with no readable `step`, `attempt` or `status` is left out, and each bad field is a gap. */
 function readSteps(rows: readonly SqlRow[], gaps: string[]): StepJson[] {
   const steps: StepJson[] = [];
   for (const row of rows) {
-    const step = nullableCell(row.step);
-    const status = nullableCell(row.status);
+    const step = cell(row.step, 'steps.unknown.step', gaps);
+    const attempt = wholeNumber(row.attempt);
+    if (attempt === null) gaps.push(`steps.${step ?? 'unknown'}.attempt`);
+    const status = cell(row.status, `steps.${step ?? 'unknown'}.status`, gaps);
+    if (step === null || attempt === null || status === null) continue;
     const endedAt = nullableCell(row.ended_at);
     // shortcut: gap name has no attempt, so two finished attempts of one step share steps.<step>.ended_at; add the attempt when a UI must tell them apart.
-    if (step !== null && (status === 'done' || status === 'failed') && endedAt === null) gaps.push(`steps.${step}.ended_at`);
+    if ((status === 'done' || status === 'failed') && endedAt === null) gaps.push(`steps.${step}.ended_at`);
     steps.push({
       step,
-      attempt: wholeNumber(row.attempt),
+      attempt,
       role: nullableCell(row.role),
       model: nullableCell(row.model),
       purpose: nullableCell(row.purpose),
@@ -727,7 +730,7 @@ export async function readRun(options: {
 }): Promise<RunPage> {
   const { reader, processTable, runId, env, nowIso, nowMs } = options;
   const row = reader.query(
-    `SELECT r.run_id, r.ticket, r.repo, r.flow, r.status, r.started_at, r.ended_at, r.tier, r.base_commit, r.config_hash,
+    `SELECT r.ticket, r.repo, r.flow, r.status, r.started_at, r.ended_at, r.tier, r.base_commit, r.config_hash,
             COALESCE((SELECT MAX(e.started_at) FROM events e WHERE e.run_id = r.run_id), r.started_at) AS last_event_at
        FROM runs r
       WHERE r.run_id = ?`,
@@ -735,7 +738,7 @@ export async function readRun(options: {
   )[0];
   if (row === undefined) return { schema_version: 1, run: null };
   const fieldGaps: string[] = [];
-  const summary = summaryOf(row, fieldGaps);
+  const summary = summaryOf(runId, row, fieldGaps);
   const startedAt = nullableCell(row.started_at);
   const endedAt = nullableCell(row.ended_at);
   const events = reader.query(

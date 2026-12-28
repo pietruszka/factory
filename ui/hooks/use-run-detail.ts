@@ -20,7 +20,7 @@ const usageSchema = z.object({
 });
 
 const runSchema = z.object({
-  run_id: z.string().nullable(),
+  run_id: z.string(),
   ticket: z.string().nullable(),
   repo: z.string().nullable(),
   flow: z.string().nullable(),
@@ -40,13 +40,13 @@ const runSchema = z.object({
   fix_loops: z.object({ count: z.number(), cap: z.number().nullable() }),
   totals: usageSchema,
   steps: z.array(z.object({
-    step: z.string().nullable(),
-    attempt: z.number().nullable(),
+    step: z.string(),
+    attempt: z.number(),
     role: z.string().nullable(),
     model: z.string().nullable(),
     purpose: z.string().nullable(),
     exit_reason: z.string().nullable(),
-    status: z.string().nullable(),
+    status: z.string(),
     started_at: z.string().nullable(),
     ended_at: z.string().nullable(),
     usage: usageSchema,

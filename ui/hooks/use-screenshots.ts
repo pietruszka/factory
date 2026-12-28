@@ -60,14 +60,13 @@ export interface SiblingCount {
 export function useScreenshotCounts(
   runId: string | null,
   step: string | null,
-  attempts: readonly { attempt: number | null; status: string | null }[],
+  attempts: readonly { attempt: number; status: string }[],
   current: string | null,
   enabled: boolean,
 ): SiblingCount[] {
   const interval = usePollInterval();
-  const rows = attempts.filter((row) => row.attempt !== null);
   const queries = useQueries({
-    queries: rows.map((row) => {
+    queries: attempts.map((row) => {
       const attempt = String(row.attempt);
       const open = attempt === current;
       const live = enabled && !open && row.status === 'running';
@@ -80,10 +79,10 @@ export function useScreenshotCounts(
       };
     }),
   });
-  return rows.map((row, index) => {
+  return attempts.map((row, index) => {
     const loaded = queries[index]?.data;
     const body = loaded?.screenshots ?? null;
     const count = loaded === undefined ? null : (body?.shots.length ?? 0);
-    return { attempt: row.attempt ?? 0, count };
+    return { attempt: row.attempt, count };
   });
 }

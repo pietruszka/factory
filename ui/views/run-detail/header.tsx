@@ -1,4 +1,4 @@
-import { NavLink, useLocation, useParams } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 
 import { KpiSub, KpiTile } from '../../components/kpi-tile';
 import { Breadcrumb, metaItem, metaKey, PageHeader } from '../../components/page-header';
@@ -12,7 +12,7 @@ import {
 
 /** `review-1 52s · filter-1 31s`, the latest attempt of each step. */
 function stepSpans(steps: DetailRun['steps']): string {
-  const latest = new Map(steps.flatMap((item) => (item.step === null ? [] : [[item.step, item] as const])));
+  const latest = new Map(steps.map((item) => [item.step, item] as const));
   return [...latest].map(([name, item]) => `${name} ${span(item.started_at, item.ended_at)}`).join(' \u00b7 ');
 }
 
@@ -21,7 +21,6 @@ function tokens(value: number | null): string {
 }
 
 export function Header({ run }: { run: DetailRun }) {
-  const { runId = '' } = useParams();
   const { pathname } = useLocation();
   const cost = splitCost(run.totals.cost);
   const latest = run.approvals[run.approvals.length - 1];
@@ -54,7 +53,7 @@ export function Header({ run }: { run: DetailRun }) {
         </span>
         <span className={metaItem}>
           <span className={metaKey}>run</span>
-          <span data-testid="run-detail.header.run">{run.run_id ?? DASH}</span>
+          <span data-testid="run-detail.header.run">{run.run_id}</span>
         </span>
         <span className={metaItem}>
           <span className={metaKey}>{flowF ? 'head' : 'base'}</span>
@@ -85,11 +84,11 @@ export function Header({ run }: { run: DetailRun }) {
         {planHash === null ? null : <span data-testid="run-detail.header.plan-hash">{planHash}</span>}
       </PageHeader>
       <TabBar active={pathname}>
-        <NavLink end className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}`} data-testid="run-detail.tabs.timeline">Timeline</NavLink>
-        {run.flow === 'C' ? <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/refinement`} data-testid="run-detail.tabs.refinement">Refinement</NavLink> : null}
-        <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/gates`} data-testid="run-detail.tabs.gates">Gates & verifiers</NavLink>
-        {flowF ? <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/review`} data-testid="run-detail.tabs.review">Review</NavLink> : null}
-        <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${runId}/events`} data-testid="run-detail.tabs.event-log">Event log</NavLink>
+        <NavLink end className={({ isActive }) => tabClass(isActive)} to={`/runs/${run.run_id}`} data-testid="run-detail.tabs.timeline">Timeline</NavLink>
+        {run.flow === 'C' ? <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${run.run_id}/refinement`} data-testid="run-detail.tabs.refinement">Refinement</NavLink> : null}
+        <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${run.run_id}/gates`} data-testid="run-detail.tabs.gates">Gates & verifiers</NavLink>
+        {flowF ? <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${run.run_id}/review`} data-testid="run-detail.tabs.review">Review</NavLink> : null}
+        <NavLink className={({ isActive }) => tabClass(isActive)} to={`/runs/${run.run_id}/events`} data-testid="run-detail.tabs.event-log">Event log</NavLink>
       </TabBar>
       <div className={tiles}>
         <KpiTile variant="run" label="Cost" value={cost.figure} valueTestId="run-detail.header.cost">
