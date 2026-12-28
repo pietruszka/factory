@@ -27,7 +27,7 @@ interface Criterion {
 }
 
 interface RefinementBody {
-  questions: { number: number; question: string; recommended: string }[];
+  questions: { number: number; kind: string; question: string; recommended: string }[];
   /** Both are null when `grill.json` cannot be read. */
   decisions: Decision[] | null;
   criteria: Criterion[] | null;
@@ -70,7 +70,7 @@ function latest<T extends 'mockup_pause' | 'mockup_approved'>(
 }
 
 /** The run's own folder, for a flow C run only. */
-function folderOf({ reader, env, runId }: Options) {
+export function flowCFolder({ reader, env, runId }: Options) {
   const run = reader.query('SELECT repo, ticket, flow FROM runs WHERE run_id = ?', runId)[0];
   const repo = textCell(run?.repo);
   const ticket = textCell(run?.ticket);
@@ -87,21 +87,25 @@ function decisionsOf({ answers, defaults }: Grill): Decision[] {
   ];
 }
 
+/** Numbered as in `questions.md`: grouped by kind. */
+export function numberedQuestions(questions: EventPayload<'mockup_pause'>['questions']): RefinementBody['questions'] {
+  return QUESTION_KINDS.flatMap((kind) => questions.filter((entry) => entry.kind === kind))
+    .map(({ kind, question, recommended }, index) => ({ number: index + 1, kind, question, recommended }));
+}
+
 /** `refinement` is null for an unknown run and for a run of another flow. */
 export function readRefinement(options: Options): RefinementPage {
   const { reader, runId } = options;
-  const folder = folderOf(options);
+  const folder = flowCFolder(options);
   if (folder === undefined) return { schema_version: 1, refinement: null };
   const pause = latest(reader, runId, 'mockup_pause')?.payload;
   const approved = latest(reader, runId, 'mockup_approved');
   const grill = readGrill(folder.grill.path);
-  // Numbered as in `questions.md`: grouped by kind.
-  const questions = QUESTION_KINDS.flatMap((kind) => pause?.questions.filter((entry) => entry.kind === kind) ?? []);
   const mockup = pause?.mockup ?? null;
   return {
     schema_version: 1,
     refinement: {
-      questions: questions.map(({ question, recommended }, index) => ({ number: index + 1, question, recommended })),
+      questions: numberedQuestions(pause?.questions ?? []),
       decisions: grill === undefined ? null : decisionsOf(grill),
       criteria: grill?.criteria.map(({ check, text, how }, index) => ({ number: index + 1, check, text, how })) ?? null,
       mockup:
@@ -121,19 +125,24 @@ export function readRefinement(options: Options): RefinementPage {
   };
 }
 
-/** Absolute path of an exported PNG named by the latest pause, when it really lies inside the run folder. */
-export function readRefinementPng(options: Options & { file: string }): string | undefined {
-  const folder = folderOf(options);
-  if (folder === undefined) return undefined;
-  const pngs = latest(options.reader, options.runId, 'mockup_pause')?.payload.mockup?.pngs ?? [];
-  if (!pngs.some((path) => basename(path) === options.file)) return undefined;
+/** Absolute path of `file` in the export folder, when it really lies inside the run folder. */
+export function exportedPng(folder: NonNullable<ReturnType<typeof flowCFolder>>, file: string): string | undefined {
   try {
     const root = realpathSync(folder.path);
-    const real = realpathSync(join(folder.figcraft.exportDir, options.file));
+    const real = realpathSync(join(folder.figcraft.exportDir, file));
     return isWithinOrSamePath(root, real) ? real : undefined;
   } catch {
     return undefined;
   }
+}
+
+/** Absolute path of an exported PNG named by the latest pause, when it really lies inside the run folder. */
+export function readRefinementPng(options: Options & { file: string }): string | undefined {
+  const folder = flowCFolder(options);
+  if (folder === undefined) return undefined;
+  const pngs = latest(options.reader, options.runId, 'mockup_pause')?.payload.mockup?.pngs ?? [];
+  if (!pngs.some((path) => basename(path) === options.file)) return undefined;
+  return exportedPng(folder, options.file);
 }
 
 /** The run list's line for a flow C run that is paused, being revised or approved. Null for any other status. */

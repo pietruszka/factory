@@ -12,6 +12,7 @@ import { openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.j
 import { readListView, type ListView } from '../inspect/list-view.js';
 import { readGateEvidence } from '../inspect/gates.js';
 import { readEvents, readRun } from '../inspect/read.js';
+import { readMockupPng } from '../inspect/refine-step.js';
 import { readRefinement, readRefinementPng } from '../inspect/refinement.js';
 import { CONVERSATION_POLL_MS, pollConversation, readConversation } from '../inspect/conversation.js';
 import { readScreenshotFile, readScreenshots } from '../inspect/screenshots.js';
@@ -21,7 +22,7 @@ import { refused } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { createPosixListenerLookup, type ListenerLookup } from '../ports/listener.js';
 import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
-import { SHOT_FILE } from '../run-folder/step-artifacts.js';
+import { parseAttempt, SHOT_FILE } from '../run-folder/step-artifacts.js';
 import type { CommandDef } from './router.js';
 
 // SAFETY: createRequire loads the CJS express package, and this cast is the type @types/express gives that package.
@@ -354,6 +355,20 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           attempt: attempt.data,
           file: file.data,
         });
+        if (found === undefined) {
+          notFound(res);
+          return;
+        }
+        sendPng(res, found);
+      });
+      app.get('/api/runs/:id/steps/:step/:attempt/mockups/:file', (req, res) => {
+        const id = z.string().min(1).safeParse(req.params.id);
+        const step = z.string().min(1).safeParse(req.params.step);
+        const attempt = parseAttempt(req.params.attempt);
+        const file = z.string().min(1).safeParse(req.params.file);
+        const found = reader === undefined || !id.success || !step.success || attempt === undefined || !file.success
+          ? undefined
+          : readMockupPng({ reader, env: process.env, runId: id.data, step: step.data, attempt, file: file.data });
         if (found === undefined) {
           notFound(res);
           return;
