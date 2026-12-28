@@ -1,9 +1,11 @@
 import { Outlet, useParams } from 'react-router';
 
+import { EditorProvider } from '../../components/editor-link';
 import { QueryGate } from '../../components/empty-state';
 import { useRun, type RunOutlet } from '../../hooks/use-run';
 import { useRunDetail } from '../../hooks/use-run-detail';
 import { useRunEvents } from '../../hooks/use-run-events';
+import { useServer } from '../../hooks/use-server';
 import { EventLog } from './event-log';
 import { Gaps } from './gaps';
 import { Header } from './header';
@@ -16,6 +18,7 @@ export function RunDetail() {
   const { runId = '' } = useParams();
   const id = runId === '' ? null : runId;
   const runDetail = useRunDetail(id);
+  const serverInfo = useServer();
   if (runDetail.data === undefined) return <QueryGate query={runDetail} error="could not load run" testId="run-detail.error" />;
   const run = runDetail.data.run;
   if (run == null) return <p data-testid="run-detail.empty">run not found</p>;
@@ -23,7 +26,9 @@ export function RunDetail() {
     <>
       <Header run={run} />
       <WorktreeStrip run={run} />
-      <Outlet context={{ run } satisfies RunOutlet} />
+      <EditorProvider editor={serverInfo.data?.server.editor} run={run}>
+        <Outlet context={{ run } satisfies RunOutlet} />
+      </EditorProvider>
     </>
   );
 }

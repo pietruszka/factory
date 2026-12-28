@@ -1,3 +1,4 @@
+import { EditorLink } from '../../components/editor-link';
 import { MockupThumb } from '../../components/png-thumb';
 import { microLabel } from '../../components/section-header.css';
 import type { RefinementBody } from '../../hooks/use-refinement';
@@ -19,7 +20,9 @@ export function Mockup({ mockup, approval }: Pick<RefinementBody, 'mockup' | 'ap
         {mockup.pngs.map((png) => <MockupThumb key={png.file} png={png} version={mockup.version_name} testId="refinement.mockup" />)}
         <div className={files}>
           <p className={microLabel}>Files</p>
-          {[mockup.file, ...mockup.pngs.map((png) => png.file)].map((file) => <p key={file} className={fileName}>{file}</p>)}
+          {[{ file: mockup.file, path: mockup.file }, ...mockup.pngs.map(({ file }) => ({ file, path: `mockup/${file}` }))].map(({ file, path }) => (
+            <p key={file} className={fileName} data-testid={`refinement.mockup.file.${file}`}><EditorLink root="run" path={path}>{file}</EditorLink></p>
+          ))}
           <p className={muted}>Approval happens with factory resume, not from this page.</p>
         </div>
       </div>

@@ -5,7 +5,7 @@ import { SectionHeader } from '../../components/section-header';
 import { muted } from './refinement.css';
 
 /** A titled refinement block. `note` is the line beside the title. */
-export function RefinementPanel({ title, note, children }: { title: string; note?: { text: string; testId: string }; children: ReactNode }) {
+export function RefinementPanel({ title, note, children }: { title: ReactNode; note?: { text: string; testId: string }; children: ReactNode }) {
   return (
     <Panel pad="refinement">
       <SectionHeader title={title}>

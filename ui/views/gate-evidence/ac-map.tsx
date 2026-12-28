@@ -1,4 +1,5 @@
 import { cell as cellVar, DataTable, TableHead } from '../../components/data-table';
+import { EditorLink } from '../../components/editor-link';
 import { SectionHeader } from '../../components/section-header';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
@@ -59,7 +60,7 @@ export function AcMap({
                   <td className={cell} data-testid={id}>{`AC-${row.ac}`}</td>
                   <td className={`${cell} ${criterion}`} data-testid={`${id}.text`}>{row.text}</td>
                   <td className={cell}>
-                    <span className={row.path !== null ? evidence : undefined} data-testid={`${id}.check`}>{checkText(row)}</span>
+                    <span className={row.path !== null ? evidence : undefined} data-testid={`${id}.check`}>{row.path === null ? checkText(row) : <EditorLink root="worktree" path={row.path}>{checkText(row)}</EditorLink>}</span>
                   </td>
                   <td className={cell}>
                     <span className={mapResult} data-tone={toneOf(row.result)} data-testid={`${id}.result`}>{row.result}</span>
