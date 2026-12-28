@@ -1,4 +1,5 @@
 import { cell as cellVar, DataTable, TableHead } from '../../components/data-table';
+import { EditorLink } from '../../components/editor-link';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { DASH } from '../../format';
@@ -50,7 +51,7 @@ export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number
                   </td>
                   <td className={`${cell} ${quiet}`}>{DASH}</td>
                   <td className={cell}>
-                    <span className={gate.log_path === null ? undefined : evidence} data-testid={`gate-evidence.gate.${id}.log`}>{gate.log_path ?? DASH}</span>
+                    <span className={gate.log_path === null ? undefined : evidence} data-testid={`gate-evidence.gate.${id}.log`}>{gate.log_path === null ? DASH : <EditorLink root="run" path={gate.log_path}>{gate.log_path}</EditorLink>}</span>
                   </td>
                   <td className={cell}>
                     <StatusBadge tone={gate.shown.data} size="gate" dot stateAttr="state" testId={`gate-evidence.gate.${id}.state`}>{gate.shown.text}</StatusBadge>

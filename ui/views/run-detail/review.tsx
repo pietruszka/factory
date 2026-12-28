@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate } from 'react-router';
 
 import { CopyButton } from '../../components/copy-button';
+import { EditorLink } from '../../components/editor-link';
 import { EmptyPanel } from '../../components/empty-state';
 import { SafeMarkdown } from '../../components/markdown-safe';
 import { Panel } from '../../components/panel';
@@ -59,7 +60,11 @@ function Draft({ draft }: { draft: NonNullable<Review['draft']> }) {
             <li key={index}>
               {`[${finding.severity}] `}
               {finding.decision === 'low_confidence' ? <span className={reviewWarn}>(low confidence) </span> : null}
-              {finding.file === undefined || finding.line === undefined ? null : <code className={reviewChip}>{`${finding.file}:${String(finding.line)}`}</code>}
+              {finding.file === undefined || finding.line === undefined ? null : (
+                <code className={reviewChip} data-testid={`run-detail.review.finding.${String(index + 1)}.place`}>
+                  <EditorLink root="worktree" path={finding.file} line={finding.line}>{`${finding.file}:${String(finding.line)}`}</EditorLink>
+                </code>
+              )}
               {` ${finding.text}`}
             </li>
           ))}
@@ -101,7 +106,7 @@ export function ReviewDraft() {
   return (
     <div className={reviewTab}>
       <Panel pad="bar">
-        <ViewerHeader layout="inline" title="review.md" meta={'final review draft \u00b7 read-only'} note={'Draft only \u2014 nothing was posted to the pull request.'}>
+        <ViewerHeader layout="inline" title={<EditorLink root="run" path="review.md">review.md</EditorLink>} meta={'final review draft \u00b7 read-only'} note={'Draft only \u2014 nothing was posted to the pull request.'}>
           <RenderedRaw mode={mode} onMode={setMode} testId="run-detail.review.toggle" />
           <CopyButton text={text} label="Copy review.md" testId="run-detail.review.copy" className={reviewCopy} />
         </ViewerHeader>
