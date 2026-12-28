@@ -80,6 +80,7 @@ Before writing a component, a style or a helper, find the need in this table, re
 | A status or verdict label | `StatusBadge` | `status-badge.tsx` |
 | A toggle that filters a list | `FilterChip` | `filter-chip.tsx` |
 | A button or link that looks like text | `TextButton` | `text-button.tsx` |
+| A file name or `file:line` that opens in VS Code or Cursor | `EditorLink`, inside the `EditorProvider` of a route screen | `editor-link.tsx` |
 | Copy text to the clipboard | `CopyButton` | `copy-button.tsx` |
 | A screen whose query has no data yet | `QueryGate` | `empty-state.tsx` |
 | Any other loading or error line | `QueryState` | `empty-state.tsx` |

@@ -6,7 +6,7 @@ import { viewerInline, viewerKicker, viewerMeta, viewerNote, viewerStacked, view
 export function ViewerHeader({ layout, title, meta, metaTestId, note, children }: {
   /** `inline` puts the name and meta on one row. `stacked` puts the meta under the name. */
   layout: 'inline' | 'stacked';
-  title: string;
+  title: ReactNode;
   meta: string;
   metaTestId?: string;
   note?: string;
