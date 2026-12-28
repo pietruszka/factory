@@ -1,7 +1,6 @@
 import { runSub as sub } from '../../components/kpi-tile.css';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
-import { localClock, viewerZone } from './clock';
-import { DASH, offsetInRun, span, splitCost } from '../../format';
+import { DASH, localClock, offsetInRun, span, splitCost, viewerZone } from '../../format';
 import { KeyValueRow, RailCard } from './rail-card';
 import {
   bar, command, costFigure, costLine, fill, kvList, mark, percent, percentNote, percentRow, pill,

@@ -1,8 +1,7 @@
 import type { CSSProperties } from 'react';
 
 import type { ScreenshotShot } from '../../hooks/use-screenshots';
-import { byteSize } from '../../format';
-import { localClock, viewerZone } from './clock';
+import { byteSize, localClock, viewerZone } from '../../format';
 import { seqBadge, shotButton, shotCaption, shotFrame, shotImg, shotMeta, shotName } from './step-detail.css';
 
 export function seqOf(shot: { sequence: number }): string {

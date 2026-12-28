@@ -26,11 +26,6 @@ type Row =
   | { kind: 'event'; event: LogEvent }
   | { kind: 'approval'; approval: LogApproval };
 
-export function clock(iso: string | null): string {
-  if (iso === null || iso.length < 19 || iso.charAt(10) !== 'T') return DASH;
-  return iso.slice(11, 19);
-}
-
 export function tokens(input: number | null, output: number | null): string {
   if (input === null && output === null) return DASH;
   return `${tokenCount(input)} / ${tokenCount(output)}`;
