@@ -99,6 +99,7 @@ const stepSchema = z.object({
 });
 
 export type StepResponse = z.infer<typeof stepSchema>;
+export type StepFiles = NonNullable<StepResponse['step']>;
 
 export function useRunStep(runId: string | null, step: string | null, attempt: string | null, status: string | null) {
   const interval = usePollInterval();

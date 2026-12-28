@@ -1,213 +1,91 @@
-import { useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { QueryGate } from '../../components/empty-state';
 import { TabBar, TabButton } from '../../components/tab-bar';
 import { useConversation } from '../../hooks/use-conversation';
-import { useRunDetail, type DetailRun } from '../../hooks/use-run-detail';
+import { useRunDetail } from '../../hooks/use-run-detail';
 import { useRunStep } from '../../hooks/use-run-step';
-import { useScreenshotCounts, useScreenshots } from '../../hooks/use-screenshots';
-import { attemptsOf, byteSize } from '../../format';
-import { ConversationView, conversationEventCount } from './conversation';
-import { nextScroll, type ScrollState } from './conversation-scroll';
-import { ScreenshotGallery } from './screenshot-gallery';
-import { ScreenshotViewer } from './screenshot-viewer';
+import { useScreenshots } from '../../hooks/use-screenshots';
+import { attemptsOf } from '../../format';
+import { ConversationTab, conversationCount, conversationNote } from './conversation-tab';
+import { ScreenshotsTab, screenshotsNote } from './screenshots-tab';
 import { layout, main, page, tabCount, tabMeta } from './step-detail.css';
 import { StepCrumb, StepHeader } from './step-header';
 import { StepMain } from './step-main';
 import { StepRail } from './step-rail';
+import { useConversationScroll } from './use-conversation-scroll';
+import { useStepTab } from './use-step-tab';
 import { WhyItRan } from './why-ran';
 
-function latestAttempt(steps: DetailRun['steps'], step: string): string | null {
-  let best: number | null = null;
-  for (const row of steps) {
-    if (row.step !== step) continue;
-    if (best === null || row.attempt > best) best = row.attempt;
-  }
-  return best === null ? null : String(best);
-}
-
-const SHOT_NAME = /^\d{2,}\.png$/;
-
-function chosenTab(step: string | null, tab: string | null): 'overview' | 'conversation' | 'screenshots' {
-  if (tab === 'conversation') return 'conversation';
-  if (tab === 'screenshots' && step === 'build') return 'screenshots';
-  return 'overview';
-}
-
 export function StepDetail() {
-  const { runId = '', step = '', attempt = '' } = useParams();
-  const id = runId === '' ? null : runId;
-  const named = step === '' ? null : step;
-  const [params, setSearchParams] = useSearchParams();
-  const build = named === 'build';
-  const tabName = chosenTab(named, params.get('tab'));
-  useEffect(() => {
-    if (build || params.get('tab') !== 'screenshots') return;
-    const copy = new URLSearchParams(params);
-    copy.delete('tab');
-    copy.delete('shot');
-    setSearchParams(copy, { replace: true });
-  }, [build, params, setSearchParams]);
-  function setTab(next: 'overview' | 'conversation' | 'screenshots'): void {
-    const copy = new URLSearchParams(params);
-    if (next === 'overview') copy.delete('tab');
-    else copy.set('tab', next);
-    copy.delete('shot');
-    setSearchParams(copy);
-  }
-  function openShot(file: string): void {
-    const copy = new URLSearchParams(params);
-    copy.set('tab', 'screenshots');
-    copy.set('shot', file);
-    setSearchParams(copy);
-  }
-  function moveShot(file: string): void {
-    const copy = new URLSearchParams(params);
-    copy.set('shot', file);
-    setSearchParams(copy);
-  }
-  function closeShot(): void {
-    const copy = new URLSearchParams(params);
-    copy.delete('shot');
-    setSearchParams(copy);
-  }
-  const [scroll, setScroll] = useState<ScrollState>({ pinned: true, pending: 0 });
-  const runDetail = useRunDetail(id);
+  const { runId = '', step = '', attempt } = useParams();
+  const { tab, shot, setTab, openShot, closeShot } = useStepTab(step);
+  const runDetail = useRunDetail(runId);
   const run = runDetail.data?.run ?? null;
-  const explicit = attempt === '' ? null : attempt;
-  const resolved = explicit ?? (run === null || named === null ? null : latestAttempt(run.steps, named));
-  const preview = run === null || named === null ? undefined : run.steps.find((item) => item.step === named && item.attempt === Number(resolved));
-  const stepDetail = useRunStep(id, named, resolved, run?.status ?? null);
-  const conversation = useConversation(id, named, resolved, tabName === 'conversation');
-  const screenshots = useScreenshots(id, named, resolved, preview?.status ?? null, preview?.ended_at ?? null);
-  const siblingCounts = useScreenshotCounts(
-    id,
-    named,
-    run === null || named === null ? [] : run.steps.filter((item) => item.step === named),
-    resolved,
-    build && tabName === 'screenshots',
-  );
-  const seenRecords = useRef(0);
-  const recordCount = conversation.records.length;
-  useEffect(() => {
-    const added = recordCount - seenRecords.current;
-    seenRecords.current = recordCount;
-    if (added <= 0) return;
-    setScroll((current) => {
-      let next = current;
-      for (let index = 0; index < added; index += 1) next = nextScroll(next, 'append');
-      return next;
-    });
-  }, [recordCount]);
+  const attempts = run === null ? [] : attemptsOf(run.steps, step);
+  const row = attempt === undefined ? attempts.at(-1) : attempts.find((item) => item.attempt === Number(attempt));
+  const resolved = attempt ?? (row === undefined ? null : String(row.attempt));
+  const stepDetail = useRunStep(runId, step, resolved, run?.status ?? null);
+  const conversation = useConversation(runId, step, resolved, tab === 'conversation');
+  const screenshots = useScreenshots(runId, step, resolved, row?.status ?? null, row?.ended_at ?? null);
+  const [scroll, setScroll] = useConversationScroll(conversation.records.length);
   if (runDetail.data === undefined) return <QueryGate query={runDetail} error="could not load run" testId="step-detail.error" />;
-  if (run == null) return <p data-testid="step-detail.empty">run not found</p>;
-  if (resolved === null || named === null) return <p data-testid="step-detail.empty">step not found</p>;
+  if (run === null) return <p data-testid="step-detail.empty">run not found</p>;
+  if (resolved === null) return <p data-testid="step-detail.empty">step not found</p>;
   if (stepDetail.data === undefined) return <QueryGate query={stepDetail} error="could not load step" testId="step-detail.error" />;
   const files = stepDetail.data.step;
-  const row = run.steps.find((item) => item.step === named && item.attempt === Number(resolved));
   if (row === undefined || files === null) return <p data-testid="step-detail.empty">step not found</p>;
-  const loaded = conversation.query.data?.conversation ?? null;
-  const eventCount = loaded === null || loaded.empty_reason !== null ? null : conversationEventCount(conversation.records);
+  const eventCount = conversationCount(conversation);
   const shotBody = screenshots.data?.screenshots ?? null;
-  const shotCount = !build || shotBody === null || (shotBody.state !== 'ok' && shotBody.state !== 'running') || shotBody.shots.length === 0
-    ? null
-    : shotBody.shots.length;
-  const shotBytes = shotBody === null ? 0 : shotBody.shots.reduce((sum, shot) => sum + shot.bytes, 0);
-  const tabNote = tabName === 'screenshots'
-    ? shotBody !== null && shotBody.state === 'running'
-      ? `live \u00b7 ${shotBody.shots.length} captured so far`
-      : shotCount === null || shotBody === null ? 'no screenshots' : `${shotBody.dir}/ \u00b7 ${shotCount} PNGs \u00b7 ${byteSize(shotBytes)} \u00b7 full-res`
-    : tabName !== 'conversation' || loaded === null
-      ? null
-      : loaded.empty_reason !== null ? 'no conversation log' : `runs/${run.run_id}/conversations/${loaded.stem}.ndjson`;
-  const showStrip = build && shotBody !== null && shotCount !== null;
-  const shotParam = params.get('shot');
-  const openFile = build && tabName === 'screenshots' && shotParam !== null && SHOT_NAME.test(shotParam) ? shotParam : null;
-  const chips = attemptsOf(run.steps, named).map((item) => {
-    const number = item.attempt;
-    const sibling = siblingCounts.find((item) => item.attempt === number)?.count ?? null;
-    const count = String(number) === resolved
-      ? (screenshots.data === undefined ? null : (shotBody?.shots.length ?? 0))
-      : sibling;
-    return { attempt: number, count };
-  });
+  const saved = shotBody === null || shotBody.state === 'empty' || shotBody.shots.length === 0 ? null : shotBody;
+  const tabNote = tab === 'screenshots' ? screenshotsNote(shotBody) : tab === 'conversation' ? conversationNote(conversation, run.run_id) : null;
   return (
     <div className={page}>
-      <StepCrumb run={run} step={named} />
+      <StepCrumb run={run} step={step} />
       <div className={layout}>
         <div className={main}>
-          <StepHeader run={run} row={row} step={named} attempt={resolved} />
+          <StepHeader run={run} row={row} tab={tab} />
           {files.filter_outputs === null ? null : <WhyItRan outputs={files.filter_outputs} run={run} />}
-          <TabBar active={tabName} trailing={tabNote === null ? null : <span className={tabMeta}>{tabNote}</span>}>
-            <TabButton on={tabName === 'overview'} testId="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</TabButton>
-            <TabButton on={tabName === 'conversation'} testId="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
+          <TabBar active={tab} trailing={tabNote === null ? null : <span className={tabMeta}>{tabNote}</span>}>
+            <TabButton on={tab === 'overview'} testId="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</TabButton>
+            <TabButton on={tab === 'conversation'} testId="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
               Conversation
               {eventCount === null ? null : <span className={tabCount} data-testid="step-detail.tabs.conversation.count">{eventCount}</span>}
             </TabButton>
-            {build ? (
-              <TabButton on={tabName === 'screenshots'} testId="step-detail.tabs.screenshots" onClick={() => setTab('screenshots')}>
+            {step === 'build' ? (
+              <TabButton on={tab === 'screenshots'} testId="step-detail.tabs.screenshots" onClick={() => setTab('screenshots')}>
                 Screenshots
-                {shotCount === null ? null : <span className={tabCount} data-testid="step-detail.tabs.screenshots.count">{shotCount}</span>}
+                {saved === null ? null : <span className={tabCount} data-testid="step-detail.tabs.screenshots.count">{saved.shots.length}</span>}
               </TabButton>
             ) : null}
           </TabBar>
-          {tabName === 'overview' ? (
-            <StepMain
+          {tab === 'overview' ? (
+            <StepMain run={run} row={row} files={files} strip={saved} onViewShots={() => setTab('screenshots')} onOpenShot={openShot} />
+          ) : tab === 'conversation' ? (
+            <ConversationTab
+              run={run}
+              row={row}
               files={files}
-              planSlice={run.flow !== 'F'}
-              step={named}
-              attempt={resolved}
-              startedAt={row.started_at}
-              runId={run.run_id}
-              strip={showStrip && shotBody !== null ? { dir: shotBody.dir, shots: shotBody.shots } : null}
-              onViewShots={() => setTab('screenshots')}
-              onOpenShot={openShot}
-            />
-          ) : tabName === 'conversation' ? (
-            <ConversationView
-              body={conversation.query.data?.conversation ?? null}
-              loading={conversation.query.data === undefined}
-              running={row.status === 'running'}
-              exitReason={files.outputs.exit_reason ?? row.exit_reason}
-              runStatus={run.status}
-              nextCommand={files.outputs.next_command}
-              onOverview={() => setTab('overview')}
+              conversation={conversation}
               scroll={scroll}
               onScroll={setScroll}
+              onOverview={() => setTab('overview')}
             />
           ) : (
-            <>
-              <ScreenshotGallery
-                body={screenshots.data === undefined ? undefined : shotBody}
-                failed={screenshots.isError && screenshots.data === undefined}
-                runId={run.run_id}
-                attempt={resolved}
-                chips={chips}
-                startedAt={row.started_at}
-                endedAt={row.ended_at}
-                outputsState={files.outputs.state}
-                exitReason={files.outputs.exit_reason ?? row.exit_reason}
-                runStatus={run.status}
-                conversation={loaded === null ? null : { stem: loaded.stem, linked: loaded.empty_reason === null }}
-                onConversation={() => setTab('conversation')}
-                onOpen={openShot}
-              />
-              {openFile !== null && shotBody !== null ? (
-                <ScreenshotViewer
-                  shots={shotBody.shots}
-                  file={openFile}
-                  attempt={resolved}
-                  stem={shotBody.stem}
-                  dir={shotBody.dir}
-                  onClose={closeShot}
-                  onMove={moveShot}
-                />
-              ) : null}
-            </>
+            <ScreenshotsTab
+              run={run}
+              row={row}
+              files={files}
+              screenshots={screenshots}
+              conversation={conversation.query.data?.conversation ?? null}
+              shot={shot}
+              onConversation={() => setTab('conversation')}
+              onOpen={openShot}
+              onClose={closeShot}
+            />
           )}
         </div>
-        <StepRail run={run} row={row} step={named} />
+        <StepRail run={run} row={row} step={step} />
       </div>
     </div>
   );

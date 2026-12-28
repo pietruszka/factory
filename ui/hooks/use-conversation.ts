@@ -32,6 +32,7 @@ const conversationSchema = z.object({
 });
 
 export type ConversationRecord = z.infer<typeof recordSchema>;
+export type ConversationBody = NonNullable<z.infer<typeof conversationSchema>['conversation']>;
 
 /**
  * Historical JSON loads with the step so the tab can show the event count.
