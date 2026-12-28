@@ -1,7 +1,8 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
-import { useServer } from './use-server';
+import { POLL_OPTIONS, request, runUrl } from './request';
+import { usePollInterval } from './use-poll-interval';
 
 const shotSchema = z.object({
   file: z.string(),
@@ -27,16 +28,8 @@ export type ScreenshotsResponse = z.infer<typeof screenshotsSchema>;
 export type ScreenshotShot = z.infer<typeof shotSchema>;
 export type ScreenshotsBody = NonNullable<ScreenshotsResponse['screenshots']>;
 
-async function loadScreenshots(runId: string, step: string, attempt: string): Promise<ScreenshotsResponse> {
-  const response = await fetch(new URL(
-    `/api/runs/${encodeURIComponent(runId)}/steps/${encodeURIComponent(step)}/${encodeURIComponent(attempt)}/screenshots`,
-    window.location.href,
-  ));
-  if (!response.ok) throw new Error('screenshots failed');
-  const json: unknown = await response.json();
-  const parsed = screenshotsSchema.safeParse(json);
-  if (!parsed.success) throw new Error('screenshots body');
-  return parsed.data;
+function loadScreenshots(runId: string | null, step: string | null, attempt: string | null): Promise<ScreenshotsResponse> {
+  return request('screenshots', runUrl(runId, 'steps', step, attempt, 'screenshots'), screenshotsSchema);
 }
 
 /** The open attempt. Enabled only for step id `build`. Polls while that step is `running`. */
@@ -47,16 +40,14 @@ export function useScreenshots(
   stepStatus: string | null,
   endedAt: string | null,
 ) {
-  const serverInfo = useServer();
-  const interval = serverInfo.data?.server.poll_interval_ms ?? 1000;
+  const interval = usePollInterval();
   const ready = runId !== null && step === 'build' && attempt !== null;
   return useQuery({
     queryKey: ['screenshots', runId, step, attempt, endedAt],
     enabled: ready,
     refetchInterval: ready && stepStatus === 'running' ? interval : false,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: false,
-    queryFn: () => loadScreenshots(runId ?? '', step ?? '', attempt ?? ''),
+    ...POLL_OPTIONS,
+    queryFn: () => loadScreenshots(runId, step, attempt),
   });
 }
 
@@ -73,8 +64,7 @@ export function useScreenshotCounts(
   current: string | null,
   enabled: boolean,
 ): SiblingCount[] {
-  const serverInfo = useServer();
-  const interval = serverInfo.data?.server.poll_interval_ms ?? 1000;
+  const interval = usePollInterval();
   const rows = attempts.filter((row) => row.attempt !== null);
   const queries = useQueries({
     queries: rows.map((row) => {
@@ -85,9 +75,8 @@ export function useScreenshotCounts(
         queryKey: ['screenshots', runId, step, attempt, 'count'],
         enabled: enabled && runId !== null && step === 'build' && !open,
         refetchInterval: live ? interval : false,
-        refetchIntervalInBackground: true,
-        refetchOnWindowFocus: false,
-        queryFn: () => loadScreenshots(runId ?? '', step ?? '', attempt),
+        ...POLL_OPTIONS,
+        queryFn: () => loadScreenshots(runId, step, attempt),
       };
     }),
   });

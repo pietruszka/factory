@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { isPhase, type RunStatus } from '../../src/event-log/schema';
-import { useServer } from './use-server';
+import { POLL_OPTIONS, request, runUrl } from './request';
+import { usePollInterval } from './use-poll-interval';
 
 const refinementSchema = z.object({
   schema_version: z.literal(1),
@@ -30,20 +31,11 @@ export type RefinementBody = NonNullable<z.infer<typeof refinementSchema>['refin
 
 /** Keyed by the run status, so a new pause or an approval is read again. Polls while the run works. */
 export function useRefinement(runId: string, status: RunStatus | null) {
-  const serverInfo = useServer();
-  const interval = serverInfo.data?.server.poll_interval_ms ?? 1000;
+  const interval = usePollInterval();
   return useQuery({
     queryKey: ['refinement', runId, status],
     refetchInterval: isPhase(status) ? interval : false,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: false,
-    queryFn: async () => {
-      const response = await fetch(new URL(`/api/runs/${encodeURIComponent(runId)}/refinement`, window.location.href));
-      if (!response.ok) throw new Error('refinement failed');
-      const json: unknown = await response.json();
-      const parsed = refinementSchema.safeParse(json);
-      if (!parsed.success) throw new Error('refinement body');
-      return parsed.data;
-    },
+    ...POLL_OPTIONS,
+    queryFn: () => request('refinement', runUrl(runId, 'refinement'), refinementSchema),
   });
 }

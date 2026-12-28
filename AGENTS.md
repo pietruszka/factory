@@ -53,7 +53,7 @@ The page in `ui/` is the inspector.
 
 - `ui/routes.tsx` is the route table. It mounts the query client from `ui/query-client.ts` through `Providers`.
 - `ui/app.tsx` exports `AppWrapper`. It owns the theme class and the nav. A view does not.
-- `ui/hooks/` is the only place that calls `fetch`. Each request is a React Query hook. Name the result after the hook, without `use`: `const runList = useRunList()`. Do not destructure `data`.
+- `ui/hooks/request.ts` is the only file that calls `fetch`. Each request is a React Query hook in `ui/hooks/` that calls `request` with a zod schema. A run URL comes from `runUrl`, which encodes the ids. A hook that polls uses `usePollInterval` and `POLL_OPTIONS`. Name the result after the hook, without `use`: `const runList = useRunList()`. Do not destructure `data`.
 - A screen is `ui/views/<name>/<name>.tsx` plus `<name>.css.ts` beside it. Pieces of that screen sit in the same folder, one file per block a person can name. A piece does not fetch and does not call React Query. Styles stay in the screen css file.
 - `data-testid` is `<screen>.<block>.<instance>` (`run-list.card.FE-101`, `run-list.tiles.active`). The shell uses `app` (`app.nav.runs`, `app.theme`). The instance is a domain id, not the visible label and not the index. Do not put an id on every node.
 - Tests find those nodes with `getByTestId`, `findByTestId`, or `queryByTestId`. A role query is for a control that must be absent. Do not add a test whose only assertion is that a node exists.

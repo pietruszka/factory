@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 
+import { request, runUrl } from './request';
+
 const recordSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('prompt'), path: z.string(), text: z.string(), at: z.string() }),
   z.object({ kind: z.literal('stdout'), line: z.string(), at: z.string() }),
@@ -29,7 +31,6 @@ const conversationSchema = z.object({
   }).nullable(),
 });
 
-export type ConversationResponse = z.infer<typeof conversationSchema>;
 export type ConversationRecord = z.infer<typeof recordSchema>;
 
 /**
@@ -42,17 +43,7 @@ export function useConversation(runId: string | null, step: string | null, attem
     queryKey: ['conversation', runId, step, attempt],
     enabled: ready,
     refetchOnWindowFocus: false,
-    queryFn: async (): Promise<ConversationResponse> => {
-      const response = await fetch(new URL(
-        `/api/runs/${runId ?? ''}/steps/${step ?? ''}/${attempt ?? ''}/conversation`,
-        window.location.href,
-      ));
-      if (!response.ok) throw new Error('conversation failed');
-      const json: unknown = await response.json();
-      const parsed = conversationSchema.safeParse(json);
-      if (!parsed.success) throw new Error('conversation body');
-      return parsed.data;
-    },
+    queryFn: () => request('conversation', runUrl(runId, 'steps', step, attempt, 'conversation'), conversationSchema),
   });
   const live = query.data?.conversation?.live === true;
   const [stream, setStream] = useState<ConversationRecord[] | null>(null);
@@ -61,10 +52,7 @@ export function useConversation(runId: string | null, step: string | null, attem
       setStream(null);
       return;
     }
-    const source = new EventSource(new URL(
-      `/api/runs/${runId ?? ''}/steps/${step ?? ''}/${attempt ?? ''}/conversation/stream`,
-      window.location.href,
-    ));
+    const source = new EventSource(runUrl(runId, 'steps', step, attempt, 'conversation', 'stream'));
     const seen: ConversationRecord[] = [];
     const onRecord = (event: Event): void => {
       const data = (event as MessageEvent).data;

@@ -19,7 +19,7 @@ Follow "Reuse first" in the Inspector UI section of [AGENTS.md](../../../AGENTS.
 
 ## New screen
 
-1. Add a React Query hook in `ui/hooks/`. It is the only `fetch` for that request. `queryFn` throws when the response is not ok, then parses the body with zod. Name the result after the hook, without `use`: `const runList = useRunList()`. Do not destructure `data`.
+1. Add a React Query hook in `ui/hooks/`. `queryFn` calls `request` from `ui/hooks/request.ts` with a zod schema. It throws when the response is not ok or the body does not parse. Build a run URL with `runUrl`. To poll, use `usePollInterval` and spread `POLL_OPTIONS`. Name the result after the hook, without `use`: `const runList = useRunList()`. Do not destructure `data`.
 2. Add one route record in `ui/routes.tsx`. The query client stays the one from `ui/query-client.ts`, mounted by `Providers`. `AppWrapper` from `ui/app.tsx` owns the theme class and the nav. A view does not.
 3. Add `ui/views/<name>/<name>.tsx` and `<name>.css.ts` beside it. Styles use `vars` from `ui/theme.css.ts`. New token values go in that theme file, copied from `design/inspector/README.md`. Do not add another colour file.
 4. Add a test under `test/inspect/`. Hook tests use React Testing Library, `Providers` from `ui/routes.tsx`, and the MSW server from `test/support/msw.ts`. Render tests go through `routes`. The jsdom URL must use a port Node fetch accepts (not a blocked port such as 9).

@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { RUN_STATUSES, isPhase } from '../../src/event-log/schema';
-import { useServer } from './use-server';
+import { POLL_OPTIONS, request, runUrl } from './request';
+import { usePollInterval } from './use-poll-interval';
 
 const usageSchema = z.object({
   cost: z.string(),
@@ -119,25 +120,15 @@ const runDetailSchema = z.object({
   run: runSchema.nullable(),
 });
 
-export type RunDetailResponse = z.infer<typeof runDetailSchema>;
-export type DetailRun = NonNullable<RunDetailResponse['run']>;
+export type DetailRun = NonNullable<z.infer<typeof runDetailSchema>['run']>;
 
 export function useRunDetail(runId: string | null) {
-  const serverInfo = useServer();
-  const interval = serverInfo.data?.server.poll_interval_ms ?? 1000;
+  const interval = usePollInterval();
   return useQuery({
     queryKey: ['run', runId],
     enabled: runId !== null,
     refetchInterval: (query) => isPhase(query.state.data?.run?.status ?? null) ? interval : false,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: false,
-    queryFn: async (): Promise<RunDetailResponse> => {
-      const response = await fetch(new URL(`/api/runs/${runId ?? ''}`, window.location.href));
-      if (!response.ok) throw new Error('run failed');
-      const json: unknown = await response.json();
-      const parsed = runDetailSchema.safeParse(json);
-      if (!parsed.success) throw new Error('run body');
-      return parsed.data;
-    },
+    ...POLL_OPTIONS,
+    queryFn: () => request('run', runUrl(runId), runDetailSchema),
   });
 }
