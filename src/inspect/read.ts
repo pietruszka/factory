@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
@@ -12,7 +12,7 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { isKnownEventType, readPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
-import { resolveComparablePath } from '../platform/path-helpers.js';
+import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { openRunFolder } from '../run-folder/folder.js';
@@ -182,6 +182,7 @@ interface RunDetail extends RunSummary {
   gaps: string[];
   lanes: LaneRow[];
   worktree: WorktreeJson | null;
+  run_folder: RunFolderJson | null;
   app_run: AppRunJson | null;
   review: ReviewJson | null;
 }
@@ -191,6 +192,13 @@ interface WorktreeJson {
   mode: 'linked' | 'standalone';
   removed: boolean;
   exists: boolean;
+}
+
+interface RunFolderJson {
+  /** Absolute `<runsRoot>/<repo>/<ticket>/runs/<runId>`. */
+  path: string;
+  /** The displayed artifacts that exist, relative to `path`. */
+  files: string[];
 }
 
 interface AppRunJson {
@@ -619,6 +627,43 @@ function worktreeOf(reader: EventLogReadOnly, runId: string): WorktreeJson | nul
   return { path, mode: payload.mode, removed, exists: existsSync(path) };
 }
 
+const ARTIFACT_FILES = ['plan.md', 'review.md', 'decisions.md', 'refined-acs.md', 'frozen-tests.json', 'mockup.figcraft', 'evidence/diff.patch'];
+const ARTIFACT_DIRS = ['prompts', 'conversations', 'evidence/gates', 'evidence/screenshots', 'mockup'];
+
+function namesUnder(root: string, dir: string): string[] {
+  try {
+    return readdirSync(join(root, dir), { recursive: true, withFileTypes: true })
+      .map((entry) => relative(root, join(entry.parentPath, entry.name)));
+  } catch {
+    return [];
+  }
+}
+
+/** A regular file that, with symlinks followed, is inside `root`. Any read error is a no. */
+function isFileInside(root: string, name: string): boolean {
+  try {
+    const path = join(root, name);
+    return statSync(path).isFile() && isWithinOrSamePath(resolveComparablePath(root), resolveComparablePath(path));
+  } catch {
+    return false;
+  }
+}
+
+/** Null when the folder cannot be named, is missing, or is a symlink out of the ticket folder. Creates nothing. */
+function runFolderOf(env: NodeJS.ProcessEnv, runId: string, repo: string | null, ticket: string | null): RunFolderJson | null {
+  if (repo === null || ticket === null) return null;
+  try {
+    const folder = openRunFolder(env, { repo, ticket });
+    const { path } = folder.run(runId);
+    if (!existsSync(path) || !isWithinOrSamePath(resolveComparablePath(folder.path), resolveComparablePath(path))) return null;
+    const names = [...ARTIFACT_FILES, ...ARTIFACT_DIRS.flatMap((dir) => namesUnder(path, dir))];
+    return { path, files: names.filter((name) => isFileInside(path, name)).sort() };
+  } catch (error) {
+    if (error instanceof FactoryError) return null;
+    throw error;
+  }
+}
+
 const APP_URL = /^https?:\/\/\S+$/;
 
 const repoUi = z.object({
@@ -860,6 +905,7 @@ export async function readRun(options: {
       gaps,
       lanes,
       worktree: worktreeOf(reader, runId),
+      run_folder: runFolderOf(env, runId, summary.repo, summary.ticket),
       app_run: appRunOf(env, summary.repo),
       review: summary.flow === 'F' ? reviewPageOf(env, reader, runId, summary.repo, summary.ticket) : null,
     },

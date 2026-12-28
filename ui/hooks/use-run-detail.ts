@@ -84,6 +84,7 @@ const runSchema = z.object({
     removed: z.boolean(),
     exists: z.boolean(),
   }).nullable(),
+  run_folder: z.object({ path: z.string(), files: z.array(z.string()) }).nullable().default(null),
   app_run: z.object({
     command: z.string(),
     url: z.string().nullable(),
