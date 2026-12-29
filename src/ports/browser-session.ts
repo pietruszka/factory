@@ -25,6 +25,8 @@ interface PageDriver {
   type(ref: string, text: string): Promise<void>;
   /** A URL whose navigation was stopped since the last call. */
   takeBlocked(): string | undefined;
+  /** Closes the new tabs opened since the last call and gives where the last one ended. */
+  takePopup(): Promise<string | undefined>;
   /** Writes the trace, and the video when it recorded one, then lets go of the page. */
   finish(files: { trace: string; video?: string }): Promise<void>;
 }
@@ -39,8 +41,8 @@ export interface BrowserDriver {
     userDataDir: string;
     /** Where to record. Absent: no video. */
     videoDir?: string;
-    /** Whether a page may navigate there. */
-    allows: (url: string) => boolean;
+    /** Whether the page, or a frame in it, may navigate there. */
+    allows: (url: string, inFrame: boolean) => boolean;
     /** Settles when Chrome exits. */
     exited: Promise<unknown>;
   }): Promise<PageDriver>;
@@ -57,6 +59,7 @@ export interface BrowserSession {
 }
 
 interface OpenBrowserSessionOptions {
+  deps: Deps;
   spawner: Spawner;
   driver: BrowserDriver;
   log: EventLog;
@@ -75,6 +78,24 @@ const sessionError = (code: string, message: string, next: string): FactoryError
 /** The first line only: the rest of a Playwright message repeats the call, typed text included. */
 const reasonOf = (error: Error): string => error.message.split('\n')[0] ?? '';
 
+/** Origin and path only: the query of a login redirect can carry its code. */
+const shown = (url: string): string => {
+  if (!URL.canParse(url)) return 'an address that is not a URL';
+  const { origin, pathname, protocol } = new URL(url);
+  return origin === 'null' ? protocol : `${origin}${pathname}`;
+};
+
+/** Chrome's own error page, which a server that does not answer leaves behind. */
+const isErrorPage = (url: string): boolean => url.startsWith('chrome-error:');
+
+/** `work`, unless it takes longer than `ms`. A late failure of `work` is dropped. */
+function within<T>(deps: Deps, ms: number, work: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = deps.setTimer(() => reject(new Error(`Chrome did not answer within ${ms / 1000} s`)), ms);
+    void work.then(resolve, reject).finally(() => deps.clearTimer(timer));
+  });
+}
+
 const asError = <T>(thrown: T): Error => (thrown instanceof Error ? thrown : new Error(String(thrown)));
 
 /** A ref from `snapshot`. Anything else could be read as a selector. */
@@ -85,15 +106,17 @@ const REF = /^(f\d+)?e\d+$/;
  * session that stays on the origin of `url`. The Chrome profile is a temp folder that `close` removes.
  */
 export async function openBrowserSession(options: OpenBrowserSessionOptions): Promise<BrowserSession> {
-  const { spawner, driver, log, runId, stepId, url, dir } = options;
+  const { deps, spawner, driver, log, runId, stepId, url, dir } = options;
   const origin = new URL(url).origin;
-  const allows = (target: string): boolean =>
-    target === 'about:blank' || (URL.canParse(target) && new URL(target).origin === origin);
+  const allows = (target: string, inFrame = false): boolean =>
+    target === 'about:blank' ||
+    (inFrame && /^(about|data|blob):/.test(target)) ||
+    (URL.canParse(target) && new URL(target).origin === origin);
   const refused = (target: string): FactoryError =>
-    sessionError('ui_navigation_refused', `Navigation to ${target} is outside ${origin} and was refused.`, 'Stay on the origin of ui.url');
+    sessionError('ui_navigation_refused', `Navigation to ${shown(target)} is outside ${origin} and was refused.`, 'Stay on the origin of ui.url');
 
   const executable = driver.executable();
-  const videoDir = driver.hasVideo() ? 'video' : undefined;
+  const records = driver.hasVideo();
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const trace = join(dir, 'trace.zip');
   const video = join(dir, 'video.webm');
@@ -109,8 +132,10 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
 
   let page: PageDriver;
   try {
-    const args = ['--headless', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`, 
+    const args = ['--headless', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`,
       '--no-first-run', '--no-default-browser-check',
+      // A page restored from that cache never fires `load`, so `goBack` after a refusal would wait its whole limit.
+      '--disable-features=BackForwardCache',
       // What chromium.launch would set: no calls home and no keychain prompt.
       '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', '--password-store=basic',
     ];
@@ -128,29 +153,37 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
       await kill();
       log.endProcess(row.id);
     };
-    page = await driver.connect({
-      userDataDir,
-      videoDir: videoDir === undefined ? undefined : join(userDataDir, videoDir),
-      allows,
-      exited: child.exit,
-    });
+    const videoDir = records ? join(userDataDir, 'video') : undefined;
+    page = await within(deps, CONNECT_MS, driver.connect({ userDataDir, videoDir, allows, exited: child.exit }));
   } catch (error) {
     await cleanUp();
     if (error instanceof FactoryError) throw error;
     throw sessionError('ui_browser_failed', `The browser did not start: ${reasonOf(asError(error))}`, 'Check that Chrome starts headless');
   }
 
-  /** Leaves a page outside the origin and reports it, or a navigation the driver stopped. */
+  /** Follows a new tab, leaves a page outside the origin, and reports what did not load or was refused. */
   const settle = async (): Promise<void> => {
-    const blocked = page.takeBlocked();
+    const popup = await page.takePopup();
+    let loaded = popup === undefined || !isErrorPage(popup);
+    if (popup !== undefined && allows(popup)) {
+      // shortcut: the new tab is reopened by its URL, so a POST body and `window.opener` are lost; follow the tab
+      // itself when a UI needs either.
+      await page.goto(popup).catch(() => {
+        loaded = false;
+      });
+    }
+    const blocked = page.takeBlocked() ?? (popup !== undefined && !allows(popup) && !isErrorPage(popup) ? popup : undefined);
     const here = page.url();
+    if (isErrorPage(here) || (blocked === undefined && !loaded)) {
+      throw sessionError('ui_action_failed', 'The browser failed: the page did not load.', 'Check that the UI server answers');
+    }
     if (allows(here)) {
       if (blocked !== undefined) throw refused(blocked);
       return;
     }
     // A server redirect gets past the block, which only sees its first URL.
     await page.back().catch(() => undefined);
-    if (!allows(page.url())) await page.goto('about:blank');
+    if (!allows(page.url())) await page.goto('about:blank').catch(() => undefined);
     throw refused(here);
   };
 
@@ -193,15 +226,15 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
     type: (ref, text) => onRef(`Typing into ${ref}`, ref, () => page.type(ref, text)),
     close: async () => {
       try {
-        const files = videoDir === undefined ? { trace } : { trace, video };
-        // A dead Chrome cannot write its files; the processes are still stopped below.
-        await page.finish(files).catch(() => undefined);
+        const files = records ? { trace, video } : { trace };
+        // A dead or frozen Chrome cannot write its files; the processes are still stopped below.
+        await within(deps, FINISH_MS, page.finish(files)).catch(() => undefined);
       } finally {
         await cleanUp();
       }
       for (const path of [trace, video]) if (existsSync(path)) chmodSync(path, 0o600);
       // An outdated ffmpeg throws nothing and leaves no file, so the file decides.
-      const recorded = videoDir !== undefined && existsSync(video) && statSync(video).size > 0;
+      const recorded = records && existsSync(video) && statSync(video).size > 0;
       return { trace: existsSync(trace) ? trace : undefined, video: recorded ? video : NO_VIDEO };
     },
   };
@@ -213,12 +246,16 @@ interface FakeBrowserDriver extends BrowserDriver {
   url(): string;
   /** Moves the page without an action, as a script of the page would. */
   moveTo(url: string): void;
+  /** Navigates a frame of the page. False when it was stopped. */
+  loadFrame(url: string): boolean;
 }
 
 /**
  * A BrowserDriver that starts nothing. `links` maps a ref to the URL a click opens, `redirects` a URL to the one its
- * server answers with (which the navigation block does not see), and `snapshots` a URL to its text. `ffmpeg: false`
- * is a missing ffmpeg, `writesVideo: false` an outdated one, and `dead` a Chrome that no longer answers `finish`.
+ * server answers with (which the navigation block does not see), and `snapshots` a URL to its text. `popups` maps a
+ * ref to the URL a click opens in a new tab, and `down` lists URLs that do not load. `ffmpeg: false` is a missing
+ * ffmpeg, `writesVideo: false` an outdated one, `dead` a Chrome that fails `finish`, and `hangs` a call that never
+ * settles.
  */
 export function createFakeBrowserDriver(
   options: {
@@ -229,6 +266,9 @@ export function createFakeBrowserDriver(
     writesVideo?: boolean;
     dead?: boolean;
     failConnect?: boolean;
+    popups?: Record<string, string>;
+    down?: readonly string[];
+    hangs?: 'connect' | 'finish';
   } = {},
 ): FakeBrowserDriver {
   const actions: string[] = [];
@@ -236,17 +276,29 @@ export function createFakeBrowserDriver(
   const history = ['about:blank'];
   const current = (): string => history.at(-1) ?? 'about:blank';
   let blocked: string | undefined;
-  let allows: (url: string) => boolean = () => true;
+  let popup: string | undefined;
+  let allows: (url: string, inFrame: boolean) => boolean = () => true;
   let recording = false;
+  const errorPage = 'chrome-error://chromewebdata/';
+  const isDown = (url: string): boolean => options.down?.includes(url) ?? false;
+  /** Where a navigation ends, or nothing when it was stopped. */
+  const load = (url: string): string | undefined => {
+    if (!allows(url, false)) {
+      blocked = url;
+      return undefined;
+    }
+    return isDown(url) ? errorPage : (options.redirects?.[url] ?? url);
+  };
   const open = (url: string): void => {
-    if (allows(url)) history.push(options.redirects?.[url] ?? url);
-    else blocked = url;
+    const end = load(url);
+    if (end !== undefined) history.push(end);
   };
   return {
     actions,
     userDataDirs,
     url: current,
     moveTo: (url) => void history.push(url),
+    loadFrame: (url) => allows(url, true),
     executable: () => '/fake/chrome',
     hasVideo: () => options.ffmpeg ?? true,
     connect: (connection) => {
@@ -254,12 +306,13 @@ export function createFakeBrowserDriver(
       if (options.failConnect === true) return Promise.reject(new Error('no DevTools port'));
       ({ allows } = connection);
       recording = connection.videoDir !== undefined;
+      if (options.hangs === 'connect') return new Promise<never>(() => undefined);
       return Promise.resolve({
         url: current,
         goto: (url) => {
           actions.push(`goto ${url}`);
           open(url);
-          return Promise.resolve();
+          return isDown(url) ? Promise.reject(new Error('net::ERR_CONNECTION_REFUSED')) : Promise.resolve();
         },
         back: () => {
           history.pop();
@@ -270,6 +323,8 @@ export function createFakeBrowserDriver(
           actions.push(`click ${ref}`);
           const url = options.links?.[ref];
           if (url !== undefined) open(url);
+          const tab = options.popups?.[ref];
+          if (tab !== undefined) popup = load(tab);
           return Promise.resolve();
         },
         type: (ref, text) => {
@@ -281,7 +336,13 @@ export function createFakeBrowserDriver(
           blocked = undefined;
           return url;
         },
+        takePopup: () => {
+          const url = popup;
+          popup = undefined;
+          return Promise.resolve(url);
+        },
         finish: (files) => {
+          if (options.hangs === 'finish') return new Promise<never>(() => undefined);
           if (options.dead === true) return Promise.reject(new Error('Target closed'));
           writeFileSync(files.trace, 'fake-trace');
           if (recording && files.video !== undefined && options.writesVideo !== false) writeFileSync(files.video, 'fake-video');
@@ -295,6 +356,9 @@ export function createFakeBrowserDriver(
 /** How long Chrome has to write its DevTools port. */
 const PORT_MS = 30_000;
 const ACTION_MS = 10_000;
+/** How long `connect` has, the wait for the port included, and how long writing the files has. */
+const CONNECT_MS = 45_000;
+const FINISH_MS = 15_000;
 
 interface Registry {
   registry: { registry: { findExecutable(name: 'ffmpeg'): { executablePath(): string | undefined } } };
@@ -351,24 +415,40 @@ export function createPlaywrightBrowserDriver(options: { executable: () => strin
       let blocked: string | undefined;
       await context.route('**/*', (route) => {
         const request = route.request();
-        let topLevel = true;
+        let inFrame = false;
         try {
-          topLevel = request.frame().parentFrame() === null;
+          inFrame = request.frame().parentFrame() !== null;
         } catch {
           // The first request of a popup has no frame yet, and it is a top-level one.
         }
-        if (!request.isNavigationRequest() || !topLevel || allows(request.url())) return route.continue();
-        blocked ??= request.url();
+        if (!request.isNavigationRequest() || allows(request.url(), inFrame)) return route.continue();
+        // A foreign frame is stopped silently: the page itself went nowhere.
+        if (!inFrame) blocked ??= request.url();
         return route.abort('aborted');
       });
       const page = await context.newPage();
-      // The session follows one page, so a popup is closed.
-      context.on('page', (popup) => void popup.close().catch(() => undefined));
+      // The session follows one page, so a new tab is closed and the session told where it went.
+      const popups: Promise<string | undefined>[] = [];
+      const closePopup = async (popup: Page): Promise<string | undefined> => {
+        await popup.waitForLoadState('load', { timeout: ACTION_MS }).catch(() => undefined);
+        const url = popup.url();
+        await popup.close().catch(() => undefined);
+        return url === '' || url === 'about:blank' ? undefined : url;
+      };
+      context.on('page', (popup) => void popups.push(closePopup(popup)));
+      // Dismissed by default, so an action behind a confirm() would seem to do nothing.
+      context.on('dialog', (dialog) => void dialog.accept().catch(() => undefined));
       const byRef = (ref: string) => page.locator(`aria-ref=${ref}`);
       return {
         url: () => page.url(),
         goto: async (url) => {
-          await page.goto(url, { waitUntil: 'load' });
+          try {
+            await page.goto(url, { waitUntil: 'load' });
+          } catch (error) {
+            // Chrome commits its error page late, where it would interrupt the next navigation.
+            await settleLoad(page);
+            throw error;
+          }
         },
         back: async () => {
           await page.goBack({ waitUntil: 'load' });
@@ -387,6 +467,7 @@ export function createPlaywrightBrowserDriver(options: { executable: () => strin
           blocked = undefined;
           return url;
         },
+        takePopup: async () => (await Promise.all(popups.splice(0))).filter((url) => url !== undefined).at(-1),
         finish: async (files) => {
           try {
             await context.tracing.stop({ path: files.trace });

@@ -40,7 +40,7 @@ export interface UiPorts {
   browser: UiBrowser;
   /** Production has none until an image path for the `visionJudge` model is confirmed (D-6). */
   judge?: VisionJudge;
-  /** The Chrome of a browser session. Without it preflight does not look for ffmpeg. */
+  /** The Chrome of a browser session. */
   pages?: BrowserDriver;
 }
 
