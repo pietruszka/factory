@@ -19,6 +19,9 @@ import type { PlanCommandOptions } from './plan.js';
 import { plannerBindings, plannerModel } from './planner-setup.js';
 import type { CommandDef } from './router.js';
 
+/** Fixed, not `caps.<flow>.fix_loops`: a revision is a person's choice, not a fix. */
+const MAX_REVISIONS = 2;
+
 interface ReviseCommandOptions {
   deps?: Deps;
   runtime?: PlanCommandOptions['runtime'];
@@ -94,10 +97,10 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
       writeScope,
       cost,
     });
-    if (!run.enterLoop('revision').allowed) {
+    if (!run.enterLoop('revision', MAX_REVISIONS).allowed) {
       throw new FactoryError({
         code: 'revision_limit',
-        message: `Run ${runId} of ${ticket} has used its 2 revisions, so it is needs_human. Nothing was revised.`,
+        message: `Run ${runId} of ${ticket} has used its ${MAX_REVISIONS} revisions, so it is needs_human. Nothing was revised.`,
         where: 'loop (revision)',
         next: `Check the run with \`factory status ${ticket}\`.`,
         nextCommand: `factory status ${ticket}`,

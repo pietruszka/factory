@@ -94,6 +94,6 @@ flowchart TD
   strip --> read
 ```
 
-Fix loops on a card count gate fixes and verify-fix steps. Review fixes are not included. Duration on a card and in the run header is time the run spent in a phase. Time spent stopped is left out. The approval wait stays inside that duration and still has its own line.
+Fix loops on a card show the gate fixes or the verify-fix steps, whichever has more, next to the limit for each kind. Review fixes are not included. Duration on a card and in the run header is time the run spent in a phase. Time spent stopped is left out. The approval wait stays inside that duration and still has its own line.
 
 Details: [factory inspect](/reference/inspect).

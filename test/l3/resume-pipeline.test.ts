@@ -207,6 +207,7 @@ async function resume(
   scenario: string,
   args: string[] = [],
   plays?: Readonly<Record<string, string>>,
+  gateExit = 0,
 ): Promise<{ result: CliRun; requests: StepRequest[]; installs: string[]; gates: string[]; methods: string[] }> {
   const { runtime, requests } = plays === undefined ? routingRuntime(state, scenario) : playedRuntime(state, plays);
   const installs: string[] = [];
@@ -229,7 +230,7 @@ async function resume(
     },
     gateRun: (commandText) => {
       gates.push(commandText);
-      return Promise.resolve({ exitCode: 0, output: '', timedOut: false });
+      return Promise.resolve({ exitCode: gateExit, output: '', timedOut: false });
     },
   });
   pointEnvAt(state);
@@ -385,6 +386,20 @@ describe('factory resume after a budget stop', () => {
     expect(state.status()).toBe('passed');
     expect(state.rows("SELECT payload_json FROM events WHERE type = 'review'")).toEqual([{ payload_json: APPROVE_REVIEW }]);
     expect(state.rows("SELECT id FROM events WHERE type = 'draft_pr'")).toHaveLength(1);
+  });
+
+  test('a fix from before the stop is not repeated and counts toward the limit', async () => {
+    const state = budgetStop('gating');
+    touchApp(state);
+    state.fx.log.appendEvent({ run_id: 'run-1', type: 'loop', payload: { kind: 'fix' } });
+    state.fx.log.upsertStep({ run_id: 'run-1', step: 'fix-1', attempt: 1, role: 'builder', model: 'gpt-5.3-codex-high', status: 'done' });
+
+    const { result, requests } = await resume(state, 'fix-ok', ['--cap', '+$2'], undefined, 1);
+
+    expect(result.exitCode, result.stderr).toBe(1);
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ code: 'gates_failed' });
+    expect(requests.map((request) => request.stepId)).toEqual(['fix-2']);
+    expect(state.status()).toBe('needs_human');
   });
 
   test('a budget stop in verifying runs the review and does not pass with no work', async () => {

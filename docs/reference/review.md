@@ -1,6 +1,6 @@
 ---
 title: Review (FAC-77)
-description: A read-only reviewer reads the plan and the diff after the verifiers, returns a verdict that code checks, and sends changes back to the builder at most twice.
+description: A read-only reviewer reads the plan and the diff after the verifiers, returns a verdict that code checks, and sends changes back to the builder within the fix limit.
 ---
 
 # Review (FAC-77)
@@ -33,9 +33,9 @@ One `review` event per round stores `verdict`, `outcome`, `problems` and `findin
 
 ## Changes requested
 
-A changes-requested outcome goes back to the builder as `review-fix-1`, then `review-fix-2`, in `reviewing`. The loop kind is `review`. A fix that changed the tree writes `runs/<runId>/evidence/diff.patch` again. Every configured gate and the verifiers then run again, in the same phase, and a failure there is the next return to the builder. A passing recheck starts the next review round.
+A changes-requested outcome goes back to the builder as `review-fix-1`, `review-fix-2` and so on, up to `caps.<flow>.fix_loops` (2 by default), in `reviewing`. The loop is `runFixLoop` in `src/run/fix-loop.ts`. The loop kind is `review`. A fix that changed the tree writes `runs/<runId>/evidence/diff.patch` again. Every configured gate and the verifiers then run again, in the same phase, and a failure there is the next return to the builder. A passing recheck starts the next review round.
 
-The third return is `review_failed` (exit 1). The run is `needs_human`, and the report names the blocking findings or the first problem. A fix step that stops is `review_fix_breach` (exit 3) or `review_fix_stopped` (exit 1).
+A return past the limit is `review_failed` (exit 1). The run is `needs_human`, and the report names the blocking findings or the first problem. A fix step that stops is `review_fix_breach` (exit 3) or `review_fix_stopped` (exit 1).
 
 ## When the review approves
 

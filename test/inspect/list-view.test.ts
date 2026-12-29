@@ -343,6 +343,19 @@ test('one fix loop and a revision count as 1 of cap 2', async () => {
   expect(body.runs[0]?.fix_loops).toEqual({ count: 1, cap: 2 });
 });
 
+test('gate fixes and verify fixes are not added: the kind with more counts', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run_0001', ticket: 'FE-123', status: 'needs_human', startedAt: CLOCK });
+  for (const kind of ['fix', 'verify_fail', 'verify_fail'] as const) {
+    log.appendEvent({ run_id: 'run_0001', type: 'loop', started_at: '2026-03-09T00:01:00.000Z', payload: { kind } });
+  }
+  log.close();
+
+  const { body } = await view(sb, CLOCK);
+  expect(body.runs[0]?.fix_loops).toEqual({ count: 2, cap: 2 });
+});
+
 test('two verify-fail loops count as 2', async () => {
   const sb = home();
   const { log } = openLog(sb);

@@ -1,6 +1,6 @@
 ---
 title: Verifiers (FAC-76)
-description: Plan conformance, the acceptance-criterion check, the reproduction check for a bug and the mockup check for a UI ticket run as code after the gates, the two fix loops, the stored rows and stops, and the shadow plan-approval verdict shown by factory status.
+description: Plan conformance, the acceptance-criterion check, the reproduction check for a bug and the mockup check for a UI ticket run as code after the gates, the fix loop, the stored rows and stops, and the shadow plan-approval verdict shown by factory status.
 ---
 
 # Verifiers (FAC-76)
@@ -57,10 +57,10 @@ flowchart LR
   judge["UiPorts.judge, not connected"] -.-> compare
   compare --> evidence["runs/&lt;runId&gt;/verify/"]
   compare --> rows["check rows, gate mockup"]
-  rows -->|a region failed| fix["verify-fix-1, verify-fix-2"]
+  rows -->|a region failed| fix["verify-fix-&lt;n&gt;"]
 ```
 
-The screenshot is compared with the mockup in every round, and a failed region goes to the builder through the same two fix loops as the other verifiers.
+The screenshot is compared with the mockup in every round, and a failed region goes to the builder through the same fix loop as the other verifiers.
 
 ## Build gate on flow H
 
@@ -68,9 +68,9 @@ The build gate runs as on any flow when `gates.build` is set. When it is not set
 
 ## Failure and fix
 
-A failed round goes back to the builder as step `verify-fix-1`, then `verify-fix-2`, in the same phase. The prompt names each failing verifier and the reason. After each fix `GateSuite.runAll` runs every configured gate again from the first, still in `verifying`, and then the verifiers run again. Each fix step writes `evidence/diff.patch` again as soon as it ends, also when the run then stops on a cap.
+A failed round goes back to the builder as step `verify-fix-1`, `verify-fix-2` and so on, up to `caps.<flow>.fix_loops` (2 by default), in the same phase. The loop is `runFixLoop` in `src/run/fix-loop.ts`. The prompt names each failing verifier and the reason. After each fix `GateSuite.runAll` runs every configured gate again from the first, still in `verifying`, and then the verifiers run again. Each fix step writes `evidence/diff.patch` again as soon as it ends, also when the run then stops on a cap.
 
-The third failure is `verify_failed` (exit 1). The run is `needs_human`. The report names that check and every failing row, joined by `; ` (a single failing row stays one `item: note`). Review and the pull request do not run. A fix step that stops is `verify_fix_breach` (exit 3) or `verify_fix_stopped` (exit 1).
+A failure past the limit is `verify_failed` (exit 1). The run is `needs_human`. The report names that check and every failing row, joined by `; ` (a single failing row stays one `item: note`). Review and the pull request do not run. A fix step that stops is `verify_fix_breach` (exit 3) or `verify_fix_stopped` (exit 1).
 
 A verifier round uses role `verifier`, which may change nothing. A changed file is `verify_breach` (exit 3). See [Write scope](/reference/write-scope).
 

@@ -322,10 +322,10 @@ async function runTail(
 /**
  * One builder step for an approved run in `awaiting_approval`: reads the plan, checks it can start, installs the
  * worktree once, runs the builder under write scope and writes `evidence/diff.patch`. The gates then run after
- * the diff; a failed gate returns to the builder at most twice (a fix that changed the tree writes the diff
- * again), and a third failure stops the run. When the gates pass the verifiers run: they are code, not a model,
- * and a failed verifier returns to the builder at most twice. When they pass the reviewer runs, read-only, in
- * `reviewing`; changes requested return to the builder at most twice, and a consistent approve commits, pushes
+ * the diff; a failed gate returns to the builder up to `caps.<flow>.fix_loops` times (each fix writes the diff
+ * again), and the next failure stops the run. When the gates pass the verifiers run: they are code, not a model,
+ * and a failed verifier returns to the builder within the same limit, counted on its own. When they pass the reviewer runs, read-only, in
+ * `reviewing`; changes requested return to the builder the same way, and a consistent approve commits, pushes
  * `factory/<ticket>-<run-id>` (the whole run id) and opens one draft pull request: the run is `passed` and the command exits 0.
  * A flow E plan first proves the bug in `reproducing` (`runReproducing`).
  * A plan with a test check runs write_tests first and freezes those files for the build step. Flow H skips that.

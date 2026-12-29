@@ -446,6 +446,17 @@ describe('factory run verifiers', () => {
     expect(payloads(state, 'run_status')).not.toContainEqual({ from: 'verifying', to: 'reviewing' });
   });
 
+  test('caps.A.fix_loops of 3 gives a failing verifier three verify-fix steps', async () => {
+    const state = arrange({ plan: manualPlan(['src/app.ts']) });
+    appendFileSync(join(state.fx.sb.home, 'config.yaml'), 'caps:\n  A:\n    fix_loops: 3\n');
+
+    const { result, requests } = await run(state, { build: 'build-edit' });
+
+    expect(result.exitCode).toBe(1);
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ code: 'verify_failed' });
+    expect(stepIds(requests)).toEqual(['build', 'verify-fix-1', 'verify-fix-2', 'verify-fix-3']);
+  });
+
   test('a verifier round stores its rows and changes no file', async () => {
     const state = arrange({ plan: CLEAN_PLAN });
 

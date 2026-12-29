@@ -13,12 +13,22 @@ describe('every retry or loop has a hard limit: loops', () => {
       const state = runStateFixture();
       state.arrange('verifying');
 
-      expect(enterLoop(state.context, 'run-1', kind), kind).toEqual({ allowed: true, count: 1 });
-      expect(enterLoop(state.context, 'run-1', kind), kind).toEqual({ allowed: true, count: 2 });
+      expect(enterLoop(state.context, 'run-1', kind, 2), kind).toEqual({ allowed: true, count: 1 });
+      expect(enterLoop(state.context, 'run-1', kind, 2), kind).toEqual({ allowed: true, count: 2 });
       expect(state.status(), kind).toBe('verifying');
-      expect(enterLoop(state.context, 'run-1', kind), kind).toEqual({ allowed: false, count: 3 });
+      expect(enterLoop(state.context, 'run-1', kind, 2), kind).toEqual({ allowed: false, count: 3 });
 
       expect(state.status(), kind).toBe('needs_human');
     }
+  });
+
+  test('the limit is the one passed, and a limit of 0 refuses the first loop', () => {
+    const state = runStateFixture();
+    state.arrange('verifying');
+
+    expect(enterLoop(state.context, 'run-1', 'fix', 3)).toEqual({ allowed: true, count: 1 });
+    expect(enterLoop(state.context, 'run-1', 'review', 0)).toEqual({ allowed: false, count: 1 });
+
+    expect(state.status()).toBe('needs_human');
   });
 });

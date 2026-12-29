@@ -9,14 +9,13 @@ import type { CheckRowInput } from '../event-log/schema.js';
 import { judgeGate, type GateRunner } from '../gates/gate.js';
 import { openGateSuite, type FailedGate, type GateSuite } from '../gates/suite.js';
 import type { Deps } from '../platform/deps.js';
-import { FactoryError, internal } from '../platform/errors.js';
+import { FactoryError } from '../platform/errors.js';
 import { testFile, type AcCheck } from '../plan/contract.js';
 import type { UiPorts } from '../ports/ui-browser.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import type { RunStateContext } from '../run-state/context.js';
-import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { LOCKFILES, lockfileCheck, type LockfileChange } from '../verify/lockfile.js';
@@ -28,9 +27,8 @@ import { textAtCommit } from '../worktree/git.js';
 import { openWorktreeAt } from '../worktree/handle.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
-import { latestBuilderSession } from './builder-session.js';
 import { stopStage } from './stage-stop.js';
-import { saveEvidence } from './evidence.js';
+import { runFixLoop } from './fix-loop.js';
 import { openFrozenTests, type HashedFile } from './frozen-tests-handle.js';
 import { greenRun } from './reproducing.js';
 
@@ -345,9 +343,8 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
  * Runs plan conformance and the acceptance-criterion check on the worktree, in `verifying`, and on flow E the check
  * that the reproduction test is unchanged and passes. A plan with a test
  * criterion and no `gates.test_report` stops at once. Otherwise a failed round goes back to the builder as
- * `verify-fix-1`, then `verify-fix-2`; the gates run again after each fix, in this phase. The third failure
- * leaves the run `needs_human` and throws `verify_failed`. Each fix saves the diff again at once, so a stop
- * after it cannot leave the reviewer an old diff. On success the run is still in `verifying`.
+ * `verify-fix-<n>` (`runFixLoop`); the gates run again after each fix, in this phase. A failure past the limit
+ * leaves the run `needs_human` and throws `verify_failed`. On success the run is still in `verifying`.
  */
 export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<void> {
   const options: RunVerifyingOptions = {
@@ -368,7 +365,7 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     checks: input.plan.checks,
     repro: input.plan.repro,
   };
-  const { ticket, worktree, writeScope, budget } = options;
+  const { ticket, worktree } = options;
   run.transition('verifying');
   const shared = sharedOf(run, options);
 
@@ -403,48 +400,15 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     });
   }
 
-  async function oneFix(failure: RoundFailure): Promise<void> {
-    const decision = run.enterLoop('verify_fail');
-    if (!decision.allowed) stopFailed(failure);
-    const step: StepSpec = {
-      stepId: `verify-fix-${decision.count}`,
-      role: 'builder',
-      model: options.model,
-      prompt: failure.prompt,
-      readOnly: false,
-    };
-    const session = latestBuilderSession(run.context.reader, run.runId);
-    if (session !== undefined) step.resumeSessionId = session;
-    const outcome = await runSteps({
-      run,
-      runtime: options.runtime,
-      phase: 'verifying',
-      cwd: worktree,
-      writeScope,
-      budget,
-      steps: [step],
-    });
-    // Before the check: a fix that reached a cap is done, and a resume does not run it again.
-    saveEvidence(run, writeScope);
-    if (outcome.status !== 'verifying') {
-      stopStage(run, outcome.status, { code: 'verify_fix', name: 'verify fix', where: step.stepId });
-    }
-  }
-
-  const first = await oneRound(shared, 'verify-1');
-  if (first === undefined) return;
-  await oneFix(first);
-  const second = roundOf(shared.suite, await shared.suite.runAll()) ?? await oneRound(shared, 'verify-2');
-  if (second === undefined) return;
-  await oneFix(second);
-  const third = roundOf(shared.suite, await shared.suite.runAll()) ?? await oneRound(shared, 'verify-3');
-  if (third === undefined) return;
-  await oneFix(third);
-  throw internal({
-    code: 'internal_error',
-    message: `Verifiers for ${ticket} ran past the third failure.`,
-    where: 'verifying',
-    next: `Check the run with \`factory status ${ticket}\`.`,
+  await runFixLoop(run, {
+    ...input,
+    phase: 'verifying',
+    kind: 'verify_fail',
+    step: 'verify-fix',
+    check: async (round) =>
+      (round === 1 ? undefined : roundOf(shared.suite, await shared.suite.runAll())) ?? oneRound(shared, `verify-${round}`),
+    prompt: (failure) => failure.prompt,
+    stopFailed,
   });
 }
 

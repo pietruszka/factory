@@ -106,7 +106,7 @@ A file that holds only a `models:` section, as `factory dev-init` writes it, is 
 | `models` | map | none | The FAC-6 role-to-model section. Not defaulted here. |
 | `caps.<flow>.usd` | number > 0 | A 5, C 5, E 6, F 2, H 2 | Flows are `A`, `C`, `E`, `F`, `H`. |
 | `caps.<flow>.minutes` | number > 0 | A 30, C 30, E 45, F 15, H 15 | |
-| `caps.<flow>.fix_loops` | integer >= 0 | 2 | |
+| `caps.<flow>.fix_loops` | integer >= 0 | 2 | How many times gate failures, verifier failures and review findings each go back to the builder. `0` stops at the first failure. A resume reads the current value, and earlier fixes count. On flow E it also limits the rewrites of the reproduction test. `factory revise` does not use it: a run gets 2 revisions. |
 | `rate_table` | map | `{}` | Model id to `inputPer1M`, `outputPer1M`, `cacheReadPer1M`, `cacheWritePer1M` (number or null). |
 | `secrets` | map | `{}` | Names only. See below. |
 | `inspector.host` | string | `127.0.0.1` | `inspect` refuses any other value and does not bind it. |

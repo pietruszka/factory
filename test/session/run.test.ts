@@ -48,9 +48,9 @@ test('moving a passed run to building is refused as illegal_transition and the s
 test('a third fix loop is refused, the run becomes needs_human, and no third loop event is recorded', () => {
   const state = runStateFixture();
 
-  expect(state.run.enterLoop('fix')).toEqual({ allowed: true, count: 1 });
-  expect(state.run.enterLoop('fix')).toEqual({ allowed: true, count: 2 });
-  expect(state.run.enterLoop('fix')).toEqual({ allowed: false, count: 3 });
+  expect(state.run.enterLoop('fix', 2)).toEqual({ allowed: true, count: 1 });
+  expect(state.run.enterLoop('fix', 2)).toEqual({ allowed: true, count: 2 });
+  expect(state.run.enterLoop('fix', 2)).toEqual({ allowed: false, count: 3 });
   expect(state.run.status()).toBe('needs_human');
   expect(state.rows("SELECT payload_json FROM events WHERE run_id = 'run-1' AND type = 'loop'")).toEqual([
     { payload_json: '{"kind":"fix"}' },

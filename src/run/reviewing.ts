@@ -18,9 +18,8 @@ import { stop, type Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
-import { latestBuilderSession } from './builder-session.js';
 import { stopStage } from './stage-stop.js';
-import { saveEvidence } from './evidence.js';
+import { runFixLoop } from './fix-loop.js';
 import { runOpeningPr, type OpenedPullRequest } from './opening-pr.js';
 import { recheckAfterFix } from './verifying.js';
 
@@ -56,7 +55,7 @@ interface ReviewRound {
 
 const FAILED_NEXT = 'The run is needs_human. The draft PR is not built yet.';
 const FIX_LINE = 'Fix the review findings. Change only allowed paths. Do not edit a frozen test.';
-const REVIEW_STEPS: readonly string[] = ['review-1', 'review-2', 'review-3'];
+const REVIEW_STEP = /^review-[1-9]\d*$/;
 
 const reviewSchema = (evidence: JsonRecord): JsonRecord => ({
   type: 'object',
@@ -212,7 +211,7 @@ function judgeReply(result: StepResult, stored: ReviewVerdict[]): StepResult {
   return judged.result;
 }
 
-/** The runtime, except that a reply to `review-1` to `review-3` is read as a verdict before the step runner sees it. */
+/** The runtime, except that a reply to a `review-<n>` step is read as a verdict before the step runner sees it. */
 export function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]): WorkerRuntime {
   return {
     id: runtime.id,
@@ -220,7 +219,7 @@ export function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]):
     detectVersion: () => runtime.detectVersion(),
     start: (request) => {
       const running = runtime.start(request);
-      if (!REVIEW_STEPS.includes(request.stepId)) return running;
+      if (!REVIEW_STEP.test(request.stepId)) return running;
       return { events: running.events, result: running.result.then((result) => judgeReply(result, stored)), kill: () => running.kill() };
     },
   };
@@ -284,10 +283,10 @@ export function storeReview(
 }
 
 /**
- * Runs the reviewer on the diff, read-only, in `reviewing`: `review-1`, then `review-2` and `review-3` after a
+ * Runs the reviewer on the diff, read-only, in `reviewing`: `review-1`, then the next `review-<n>` after each
  * return to the builder. A verdict that disagrees with itself is treated as changes requested. Changes requested go
- * back to the builder as `review-fix-1`, then `review-fix-2`; the gates and both verifiers run again after each
- * fix, in this phase. The third refusal leaves the run `needs_human` and throws `review_failed`. A consistent
+ * back to the builder as `review-fix-<n>` (`runFixLoop`); the gates and both verifiers run again after each
+ * fix, in this phase. A refusal past the limit leaves the run `needs_human` and throws `review_failed`. A consistent
  * approve moves the run to `opening_pr`, commits, pushes `factory/<ticket>-<run-id>` (the whole run id), opens one draft pull request and
  * returns it with the run `passed`.
  */
@@ -303,16 +302,6 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     check: acCheckText(check),
   }));
   const next = `Check the run with \`factory status ${run.ticket}\`.`;
-
-  function stopApproved(): Promise<OpenedPullRequest> {
-    run.transition('opening_pr');
-    return runOpeningPr(run, {
-      config: input.config,
-      checkout: input.checkout,
-      codeHost: input.codeHost,
-      checks: input.plan.checks,
-    });
-  }
 
   function stopFailed(round: ReviewRound): never {
     stop(run, 'needs_human', { next: FAILED_NEXT, worktreePath: tree.path });
@@ -332,14 +321,9 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     writeSecureFile(folder.review.path, reviewMarkdown(verdict, check, shown));
   }
 
-  /** Done `review-1` .. `stepId` attempts. A later review step is not counted. */
-  function doneReviews(stepId: string): number {
-    let count = 0;
-    for (const id of REVIEW_STEPS) {
-      if (isStepDone(run.context, run.runId, id)) count += 1;
-      if (id === stepId) break;
-    }
-    return count;
+  /** Done review steps up to this round. A later review step is not counted. */
+  function doneReviews(round: number): number {
+    return Array.from({ length: round }, (_, index) => `review-${index + 1}`).filter((id) => isStepDone(run.context, run.runId, id)).length;
   }
 
   /** One review step. Undefined for a consistent approve; otherwise the round that sends the work back. */
@@ -356,7 +340,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     };
     const reviewEvents = run.context.reader.query("SELECT id FROM events WHERE run_id = ? AND type = 'review'", run.runId).length;
     // A done attempt is not a verdict until record() writes the review event. The cap can stop the run between the two.
-    const rerun = isStepDone(run.context, run.runId, stepId) && reviewEvents < doneReviews(stepId) ? [stepId] : undefined;
+    const rerun = isStepDone(run.context, run.runId, stepId) && reviewEvents < doneReviews(round) ? [stepId] : undefined;
     const outcome = await runSteps({
       run,
       runtime: readingRuntime(input.runtime, stored),
@@ -385,34 +369,6 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     return { prompt: fixPrompt(verdict, check), detail: detailOf(verdict, check), where: stepId };
   }
 
-  async function oneFix(round: ReviewRound): Promise<void> {
-    const decision = run.enterLoop('review');
-    if (!decision.allowed) stopFailed(round);
-    const step: StepSpec = {
-      stepId: `review-fix-${decision.count}`,
-      role: 'builder',
-      model: input.model,
-      prompt: round.prompt,
-      readOnly: false,
-    };
-    const session = latestBuilderSession(run.context.reader, run.runId);
-    if (session !== undefined) step.resumeSessionId = session;
-    const outcome = await runSteps({
-      run,
-      runtime: input.runtime,
-      phase: 'reviewing',
-      cwd: tree.path,
-      writeScope,
-      budget,
-      steps: [step],
-    });
-    // Before the check: a fix that reached a cap is done, and a resume does not run it again.
-    saveEvidence(run, input.writeScope);
-    if (outcome.status !== 'reviewing') {
-      stopStage(run, outcome.status, { code: 'review_fix', name: 'review fix', where: step.stepId });
-    }
-  }
-
   /** The gates and both verifiers again. A failure is the next round, and names the check that failed. */
   async function recheck(round: number): Promise<ReviewRound | undefined> {
     const failure = await recheckAfterFix({
@@ -436,21 +392,25 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     return { prompt: failure.prompt, detail: `${failure.name}: ${failure.reason}`, where: failure.name };
   }
 
-  const first = await oneReview(1);
-  if (first === undefined) return stopApproved();
-  await oneFix(first);
-  const afterFirst = await recheck(1);
-  const second = afterFirst ?? (await oneReview(2));
-  if (second === undefined) return stopApproved();
-  await oneFix(second);
-  const afterSecond = await recheck(2);
-  const third = afterSecond ?? (await oneReview(3));
-  if (third === undefined) return stopApproved();
-  await oneFix(third);
-  throw internal({
-    code: 'internal_error',
-    message: `Review for ${run.ticket} ran past the third failure.`,
-    where: 'reviewing',
-    next,
+  await runFixLoop(run, {
+    config: input.config,
+    worktree: tree.path,
+    model: input.model,
+    runtime: input.runtime,
+    writeScope,
+    budget,
+    phase: 'reviewing',
+    kind: 'review',
+    step: 'review-fix',
+    check: async (round) => (round === 1 ? undefined : await recheck(round - 1)) ?? oneReview(round),
+    prompt: (round) => round.prompt,
+    stopFailed,
+  });
+  run.transition('opening_pr');
+  return runOpeningPr(run, {
+    config: input.config,
+    checkout: input.checkout,
+    codeHost: input.codeHost,
+    checks: input.plan.checks,
   });
 }

@@ -13,7 +13,7 @@ export interface Run {
   status(): RunStatus;
   baseCommit(): string;
   transition(to: RunStatus): void;
-  enterLoop(kind: LoopKind): LoopDecision;
+  enterLoop(kind: LoopKind, limit: number): LoopDecision;
 }
 
 interface BoundRun {
@@ -41,8 +41,8 @@ function bindRun(context: RunStateContext, ids: BoundRun): Run {
     transition(to) {
       transition(context, runId, to);
     },
-    enterLoop(kind) {
-      return enterLoop(context, runId, kind);
+    enterLoop(kind, limit) {
+      return enterLoop(context, runId, kind, limit);
     },
   };
 }

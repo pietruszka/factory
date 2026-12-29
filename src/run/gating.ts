@@ -3,14 +3,11 @@ import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import type { GateRunner } from '../gates/gate.js';
 import { openGateSuite, type FailedGate } from '../gates/suite.js';
-import { FactoryError, internal } from '../platform/errors.js';
-import { runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { FactoryError } from '../platform/errors.js';
 import { stop, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
-import { latestBuilderSession } from './builder-session.js';
-import { stopStage } from './stage-stop.js';
-import { saveEvidence } from './evidence.js';
+import { runFixLoop } from './fix-loop.js';
 
 interface RunGatingInput {
   config: Config;
@@ -32,9 +29,9 @@ function warnNoBuildGate(run: Run): void {
 }
 
 /**
- * Runs the configured gates in the worktree, lint first. A failed gate goes back to the builder as `fix-1`, then
- * `fix-2`, and every gate runs again from lint. The third failure leaves the run `needs_human` and throws
- * `gates_failed`. Each fix saves the diff again at once, so a stop after it cannot leave the reviewer an old diff.
+ * Runs the configured gates in the worktree, lint first. A failed gate goes back to the builder as `fix-<n>`
+ * (`runFixLoop`), and every gate runs again from lint. A failure past the limit leaves the run `needs_human` and
+ * throws `gates_failed`.
  */
 export async function runGating(run: Run, input: RunGatingInput): Promise<void> {
   const { worktree, budget } = input;
@@ -55,47 +52,13 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<void> 
     });
   }
 
-  async function oneFix(failed: FailedGate): Promise<void> {
-    const decision = run.enterLoop('fix');
-    if (!decision.allowed) stopFailed(failed);
-    const step: StepSpec = {
-      stepId: `fix-${decision.count}`,
-      role: 'builder',
-      model: input.model,
-      prompt: suite.fixPrompt(failed),
-      readOnly: false,
-    };
-    const session = latestBuilderSession(run.context.reader, run.runId);
-    if (session !== undefined) step.resumeSessionId = session;
-    const outcome = await runSteps({
-      run,
-      runtime: input.runtime,
-      phase: 'gating',
-      cwd: worktree,
-      writeScope: input.writeScope,
-      budget,
-      steps: [step],
-    });
-    // Before the check: a fix that reached a cap is done, and a resume does not run it again.
-    saveEvidence(run, input.writeScope);
-    if (outcome.status !== 'gating') {
-      stopStage(run, outcome.status, { code: 'fix', name: 'fix', where: step.stepId });
-    }
-  }
-
-  const first = await suite.runAll();
-  if (first === undefined) return;
-  await oneFix(first);
-  const second = await suite.runAll();
-  if (second === undefined) return;
-  await oneFix(second);
-  const third = await suite.runAll();
-  if (third === undefined) return;
-  await oneFix(third);
-  throw internal({
-    code: 'internal_error',
-    message: `Gates for ${run.ticket} ran past the third failure.`,
-    where: 'gating',
-    next: `Check the run with \`factory status ${run.ticket}\`.`,
+  await runFixLoop(run, {
+    ...input,
+    phase: 'gating',
+    kind: 'fix',
+    step: 'fix',
+    check: () => suite.runAll(),
+    prompt: (failed) => suite.fixPrompt(failed),
+    stopFailed,
   });
 }
