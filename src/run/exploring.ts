@@ -24,7 +24,7 @@ import { runSteps } from '../run-state/step-runner.js';
 import type { Run } from '../session/run.js';
 import { startDevServer } from '../verify/dev-server.js';
 import type { RunningStep, StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
-import { requireWorktree, type Worktree } from '../worktree/handle.js';
+import { requireWorktree } from '../worktree/handle.js';
 import { matchesAnyGlob } from '../write-scope/glob.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -146,13 +146,20 @@ export function explorerStarted(run: Run): boolean {
   return reader.query('SELECT step FROM steps WHERE run_id = ? ORDER BY rowid DESC LIMIT 1', run.runId)[0]?.step === STEP;
 }
 
+/** The scratch git index of the two reads of a login wait. */
+const waitIndex = (run: Run, writeScope: WriteScopeOptions): string =>
+  openWriteScope({ context: run.context, runId: run.runId }, writeScope).tempFile('login.index');
+
 /** Which files changed since the run began to wait for a login, unless a review came after that. Undefined when none did. */
-function changedInWait(run: Run, worktree: Worktree, indexPath: string): string | undefined {
+function changedInWait(run: Run, writeScope: WriteScopeOptions): string | undefined {
   const last = run.context.reader.query("SELECT type, payload_json FROM events WHERE run_id = ? AND type IN ('login_wait', 'review') ORDER BY id DESC LIMIT 1", run.runId)[0];
   if (last?.type !== 'login_wait') return undefined;
   let changed: string[];
   try {
-    changed = worktree.changedPaths({ baseCommit: readPayload(last, 'login_wait').tree, indexPath });
+    changed = requireWorktree(run.context, run.runId, run.ticket).changedPaths({
+      baseCommit: readPayload(last, 'login_wait').tree,
+      indexPath: waitIndex(run, writeScope),
+    });
   } catch (error) {
     // Nothing refers to the tree, so `git gc` removes it after some weeks.
     if (!(error instanceof FactoryError)) throw error;
@@ -161,6 +168,15 @@ function changedInWait(run: Run, worktree: Worktree, indexPath: string): string 
   if (changed.length === 0) return undefined;
   const more = changed.length > 10 ? ` and ${changed.length - 10} more` : '';
   return `Files changed while the run waited for a login: ${changed.slice(0, 10).join(', ')}${more}. The review has not seen them.`;
+}
+
+/** Stops a run whose files changed during a login wait: nobody checked them, and the draft PR would commit them. */
+export function assertNothingUnseen(run: Run, writeScope: WriteScopeOptions, skip?: boolean): void {
+  const unseen = changedInWait(run, writeScope);
+  if (unseen === undefined) return;
+  const review = `factory resume ${run.ticket} --from review${skip ? ' --skip-explorer' : ''}`;
+  const next = `${unseen} To have them reviewed, run ${review}. Or put the files back and run the same command again.`;
+  stopStage(run, 'needs_human', { code: 'explore', name: STEP, where: STEP, detail: ` ${unseen}`, next: { next, nextCommand: review } });
 }
 
 function readReply(result: StepResult, open: readonly number[]): ReplyRead<Reply> {
@@ -427,7 +443,6 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
   const { ui } = input.config;
   const latestAttempt = () => openRunHistory(reader, runId).latestAttempt(STEP);
   const worktree = requireWorktree(run.context, runId, ticket);
-  const indexPath = openWriteScope({ context: run.context, runId }, input.writeScope).tempFile('login.index');
   const resume = `factory resume ${ticket}`;
   const stopExplorer = (status: RunStatus, problem?: string, todo = 'Fix the cause'): never =>
     stopStage(run, status, {
@@ -439,13 +454,7 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
         next: { next: `${problem} ${todo}, then run ${resume}. To open the draft PR without the open checks, run ${resume} --skip-explorer.`, nextCommand: resume },
       }),
     });
-  // Nobody checked what the dev server wrote during the wait, and the draft PR would commit it.
-  const unseen = changedInWait(run, worktree, indexPath);
-  if (unseen !== undefined) {
-    const review = `${resume} --from review${input.skip ? ' --skip-explorer' : ''}`;
-    const next = `${unseen} To have them reviewed, run ${review}. Or put the files back and run the same command again.`;
-    stopStage(run, 'needs_human', { code: 'explore', name: STEP, where: STEP, detail: ` ${unseen}`, next: { next, nextCommand: review } });
-  }
+  assertNothingUnseen(run, input.writeScope, input.skip);
   // A crash came between the event and `opening_pr`.
   const stored = input.resumed ? latestExplorer(run) : undefined;
   if (stored !== undefined && (stored.attempt ?? undefined) === latestAttempt()?.attempt) return;
@@ -475,7 +484,7 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
     const loginUrl = explorer.loginUrl();
     if (loginUrl !== undefined) {
       // Before the server starts, so that every way out of the wait is covered.
-      log.appendEvent({ run_id: runId, type: 'login_wait', step: STEP, payload: { tree: worktree.tree({ indexPath }) } });
+      log.appendEvent({ run_id: runId, type: 'login_wait', step: STEP, payload: { tree: worktree.tree({ indexPath: waitIndex(run, input.writeScope) }) } });
       const opened = await openLogin(run, input, ui, loginUrl);
       const refused = readSavedSession(run.context.env, run.repo) === undefined ? '' : ` ${LOGIN_REFUSED}`;
       if ('failure' in opened) stopExplorer('needs_human', `The app asks for a login.${refused} The login window could not be opened: ${opened.failure.replace(/\.?$/, '.')}`);

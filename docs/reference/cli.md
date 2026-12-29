@@ -518,6 +518,8 @@ A command stopped by a signal prints no envelope and exits 130 (`SIGINT`, Ctrl-C
 | `review_failed` | 1 | A third changes-requested round; the run is `needs_human` and the message names the blocking findings or the first problem | `factory status <ticket>` |
 | `review_stopped` | 1 | A review step stopped as `needs_human`, `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
 | `review_breach` | 3 | A review step stopped as `breach`; role `reviewer` may change nothing | `factory status <ticket>` |
+| `explore_stopped` | 1 | The [explorer](/reference/review#the-explorer) failed twice, waits for a login, found files that changed during that wait, or stopped at a cap; the worktree is kept | the command that the message names |
+| `explore_breach` | 3 | The explorer step stopped as `breach`; it may change nothing | `factory status <ticket>` |
 | `review_fix_stopped` | 1 | A review fix step stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
 | `review_fix_breach` | 3 | A review fix step stopped as `breach` | `factory status <ticket>` |
 | `evidence_diff_failed` | 1 | `evidence/diff.patch` could not be saved after the build or a fix step, or right before a review (git could not diff the worktree, or the file could not be written); the run is `needs_human` and the worktree is kept | `factory status <ticket>` |

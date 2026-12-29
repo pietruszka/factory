@@ -27,6 +27,7 @@ import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
 import { stopStage } from './stage-stop.js';
 import { saveEvidence } from './evidence.js';
+import { assertNothingUnseen } from './exploring.js';
 import { openFrozenTests } from './frozen-tests-handle.js';
 import { runFrozenTests } from './frozen-tests.js';
 import { runGating } from './gating.js';
@@ -412,6 +413,8 @@ export async function continueRun(run: Run, input: ContinueRunInput): Promise<Co
   if (phase === 'reproducing' || phase === 'building' || phase === 'awaiting_approval') return runBuild(run, input);
   const loaded = loadApproved(run, input);
   const scope = scopeWith(run, loaded, openFrozenTests(run).paths());
+  // `--from opening_pr` passes the explorer, which checks this otherwise.
+  if (phase === 'opening_pr' && run.status() !== 'opening_pr') assertNothingUnseen(run, scope);
   advanceRunTo(run, phase);
   if (phase === 'gating' || phase === 'verifying' || phase === 'reviewing' || phase === 'opening_pr') {
     return runTail(run, input, loaded, scope, phase);

@@ -414,6 +414,10 @@ describe('a page behind a login', () => {
       writeFileSync(box.repoConfig, readFileSync(box.repoConfig, 'utf8').replace(UI, ''));
       return [];
     }],
+    ['the resume goes straight to the draft PR', async (box) => {
+      await box.resume([], [asks()]);
+      return ['--from', 'opening_pr'];
+    }],
     ['another stop came after it', async (box) => {
       await box.resume([], [asks()]);
       box.state.fx.log.appendEvent({ run_id: 'run-1', type: 'run_stop', status: 'needs_human', payload: { next: 'x' } });
