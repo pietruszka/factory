@@ -65,7 +65,7 @@ function httpGet(port: number, path: string): Promise<unknown> {
 
 async function startInspect(deps: ReturnType<typeof seedLiveExit>['deps']): Promise<{ port: number; address: string }> {
   const processTable = createFakeProcessTable();
-  processTable.record({ pid: LIVE_PID, command: LIVE_COMMAND, startedAt: Date.parse(LIVE_STARTED) });
+  processTable.record({ pid: LIVE_PID, command: LIVE_COMMAND, startedAt: Date.parse(LIVE_STARTED), startTime: `start of ${LIVE_PID}` });
   const run = await runCapture(['inspect'], {
     commands: { inspect: createInspectCommand({ processTable, deps }) },
   });

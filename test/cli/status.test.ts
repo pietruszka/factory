@@ -295,7 +295,7 @@ describe('factory status is read-only and needs no preflight, CLI or network', (
 
   test('a database with an older schema is refused as db_schema_older and nothing is written', () => refusedForSchema(0));
 
-  test('a database with a newer schema is refused as db_schema_newer and nothing is written', () => refusedForSchema(5));
+  test('a database with a newer schema is refused as db_schema_newer and nothing is written', () => refusedForSchema(6));
 
   test('factory status FE-123 on a breach or abandoned run never prints factory approve', async () => {
     const route = {
@@ -466,8 +466,8 @@ describe('factory status treats a live worker with a multi-line prompt as live',
   test('a planning run whose recorded command holds a multi-line prompt is not stale while that pid is alive', async () => {
     const fx = statusFixture();
     fx.addRun({ runId: 'run-live', ticket: 'FE-123', status: 'planning', lastEventAgoMs: MINUTE });
-    fx.log.appendProcess({ run_id: 'run-live', step: 'plan', pid: 4242, command });
-    fx.processTable.record({ pid: 4242, command, startedAt: NOW });
+    fx.log.appendProcess({ run_id: 'run-live', step: 'plan', pid: 4242, command, start_time: 'start of 4242' });
+    fx.processTable.record({ pid: 4242, command, startedAt: NOW, startTime: 'start of 4242' });
 
     const text = await statusCli(fx, ['FE-123']);
     const json = await statusCli(fx, ['FE-123', '--json']);
@@ -482,7 +482,7 @@ describe('factory status treats a live worker with a multi-line prompt as live',
   test('the same planning run is stale when that pid is gone, and a finished run stays not stale', async () => {
     const gone = statusFixture();
     gone.addRun({ runId: 'run-gone', ticket: 'FE-123', status: 'planning', lastEventAgoMs: MINUTE });
-    gone.log.appendProcess({ run_id: 'run-gone', step: 'plan', pid: 4242, command });
+    gone.log.appendProcess({ run_id: 'run-gone', step: 'plan', pid: 4242, command, start_time: 'start of 4242' });
 
     const missing = await statusCli(gone, ['FE-123', '--json']);
     const missingText = await statusCli(gone, ['FE-123']);
@@ -493,7 +493,7 @@ describe('factory status treats a live worker with a multi-line prompt as live',
 
     const done = statusFixture();
     done.addRun({ runId: 'run-done', ticket: 'FE-123', status: 'passed', lastEventAgoMs: HOUR });
-    done.log.appendProcess({ run_id: 'run-done', step: 'plan', pid: 4242, command });
+    done.log.appendProcess({ run_id: 'run-done', step: 'plan', pid: 4242, command, start_time: 'start of 4242' });
 
     const finished = await statusCli(done, ['FE-123', '--json']);
 

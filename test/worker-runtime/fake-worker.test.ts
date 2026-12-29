@@ -48,7 +48,8 @@ type Setup = ReturnType<typeof setup>;
 
 /** Waits until the child announced it is set up, and returns its pid. */
 async function started(s: Setup): Promise<number> {
-  await waitFor(() => existsSync(s.file('ready.txt')));
+  // The process is recorded once `ps` gave the start time, which can be after the child is ready.
+  await waitFor(() => existsSync(s.file('ready.txt')) && s.processTable.list().length > 0);
   const pid = s.processTable.list()[0]?.pid;
   expect(pid).toBeGreaterThan(0);
   return pid as number;

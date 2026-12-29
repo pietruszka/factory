@@ -259,6 +259,10 @@ CREATE UNIQUE INDEX runs_one_active ON runs (repo, ticket)
   WHERE status NOT IN ('passed', 'approved', 'refused', 'breach', 'abandoned');
 `,
   },
+  {
+    version: 5,
+    sql: 'ALTER TABLE processes ADD COLUMN start_time TEXT;',
+  },
 ];
 
 /** The version recorded in `meta`; 0 when there is no `meta` table or no `schema_version` row. */

@@ -1,12 +1,18 @@
 import { openRunHistory } from '../event-log/history.js';
 import { readPayload } from '../event-log/payloads.js';
 import { ALL_PHASES, isPhase, NON_RESUMABLE_RUN_STATUSES, phasesOf, STOP_STATUSES } from '../event-log/schema.js';
+import { runKilled } from '../event-log/writers.js';
 import { FactoryError } from '../platform/errors.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { canPassFromReport } from '../run-folder/report.js';
 import { isoNow, readRun, type RunStateContext, type RunStatus } from './context.js';
 
 export { ALL_PHASES, phasesOf };
+
+export interface TransitionOptions {
+  /** Set only when the user asked to continue the run. */
+  resume?: boolean;
+}
 
 const EVENT_TYPE = 'run_status';
 
@@ -84,16 +90,24 @@ function approvingReview(context: RunStateContext, runId: string): boolean {
   return rows.some((row) => readPayload(row, 'review').outcome === 'approve');
 }
 
+/** Throws `run_killed` once `factory kill` has stopped the run. Call it before work that a kill must prevent. */
+export function assertNotKilled(context: Pick<RunStateContext, 'reader'>, runId: string): void {
+  const { status, ticket } = readRun(context, runId);
+  if (status === 'killed') throw runKilled(runId, ticket);
+}
+
 /**
  * Moves a run to `to`. The only production writer of `runs.status`: it refuses an illegal move as
  * `illegal_transition` and leaves the stored status unchanged. `passed` also needs `canPassFromReport`.
  * Flow A also needs an approving `review` event and a `draft_pr` event. Moving to the status the run already has changes nothing.
+ * `killed` is left only by `abandoned` or with `resume`, so the command that was working on the run cannot take it back.
  */
-export function transition(context: RunStateContext, runId: string, to: RunStatus): void {
+export function transition(context: RunStateContext, runId: string, to: RunStatus, options: TransitionOptions = {}): void {
   const run = readRun(context, runId);
   if (run.status === to) {
     return;
   }
+  if (run.status === 'killed' && to !== 'abandoned' && options.resume !== true) throw runKilled(runId, run.ticket);
   const stoppedAndResumable = !isPhase(run.status) && !isFinal(run.status);
   const targets = legalTargets(run.status, stoppedAndResumable ? openRunHistory(context.reader, runId).phaseLeft(run.status) : undefined, run.flow);
   if (!targets.includes(to)) {
@@ -109,6 +123,6 @@ export function transition(context: RunStateContext, runId: string, to: RunStatu
       if (openRunHistory(context.reader, runId).latestDraftPr() === undefined) throw cannotPass(runId, folder, 'draft_pr');
     }
   }
-  context.log.updateRunStatus(runId, to, isPhase(to) ? undefined : isoNow(context));
+  context.log.updateRunStatus(runId, to, isPhase(to) ? undefined : isoNow(context), run.status !== 'killed' && to !== 'killed');
   context.log.appendEvent({ run_id: runId, type: EVENT_TYPE, status: to, payload: { from: run.status, to } });
 }

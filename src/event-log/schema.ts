@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** The schema version this build writes. Bump it together with a new entry in migrations.ts. */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** Phase names, the terminal `passed` and `approved`, and the stop names of the run state machine. */
 export const RUN_STATUSES = [
@@ -200,6 +200,8 @@ export const processSchema = z.strictObject({
   pid: z.number().int().min(1),
   command: text,
   started_at: isoTime,
+  /** `ProcessTable.startTime` of the pid. A row without it matches no process. */
+  start_time: z.string().optional(),
 });
 
 export const approvalSchema = z.strictObject({

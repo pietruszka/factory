@@ -15,7 +15,7 @@ const COMMAND = 'agent --example-flag';
 function buildingWithChild(): RunStateFixture {
   const state = runStateFixture();
   state.arrange('building');
-  state.fx.log.appendProcess({ run_id: 'run-1', step: 'implement', pid: 4242, command: COMMAND });
+  state.fx.log.appendProcess({ run_id: 'run-1', step: 'implement', pid: 4242, command: COMMAND, start_time: 'start of 4242' });
   return state;
 }
 
@@ -34,7 +34,7 @@ describe('a run whose process is gone or whose pid no longer matches is marked i
   test('when the pid exists but ProcessTable.stillMatches is false, the run is moved to interrupted and the pid is not signalled', async () => {
     const state = buildingWithChild();
     const processTable = createFakeProcessTable();
-    processTable.record({ pid: 4242, command: COMMAND, startedAt: 0 });
+    processTable.record({ pid: 4242, command: COMMAND, startedAt: 0, startTime: 'start of 4242' });
     processTable.plantRecycledPid(4242, 'sleep 100');
     const signal = vi.spyOn(process, 'kill');
 
@@ -48,7 +48,7 @@ describe('a run whose process is gone or whose pid no longer matches is marked i
   test('when the pid still matches its command, the run is left as it is', async () => {
     const state = buildingWithChild();
     const processTable = createFakeProcessTable();
-    processTable.record({ pid: 4242, command: COMMAND, startedAt: 0 });
+    processTable.record({ pid: 4242, command: COMMAND, startedAt: 0, startTime: 'start of 4242' });
 
     const marked = await markStaleRuns({ ...state.context, processTable });
 

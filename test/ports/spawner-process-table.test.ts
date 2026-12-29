@@ -10,43 +10,42 @@ import { descendantsOf, waitFor } from '../support/worker-runtime.js';
 afterEach(cleanupTempHomes);
 
 describe('a fake ProcessTable', () => {
-  test('can report that a recorded pid no longer matches its command', async () => {
+  test('can report that a recorded pid is another process now', async () => {
     const table = createFakeProcessTable();
-    table.record({ pid: 4242, command: 'example-worker --print', startedAt: 1000 });
+    table.record({ pid: 4242, command: 'example-worker --print', startedAt: 1000, startTime: 'start of 4242' });
 
-    await expect(table.stillMatches(4242, 'example-worker --print')).resolves.toBe(true);
-    table.plantRecycledPid(4242, 'some-other-program');
+    await expect(table.stillMatches(4242, 'start of 4242')).resolves.toBe(true);
+    table.plantRecycledPid(4242, 'another start');
 
-    await expect(table.stillMatches(4242, 'example-worker --print')).resolves.toBe(false);
-    expect(table.list()).toEqual([{ pid: 4242, command: 'example-worker --print', startedAt: 1000 }]);
+    await expect(table.stillMatches(4242, 'start of 4242')).resolves.toBe(false);
+    expect(table.list()).toEqual([{ pid: 4242, command: 'example-worker --print', startedAt: 1000, startTime: 'start of 4242' }]);
   });
 });
 
-describe('posix stillMatches folds newlines the way ps does', () => {
-  const command = 'cursor-agent --print line one\nline two';
-  const ps = (stdout: string, exitCode: number) =>
+describe('posix stillMatches compares the start time that ps prints', () => {
+  const START = 'Tue Dec 29 15:00:00 2026';
+  const seen: string[] = [];
+  const ps = (stdout: string, exitCode = 0) =>
     createPosixProcessTable({
-      run: async () => ({ stdout, stderr: '', exitCode }),
+      run: async (command, args) => {
+        seen.push([command, ...args].join(' '));
+        return { stdout, exitCode };
+      },
     });
 
-  test('a live pid whose ps output has spaces where the recorded command has newlines still matches', async () => {
-    await expect(ps('cursor-agent --print line one line two\n', 0).stillMatches(4242, command)).resolves.toBe(true);
+  test.each([
+    ['the same start, padded as macOS prints it', 'Ss   Tue Dec 29 15:00:00 2026    \n', 0, true],
+    ['one second off, as Linux can print it', 'Ss   Tue Dec 29 15:00:01 2026\n', 0, true],
+    ['another start, a recycled pid', 'Ss   Tue Dec 29 15:00:09 2026\n', 0, false],
+    ['a zombie', 'Z    Tue Dec 29 15:00:00 2026\n', 0, false],
+    ['no such pid', '', 1, false],
+  ])('%s', async (_name, stdout, exitCode, expected) => {
+    await expect(ps(stdout, exitCode).stillMatches(4242, START)).resolves.toBe(expected);
+    expect(seen.at(-1)).toBe('env LC_ALL=C TZ=UTC ps -o stat=,lstart= -p 4242');
   });
 
-  test('a live pid whose macOS ps output has \\012 where the recorded command has newlines still matches', async () => {
-    await expect(ps('cursor-agent --print line one\\012line two\n', 0).stillMatches(4242, command)).resolves.toBe(true);
-  });
-
-  test('a one-line command still matches the ps line', async () => {
-    await expect(ps('cursor-agent --print\n', 0).stillMatches(4242, 'cursor-agent --print')).resolves.toBe(true);
-  });
-
-  test('a different command does not match', async () => {
-    await expect(ps('sleep 100\n', 0).stillMatches(4242, command)).resolves.toBe(false);
-  });
-
-  test('a pid ps cannot see does not match', async () => {
-    await expect(ps('', 1).stillMatches(4242, command)).resolves.toBe(false);
+  test('a process recorded without a start time matches nothing', async () => {
+    await expect(ps('Ss   Tue Dec 29 15:00:00 2026\n').stillMatches(4242, '')).resolves.toBe(false);
   });
 });
 
@@ -61,7 +60,7 @@ describe('the macOS Spawner and ProcessTable', () => {
     expect(child.pid).toBeGreaterThan(0);
     expect(result).toEqual({ code: 0, signal: null });
     expect(processTable.list()).toEqual([
-      { pid: child.pid, command: '/usr/bin/true', startedAt: 5000 },
+      { pid: child.pid, command: '/usr/bin/true', startedAt: 5000, startTime: child.startTime },
     ]);
   });
 });
@@ -92,34 +91,34 @@ describe('the macOS Spawner killTree', () => {
     return { processTable, spawner };
   };
 
-  test('kills a running child whose pid still matches its command', async () => {
+  test('kills a running child whose pid still matches its start time', async () => {
     const { spawner } = setup();
     const child = await spawner.spawn({ command: '/bin/sleep', args: ['30'] });
 
-    await expect(spawner.killTree(child.pid, '/bin/sleep 30')).resolves.toBe('killed');
+    await expect(spawner.killTree(child.pid, child.startTime)).resolves.toBe('killed');
 
     await expect(child.exit).resolves.toEqual({ code: null, signal: 'SIGKILL' });
   });
 
-  test('kills a multi-line shell command and the server it started', async () => {
+  test('kills a command line with a newline, a tab and non-ASCII text, and the child it started', async () => {
     const { spawner } = setup();
-    const child = await spawner.spawn({ command: 'sh', args: ['-c', 'sleep 30\nexit $?'] });
+    const child = await spawner.spawn({ command: 'sh', args: ['-c', 'sleep 30\nexit $?', 'zażółć\tgęślą – ✓'] });
     // killTree lists the tree once, so the shell has to have started its sleep.
     await waitFor(async () => (await descendantsOf(child.pid)).length === 1, 4_000);
 
-    await expect(spawner.killTree(child.pid, 'sh -c sleep 30\nexit $?')).resolves.toBe('killed');
+    await expect(spawner.killTree(child.pid, child.startTime)).resolves.toBe('killed');
 
     // `output` settles only once the sleep has closed the pipes too.
     await expect(child.output).resolves.toEqual({ stdout: '', stderr: '' });
   });
 
-  test('leaves a pid alone when it no longer matches the command, as after pid reuse', async () => {
+  test('leaves a pid alone when it no longer matches the start time, as after pid reuse', async () => {
     const { spawner } = setup();
     const child = await spawner.spawn({ command: '/bin/sleep', args: ['30'] });
 
-    await expect(spawner.killTree(child.pid, 'some-other-program')).resolves.toBe('pid_reused');
+    await expect(spawner.killTree(child.pid, 'Thu Jan 1 00:00:00 2026')).resolves.toBe('pid_reused');
 
-    await expect(spawner.killTree(child.pid, '/bin/sleep 30')).resolves.toBe('killed');
+    await expect(spawner.killTree(child.pid, child.startTime)).resolves.toBe('killed');
     await child.exit;
   });
 
@@ -128,7 +127,7 @@ describe('the macOS Spawner killTree', () => {
     const child = await spawner.spawn({ command: '/usr/bin/true', args: [] });
     await child.exit;
 
-    await expect(spawner.killTree(child.pid, '/usr/bin/true')).resolves.toBe('gone');
+    await expect(spawner.killTree(child.pid, child.startTime)).resolves.toBe('gone');
   });
 });
 

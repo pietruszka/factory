@@ -557,7 +557,6 @@ describe('factory run verifiers', () => {
 
 const UI_YAML =
   'ui:\n  dev_server: npm run dev\n  url: http://127.0.0.1:5173\n  port: 5173\n  viewports:\n    - { name: phone, width: 40, height: 40 }\n';
-const UI_COMMAND = 'sh -c npm run dev\nexit $?';
 const BLANK = pngOf(40, 40, () => [255, 255, 255, 255]);
 /** The heading is black: 30 of the 100 pixels of `row-1-col-1`. */
 const WRONG_HEADING = pngOf(40, 40, (x, y) => (x < 10 && y < 3 ? [0, 0, 0, 255] : [255, 255, 255, 255]));
@@ -587,7 +586,7 @@ describe('factory run UI capture', () => {
 
     expectOpened(result);
     expect(spawner.requests).toEqual([
-      { command: 'sh', args: ['-c', 'npm run dev\nexit $?'], cwd: state.worktree, env: { PORT: '5173', PWD: state.worktree } },
+      { command: 'sh', args: ['-c', 'npm run dev'], cwd: state.worktree, env: { PORT: '5173', PWD: state.worktree } },
     ]);
     expect(browser.screenshots).toEqual([{ url: 'http://127.0.0.1:5173', width: 40, height: 40, path: shot }]);
     // The same image passes, nothing asked a vision model, and the pull request names both images (FAC-248).
@@ -597,7 +596,7 @@ describe('factory run UI capture', () => {
     expect(bodies[0]).toContain(
       '## UI screenshots\n\n- Approved mockup: `runs/run-1/verify/mockup.png`\n- UI: `runs/run-1/verify/ui-verify-1.png`\n- mockup-vs-UI: pass, vision: not run\n',
     );
-    expect(spawner.kills).toEqual([{ pid: 1000, command: UI_COMMAND }]);
+    expect(spawner.kills).toEqual([{ pid: 1000, startTime: 'start of 1000' }]);
     expect(state.rows('SELECT step, ended_at IS NULL AS open FROM processes WHERE pid = 1000')).toEqual([{ step: 'verify-1', open: 0 }]);
   });
 

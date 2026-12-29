@@ -83,6 +83,7 @@ export function seedLiveExit(): LiveExitHome {
     step: 'build',
     pid: LIVE_PID,
     command: LIVE_COMMAND,
+    start_time: `start of ${LIVE_PID}`,
     started_at: LIVE_STARTED,
   });
   log.close();

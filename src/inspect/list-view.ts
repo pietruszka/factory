@@ -235,7 +235,7 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
     'SELECT id, run_id, type, role, status, started_at, payload_json FROM events ORDER BY id',
   ));
   const processes = groupByRun(reader.query(
-    'SELECT run_id, pid, command FROM processes WHERE ended_at IS NULL ORDER BY id',
+    'SELECT run_id, pid, start_time FROM processes WHERE ended_at IS NULL ORDER BY id',
   ));
   const tokens = indexByRun(reader.query(
     `SELECT run_id,

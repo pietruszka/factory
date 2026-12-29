@@ -33,8 +33,11 @@ import { inTransaction } from './sql.js';
 export interface EventLogWriters {
   /** Adds a run. Refused as `run_already_active` while another run of the repo and ticket is active. */
   insertRun(input: RunInput): { run_id: string };
-  /** Moves a run to another status. `ended_at` is kept as it is unless given. */
-  updateRunStatus(run_id: string, status: string, ended_at?: string): void;
+  /**
+   * Moves a run to another status. `ended_at` is kept as it is unless given. With `unlessKilled`, a run that
+   * `factory kill` has stopped by now is refused as `run_killed`.
+   */
+  updateRunStatus(run_id: string, status: string, ended_at?: string, unlessKilled?: boolean): void;
   /** Sets `runs.base_commit` in place, for example to the HEAD of the worktree on resume. */
   updateRunBaseCommit(run_id: string, base_commit: string): void;
   /** Sets `runs.cap_usd_effective` in place, for example when `factory resume --cap` raises it. */
@@ -44,6 +47,7 @@ export interface EventLogWriters {
   appendEvent(input: EventInput): { id: number };
   /** Adds the rows of one gate result to an event, all or none. */
   appendCheckRows(event_id: number, rows: readonly CheckRowInput[]): void;
+  /** Adds a process that runs now. On a `killed` run the row is ended at once and the call throws `run_killed`. */
   appendProcess(input: ProcessInput): { id: number };
   /** Sets `ended_at` of a process to the clock time. Ending an ended process changes nothing. */
   endProcess(id: number): void;
@@ -57,6 +61,18 @@ export interface WriterContext {
   deps: Deps;
   /** Exact values to redact; see collectSecretValues. */
   secrets: readonly string[];
+}
+
+/** What a command that still works on a run gets once `factory kill` has stopped that run. */
+export function runKilled(runId: string, ticket: string): FactoryError {
+  return new FactoryError({
+    code: 'run_killed',
+    message: `Run ${runId} of ${ticket} was killed, so nothing more was started.`,
+    where: `runs.status (${runId})`,
+    next: `Check the run with \`factory status ${ticket}\`.`,
+    nextCommand: `factory status ${ticket}`,
+    exitCode: 1,
+  });
 }
 
 const NON_RESUMABLE_SQL = NON_RESUMABLE_RUN_STATUSES.map((status) => `'${status}'`).join(', ');
@@ -214,7 +230,7 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
       return { run_id: row.run_id };
     },
 
-    updateRunStatus(run_id, status, ended_at) {
+    updateRunStatus(run_id, status, ended_at, unlessKilled = false) {
       const row = redactRow(
         parseRow(
           runSchema.pick({ run_id: true, status: true, ended_at: true }),
@@ -227,15 +243,17 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
       if (target === undefined) {
         throw invalid('row_invalid', 'runs', 'run_id', `${row.run_id} does not exist`);
       }
+      let changes: number;
       try {
-        db.prepare('UPDATE runs SET status = ?, ended_at = COALESCE(?, ended_at) WHERE run_id = ?').run(
-          row.status,
-          row.ended_at ?? null,
-          row.run_id,
-        );
+        const guard = unlessKilled ? " AND status <> 'killed'" : '';
+        const result = db
+          .prepare(`UPDATE runs SET status = ?, ended_at = COALESCE(?, ended_at) WHERE run_id = ?${guard}`)
+          .run(row.status, row.ended_at ?? null, row.run_id);
+        changes = toNumber(result.changes);
       } catch (error) {
         throw error instanceof Error ? activeRunConflictOr(error, String(target.repo), String(target.ticket), row.run_id) : error;
       }
+      if (changes === 0) throw runKilled(row.run_id, String(target.ticket));
     },
 
     updateRunBaseCommit(run_id, base_commit) {
@@ -368,20 +386,27 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
       const row = redactRow(
         parseRow(processSchema, withDefaults(input, { started_at: now }), 'processes', 'row_invalid'),
       );
+      let id: number;
       try {
-        return {
-          id: insertRow('INSERT INTO processes (run_id, step, pid, command, started_at) VALUES (?, ?, ?, ?, ?)', [
-            row.run_id,
-            row.step,
-            row.pid,
-            row.command,
-            row.started_at,
-          ]),
-        };
+        id = insertRow('INSERT INTO processes (run_id, step, pid, command, started_at, start_time) VALUES (?, ?, ?, ?, ?, ?)', [
+          row.run_id,
+          row.step,
+          row.pid,
+          row.command,
+          row.started_at,
+          row.start_time ?? null,
+        ]);
       } catch (error) {
         if (error instanceof Error) mapWriteError(error, 'row_invalid', 'processes', 'run_id');
         throw error;
       }
+      // After the insert: a kill sets the status and then reads the rows, so either it sees this row or this sees the kill.
+      const run = db.prepare('SELECT status, ticket FROM runs WHERE run_id = ?').get(row.run_id);
+      if (run?.status === 'killed') {
+        db.prepare('UPDATE processes SET ended_at = ? WHERE id = ?').run(now(), id);
+        throw runKilled(row.run_id, String(run.ticket));
+      }
+      return { id };
     },
 
     endProcess(id) {

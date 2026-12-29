@@ -154,6 +154,7 @@ function labelVersion1(state: RunStateFixture): void {
   const raw = openRaw(state.fx.sb.dbPath);
   raw.exec('PRAGMA busy_timeout = 5000');
   raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  raw.exec('ALTER TABLE processes DROP COLUMN start_time');
   raw.prepare("UPDATE meta SET value = '1' WHERE key = 'schema_version'").run();
 }
 
@@ -174,7 +175,7 @@ describe('factory abandon upgrades a version 1 database', () => {
 
     const envelope = parseEnvelope(run);
     expect(run.exitCode, run.stderr).toBe(0);
-    expect(schemaVersion(state)).toBe('4');
+    expect(schemaVersion(state)).toBe('5');
     expect(state.status()).toBe('abandoned');
     expect(envelope.next_command).toBe('factory run FE-123');
     expect(envelope.message).not.toContain('Warning:');
@@ -199,13 +200,14 @@ describe('factory abandon upgrades a version 1 database', () => {
     raw.exec('PRAGMA foreign_keys = OFF');
     raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     raw.prepare("INSERT INTO events (run_id, type, started_at) VALUES ('missing', 'kept', '2026-01-01T00:00:00.000Z')").run();
+    raw.exec('ALTER TABLE processes DROP COLUMN start_time');
     raw.prepare("UPDATE meta SET value = '1' WHERE key = 'schema_version'").run();
 
     const run = await abandon(state, ['FE-123', '--json']);
 
     const envelope = parseEnvelope(run);
     expect(run.exitCode, run.stderr).toBe(0);
-    expect(schemaVersion(state)).toBe('4');
+    expect(schemaVersion(state)).toBe('5');
     expect(envelope.message).toContain('Warning: foreign key violation already present: events rowid 1');
     expect(state.rows("SELECT run_id FROM events WHERE run_id = 'missing'")).toEqual([{ run_id: 'missing' }]);
     expect(state.status()).toBe('abandoned');
@@ -253,7 +255,7 @@ describe('factory abandon upgrades a version 1 database', () => {
             : {},
       });
       expect(errorCode(run), `${args[0]} ${run.stderr}`).not.toBe('db_schema_older');
-      expect(schemaVersion(state), args[0]).toBe('4');
+      expect(schemaVersion(state), args[0]).toBe('5');
     }
   });
 });

@@ -10,8 +10,6 @@ import { cleanupTempHomes, makeTempHome } from '../support/temp-home.js';
 
 afterEach(cleanupTempHomes);
 
-const COMMAND = 'sh -c npm run dev\nexit $?';
-
 function capture(spawner: FakeSpawner, browser: UiBrowser, deps = createFakeDeps()) {
   const ended: number[] = [];
   const dir = makeTempHome();
@@ -37,7 +35,7 @@ describe('captureUi', () => {
     const { done, ended } = capture(spawner, createFakeUiBrowser({ failure }));
 
     await expect(done).rejects.toThrow('no Chrome');
-    expect(spawner.kills).toEqual([{ pid: 1000, command: COMMAND }]);
+    expect(spawner.kills).toEqual([{ pid: 1000, startTime: 'start of 1000' }]);
     expect(ended).toEqual([7]);
   });
 
@@ -64,6 +62,6 @@ describe('captureUi', () => {
 
     await expect(done).rejects.toThrow('http://127.0.0.1:5173 did not answer within 60 seconds on port 5173.');
     expect(deps.now()).toBe(60_000);
-    expect(spawner.kills).toEqual([{ pid: 1000, command: COMMAND }]);
+    expect(spawner.kills).toEqual([{ pid: 1000, startTime: 'start of 1000' }]);
   });
 });

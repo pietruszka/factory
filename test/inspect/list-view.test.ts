@@ -494,6 +494,7 @@ test("attempt is the current step's latest attempt, and stale follows the proces
     pid: 4242,
     command: 'agent --example-flag run-stale',
     started_at: CLOCK,
+    start_time: 'start of 4242',
   });
   log.close();
 
@@ -516,7 +517,7 @@ test("attempt is the current step's latest attempt, and stale follows the proces
   expect(reader.query('SELECT status FROM runs WHERE run_id = ?', 'run-stale')[0]?.status).toBe('building');
 
   const live = createFakeProcessTable();
-  live.record({ pid: 4242, command: 'agent --example-flag run-stale', startedAt: 0 });
+  live.record({ pid: 4242, command: 'agent --example-flag run-stale', startedAt: 0, startTime: 'start of 4242' });
   const liveBody = await readListView({
     reader,
     env: sb.env,
@@ -769,10 +770,10 @@ test('a planning run with a multi-line prompt is not stale while that pid is ali
   const sb = home();
   const { log } = openLog(sb);
   addRun(log, { runId: 'run-live', ticket: 'FE-123', status: 'planning', startedAt: CLOCK });
-  log.appendProcess({ run_id: 'run-live', step: 'plan', pid: 4242, command, started_at: CLOCK });
+  log.appendProcess({ run_id: 'run-live', step: 'plan', pid: 4242, command, started_at: CLOCK, start_time: 'start of 4242' });
   log.close();
   const table = createFakeProcessTable();
-  table.record({ pid: 4242, command, startedAt: 0 });
+  table.record({ pid: 4242, command, startedAt: 0, startTime: 'start of 4242' });
 
   const { body } = await view(sb, CLOCK, table);
 

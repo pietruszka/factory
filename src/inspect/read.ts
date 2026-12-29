@@ -795,7 +795,7 @@ export async function readRun(options: {
     ? readTicketSnapshot({ env, repo: summary.repo, ticket: summary.ticket, runId })
     : undefined;
   const processes = reader.query(
-    'SELECT pid, command, step, started_at, ended_at FROM processes WHERE run_id = ? ORDER BY id',
+    'SELECT pid, command, step, started_at, ended_at, start_time FROM processes WHERE run_id = ? ORDER BY id',
     runId,
   );
   const live = processes.filter((process) => process.ended_at === null);

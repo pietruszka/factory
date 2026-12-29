@@ -42,7 +42,7 @@ describe.each(CASES)('every spawned process is recorded with pid and command: %s
     expect(result.processes[0]?.pid).toBe(1000);
     expect(result.processes[0]?.command).toMatch(commandPattern);
     expect(processTable.list()).toEqual([
-      { pid: 1000, command: result.processes[0]?.command, startedAt: 1_700_000_000_000 },
+      { pid: 1000, command: result.processes[0]?.command, startedAt: 1_700_000_000_000, startTime: 'start of 1000' },
     ]);
   });
 

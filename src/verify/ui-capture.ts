@@ -41,9 +41,7 @@ export async function captureUi(options: CaptureUiOptions): Promise<void> {
   if (await browser.portTaken(ui.port)) {
     throw failed(`Port ${ui.port} (ui.port) is already taken, so the dev server was not started.`);
   }
-  // The `exit` line keeps the shell alive. Without it the shell replaces itself with a single command, and the
-  // recorded command line would no longer match the process that has to be killed.
-  const args = ['-c', `${ui.dev_server}\nexit $?`];
+  const args = ['-c', ui.dev_server];
   const command = ['sh', ...args].join(' ');
   const child = await spawner.spawn({ command: 'sh', args, cwd, env: { PORT: String(ui.port), PWD: cwd } });
   let exitCode: number | null | undefined;
@@ -52,7 +50,7 @@ export async function captureUi(options: CaptureUiOptions): Promise<void> {
   });
   let row: { id: number } | undefined;
   try {
-    row = log.appendProcess({ run_id: runId, step: stepId, pid: child.pid, command });
+    row = log.appendProcess({ run_id: runId, step: stepId, pid: child.pid, command, start_time: child.startTime });
     const deadline = deps.now() + READY_MS;
     for (;;) {
       if (exitCode !== undefined) throw failed(`ui.dev_server exited with ${exitCode ?? 'a signal'} before ${ui.url} answered.`);
@@ -64,8 +62,8 @@ export async function captureUi(options: CaptureUiOptions): Promise<void> {
     await browser.screenshot({ url: ui.url, ...size, path });
   } finally {
     // The polite stop remembers the process group, so the kill also reaps what the shell left behind.
-    await spawner.termTree(child.pid, command);
-    await spawner.killTree(child.pid, command);
+    await spawner.termTree(child.pid, child.startTime);
+    await spawner.killTree(child.pid, child.startTime);
     if (row !== undefined) log.endProcess(row.id);
   }
 }

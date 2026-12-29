@@ -13,6 +13,7 @@ import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { rootCauseOf, writeReport } from '../run-folder/report.js';
+import { assertNotKilled } from '../run-state/transition.js';
 import { stop as stopRun, type Run } from '../session/run.js';
 import { runGit } from '../worktree/git.js';
 import { requireWorktree } from '../worktree/handle.js';
@@ -174,7 +175,8 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
 /**
  * Commits the worktree, pushes `factory/<ticket>-<run-id>` (the whole run id) to the work repo's origin and opens one draft pull request, then
  * records `draft_pr`, writes the report and moves the run to `passed`. A failed commit, a missing origin, a failed
- * push or a failed open moves the run to `needs_human` and throws; nothing later than the failure is attempted.
+ * push or a failed open moves the run to `needs_human` and throws; nothing later than the failure is attempted. A run
+ * that was killed throws `run_killed` before the commit, the push and the open.
  */
 export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<OpenedPullRequest> {
   const { env, log, reader } = run.context;
@@ -205,6 +207,7 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
   }
 
   const type = run.flow === 'E' ? 'fix' : run.flow === 'H' ? 'chore' : undefined;
+  assertNotKilled(run.context, runId);
   const committed = tree.commitAll(`${type ?? 'feat'}(${ticket}): ${summary}`);
   if (!committed.ok) {
     const command = committed.step === 'add' ? 'git add' : 'git commit';
@@ -220,6 +223,7 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
     stop('pr_remote_invalid', `Committed ${ticket} on ${branch}, but origin ${origin.stdout} is not a code-host URL, so nothing was pushed.`, 'origin');
   }
 
+  assertNotKilled(run.context, runId);
   try {
     await input.codeHost.push({ repo: slug, branch, worktree: tree.path, remote: origin.stdout });
   } catch (error) {
@@ -228,6 +232,7 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
     stop('pr_push_failed', `Push of ${branch} for ${ticket} failed (${code}): ${text}`, 'CodeHost.push');
   }
 
+  assertNotKilled(run.context, runId);
   let pullRequest: PullRequest;
   try {
     const body = redactText(pullRequestBody(run, input.checks, planPath, summary), collectSecretValues(env));

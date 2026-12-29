@@ -114,7 +114,7 @@ The step is killed with `Spawner.killTree` when `timeoutMs` passes (`exitReason:
 
 ## Process rows
 
-`Spawner.spawn` records each child in the `ProcessTable` with its pid and command. When `eventLog` is given, the adapter also writes a `processes` row (`appendProcess` with `run_id` and `step` from the request) and ends it when the child exits (`endProcess`). Grandchildren do not get rows; `killTree` finds them with `ps`.
+`Spawner.spawn` records each child in the `ProcessTable` with its pid, command and start time. When `eventLog` is given, the adapter also writes a `processes` row (`appendProcess` with `run_id` and `step` from the request) and ends it when the child exits (`endProcess`). Grandchildren do not get rows; `killTree` finds them with `ps`.
 
 ## Registry
 

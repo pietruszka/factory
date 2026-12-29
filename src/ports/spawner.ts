@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
+import { trackGroup } from './live-groups.js';
 import type { ProcessTable } from './process-table.js';
 import { runCommand, type CommandResult, type RunCommand } from './run-command.js';
 
@@ -17,6 +18,8 @@ export interface SpawnRequest {
 
 interface SpawnedProcess {
   pid: number;
+  /** `ProcessTable.startTime` of the child. `killTree` and `termTree` take it. */
+  startTime: string;
   exit: Promise<{ code: number | null; signal: string | null }>;
   /** Everything the child wrote to stdout and stderr, once both pipes closed. Absent when not captured. */
   output?: Promise<{ stdout: string; stderr: string }>;
@@ -26,18 +29,18 @@ export interface Spawner {
   /** Starts a child in its own process group and records it in the process table. */
   spawn(request: SpawnRequest): Promise<SpawnedProcess>;
   /**
-   * Kills children first, then the parent, only when the pid still matches the command. After a successful
+   * Kills children first, then the parent, only when the pid is still the process that started at `startTime`. After a successful
    * `termTree` for this pid, a gone pid's process group is SIGKILL'd too.
    */
-  killTree(pid: number, command: string): Promise<'killed' | 'pid_reused' | 'gone'>;
+  killTree(pid: number, startTime: string): Promise<'killed' | 'pid_reused' | 'gone'>;
   /** Polite stop: SIGTERM, with the same children-first walk and pid check as `killTree`. */
-  termTree(pid: number, command: string): Promise<'killed' | 'pid_reused' | 'gone'>;
+  termTree(pid: number, startTime: string): Promise<'killed' | 'pid_reused' | 'gone'>;
 }
 
 export interface FakeSpawner extends Spawner {
   readonly requests: readonly SpawnRequest[];
-  readonly kills: ReadonlyArray<{ pid: number; command: string }>;
-  readonly terms: ReadonlyArray<{ pid: number; command: string }>;
+  readonly kills: ReadonlyArray<{ pid: number; startTime: string }>;
+  readonly terms: ReadonlyArray<{ pid: number; startTime: string }>;
 }
 
 /** The command text recorded in the process table: the program and its arguments. */
@@ -81,8 +84,8 @@ const joined = (chunks: readonly FakeChunk[], stream: 'stdout' | 'stderr'): stri
  */
 export function createFakeSpawner(options: { reply?: (request: SpawnRequest) => FakeSpawnReply; open?: boolean } = {}): OpenFakeSpawner {
   const requests: SpawnRequest[] = [];
-  const kills: Array<{ pid: number; command: string }> = [];
-  const terms: Array<{ pid: number; command: string }> = [];
+  const kills: Array<{ pid: number; startTime: string }> = [];
+  const terms: Array<{ pid: number; startTime: string }> = [];
   const openChildren: OpenChild[] = [];
   let nextPid = 1000;
   return {
@@ -116,7 +119,7 @@ export function createFakeSpawner(options: { reply?: (request: SpawnRequest) => 
           },
         };
         openChildren.push(child);
-        return Promise.resolve({ pid, exit, output });
+        return Promise.resolve({ pid, startTime: `start of ${pid}`, exit, output });
       }
       const reply = options.reply?.(request) ?? {};
       const stdout = reply.chunks === undefined ? reply.stdout ?? '' : joined(reply.chunks, 'stdout');
@@ -131,16 +134,17 @@ export function createFakeSpawner(options: { reply?: (request: SpawnRequest) => 
       }
       return Promise.resolve({
         pid,
+        startTime: `start of ${pid}`,
         exit: Promise.resolve({ code: reply.code ?? 0, signal: null }),
         output: Promise.resolve({ stdout, stderr }),
       });
     },
-    killTree: (pid, command) => {
-      kills.push({ pid, command });
+    killTree: (pid, startTime) => {
+      kills.push({ pid, startTime });
       return Promise.resolve('killed' as const);
     },
-    termTree: (pid, command) => {
-      terms.push({ pid, command });
+    termTree: (pid, startTime) => {
+      terms.push({ pid, startTime });
       return Promise.resolve('killed' as const);
     },
   };
@@ -309,7 +313,7 @@ interface Chunks {
 
 /**
  * POSIX Spawner. Each child leads its own process group. `killTree` sends SIGKILL and `termTree`
- * SIGTERM to the descendants first, then the parent, and only when the pid still runs the recorded command.
+ * SIGTERM to the descendants first, then the parent, and only when the pid is still the recorded process.
  * `termTree` remembers the group; a later `killTree` also SIGKILLs members still in it, even when the pid is gone.
  */
 export function createPosixSpawner(options: {
@@ -329,6 +333,7 @@ export function createPosixSpawner(options: {
           detached: true,
           stdio: ['ignore', 'pipe', 'pipe'],
         });
+        trackGroup(child);
         const chunks: Chunks = { stdout: [], stderr: [] };
         // The step runner fans conversation and screenshots into this one callback.
         child.stdout.setEncoding('utf8').on('data', (text: string) => {
@@ -356,23 +361,24 @@ export function createPosixSpawner(options: {
         child.once('spawn', () => {
           // SAFETY: the spawn event fired, so the child started and has a pid.
           const pid = child.pid as number;
-          processTable.record({ pid, command: commandLine(request), startedAt: deps.now() });
-          resolve({
-            pid,
-            exit: new Promise((done) =>
-              child.once('exit', (code, signal) => done({ code, signal })),
-            ),
-            output,
-          });
+          const startedAt = deps.now();
+          // Listening before `ps` answers: a short child may exit first.
+          const exit = new Promise<{ code: number | null; signal: string | null }>((done) =>
+            child.once('exit', (code, signal) => done({ code, signal })),
+          );
+          void processTable.startTime(pid).then((startTime) => {
+            processTable.record({ pid, command: commandLine(request), startedAt, startTime });
+            resolve({ pid, startTime, exit, output });
+          }, reject);
         });
       }),
-    killTree: async (pid, command) => {
+    killTree: async (pid, startTime) => {
       const snapshot = snapshots.get(pid);
       if (!isAlive(pid)) {
         if (snapshot === undefined) return 'gone';
         return reapGroup(run, pid, snapshot);
       }
-      if (!(await processTable.stillMatches(pid, command))) {
+      if (!(await processTable.stillMatches(pid, startTime))) {
         if (snapshot === undefined || !(await isZombie(run, pid))) return 'pid_reused';
         return reapGroup(run, pid, snapshot);
       }
@@ -381,9 +387,9 @@ export function createPosixSpawner(options: {
       await signalUnlistedGroup(run, pid, rows, snapshot, signalled);
       return 'killed';
     },
-    termTree: async (pid, command) => {
+    termTree: async (pid, startTime) => {
       if (!isAlive(pid)) return 'gone';
-      if (!(await processTable.stillMatches(pid, command))) return 'pid_reused';
+      if (!(await processTable.stillMatches(pid, startTime))) return 'pid_reused';
       const rows = await readListing(run);
       snapshots.set(pid, { members: groupMembers(rows, pid) });
       signalListed('SIGTERM', pid, rows);

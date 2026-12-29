@@ -205,7 +205,9 @@ async function startAttempt(
       }
     }
     // A breach outranks every other exit reason: the step is recorded as failed and the run stops.
-    const checked: AttemptResult = started.breach ? { ...started.result, exitReason: 'breach' } : started.result;
+    // A worker that `factory kill` stopped looks like a failed one, so the stored status decides.
+    const killed = started.result.exitReason !== 'ok' && run.status() === 'killed';
+    const checked: AttemptResult = started.breach || killed ? { ...started.result, exitReason: started.breach ? 'breach' : 'killed' } : started.result;
     return withUsage(options, spec, attempt, checked);
   } catch (error) {
     log.upsertStep({ ...base, status: 'failed', exit_reason: 'error', ended_at: isoNow(run.context) });
@@ -301,6 +303,8 @@ async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<StepEn
  * cap, the flow's minutes plus any minutes added on resume, as `timeout`, with the worktree kept and the next action recorded. Each step's timeout is tightened to
  * the wall-clock left in the run.
  *
+ * A run that `factory kill` stopped while a step ran ends here as `killed` and starts no further step.
+ *
  * With `writeScope`, every started attempt is snapshotted before the worker and checked after it returns. A
  * path the step's role may not change is restored, and the step ends as `breach` (see `src/write-scope`).
  */
@@ -328,8 +332,8 @@ export async function runSteps(options: RunStepsOptions): Promise<RunStepsOutcom
       run.transition('needs_human');
       throw error;
     }
-    let stop = ended?.status;
-    if (options.budget !== undefined && (stop === undefined || stop === 'timeout')) {
+    let stop = run.status() === 'killed' ? 'killed' : ended?.status;
+    if (stop !== 'killed' && options.budget !== undefined && (stop === undefined || stop === 'timeout')) {
       stop = options.budget.enforce(stop) ?? stop;
     }
     if (stop !== undefined) {

@@ -143,6 +143,8 @@ export async function startBlockedResumeChild(): Promise<BlockedResumeChild> {
   crashLatches.push(join(state.worktree, 'latch.txt'));
   const child = startFactoryChild(state, 'latch');
   await waitUntilBlocked(child, ready);
+  // The row is written once `ps` gave the start time, which can be after the worker is ready.
+  await waitFor(() => state.rows('SELECT id FROM processes').length > 0);
   const blocked = state.rows('SELECT pid, ended_at FROM processes WHERE run_id = ?', 'run-1');
   const workerPid = Number(blocked[0]?.pid);
   if (blocked.length !== 1 || blocked[0]?.ended_at !== null || !Number.isFinite(workerPid)) {
@@ -335,6 +337,8 @@ export const runCrashResumeScenario = async (): Promise<CrashResumeResult> => {
 
   const first = startFactoryChild(state, 'latch');
   await waitUntilBlocked(first, ready);
+  // The row is written once `ps` gave the start time, which can be after the worker is ready.
+  await waitFor(() => state.rows('SELECT id FROM processes').length > 0);
   const blocked = state.rows('SELECT pid, ended_at FROM processes WHERE run_id = ?', 'run-1');
   const workerPid = Number(blocked[0]?.pid);
   if (blocked.length !== 1 || blocked[0]?.ended_at !== null) {

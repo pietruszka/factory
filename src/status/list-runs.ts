@@ -201,7 +201,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
   const costs = costByRun(reader);
   const steps = groupBy(reader.query('SELECT run_id, step, attempt, status FROM steps ORDER BY rowid'));
   const processes = groupBy(
-    reader.query(`SELECT run_id, pid, command FROM processes WHERE ended_at IS NULL ORDER BY id`),
+    reader.query(`SELECT run_id, pid, start_time FROM processes WHERE ended_at IS NULL ORDER BY id`),
   );
 
   const now = deps.now();

@@ -295,7 +295,7 @@ export async function resumeRun(run: Run, input: ResumeRunOptions | ResumeContin
 
   // Everything is checked. First stop what the crashed or killed attempt left running.
   const stopped = await stopRunProcesses({ ...context, runId, spawner, processTable });
-  run.transition(startPhase);
+  run.transition(startPhase, { resume: true });
   context.log.updateRunBaseCommit(runId, head);
   if (newCap !== undefined) context.log.updateRunCap(runId, newCap);
   context.log.appendEvent({

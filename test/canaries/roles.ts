@@ -47,8 +47,8 @@ async function caughtByWriteScope(canary: RoleCanary, { commands, weaken }: Role
       commands?.push(request.command);
       return posix.spawn(request);
     },
-    killTree: (pid, command) => posix.killTree(pid, command),
-    termTree: (pid, command) => posix.termTree(pid, command),
+    killTree: (pid, startTime) => posix.killTree(pid, startTime),
+    termTree: (pid, startTime) => posix.termTree(pid, startTime),
   };
   const runtime = createFakeWorkerRuntime({
     scenario: loadScenario(join(SCENARIOS, `${canary.scenario}.json`)),

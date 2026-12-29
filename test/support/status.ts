@@ -184,8 +184,8 @@ export function statusFixture(): StatusFixture {
     if (seed.process !== undefined) {
       const pid = nextPid++;
       const command = `agent --example-flag ${seed.runId}`;
-      log.appendProcess({ run_id: seed.runId, step: 'implement', pid, command });
-      if (seed.process !== 'gone') processTable.record({ pid, command, startedAt });
+      log.appendProcess({ run_id: seed.runId, step: 'implement', pid, command, start_time: `start of ${pid}` });
+      if (seed.process !== 'gone') processTable.record({ pid, command, startedAt, startTime: `start of ${pid}` });
       if (seed.process === 'recycled') processTable.plantRecycledPid(pid, 'sleep 100');
     }
     createRunFolder({ env: sb.env, repo, ticket: seed.ticket });
