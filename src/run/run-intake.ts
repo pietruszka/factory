@@ -5,6 +5,7 @@ import { writeContextPack } from '../plan/context-pack.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
 import type { TicketKey } from '../platform/ticket-key.js';
+import type { BrowserDriver } from '../ports/browser-session.js';
 import type { Ticket } from '../ports/ticket-source.js';
 import type { ModelCatalogLoader } from '../preflight/models.js';
 import { preflight } from '../preflight/preflight.js';
@@ -53,6 +54,8 @@ interface PrepareInput<T> {
   mockup?: MockupInput | undefined;
   /** Only flow C has a `context` phase. */
   contextPhase?: boolean;
+  /** Lets preflight warn about video. */
+  pages?: Pick<BrowserDriver, 'hasVideo'> | undefined;
   /** The command's own steps, after `ticket.json` is written and before the worktree. */
   beforeWorktree: (writePack: (input: PackInput) => ReturnType<typeof writeContextPack>) => T;
 }
@@ -61,7 +64,7 @@ interface RunIntake {
   run: Run;
   folder: RunScopedFolder;
   /** Preflight, the run folder, `ticket.json`, `beforeWorktree` and the worktree. */
-  prepare: <T>(input: PrepareInput<T>) => Promise<{ worktree: Worktree; before: T }>;
+  prepare: <T>(input: PrepareInput<T>) => Promise<{ worktree: Worktree; before: T; warnings: readonly string[] }>;
   /** Runs one more start step. A failure stops the run as `refused`, unless it already stopped or left the start phases. */
   guard: <T>(step: () => T | Promise<T>) => Promise<T>;
 }
@@ -119,7 +122,15 @@ export async function openRunIntake(session: Session, options: IntakeOptions, st
     guard,
     prepare: (input) =>
       guard(async () => {
-        await preflight({ env, repoPath: checkout, deps, probe: options.probe, loadCatalog: options.loadCatalog, run: { context, runId } });
+        const { warnings = [] } = await preflight({
+          env,
+          repoPath: checkout,
+          deps,
+          probe: options.probe,
+          loadCatalog: options.loadCatalog,
+          pages: input.pages,
+          run: { context, runId },
+        });
         run.transition('routing');
         if (input.contextPhase === true) run.transition('context');
         createRunFolder({ env, repo, ticket: key, workRepoPath: checkout });
@@ -152,7 +163,7 @@ export async function openRunIntake(session: Session, options: IntakeOptions, st
         );
         const worktree = openWorktree({ env, deps, log: session.log, reader: session.reader, config }, { repo, ticket: key, runId });
         worktree.create({ repoPath: checkout, baseCommit });
-        return { worktree, before };
+        return { worktree, before, warnings };
       }),
   };
 }

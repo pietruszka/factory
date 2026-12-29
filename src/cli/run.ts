@@ -2,6 +2,7 @@ import type { CostOptions } from '../cost/types.js';
 import type { GateRunner } from '../gates/gate.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import type { CodeHost } from '../ports/code-host.js';
+import { videoCheck } from '../ports/browser-session.js';
 import type { UiPorts } from '../ports/ui-browser.js';
 import { enterTicket } from '../run/enter.js';
 import type { CommandRunner } from '../worktree/install.js';
@@ -35,4 +36,4 @@ export function createRunCommand(options: RunCommandOptions = {}): CommandDef {
   };
 }
 
-export const runCommand: CommandDef = createRunCommand();
+export const runCommand: CommandDef = createRunCommand({ pages: videoCheck });

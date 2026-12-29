@@ -3,6 +3,7 @@ import { connect } from 'node:net';
 
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
+import { createPlaywrightBrowserDriver, type BrowserDriver } from './browser-session.js';
 import { createPosixProcessTable } from './process-table.js';
 import { createPosixSpawner, type Spawner } from './spawner.js';
 
@@ -33,12 +34,14 @@ interface VisionInput {
 /** Looks at both images and gives one verdict per region. It must not be the builder's model. */
 export type VisionJudge = (input: VisionInput) => Promise<ReadonlyArray<{ region: string; ok: boolean; note: string }>>;
 
-/** The outside world of the mockup verifier: the dev server process, the browser and the vision judge. */
+/** The outside world of the UI: the dev server process, the browsers and the vision judge. */
 export interface UiPorts {
   spawner: Spawner;
   browser: UiBrowser;
   /** Production has none until an image path for the `visionJudge` model is confirmed (D-6). */
   judge?: VisionJudge;
+  /** The Chrome of a browser session. Without it preflight does not look for ffmpeg. */
+  pages?: BrowserDriver;
 }
 
 interface FakeUiBrowser extends UiBrowser {
@@ -86,6 +89,14 @@ const listening = (host: string, port: number): Promise<boolean> =>
     socket.once('error', () => done(false));
   });
 
+function findChrome(env: NodeJS.ProcessEnv): string {
+  const executablePath = [env.CHROME_PATH, env.CHROME_BIN, ...CHROME_CANDIDATES].find(
+    (candidate) => candidate !== undefined && existsSync(candidate),
+  );
+  if (executablePath === undefined) throw failed('No installed Chrome was found.', 'Install Chrome or set CHROME_PATH to its executable');
+  return executablePath;
+}
+
 /** `playwright-core` with the installed Chrome. Nothing is downloaded. */
 function createPlaywrightUiBrowser(env: NodeJS.ProcessEnv): UiBrowser {
   return {
@@ -101,10 +112,7 @@ function createPlaywrightUiBrowser(env: NodeJS.ProcessEnv): UiBrowser {
       }
     },
     screenshot: async ({ url, width, height, path }) => {
-      const executablePath = [env.CHROME_PATH, env.CHROME_BIN, ...CHROME_CANDIDATES].find(
-        (candidate) => candidate !== undefined && existsSync(candidate),
-      );
-      if (executablePath === undefined) throw failed('No installed Chrome was found.', 'Install Chrome or set CHROME_PATH to its executable');
+      const executablePath = findChrome(env);
       // Loaded here so that no other command pays for it.
       const { chromium } = await import('playwright-core');
       try {
@@ -131,5 +139,6 @@ export function createUiPorts(env: NodeJS.ProcessEnv, deps: Deps): UiPorts {
   return {
     spawner: createPosixSpawner({ processTable: createPosixProcessTable(), deps }),
     browser: createPlaywrightUiBrowser(env),
+    pages: createPlaywrightBrowserDriver({ executable: () => findChrome(env), deps }),
   };
 }

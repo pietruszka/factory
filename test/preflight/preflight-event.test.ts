@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vitest';
@@ -16,6 +17,8 @@ import {
 } from '../support/preflight.js';
 
 afterEach(cleanupEventLogTest);
+
+const UI_YAML = 'ui:\n  dev_server: npm run dev\n  url: http://127.0.0.1:5173\n  port: 5173\n  viewports:\n    - { name: phone, width: 40, height: 40 }\n';
 
 describe('the preflight result as an event', () => {
   test('given a run in preflight, a passing preflight appends a preflight event with no cost, leaves the stored status as preflight, and does not start an agent', async () => {
@@ -111,6 +114,23 @@ describe('the preflight result as an event', () => {
     expect(failedPayload.ok).toBe(false);
     expect(failedPayload.checks).toEqual(['toolchain', 'config']);
     expect(failedPayload.failed).toStrictEqual({ code: 'config_drift', where: error.where });
+  });
+
+  test('a missing ffmpeg is a warning, not an error, and only when the repo config has ui', async () => {
+    const pages = { hasVideo: () => false };
+    const plain = preflightFixture();
+
+    expect(await preflight(plain.options({ pages }))).toStrictEqual({ ok: true, checks: ['toolchain', 'config', 'config_drift', 'models'] });
+
+    const ui = preflightFixture();
+    appendFileSync(join(ui.sb.home, 'repos', 'example-frontend.yaml'), UI_YAML);
+
+    const result = await preflight(ui.options({ pages }));
+
+    expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining('npx playwright-core install ffmpeg')] });
+    expect(JSON.parse(String(ui.events('preflight')[0]?.payload_json))).toMatchObject({ ok: true, warnings: result.warnings });
+    expect(ui.status()).toBe('preflight');
+    expect(await preflight(ui.dryOptions({ pages: { hasVideo: () => true } }))).not.toHaveProperty('warnings');
   });
 
   test('without a run, a passing preflight writes no event and leaves the stored status alone', async () => {

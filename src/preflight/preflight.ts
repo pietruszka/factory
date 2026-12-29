@@ -4,6 +4,7 @@ import { MODEL_ROLES } from '../config/models.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
 import { assertNotProtectedFolder, resolveFactoryPaths } from '../platform/paths.js';
+import type { BrowserDriver } from '../ports/browser-session.js';
 import { readRun, type RunStateContext, type RunStatus } from '../run-state/context.js';
 import { transition } from '../run-state/transition.js';
 import { checkConfigDrift } from './config-drift.js';
@@ -26,12 +27,16 @@ export interface PreflightOptions {
   worktreePath?: string;
   /** A sandbox root to check against the protected folders when a role uses OpenCode. */
   sandboxPath?: string;
+  /** Says whether a browser session can record video. Asked only when the config has `ui`. */
+  pages?: Pick<BrowserDriver, 'hasVideo'> | undefined;
 }
 
 export interface PreflightResult {
   ok: true;
   /** Names of the checks that passed. */
   checks: string[];
+  /** Things that are missing and do not stop the run. */
+  warnings?: string[];
 }
 
 interface Check {
@@ -42,6 +47,9 @@ interface Check {
 }
 
 const EVENT_TYPE = 'preflight';
+
+const NO_FFMPEG_WARNING =
+  "Warning: Playwright's ffmpeg is missing, so browser sessions record no video. Run `npx playwright-core install ffmpeg` once in the factory checkout.";
 
 function modelRefusal(
   errors: Array<{ message: string; code: string; role?: string }>,
@@ -80,12 +88,14 @@ function record(
   failure: FactoryError | { other: true } | undefined,
   startedAt: string,
   stopsAs?: RunStatus,
+  warnings: string[] = [],
 ): void {
   const { context, runId } = run;
   const failed = failure instanceof FactoryError ? { code: failure.code, where: failure.where } : undefined;
-  type PreflightEventPayload = { ok: boolean; checks: string[]; failed?: { code: string; where: string } };
+  type PreflightEventPayload = { ok: boolean; checks: string[]; failed?: { code: string; where: string }; warnings?: string[] };
   const payload: PreflightEventPayload = { ok: failure === undefined, checks: passed };
   if (failed !== undefined) payload.failed = failed;
+  if (warnings.length > 0) payload.warnings = warnings;
   context.log.appendEvent({
     run_id: runId,
     type: EVENT_TYPE,
@@ -172,6 +182,7 @@ export async function preflight(options: PreflightOptions): Promise<PreflightRes
   }
   // The OpenCode path check only counts as passed when it applied.
   const result = passed.filter((name) => name !== 'protected_folder' || usesOpencode());
-  if (options.run !== undefined) record(options.run, result, undefined, startedAt);
-  return { ok: true, checks: result };
+  const warnings = config().config.ui !== undefined && options.pages?.hasVideo() === false ? [NO_FFMPEG_WARNING] : [];
+  if (options.run !== undefined) record(options.run, result, undefined, startedAt, undefined, warnings);
+  return warnings.length > 0 ? { ok: true, checks: result, warnings } : { ok: true, checks: result };
 }

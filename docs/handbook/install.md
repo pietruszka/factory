@@ -28,6 +28,14 @@ npm run build
 npm link
 ```
 
+If your repo config has `ui`, install Playwright's ffmpeg once, from the factory checkout, so that browser sessions can record video:
+
+```sh
+npx playwright-core install ffmpeg
+```
+
+Factory never downloads it. Without it, `factory plan` and `factory run` warn and go on.
+
 `npm link` puts `factory` on your `PATH`. Without it, run `node dist/src/cli/main.js`. `npm run skill:install` is optional. It copies a short skill that tells an agent client which `factory` command to run. The skill does not plan or approve by itself.
 
 The repository already contains one sample app, a Vite to-do list, as tags `todo-v0`, `todo-v1` and `todo-v2`. Use `todo-v0` for a first look. It is a working app whose lint, typecheck and unit tests pass. Unpack it only into a throwaway home, never your real `~/.factory`:

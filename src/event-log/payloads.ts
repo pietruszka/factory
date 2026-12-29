@@ -92,6 +92,7 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     ok: z.boolean(),
     checks: z.array(z.string()),
     failed: z.strictObject({ code: text, where: text }).optional(),
+    warnings: z.array(z.string()).optional(),
   }),
   write_scope: z.strictObject({
     changes: z.array(
