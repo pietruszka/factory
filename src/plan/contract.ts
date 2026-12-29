@@ -4,6 +4,7 @@ import { isAbsolute } from 'node:path';
 import { parse } from 'yaml';
 
 import { isJsonRecord, jsonBool, jsonInt, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
+import { parseTestRef, TEST_REF } from '../platform/test-ref.js';
 import { allowedPathsOverlap } from '../worktree/overlap.js';
 import { globProblem, matchesAnyGlob } from '../write-scope/glob.js';
 import { pathTier } from './shadow-verdict.js';
@@ -39,14 +40,9 @@ type PlanValidation =
   | { ok: false; error: string; approvable: false; questions: readonly [] };
 
 const BULLET = /^[ \t]*(?:[-*]|[1-9]\d*[.)])[ \t]+(.*)$/;
-const TEST_REF = /^[^:\n]+::[^:\n]+$/;
 
 export function testFile(check: AcCheck): string | undefined {
-  const ref = check.test;
-  if (ref === undefined) return undefined;
-  const splitAt = ref.indexOf('::');
-  // A validated test has one "::". A hand-made check without one keeps the whole string.
-  return splitAt < 0 ? ref : ref.slice(0, splitAt);
+  return check.test === undefined ? undefined : parseTestRef(check.test).file;
 }
 
 export function acCheckText(check: AcCheck): string {
@@ -302,8 +298,7 @@ export function validatePlan(input: {
     if (input.evidence !== undefined && !approach.includes(input.evidence)) {
       return fail(`plan.md repro.approach must name ${input.evidence} and say how the test replays it.`);
     }
-    const splitAt = test.indexOf('::');
-    const file = test.slice(0, splitAt);
+    const { file, name } = parseTestRef(test);
     if (!isUsablePath(file)) {
       return fail(`plan.md repro test file "${file}" must be a relative path with no ".." segment and no "*" or "?".`);
     }
@@ -312,7 +307,7 @@ export function validatePlan(input: {
     if (!matchesAnyGlob(file, plan.allowed_paths)) return fail(`plan.md repro test file ${file} is not in allowed_paths.`);
     if (matchesAnyGlob(file, plan.deny_paths)) return fail(`plan.md repro test file ${file} is in deny_paths.`);
     if (matchesAnyGlob(file, input.protectedGlobs)) return fail(`plan.md repro test file ${file} matches a protected glob.`);
-    if (namesTest(input.baseText?.(file) ?? '', test.slice(splitAt + 2).trim())) {
+    if (namesTest(input.baseText?.(file) ?? '', name.trim())) {
       return fail(`plan.md repro test ${test} already exists at the base commit. Name a new test.`);
     }
   }

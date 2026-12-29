@@ -1,4 +1,5 @@
 import { testFile, type AcCheck } from '../plan/contract.js';
+import { parseTestRef } from '../platform/test-ref.js';
 import { matchesAnyGlob } from '../write-scope/glob.js';
 
 interface VerifierRow {
@@ -49,16 +50,13 @@ export function planConformance(input: PlanConformanceInput): VerifierRow[] {
 
 /** `ref` is the plan's `test` string, `<file>::<name>`. */
 export function matchNamedTest(ref: string, rows: readonly StoredTest[]): NamedTest {
-  const split = ref.indexOf('::');
-  const planFile = split < 0 ? ref : ref.slice(0, split);
-  const planName = split < 0 ? '' : ref.slice(split + 2);
+  const { file: planFile, name: planName } = parseTestRef(ref);
   const inFile = (matches: (name: string, file: string) => boolean) =>
     rows.filter((row) => {
       if (row.item === 'gates.test' || row.item === 'gates.test_report') return false;
-      const at = row.item.indexOf('::');
-      if (at < 0) return false;
-      const reportFile = row.item.slice(0, at);
-      return (reportFile === planFile || reportFile.endsWith(`/${planFile}`)) && matches(row.item.slice(at + 2), reportFile);
+      if (!row.item.includes('::')) return false;
+      const { file: reportFile, name } = parseTestRef(row.item);
+      return (reportFile === planFile || reportFile.endsWith(`/${planFile}`)) && matches(name, reportFile);
     });
   let hits = inFile((name) => name === planName);
   // Vitest puts the describe titles in the test name and the file in the suite title, which is a second row of one test.
