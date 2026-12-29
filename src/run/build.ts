@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
@@ -9,13 +9,12 @@ import type { CostOptions } from '../cost/types.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import type { GateRunner } from '../gates/gate.js';
-import { FactoryError, refused } from '../platform/errors.js';
+import { FactoryError } from '../platform/errors.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt, testsPrompt } from '../plan/builder-prompt.js';
-import { chorePaths, MANIFEST_GLOBS, testFile, validatePlan, type AcCheck, type PlanCriterion, type PlanEvidence, type PlanRepro } from '../plan/contract.js';
-import { readContextPack } from '../plan/context-pack.js';
+import { chorePaths, MANIFEST_GLOBS, testFile } from '../plan/contract.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { evidenceOf } from '../run-folder/intake.js';
+import { openApprovedPlan, requirePack, type ApprovedPlan } from '../run-state/approved-plan.js';
 import type { RunStatus } from '../run-state/context.js';
 import { runPlan } from '../run-state/plan.js';
 import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
@@ -81,17 +80,7 @@ export type ContinueOutcome =
     };
 
 interface LoadedPlan {
-  planPath: string;
-  packPath: string;
-  pack: { path: string; criteria: PlanCriterion[]; protectedGlobs: readonly string[] };
-  criteria: PlanCriterion[];
-  allowedPaths: string[];
-  denyPaths: string[];
-  checks: readonly AcCheck[];
-  /** Flow E only. */
-  repro: PlanRepro | undefined;
-  /** The `--evidence` file of a flow E run. */
-  evidence: PlanEvidence | undefined;
+  plan: ApprovedPlan;
   model: string;
   bindings: ReturnType<typeof plannerBindings>;
   budget: Budget;
@@ -152,36 +141,9 @@ function alreadyInstalled(reader: EventLogReadOnly, runId: string, path: string)
 
 function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
   const { env, deps, log, reader } = run.context;
-  const { repo, ticket, runId, flow } = run;
+  const { ticket, runId, flow } = run;
   const { config } = input;
-  const folder = openRunFolder(env, { repo, ticket }).run(runId);
-  const pack = readContextPack({ env, repo, ticket, runId });
-  if (pack === undefined) {
-    throw refused({
-      code: 'pack_missing',
-      message: `Run ${runId} has no readable context pack, so the plan cannot be checked.`,
-      where: folder.pack.path,
-      next: `Run \`factory plan ${ticket}\` again.`,
-      nextCommand: `factory plan ${ticket}`,
-    });
-  }
-  const planPath = folder.plan.path;
-  const verdict = validatePlan({
-    markdown: readFileSync(planPath, 'utf8'),
-    criteria: pack.criteria,
-    protectedGlobs: pack.protectedGlobs,
-    riskTiers: pack.riskTiers,
-    flow,
-  });
-  if (!verdict.ok) {
-    throw refused({
-      code: 'plan_invalid',
-      message: verdict.error,
-      where: 'plan.md',
-      next: `Fix plan.md, then run \`factory approve ${ticket}\` again.`,
-      nextCommand: `factory approve ${ticket}`,
-    });
-  }
+  const plan = openApprovedPlan(run);
   const bindings = plannerBindings({
     env,
     deps,
@@ -193,15 +155,7 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
     cost: input.cost,
   });
   return {
-    planPath,
-    packPath: pack.path,
-    pack,
-    criteria: pack.criteria,
-    allowedPaths: verdict.plan.allowed_paths,
-    denyPaths: verdict.plan.deny_paths,
-    checks: verdict.plan.ac_checks,
-    repro: verdict.plan.repro,
-    evidence: evidenceOf({ env, repo, ticket, runId }),
+    plan,
     model: plannerModel({ config, model: input.model, role: 'builder' }),
     bindings,
     budget: openBudget(run, bindings.cost),
@@ -211,13 +165,13 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
 
 function scopeWith(run: Run, loaded: LoadedPlan, frozenPaths: readonly string[]): WriteScopeOptions {
   const { writeScope } = loaded.bindings;
-  const manifests = loaded.evidence === undefined ? [] : MANIFEST_GLOBS;
+  const manifests = loaded.plan.evidence === undefined ? [] : MANIFEST_GLOBS;
   return {
     ...writeScope,
     config: {
       ...writeScope.config,
       protected_globs: [...writeScope.config.protected_globs, ...manifests, ...frozenPaths],
-      unprotected_paths: chorePaths(run.flow, loaded.allowedPaths),
+      unprotected_paths: chorePaths(run.flow, loaded.plan.allowedPaths),
     },
   };
 }
@@ -229,7 +183,7 @@ function scopeWith(run: Run, loaded: LoadedPlan, frozenPaths: readonly string[])
 async function rerunWriteTests(run: Run, input: RunBuildInput, loaded: LoadedPlan): Promise<void> {
   if (!input.rerun?.includes('write_tests') || !isStepDone(run.context, run.runId, 'write_tests')) return;
   const repro = openFrozenTests(run).reproPath();
-  const tests = loaded.checks.flatMap((check) => {
+  const tests = loaded.plan.checks.flatMap((check) => {
     const path = testFile(check);
     return check.test !== undefined && path !== undefined && path !== repro ? [{ ac: check.ac, ref: check.test, path }] : [];
   });
@@ -252,7 +206,7 @@ async function rerunWriteTests(run: Run, input: RunBuildInput, loaded: LoadedPla
         stepId: 'write_tests',
         role: 'builder',
         model: loaded.model,
-        prompt: testsPrompt({ planPath: loaded.planPath, packPath: loaded.packPath, tests }),
+        prompt: testsPrompt({ planPath: loaded.plan.path, packPath: loaded.plan.pack.path, tests }),
         readOnly: false,
       },
     ],
@@ -275,7 +229,7 @@ async function runTail(
       config: input.config,
       checkout: input.checkout,
       codeHost: input.codeHost,
-      checks: loaded.checks,
+      checks: loaded.plan.checks,
     });
   }
   const stage = {
@@ -294,7 +248,7 @@ async function runTail(
   if (from === 'gating' || from === 'verifying') {
     await runVerifying(run, {
       ...stage,
-      plan: { allowedPaths: loaded.allowedPaths, denyPaths: loaded.denyPaths, checks: loaded.checks, repro: loaded.repro?.test },
+      plan: loaded.plan,
     });
   }
   return runReviewing(run, {
@@ -308,14 +262,7 @@ async function runTail(
     budget: loaded.budget,
     gateRun: input.gateRun,
     ui: input.ui,
-    plan: {
-      path: loaded.planPath,
-      allowedPaths: loaded.allowedPaths,
-      denyPaths: loaded.denyPaths,
-      checks: loaded.checks,
-      repro: loaded.repro?.test,
-    },
-    criteria: loaded.criteria,
+    plan: loaded.plan,
   });
 }
 
@@ -338,20 +285,20 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
   const { reader } = run.context;
   const loaded = loadApproved(run, input);
   const tree = requireWorktree({ ...run.context, config: input.config }, run.runId, run.ticket);
-  assertCanStart({ reader, runId: run.runId, allowedPaths: loaded.allowedPaths });
+  assertCanStart({ reader, runId: run.runId, allowedPaths: loaded.plan.allowedPaths });
   if (!alreadyInstalled(reader, run.runId, loaded.worktree)) {
     await tree.install({ repoPath: input.checkout, run: input.installRun });
   }
-  if (loaded.repro !== undefined && (run.status() === 'awaiting_approval' || run.status() === 'reproducing')) {
+  if (loaded.plan.repro !== undefined && (run.status() === 'awaiting_approval' || run.status() === 'reproducing')) {
     const stopped = await runReproducing(run, {
       config: input.config,
       worktree: loaded.worktree,
       model: loaded.model,
-      planPath: loaded.planPath,
-      packPath: loaded.packPath,
-      repro: loaded.repro,
-      evidence: loaded.evidence,
-      checks: loaded.checks,
+      planPath: loaded.plan.path,
+      packPath: loaded.plan.pack.path,
+      repro: loaded.plan.repro,
+      evidence: loaded.plan.evidence,
+      checks: loaded.plan.checks,
       runtime: loaded.bindings.runtime,
       writeScope: loaded.bindings.writeScope,
       budget: loaded.budget,
@@ -363,9 +310,9 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
   const frozen = await runFrozenTests(run, {
     cwd: loaded.worktree,
     model: loaded.model,
-    planPath: loaded.planPath,
-    pack: loaded.pack,
-    acChecks: loaded.checks,
+    planPath: loaded.plan.path,
+    pack: loaded.plan.pack,
+    acChecks: loaded.plan.checks,
     runtime: loaded.bindings.runtime,
     writeScope: loaded.bindings.writeScope,
     budget: loaded.budget,
@@ -377,17 +324,17 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     role: 'builder',
     model: loaded.model,
     prompt: builderPrompt({
-      planPath: loaded.planPath,
-      packPath: loaded.packPath,
-      allowedPaths: loaded.allowedPaths,
-      denyPaths: loaded.evidence === undefined ? loaded.denyPaths : [...loaded.denyPaths, ...MANIFEST_GLOBS],
+      planPath: loaded.plan.path,
+      packPath: loaded.plan.pack.path,
+      allowedPaths: loaded.plan.allowedPaths,
+      denyPaths: loaded.plan.evidence === undefined ? loaded.plan.denyPaths : [...loaded.plan.denyPaths, ...MANIFEST_GLOBS],
       frozenTests: frozen.paths,
       failing: failingRepro(run),
     }),
     readOnly: false,
   };
   if (session !== undefined) step.resumeSessionId = session;
-  const reading = loaded.repro === undefined ? undefined : rootCauseRuntime(loaded.bindings.runtime, run.context.log);
+  const reading = loaded.plan.repro === undefined ? undefined : rootCauseRuntime(loaded.bindings.runtime, run.context.log);
   if (reading !== undefined) step.outputSchema = BUILD_OUTPUT_SCHEMA;
   const outcome = await runSteps({
     run,
@@ -411,16 +358,7 @@ async function replan(run: Run, input: ContinueRunInput): Promise<ContinueOutcom
   const { env } = run.context;
   const { repo, ticket, runId, flow } = run;
   const folder = openRunFolder(env, { repo, ticket }).run(runId);
-  const pack = readContextPack({ env, repo, ticket, runId });
-  if (pack === undefined) {
-    throw refused({
-      code: 'pack_missing',
-      message: `Run ${runId} has no readable context pack, so the plan cannot be checked.`,
-      where: folder.pack.path,
-      next: `Run \`factory plan ${ticket}\` again.`,
-      nextCommand: `factory plan ${ticket}`,
-    });
-  }
+  const pack = requirePack(run);
   const bindings = plannerBindings({
     env,
     deps: run.context.deps,
@@ -438,7 +376,7 @@ async function replan(run: Run, input: ContinueRunInput): Promise<ContinueOutcom
     writeScope: bindings.writeScope,
     packPath: pack.path,
     criteria: pack.criteria,
-    protectedGlobs: input.config.protected_globs,
+    protectedGlobs: pack.protectedGlobs,
     riskTiers: input.config.risk_tiers,
     budget: openBudget(run, bindings.cost),
   });

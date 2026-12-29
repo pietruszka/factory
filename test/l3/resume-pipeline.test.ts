@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { createApproveCommand } from '../../src/cli/approve.js';
 import { createResumeCommand } from '../../src/cli/resume.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
@@ -313,6 +314,18 @@ describe('factory resume continues the real pipeline', () => {
     expect(state.rows("SELECT type FROM events WHERE type = 'resumed'")).toEqual([]);
   });
 
+  test('a missing context pack is refused as pack_missing before any step', async () => {
+    const state = timedOutBuild();
+    rmSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'));
+
+    const { result, requests } = await resume(state, 'build-edit');
+
+    expect(result.exitCode, result.stderr).toBe(2);
+    expect(parseEnvelope(result).errors[0]?.code).toBe('pack_missing');
+    expect(parseEnvelope(result).next_command).toBe('factory plan FE-123');
+    expect(requests).toEqual([]);
+  });
+
   test('a build that stops needs_human names the step, the model and the agent text', async () => {
     const state = timedOutBuild();
 
@@ -473,7 +486,7 @@ describe('factory resume after a budget stop', () => {
     expect(requests[0]?.stepId).toBe('review-1');
   });
 
-  test('a planning timeout with no plan.md resumes by running the planner again', async () => {
+  test('a planning timeout with no plan.md plans again with the protected paths saved in the pack, and approve agrees', async () => {
     const state = runStateFixture();
     pointEnvAt(state);
     appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
@@ -502,6 +515,8 @@ describe('factory resume after a budget stop', () => {
       ended_at: now,
     });
     transition(state.context, 'run-1', 'timeout');
+    // Protected after the pack was saved. The planner's plan names this file.
+    appendFileSync(join(state.fx.sb.home, 'repos', 'example-frontend.yaml'), 'protected_globs:\n  - src/todos.ts\n');
     const { runtime, requests } = routingRuntime(state, 'plan-only');
     const command = createResumeCommand({
       deps: state.fx.deps,
@@ -519,5 +534,12 @@ describe('factory resume after a budget stop', () => {
     expect(state.status()).toBe('awaiting_approval');
     expect(requests.map((request) => request.stepId)).toEqual(['plan']);
     expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8')).toContain('# Plan');
+
+    const approved = await runCapture(['approve', 'FE-123', '--json'], {
+      cwd: state.fx.repo.path,
+      commands: { approve: createApproveCommand({ deps: state.fx.deps }) },
+    });
+    expect(approved.exitCode, approved.stderr).toBe(0);
+    expect(parseEnvelope(approved).next_command).toBe('factory run FE-123');
   });
 });

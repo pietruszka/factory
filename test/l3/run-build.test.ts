@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
@@ -193,7 +193,22 @@ describe('factory run build stage', () => {
     expect(order).toEqual(['install', 'build']);
   });
 
-  test('a protected edit ends the run as breach', async () => {
+  test('a missing context pack is refused as pack_missing before the install', async () => {
+    const state = arrange();
+    rmSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'));
+
+    const { result, order } = await build(state, 'build-edit');
+
+    expectStop(result, {
+      exit: 2,
+      code: 'pack_missing',
+      message: 'Run run-1 has no readable context pack, so the plan cannot be checked.',
+      nextCommand: 'factory plan FE-123',
+    });
+    expect(order).toEqual([]);
+  });
+
+  test('a path protected after approval ends the run as breach', async () => {
     const state = arrange({ repoAppend: 'protected_globs:\n  - README.md\n' });
 
     const { result, requests } = await build(state, 'scope-builder');

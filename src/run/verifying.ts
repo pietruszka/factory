@@ -10,11 +10,12 @@ import { judgeGate, type GateRunner } from '../gates/gate.js';
 import { openGateSuite, type FailedGate, type GateSuite } from '../gates/suite.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
-import { testFile, type AcCheck } from '../plan/contract.js';
+import { testFile } from '../plan/contract.js';
 import type { UiPorts } from '../ports/ui-browser.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
+import type { ApprovedPlan } from '../run-state/approved-plan.js';
 import type { RunStateContext } from '../run-state/context.js';
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
@@ -47,11 +48,7 @@ interface VerifyBase {
   budget: Budget;
   gateRun: GateRunner;
   ui: UiPorts;
-  allowedPaths: readonly string[];
-  denyPaths: readonly string[];
-  checks: readonly AcCheck[];
-  /** Flow E: the reproduction test, `<file>::<name>`. */
-  repro?: string | undefined;
+  plan: Pick<ApprovedPlan, 'allowedPaths' | 'denyPaths' | 'checks' | 'repro'>;
 }
 
 interface RunVerifyingOptions extends VerifyBase {
@@ -68,7 +65,7 @@ interface RunVerifyingInput {
   budget: Budget;
   gateRun: GateRunner;
   ui: UiPorts;
-  plan: { allowedPaths: readonly string[]; denyPaths: readonly string[]; checks: readonly AcCheck[]; repro?: string | undefined };
+  plan: VerifyBase['plan'];
 }
 
 interface RecheckOptions extends VerifyBase {
@@ -275,10 +272,12 @@ async function checkMockup({ run, options }: VerifyShared, stepId: string): Prom
 /** One pass of the verifiers under role `verifier`, which may change nothing. */
 async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFailure | undefined> {
   const { options, context, frozenFiles, baseCommit } = shared;
-  const reproFile = options.repro === undefined ? undefined : testFile({ ac: 0, test: options.repro });
+  const { plan } = options;
+  const repro = plan.repro?.test;
+  const reproFile = repro === undefined ? undefined : testFile({ ac: 0, test: repro });
   const reproStarted = options.deps.toIso(options.deps.now());
   // Outside the guard, like a gate: the user's test command may write a report or a cache.
-  const green = options.repro === undefined ? undefined : await greenRun(shared.run, options, options.repro);
+  const green = repro === undefined ? undefined : await greenRun(shared.run, options, repro);
   // Before the guard too, so plan conformance sees anything the dev server wrote.
   const mockup = await checkMockup(shared, stepId);
   const { env, deps, log, reader, runId, worktree, writeScope } = options;
@@ -299,19 +298,19 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
     const conformance = store(
       shared,
       'plan_conformance',
-      planConformance({ changedPaths, allowedPaths: options.allowedPaths, denyPaths: options.denyPaths, frozenPaths: frozenFiles.map((file) => file.path) }),
+      planConformance({ changedPaths, allowedPaths: plan.allowedPaths, denyPaths: plan.denyPaths, frozenPaths: frozenFiles.map((file) => file.path) }),
       planStarted,
     );
     const presentFiles = openFrozenTests(shared.run).presentHashes(
       worktree,
-      [...options.checks.map(testFile), reproFile].filter((path) => path !== undefined),
+      [...plan.checks.map(testFile), reproFile].filter((path) => path !== undefined),
     );
     const acStarted = options.deps.toIso(options.deps.now());
     const criteria = store(
       shared,
       'ac_check',
       acCheck({
-        checks: options.checks,
+        checks: plan.checks,
         frozenFiles: shared.run.flow === 'H' ? undefined : frozenFiles,
         presentFiles,
         testRows: shared.suite.latestTestRows(),
@@ -329,8 +328,8 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
       present: presentFiles.find((file) => file.path === reproFile)?.sha256,
       green,
     });
-    const repro = store(shared, 'repro', rows, reproStarted);
-    return [conformance, criteria, green.ok ? repro : { ...repro, output: green.output }];
+    const stored = store(shared, 'repro', rows, reproStarted);
+    return [conformance, criteria, green.ok ? stored : { ...stored, output: green.output }];
   }
   if (outcome.breach) {
     shared.run.transition('breach');
@@ -360,10 +359,7 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     budget: input.budget,
     gateRun: input.gateRun,
     ui: input.ui,
-    allowedPaths: input.plan.allowedPaths,
-    denyPaths: input.plan.denyPaths,
-    checks: input.plan.checks,
-    repro: input.plan.repro,
+    plan: input.plan,
   };
   const { ticket, worktree } = options;
   run.transition('verifying');
@@ -382,8 +378,8 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     });
   }
 
-  if (shared.suite.isTestReportMissing(options.checks)) stopUnconfigured('gates.test_report', 'test acceptance criteria', 'the JUnit report path');
-  if (options.repro !== undefined && (options.config.gates.test_one ?? null) === null) {
+  if (shared.suite.isTestReportMissing(input.plan.checks)) stopUnconfigured('gates.test_report', 'test acceptance criteria', 'the JUnit report path');
+  if (input.plan.repro !== undefined && (options.config.gates.test_one ?? null) === null) {
     stopUnconfigured('gates.test_one', 'the reproduction test', 'the command that runs one test');
   }
 
