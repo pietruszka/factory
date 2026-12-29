@@ -4,11 +4,12 @@ import type { Budget } from '../cost/budget.js';
 import type { GateRunner } from '../gates/gate.js';
 import { openGateSuite, type FailedGate } from '../gates/suite.js';
 import { FactoryError, internal } from '../platform/errors.js';
-import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
+import { stopStage } from './stage-stop.js';
 import { saveEvidence } from './evidence.js';
 
 interface RunGatingInput {
@@ -78,14 +79,7 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<void> 
     // Before the check: a fix that reached a cap is done, and a resume does not run it again.
     saveEvidence(run, input.writeScope);
     if (outcome.status !== 'gating') {
-      throw new FactoryError({
-        code: outcome.status === 'breach' ? 'fix_breach' : 'fix_stopped',
-        message: `The fix step for ${run.ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
-        where: step.stepId,
-        next: `Check the run with \`factory status ${run.ticket}\`.`,
-        nextCommand: `factory status ${run.ticket}`,
-        exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
-      });
+      stopStage(run, outcome.status, { code: 'fix', name: 'fix', where: step.stepId });
     }
   }
 

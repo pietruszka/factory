@@ -13,12 +13,13 @@ import { checkReview, parseReviewVerdict, type ReviewCheck, type ReviewVerdict }
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { UiPorts } from '../ports/ui-browser.js';
-import { isStepDone, refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
+import { stopStage } from './stage-stop.js';
 import { saveEvidence } from './evidence.js';
 import { runOpeningPr, type OpenedPullRequest } from './opening-pr.js';
 import { recheckAfterFix } from './verifying.js';
@@ -303,17 +304,6 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
   }));
   const next = `Check the run with \`factory status ${run.ticket}\`.`;
 
-  function stopped(code: string, message: string, where: string, breach: boolean): never {
-    throw new FactoryError({
-      code,
-      message,
-      where,
-      next,
-      nextCommand: `factory status ${run.ticket}`,
-      exitCode: breach ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
-    });
-  }
-
   function stopApproved(): Promise<OpenedPullRequest> {
     run.transition('opening_pr');
     return runOpeningPr(run, {
@@ -378,13 +368,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       rerun,
     });
     if (outcome.status !== 'reviewing') {
-      const breach = outcome.status === 'breach';
-      stopped(
-        breach ? 'review_breach' : 'review_stopped',
-        `The review step for ${run.ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
-        stepId,
-        breach,
-      );
+      stopStage(run, outcome.status, { code: 'review', name: 'review', where: stepId });
     }
     const verdict = stored[0];
     if (verdict === undefined) {
@@ -425,13 +409,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     // Before the check: a fix that reached a cap is done, and a resume does not run it again.
     saveEvidence(run, input.writeScope);
     if (outcome.status !== 'reviewing') {
-      const breach = outcome.status === 'breach';
-      stopped(
-        breach ? 'review_fix_breach' : 'review_fix_stopped',
-        `The review fix step for ${run.ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
-        step.stepId,
-        breach,
-      );
+      stopStage(run, outcome.status, { code: 'review_fix', name: 'review fix', where: step.stepId });
     }
   }
 

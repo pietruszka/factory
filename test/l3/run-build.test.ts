@@ -319,7 +319,7 @@ describe('factory run build stage', () => {
     expect(diff.endsWith('\n')).toBe(true);
   });
 
-  test('a protected build edit records run_stop factory resume FE-123 after run_status and does not write a report', async () => {
+  test('a protected build edit records run_stop factory run FE-123 after run_status and writes the report', async () => {
     const state = arrange({ repoAppend: 'protected_globs:\n  - README.md\n' });
 
     const { result } = await build(state, 'scope-builder');
@@ -331,13 +331,13 @@ describe('factory run build stage', () => {
       nextCommand: 'factory status FE-123',
     });
     const stops = state.rows("SELECT id, status, payload_json FROM events WHERE type = 'run_stop' ORDER BY id");
-    expect(stops.map((row) => JSON.parse(String(row.payload_json)))).toEqual([{ next: 'factory resume FE-123' }]);
+    expect(stops.map((row) => JSON.parse(String(row.payload_json)))).toEqual([{ next: 'factory run FE-123' }]);
     expect(String(stops[0]?.status)).toBe('breach');
     const changes = state.rows("SELECT id, payload_json FROM events WHERE type = 'run_status' ORDER BY id");
     const last = changes[changes.length - 1];
     expect(JSON.parse(String(last?.payload_json))).toEqual({ from: 'building', to: 'breach' });
     expect(Number(last?.id)).toBeLessThan(Number(stops[0]?.id));
-    expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'report.md'))).toBe(false);
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8')).toContain('## Next action\n\nfactory run FE-123\n');
   });
 
   test('a builder over the dollar cap keeps the single cap run_stop', async () => {

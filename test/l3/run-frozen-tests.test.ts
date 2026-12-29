@@ -298,6 +298,15 @@ describe('frozen acceptance tests', () => {
     expect(existsSync(recordPath(state))).toBe(false);
   });
 
+  test('a tests step that ends needs_human saves one stop that names resume', async () => {
+    const state = arrange();
+
+    const { result } = await run(state, { write_tests: 'fail', build: 'build-edit' });
+
+    expectStop(result, { exit: 1, code: 'tests_stopped', message: 'The write_tests step for FE-123 stopped as needs_human.', nextCommand: STATUS });
+    expect(stopPayloads(state)).toEqual([{ next: 'factory resume FE-123' }]);
+  });
+
   test('a tests step that writes one of two tests stops needs_human', async () => {
     const state = arrange();
 

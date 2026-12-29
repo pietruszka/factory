@@ -37,7 +37,6 @@ import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { runPlan } from '../run-state/plan.js';
 import { abandonThenPlan, recoveryOf } from '../run-state/pre-approval-next.js';
-import { refusalSuffix } from '../run-state/step-runner.js';
 import { transition } from '../run-state/transition.js';
 import { stop, type Run } from '../session/run.js';
 import { openSession, type Session } from '../session/session.js';
@@ -47,6 +46,7 @@ import type { CommandRunner } from '../worktree/install.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import type { EnvironmentProbe } from '../cli/version-check.js';
 import { runBuild } from './build.js';
+import { stopStage } from './stage-stop.js';
 import { readHandoff } from './handoff.js';
 
 interface EnterTicketOptions {
@@ -255,14 +255,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     });
   }
   if (outcome.status !== 'awaiting_approval') {
-    throw new FactoryError({
-      code: outcome.status === 'breach' ? 'plan_breach' : 'plan_stopped',
-      message: `The plan step for ${ticket} stopped as ${outcome.status}.${refusalSuffix(reader, runId)}`,
-      where: 'plan',
-      next: `Check the run with \`factory status ${ticket}\`.`,
-      nextCommand: `factory status ${ticket}`,
-      exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
-    });
+    stopStage(run, outcome.status, { code: 'plan', name: 'plan', where: 'plan' });
   }
   const questions = outcome.questions ?? [];
   const commandResult = {

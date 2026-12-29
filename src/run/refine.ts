@@ -53,7 +53,6 @@ async function runGrill(run: Run, input: RefinePassInput, folder: RunScopedFolde
   const prompt = grillPrompt(input.packPath, revision === undefined ? undefined : { files, feedback: revision.feedback });
   const stored: Grill[] = [];
   const { env } = run.context;
-  const { ticket } = run;
   let unverified: string | undefined;
   /** The reply as a grill that passes the verifier. A failure goes back to the model once. */
   const read = (value: JsonValue | undefined): ReplyRead<Grill> => {
@@ -84,7 +83,7 @@ async function runGrill(run: Run, input: RefinePassInput, folder: RunScopedFolde
     steps: [{ stepId, role: 'planner', model: input.model, prompt, readOnly: true, outputSchema: GRILL_OUTPUT_SCHEMA }],
   });
   try {
-    return stepReply({ outcome, stored, phase, stepId, ticket, reader, runId: run.runId });
+    return stepReply({ run, outcome, stored, phase, stepId });
   } catch (error) {
     // A step that stopped for another reason keeps its own refusal.
     if (!(error instanceof FactoryError) || outcome.status !== 'needs_human' || unverified === undefined) throw error;

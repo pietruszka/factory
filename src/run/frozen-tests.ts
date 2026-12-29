@@ -6,11 +6,12 @@ import type { Budget } from '../cost/budget.js';
 import { FactoryError } from '../platform/errors.js';
 import { testsPrompt } from '../plan/builder-prompt.js';
 import { testFile, type AcCheck, type PlanCriterion } from '../plan/contract.js';
-import { refusalSuffix, runSteps } from '../run-state/step-runner.js';
+import { runSteps } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeConfig, WriteScopeOptions } from '../write-scope/types.js';
 import { openFrozenTests } from './frozen-tests-handle.js';
+import { stopStage } from './stage-stop.js';
 
 interface MappedCriterion {
   ac: number;
@@ -123,14 +124,7 @@ export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Prom
     ],
   });
   if (outcome.status !== 'building') {
-    throw new FactoryError({
-      code: outcome.status === 'breach' ? 'tests_breach' : 'tests_stopped',
-      message: `The write_tests step for ${run.ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
-      where: 'write_tests',
-      next: `Check the run with \`factory status ${run.ticket}\`.`,
-      nextCommand: `factory status ${run.ticket}`,
-      exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
-    });
+    stopStage(run, outcome.status, { code: 'tests', name: 'write_tests', where: 'write_tests' });
   }
 
   const known = frozen.paths();

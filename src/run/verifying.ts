@@ -16,7 +16,7 @@ import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import type { RunStateContext } from '../run-state/context.js';
-import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { LOCKFILES, lockfileCheck, type LockfileChange } from '../verify/lockfile.js';
@@ -29,6 +29,7 @@ import { openWorktreeAt } from '../worktree/handle.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
+import { stopStage } from './stage-stop.js';
 import { saveEvidence } from './evidence.js';
 import { openFrozenTests, type HashedFile } from './frozen-tests-handle.js';
 import { greenRun } from './reproducing.js';
@@ -282,7 +283,7 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
   const green = options.repro === undefined ? undefined : await greenRun(shared.run, options, options.repro);
   // Before the guard too, so plan conformance sees anything the dev server wrote.
   const mockup = await checkMockup(shared, stepId);
-  const { env, deps, log, reader, runId, ticket, worktree, writeScope } = options;
+  const { env, deps, log, reader, runId, worktree, writeScope } = options;
   const scope = openWriteScope({ context, runId }, writeScope);
   const outcome = scope.guard({ role: 'verifier', stepId, attempt: 1, cwd: worktree }, () => {
     const verified = codeChecks();
@@ -335,14 +336,7 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
   }
   if (outcome.breach) {
     shared.run.transition('breach');
-    throw new FactoryError({
-      code: 'verify_breach',
-      message: `The verifier step for ${ticket} stopped as breach.${refusalSuffix(reader, runId)}`,
-      where: stepId,
-      next: `Check the run with \`factory status ${ticket}\`.`,
-      nextCommand: `factory status ${ticket}`,
-      exitCode: EXIT_CODES.breach,
-    });
+    stopStage(shared.run, 'breach', { code: 'verify', name: 'verifier', where: stepId });
   }
   return failureOf(outcome.result.filter((verified) => !verified.ok));
 }
@@ -433,14 +427,7 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     // Before the check: a fix that reached a cap is done, and a resume does not run it again.
     saveEvidence(run, writeScope);
     if (outcome.status !== 'verifying') {
-      throw new FactoryError({
-        code: outcome.status === 'breach' ? 'verify_fix_breach' : 'verify_fix_stopped',
-        message: `The verify fix step for ${ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
-        where: step.stepId,
-        next: `Check the run with \`factory status ${ticket}\`.`,
-        nextCommand: `factory status ${ticket}`,
-        exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
-      });
+      stopStage(run, outcome.status, { code: 'verify_fix', name: 'verify fix', where: step.stepId });
     }
   }
 
