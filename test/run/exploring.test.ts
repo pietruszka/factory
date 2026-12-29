@@ -150,18 +150,16 @@ describe('the explorer', () => {
     expect(box.attempts()).toEqual([{ attempt: 1, exit_reason: 'ok' }]);
   });
 
-  test('an app that sends the browser to a sign-in address tells the model so, and the criteria are not checkable', async () => {
-    const note = 'login required';
+  test('an app that sends the browser to a sign-in address tells the model so, and the login window opens on ui.url', async () => {
     const box = arrange({
       pages: createFakeBrowserDriver({ redirects: { [HOME]: 'https://login.example.test/start?code=1' } }),
-      replies: [{ actions: [], verdicts: [1, 2].map((ac) => ({ ac, verdict: 'not checkable', note })) }],
+      replies: [{ actions: [], verdicts: [], login: true }],
     });
 
-    await box.explore();
+    await expect(box.explore()).rejects.toMatchObject({ code: 'explore_stopped' });
 
     expect(box.prompt(0)).toContain('Navigation to https://login.example.test/start is outside http://127.0.0.1:5173 and was refused.');
-    expect(box.prompt(0)).toContain('"not checkable" with the note "login required"');
-    expect(box.rows()).toEqual(['ac-1', 'ac-2'].map((item) => ({ item, ok: 0, note: `not checkable: ${note}` })));
+    expect(box.spawner.requests.at(-1)?.args.at(-1)).toBe(HOME);
   });
 
   test.each([

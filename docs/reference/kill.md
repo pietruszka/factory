@@ -34,7 +34,7 @@ The diagram shows `killRun` taking the `Run` from the command, moving it to `kil
 
 ## A run that waits for a login
 
-A `needs_human` run with open `processes` rows has left a dev server and a [login window](/reference/ports#login-window) running. No command leaves a run like that yet. `factory kill` stops both the same way and removes the profile. The run stays `needs_human`, no `killed` event is written, and `next_command` is `factory resume <ticket>`. A `needs_human` run without open rows is refused as `illegal_transition`, so a second kill is too.
+A `needs_human` run with open `processes` rows has left a dev server and a [login window](/reference/resume#a-login) running. `factory kill` stops both the same way and removes the profile. The run stays `needs_human`, no `killed` event is written, and `next_command` is `factory resume <ticket>`. A `needs_human` run without open rows is refused as `illegal_transition`, so a second kill is too.
 
 ## Chrome profiles
 

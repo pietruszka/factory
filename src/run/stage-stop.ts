@@ -21,6 +21,8 @@ interface StageStop {
   detail?: string;
   /** Only for a flow that does not continue with `factory resume`. Saved with the stop and put on the error. */
   next?: { next: string; nextCommand?: string };
+  /** See `StopOptions`. */
+  tree?: string;
 }
 
 /** The next step saved for a stop when the stage names none. */
@@ -42,7 +44,7 @@ function defaultNext(run: Run, status: RunStatus): string {
 export function stopStage(run: Run, status: RunStatus, stage: StageStop): never {
   const { runId, ticket } = run;
   const { env, reader } = run.context;
-  if (!hasRunStop(run)) stop(run, status, { next: stage.next?.next ?? defaultNext(run, status) });
+  if (!hasRunStop(run)) stop(run, status, { next: stage.next?.next ?? defaultNext(run, status), tree: stage.tree });
   const worktreePath = recordedWorktree(reader, runId);
   if (worktreePath !== undefined) writeReport({ env, log: reader, runId, worktreePath });
   const breach = status === 'breach';

@@ -69,6 +69,8 @@ export function tierOf(run: Run): string {
 
 export interface StopOptions {
   next: string;
+  /** The worktree when the run began to wait for a login. */
+  tree?: string;
   /** Set when this call also writes report.md. `stopStage` writes the report itself. */
   worktreePath?: string;
 }
@@ -80,7 +82,7 @@ export function stop(run: Run, to: RunStatus, options: StopOptions): void {
     run_id: run.runId,
     type: 'run_stop',
     status: to,
-    payload: { next: options.next },
+    payload: { next: options.next, ...(options.tree !== undefined && { tree: options.tree }) },
   });
   if (options.worktreePath !== undefined) {
     writeReport({

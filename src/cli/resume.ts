@@ -180,6 +180,7 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
             minutes: flowCaps(config.caps, run.flow).minutes,
             expectedUsage: [],
           };
+          const ui = options.ui ?? createUiPorts(env, deps);
           const runtime = options.runtime ?? createCursorAgentRuntime({ spawner, processTable, deps, eventLog: log });
           const opened = await resumeRun(run, {
             spawner,
@@ -188,6 +189,7 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
             from,
             capIncrementUsd,
             minutesIncrement,
+            login: config.ui === undefined || skipExplorer ? undefined : { driver: ui.pages, url: config.ui.url },
             continue: (ready) =>
               continueRun(run, {
                 checkout,
@@ -197,7 +199,7 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
                 cost,
                 installRun: options.installRun ?? runShellCommand,
                 gateRun: options.gateRun ?? createGateCommandRunner(deps),
-                ui: options.ui ?? createUiPorts(env, deps),
+                ui,
                 phase: ready.phase,
                 rerun: ready.rerun,
                 skipExplorer,

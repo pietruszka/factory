@@ -123,7 +123,7 @@ The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` 
 
 ## Browser session
 
-`openBrowserSession({ env, deps, spawner, driver, log, runId, stepId, url, dir, session? })` in `src/ports/browser-session.ts` starts headless Chrome through the `Spawner`, gives it a `processes` row so `factory kill` stops it, and returns `navigate`, `snapshot`, `click`, `type` and `close`. The [explorer](/reference/review#the-explorer) uses it.
+`openBrowserSession({ env, deps, spawner, driver, log, runId, stepId, url, dir, session? })` in `src/ports/browser-session.ts` starts headless Chrome through the `Spawner`, gives it a `processes` row so `factory kill` stops it, and returns `url`, `navigate`, `snapshot`, `click`, `type` and `close`. The [explorer](/reference/review#the-explorer) uses it.
 
 ```mermaid
 flowchart TD
@@ -148,7 +148,7 @@ The diagram is the life of one session: the origin rule and the cleanup are in t
 
 ## Login window
 
-`src/ports/login-window.ts` lets a person log in to the app under test. No command opens it yet.
+`src/ports/login-window.ts` lets a person log in to the app under test. The explorer opens it, and `resumeRun` reads it before it stops the run's processes. See [A login](/reference/resume#a-login).
 
 - `openLoginWindow({ env, deps, spawner, driver, log, runId, stepId, url })` starts a visible Chrome as a background process with a `processes` row. Its profile is `<cacheRoot>/chrome/<runId>/login`, mode 0700. Nothing records it, no origin is blocked, and nobody is attached while the person logs in. It opens the origin and path of `url`, because a query would show in `ps`. A window that does not start, for example without a display, is `ui_browser_failed`.
 - `readLoginWindow({ env, deps, driver, runId, url })` attaches to that window from any later process, reads the login and lets go. It returns nothing when the window is gone. It keeps only the cookies that the host of `url` gets, session cookies included, and the localStorage of its origin. sessionStorage and IndexedDB are not read.
