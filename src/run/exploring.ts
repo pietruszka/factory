@@ -17,6 +17,7 @@ import { replaceSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { promptStem, savePrompt } from '../run-folder/prompts.js';
+import { isoNow } from '../run-state/context.js';
 import { runSteps } from '../run-state/step-runner.js';
 import type { Run } from '../session/run.js';
 import { startDevServer } from '../verify/dev-server.js';
@@ -127,11 +128,14 @@ export function lastReviewApproved(run: Run): boolean {
 const latestExplorer = (run: Run) =>
   run.context.reader.query("SELECT id, attempt FROM events WHERE run_id = ? AND type = 'explorer' ORDER BY id DESC LIMIT 1", run.runId)[0];
 
-/** Whether the last review approved and the explorer started, or was skipped, after it. */
+/** Whether the last review approved, no `--from review` came after it, and the explorer started, or was skipped, after it. */
 export function explorerStarted(run: Run): boolean {
   if (!lastReviewApproved(run)) return false;
   const { reader } = run.context;
-  if (Number(latestExplorer(run)?.id ?? 0) > Number(openRunHistory(reader, run.runId).latestReview()?.id)) return true;
+  const reviewed = Number(openRunHistory(reader, run.runId).latestReview()?.id);
+  const asked = "SELECT id FROM events WHERE run_id = ? AND type = 'resumed' AND json_extract(payload_json, '$.step') = 'review' AND id > ? LIMIT 1";
+  if (reader.query(asked, run.runId, reviewed).length > 0) return false;
+  if (Number(latestExplorer(run)?.id ?? 0) > reviewed) return true;
   // The clock can be set back, the order of the rows cannot.
   return reader.query('SELECT step FROM steps WHERE run_id = ? ORDER BY rowid DESC LIMIT 1', run.runId)[0]?.step === STEP;
 }
@@ -359,10 +363,10 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
   const { log, reader } = run.context;
   const { runId, ticket } = run;
   const { ui } = input.config;
-  const latestAttempt = () => openRunHistory(reader, runId).latestAttempt(STEP)?.attempt;
+  const latestAttempt = () => openRunHistory(reader, runId).latestAttempt(STEP);
   // A crash came between the event and `opening_pr`.
   const stored = input.resumed ? latestExplorer(run) : undefined;
-  if (stored !== undefined && (stored.attempt ?? undefined) === latestAttempt()) return;
+  if (stored !== undefined && (stored.attempt ?? undefined) === latestAttempt()?.attempt) return;
   const skipped = skipReason(run, input);
   if (ui === undefined || skipped !== undefined) {
     log.appendEvent({ run_id: runId, type: 'explorer', payload: { verdicts: [], skipped } });
@@ -396,8 +400,11 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
       });
     }
   }
+  const last = latestAttempt();
+  // A crash left it open, and no new attempt followed.
+  if (last?.status === 'running') log.upsertStep({ run_id: runId, step: STEP, attempt: last.attempt, status: 'failed', exit_reason: 'killed', ended_at: isoNow(run.context) });
   const verdicts = explorer.verdicts(input.skip ? SKIPPED : LIMIT_REACHED);
-  const { id } = log.appendEvent({ run_id: runId, type: 'explorer', step: STEP, attempt: latestAttempt(), status: 'ok', payload: { verdicts, evidence: explorer.evidence() } });
+  const { id } = log.appendEvent({ run_id: runId, type: 'explorer', step: STEP, attempt: last?.attempt, status: 'ok', payload: { verdicts, evidence: explorer.evidence() } });
   log.appendCheckRows(
     id,
     verdicts.map(({ ac, verdict, note }) => ({ gate: 'explorer', item: `ac-${ac}`, ok: verdict === 'seen', note: note === '' ? verdict : `${verdict}: ${note}` })),

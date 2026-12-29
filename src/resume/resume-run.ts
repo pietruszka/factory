@@ -76,7 +76,8 @@ function resolveFrom(from: string): { phase: RunStatus; stepId: string | undefin
   if (phase === undefined) return undefined;
   // `review` keeps a run that stopped in the explorer from going on there.
   const rerun = phase === 'building' ? ['write_tests', 'build'] : phase === 'reviewing' ? ['review'] : [];
-  return { phase, stepId: undefined, rerun };
+  // Saved in the `resumed` event, so that `explorerStarted` still knows of a review that a stop kept from ending.
+  return { phase, stepId: phase === 'reviewing' ? 'review' : undefined, rerun };
 }
 
 function unknownFrom(from: string): FactoryError {

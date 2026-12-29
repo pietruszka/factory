@@ -159,6 +159,34 @@ describe('factory resume after a stop in the explorer', () => {
     expect(box.events()).toEqual([{ verdicts: seen(1, 2).verdicts, evidence: ['explore/steps.json', 'explore/attempt-3/trace.zip'] }]);
   });
 
+  test('a review asked for with --from that a cap stopped is still due on the next resume', async () => {
+    const box = arrange();
+    const lastFailure = (state: RunStateFixture) => {
+      state.fx.deps.advance(60 * MINUTE_MS);
+      return { parsed: {} };
+    };
+    await box.resume([], [seen(1), {}, lastFailure]);
+    expect(box.state.status()).toBe('needs_human');
+    await box.resume(['--from', 'review'], []);
+    expect([box.state.status(), box.reviews()]).toEqual(['timeout', 1]);
+
+    const { exitCode } = await box.resume(['--minutes', '+90'], [seen(1, 2)]);
+
+    expect([exitCode, box.reviews(), box.state.status()]).toEqual([0, 2, 'passed']);
+  });
+
+  test('--skip-explorer after a crash in the explorer leaves no attempt running', async () => {
+    const box = await stoppedInExplorer();
+    box.state.fx.log.upsertStep({ run_id: 'run-1', step: 'explore-1', attempt: 3, role: 'explorer', model: 'example-model', status: 'running' });
+
+    const { exitCode } = await box.resume(['--skip-explorer'], []);
+
+    expect(exitCode).toBe(0);
+    expect(box.state.rows("SELECT status, exit_reason, ended_at FROM steps WHERE step = 'explore-1' AND attempt = 3")).toEqual([
+      { status: 'failed', exit_reason: 'killed', ended_at: expect.any(String) },
+    ]);
+  });
+
   test('--skip-explorer keeps the saved verdicts, starts nothing and opens the draft PR', async () => {
     const box = await stoppedInExplorer();
 

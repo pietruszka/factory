@@ -66,9 +66,9 @@ A run only goes forward: `--from` for a step in a phase the run already left is 
 
 A stop in the [explorer](/reference/review#the-explorer) does not repeat the review. The resume reads the saved verdicts from `runs/<runId>/explore/steps.json` and goes on with the criteria that have none. When that file is missing or damaged, every criterion is checked again. The explorer gets its rounds, minutes and dollars afresh on each resume, because a few failed starts would otherwise end every criterion as `limit reached`. The run's own caps still hold.
 
-- **`--from review`** or `--from reviewing` reviews again, then checks every criterion again. Use it when you changed the worktree after the stop: a plain resume does not review your edit.
+- **`--from review`** or `--from reviewing` reviews again, then checks every criterion again. Use it when you changed the worktree after the stop: a plain resume does not review your edit. When that review is stopped before its verdict, the next plain resume starts it again.
 - **`--from explore`** drops the saved verdicts and checks every criterion again, without a review. When the last review did not approve, it is refused as `review_not_approved`.
-- **`--skip-explorer`** starts no dev server, browser or model for the explorer. Saved verdicts stay, each open criterion gets `not checkable` with the note `skipped by --skip-explorer`, and the draft pull request opens. On a run that stopped earlier, the build, gates and review run as usual. The flag counts for this resume only. It does not combine with `--from explore`, `--approve` or `--changes`.
+- **`--skip-explorer`** starts no dev server, browser or model for the explorer. Saved verdicts stay, each open criterion gets `not checkable` with the note `skipped by --skip-explorer`, and the draft pull request opens. On a run that stopped earlier, the build, gates and review run as usual. The flag counts for this resume only. A run that stopped at a cap still needs `--cap` or `--minutes` with it. It does not combine with `--from explore`, `--approve` or `--changes`.
 
 ## `--cap +$N`
 
