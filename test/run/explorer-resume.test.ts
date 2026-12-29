@@ -12,6 +12,7 @@ import { MINUTE_MS } from '../support/cost.js';
 import { scriptedModel, seen, type ModelReply } from '../support/explorer.js';
 import { pointEnvAt, resumeCli, stoppedRun } from '../support/resume.js';
 import { cleanupRunStateTest, injectApproval, putFile, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { git } from '../support/work-repo.js';
 
 beforeEach(() => {
   vi.stubEnv('HOME', process.env.HOME);
@@ -45,6 +46,7 @@ function arrange(left: 'verifying' | 'reviewing' = 'verifying') {
   return {
     state,
     folder,
+    repoConfig: join(state.fx.sb.home, 'repos', 'example-frontend.yaml'),
     spawner,
     /** The processes of the run that nobody stopped. */
     open: () => state.rows('SELECT pid FROM processes WHERE ended_at IS NULL').map(({ pid }) => Number(pid)),
@@ -355,7 +357,7 @@ describe('a page behind a login', () => {
     expect([box.state.status(), box.open()]).toEqual(['needs_human', []]);
     expect(box.spawner.kills.map(({ pid }) => pid)).toEqual(expect.arrayContaining([1002, 1003]));
     expect(envelope.errors[0]?.next).toBe(
-      `The app asks for a login. The login window could not be opened: The browser did not start: Chrome exited at once Fix the cause, then run factory resume FE-123. ${SKIP}`,
+      `The app asks for a login. The login window could not be opened: The browser did not start: Chrome exited at once. Fix the cause, then run factory resume FE-123. ${SKIP}`,
     );
   });
 
@@ -390,11 +392,70 @@ describe('a page behind a login', () => {
     const { envelope, started } = await box.resume(['--skip-explorer'], []);
 
     expect([box.state.status(), started, box.open()]).toEqual(['needs_human', 0, []]);
-    expect(envelope.errors[0]?.next).toMatch(/^Files changed while the run waited for a login: data\/sessions\.json\. .+ factory resume FE-123 --from review\. /);
+    expect(envelope.errors[0]?.next).toMatch(/^Files changed while the run waited for a login: data\/sessions\.json\. .+ factory resume FE-123 --from review --skip-explorer\. /);
     expect((await box.resume([], [])).envelope.errors[0]?.code).toBe('explore_stopped');
     rmSync(join(box.state.worktree, 'data'), { recursive: true });
     expect((await box.resume([], [seen(2)])).exitCode).toBe(0);
     expect(box.reviews()).toBe(1);
+  });
+
+  test.each<[string, (box: ReturnType<typeof arrange>) => Promise<string[]>]>([
+    ['the window did not open', async (box) => {
+      await box.resume([], [asks()], { ...createFakeBrowserDriver(), ready: () => Promise.reject(new Error('no display')) });
+      return ['--skip-explorer'];
+    }],
+    ['a kill came while the window opened', async (box) => {
+      const ready = () => (box.state.run.transition('killed'), Promise.resolve());
+      await box.resume([], [asks()], { ...createFakeBrowserDriver(), ready });
+      return [];
+    }],
+    ['the ui block left the config', async (box) => {
+      await box.resume([], [asks()]);
+      writeFileSync(box.repoConfig, readFileSync(box.repoConfig, 'utf8').replace(UI, ''));
+      return [];
+    }],
+    ['another stop came after it', async (box) => {
+      await box.resume([], [asks()]);
+      box.state.fx.log.appendEvent({ run_id: 'run-1', type: 'run_stop', status: 'needs_human', payload: { next: 'x' } });
+      return ['--from', 'explore'];
+    }],
+  ])('files written during a wait are also seen when %s, and only the first ten are named', async (_name, wait) => {
+    const box = arrange();
+    const args = await wait(box);
+    for (let file = 10; file < 22; file += 1) putFile(box.state.worktree, `data/${file}.json`, '{}');
+
+    const { envelope } = await box.resume(args, []);
+
+    expect([box.state.status(), box.open()]).toEqual(['needs_human', []]);
+    expect(envelope.errors[0]?.next).toMatch(/data\/19\.json and 2 more\. The review has not seen them\./);
+    expect(envelope.next_command).toMatch(/^factory resume FE-123 --from review/);
+  });
+
+  test('a saved tree that git removed stops the resume and names --from review', async () => {
+    const box = await waiting();
+    git(box.state.worktree, 'gc', '--quiet', '--prune=now');
+
+    const { envelope } = await box.resume([], []);
+
+    expect([box.state.status(), envelope.next_command]).toEqual(['needs_human', 'factory resume FE-123 --from review']);
+    expect(envelope.errors[0]?.next).toMatch(/^Factory can no longer tell which files changed/);
+  });
+
+  test.each(['the dev server', 'the window'])('an abandon while %s starts leaves no process', async (during) => {
+    const box = arrange();
+    let servers = 0;
+    const abandon = () => box.state.run.transition('abandoned');
+    const browser = { ...createFakeUiBrowser(), answers: () => {
+      servers += 1;
+      if (servers === 2 && during === 'the dev server') abandon();
+      return Promise.resolve(true);
+    } };
+    const ready = () => (during === 'the window' && abandon(), Promise.resolve());
+
+    await box.resume([], [asks()], { ...createFakeBrowserDriver(), ready }, browser);
+
+    expect([box.state.status(), box.open()]).toEqual(['abandoned', []]);
+    expect(box.spawner.kills.map(({ pid }) => pid)).toEqual(expect.arrayContaining([1002, 1003]));
   });
 
   test.each<[string, (state: RunStateFixture) => object]>([

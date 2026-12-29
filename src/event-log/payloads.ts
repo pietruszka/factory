@@ -46,9 +46,9 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     fields: z.array(z.string()).optional(),
     spentUsd: z.number().finite().optional(),
     elapsedMs: z.number().finite().optional(),
-    /** The git tree of the worktree when the run began to wait for a login. */
-    tree: text.optional(),
   }),
+  /** Written before the dev server of a login wait starts. `tree` is the git tree of the worktree then. */
+  login_wait: z.strictObject({ tree: text }),
   mockup_exported: z.strictObject({
     version_id: text,
     version_name: text,
