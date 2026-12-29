@@ -8,6 +8,7 @@ import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { pauseNext } from '../run-state/pre-approval-next.js';
+import { startsNewRun } from '../event-log/schema.js';
 import { ALL_PHASES } from '../run-state/transition.js';
 import { costByRun, hasLiveProcess, statusCost } from './run-facts.js';
 
@@ -127,10 +128,7 @@ function nextForEnded(
 ): Pick<StatusRow, 'rule' | 'next'> {
   if (filter === undefined) return {};
   if (status === 'passed') return notes.rule === undefined ? {} : { rule: notes.rule };
-  if (status === 'refused' || status === 'breach' || status === 'abandoned') {
-    return noted(notes, `factory run ${rowTicket}`);
-  }
-  if (status === 'approved') return noted(notes, `factory plan ${rowTicket}`);
+  if (startsNewRun(status)) return noted(notes, status === 'approved' ? `factory plan ${rowTicket}` : `factory run ${rowTicket}`);
   if (notes.stopNext !== undefined) return noted(notes, notes.stopNext);
   if (status === 'awaiting_approval') return noted(notes, notes.routeNext);
   if (status === 'awaiting_mockup_approval') return noted(notes, pauseNext(rowTicket));

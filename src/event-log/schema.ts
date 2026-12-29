@@ -91,11 +91,40 @@ export function isPhase(status: string | null): boolean {
   return ALL_PHASES.some((phase) => phase === status);
 }
 
+/** A phase the factory is working in, not one that waits for a person. */
+export function isLive(status: string | null): boolean {
+  return isPhase(status) && status !== 'awaiting_approval' && status !== 'awaiting_mockup_approval';
+}
+
+/** Statuses a run can stop in from any phase. */
+export const STOP_STATUSES = [
+  'refused',
+  'config_drift',
+  'needs_human',
+  'cannot_reproduce',
+  'budget',
+  'timeout',
+  'cost_missing',
+  'breach',
+  'killed',
+  'interrupted',
+  'abandoned',
+] as const satisfies readonly (typeof RUN_STATUSES)[number][];
+
+/** Fails to compile when a status is neither a phase, a stop nor a finished run. */
+type Ungrouped = Exclude<(typeof RUN_STATUSES)[number], (typeof ALL_PHASES)[number] | (typeof STOP_STATUSES)[number] | 'passed' | 'approved'>;
+true satisfies [Ungrouped] extends [never] ? true : Ungrouped;
+
 /**
  * Statuses a run cannot be resumed from. Every other status still occupies the one active slot
  * of its repo and ticket. The `runs_one_active` index in migrations.ts lists the same five.
  */
 export const NON_RESUMABLE_RUN_STATUSES = ['passed', 'approved', 'refused', 'breach', 'abandoned'] as const;
+
+/** The next `factory run` or `factory plan` of the ticket starts a new run. A passed run does not. */
+export function startsNewRun(status: string | undefined): boolean {
+  return status !== 'passed' && NON_RESUMABLE_RUN_STATUSES.some((final) => final === status);
+}
 
 const STEP_STATUSES = ['pending', 'running', 'done', 'failed'] as const;
 

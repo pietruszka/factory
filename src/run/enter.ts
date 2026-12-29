@@ -3,6 +3,7 @@ import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import { FACTORY_INIT_COMMAND } from '../config/init-next.js';
+import { startsNewRun } from '../event-log/schema.js';
 import type { GateRunner } from '../gates/gate.js';
 import type { Config } from '../config/schema.js';
 import { openBudget } from '../cost/budget.js';
@@ -315,7 +316,7 @@ export async function enterTicket(options: EnterTicketOptions) {
     }
     const found = session.findRun({ repo, ticket, which: 'latest' });
     const status = found?.status();
-    if (found === undefined || status === 'refused' || status === 'breach' || status === 'abandoned' || status === 'approved') {
+    if (found === undefined || startsNewRun(status)) {
       const planned = await planTicket(options, session);
       return { ...planned, message: prependUpgradeWarnings(warnings, planned.message) };
     }

@@ -1,10 +1,9 @@
-import { RUN_STATUSES, type RunStatus } from '../src/event-log/schema';
+import { isLive, RUN_STATUSES, type RunStatus } from '../src/event-log/schema';
 import { parseStepName, type StepId, type StepKind } from '../src/event-log/step-id';
 
 export const DASH = '\u2013';
 
-const LIVE = new Set<RunStatus>(['preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr', 'reproducing', 'drafting', 'context', 'grilling', 'mockup']);
-const AMBER = new Set<RunStatus>(['changes_requested', 'budget', 'timeout', 'cost_missing', 'cannot_reproduce', 'config_drift']);
+const AMBER = new Set<RunStatus>(['budget', 'timeout', 'cost_missing', 'cannot_reproduce', 'config_drift']);
 const NEUTRAL = new Set<RunStatus>(['refused', 'killed', 'interrupted', 'abandoned']);
 const COST_LABELS = ['reported + est.', 'reported', 'est.'] as const;
 
@@ -65,7 +64,9 @@ function trimZeros(value: number): string {
 }
 
 export function variant(runStatus: RunStatus | null): StatusKind {
-  if (runStatus !== null && LIVE.has(runStatus)) return 'live';
+  // A revision is live work, but its badge stays amber as the mockup draws it.
+  if (runStatus === 'changes_requested') return 'amber';
+  if (isLive(runStatus)) return 'live';
   if (runStatus === 'awaiting_approval' || runStatus === 'awaiting_mockup_approval') return 'human';
   if (runStatus === 'passed' || runStatus === 'approved') return 'ok';
   if (runStatus === 'needs_human') return 'attention';

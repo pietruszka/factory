@@ -25,7 +25,7 @@ import { countFixLoops } from './fix-loops.js';
 import { textCell, wholeNumber } from './sql-cells.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { stoppedMs } from '../run-state/stopped-ms.js';
-import { ALL_PHASES } from '../run-state/transition.js';
+import { isPhase } from '../event-log/schema.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
 
 const NO_COST = '\u2013';
@@ -217,11 +217,6 @@ function cell(value: SQLOutputValue | undefined, gap: string, gaps: string[]): s
 function nullableCell(value: SQLOutputValue | undefined): string | null {
   const parsed = nullableText.safeParse(value);
   return parsed.success ? parsed.data : null;
-}
-
-function isPhase(status: string): boolean {
-  // SAFETY: ALL_PHASES is a tuple of status strings, and the cast only lets includes test membership.
-  return (ALL_PHASES as readonly string[]).includes(status);
 }
 
 function costText(totals: RunCostTotals | undefined): string {

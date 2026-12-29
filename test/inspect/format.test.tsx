@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
-import { byteSize } from '../../ui/format';
+import { byteSize, variant } from '../../ui/format';
+import { matchesStatus } from '../../ui/views/run-list/display';
 
 const MB = 1024 * 1024;
 
@@ -14,4 +15,9 @@ test.each([
   [10 * MB, '10 MB'],
 ])('%d bytes reads %s', (bytes, label) => {
   expect(byteSize(bytes)).toBe(label);
+});
+
+test('a changes_requested run is live work with an amber badge', () => {
+  expect(variant('changes_requested')).toBe('amber');
+  expect(matchesStatus('changes_requested', 'active')).toBe(true);
 });
