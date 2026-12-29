@@ -17,7 +17,7 @@ A role may only change the worktree files it is allowed to. The factory checks t
 
 ## Ignore list
 
-Paths matching a glob in the merged config's `snapshot_ignore` are not in the snapshot, so a change there never shows up in a diff. The merged list always starts with `node_modules/**`, then any other globs from the repo file. A repo cannot turn that builtin glob off. Add `dist/**` or similar when more build output should be left out.
+Paths matching a glob in the merged config's `snapshot_ignore` are not in the snapshot, so a change there never shows up in a diff. The merged list always starts with `**/node_modules/**`, which leaves out `node_modules` at any depth, then any other globs from the repo file. A repo cannot turn that builtin glob off. Add `dist/**` or similar when more build output should be left out.
 
 ## Diff
 
@@ -49,13 +49,35 @@ The official `plan.md` lives in `runs/<runId>/` under the [run folder](/referenc
 
 ## Check after a step
 
-`runSteps` snapshots the worktree before each worker attempt and again after it returns, then:
+`runSteps` snapshots the worktree before each worker attempt and again after it returns or throws, then:
 
 1. Diffs the two trees and gives each changed path a check row: the item is the path, `ok` is whether the role may change it.
-2. Restores every violated path from the pre-step snapshot: contents are put back, added files are removed, deleted files are written again. Allowed changes of the same step stay. HEAD and the real index do not change.
-3. Appends one `write_scope` event with its check rows (gate `write_scope`). A clean step logs the event too, with all rows `ok` (or none), and restores nothing.
+2. Restores every violated path from the pre-step snapshot: contents are put back, added files are removed, deleted files are written again. Allowed changes of the same step stay. HEAD and the real index do not change. A link that the step put in the place of a folder is not followed, so nothing outside the worktree is deleted.
+3. Appends one `write_scope` event with its check rows (gate `write_scope`). A clean step logs the event too, with all rows `ok` (or none), and restores nothing. On a breach, `rejected_tree` in the payload is the git tree from before the restore, so `git show <rejected_tree>:<path>` in the worktree still prints an edit that was put back.
+
+When the worker throws and changed nothing forbidden, the same error goes on and the run stops as `needs_human`. When it did, the step is a breach.
 
 A step with a retry after malformed output is checked once per attempt. A step that is skipped because it is already checkpointed as done is not started, so it is not checked.
+
+## A step that never ended
+
+Before the worker starts, the guard saves the snapshot id, the step and the write scope of that attempt in `runs/<runId>/write-scope.json`. It removes the file after the check. When the factory process dies in between, the file stays, and `stopOnInterruptedBreach` in `src/run/interrupted-step.ts` finds it on the next `factory resume` (also `--changes` on flow C).
+
+```mermaid
+flowchart TD
+  mark["guard: snapshot, write-scope.json"] --> work["worker runs"]
+  work -->|"returns or throws"| check["checkAfter: diff, restore, write_scope event"]
+  check --> gone["write-scope.json removed"]
+  work -->|"factory process dies"| resume["factory resume: stopRunProcesses"]
+  resume --> late["checkInterrupted reads write-scope.json"]
+  late --> check2["the same checkAfter"]
+  check2 -->|"forbidden edit"| breach["run ends as breach"]
+  check2 -->|"clean"| go["the run goes on"]
+```
+
+The late check uses the saved scope, not today's config, because `write_tests`, `build` and a review each have their own. It runs after leftover processes are stopped and before the run changes phase. A breach that was logged by a process that died, or was killed, before it could save the status also ends the run here. A record that cannot be read is refused as `write_scope_record_invalid`, and a snapshot that git no longer has fails as `write_scope_git_failed`; the run stays stopped in both cases.
+
+The check cannot tell who made an edit. A protected file that you change by hand between the crash and the resume is put back too, and the run ends as `breach`. The error names the git tree that still has your text.
 
 ## Breach
 

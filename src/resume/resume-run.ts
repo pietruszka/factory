@@ -9,6 +9,7 @@ import type { Spawner } from '../ports/spawner.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { writeProgress } from '../run-folder/progress.js';
 import type { ContinueOutcome } from '../run/build.js';
+import { stopOnInterruptedBreach } from '../run/interrupted-step.js';
 import type { RunStatus } from '../run-state/context.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { abandonThenPlan, pauseNext } from '../run-state/pre-approval-next.js';
@@ -92,7 +93,8 @@ function unknownFrom(from: string): FactoryError {
  * without `minutesIncrement` (`minutes_required`; `capIncrementUsd` does not count), and a `minutesIncrement`
  * that still leaves the active time at or over the wall-clock cap (`minutes_reached`).
  *
- * Then, in order: process rows still open for the run are stopped (`termTree`, then `killTree`) and ended; the
+ * Then, in order: process rows still open for the run are stopped (`termTree`, then `killTree`) and ended; a step
+ * that a crash left unchecked is checked against its write scope, and a forbidden edit ends the run as `breach`; the
  * run goes back to the phase it left through `transition`; `runs.base_commit` becomes the worktree HEAD; the
  * cap is raised by `capIncrementUsd`; the wall-clock allowance by `minutesIncrement` (stored as `minutes_added`).
  * Then `continue` runs the pipeline from the phase the run left, or from the later one `from` names.
@@ -190,6 +192,7 @@ export async function resumeRun(run: Run, input: ResumeRunOptions): Promise<Cont
 
   // Everything is checked. First stop what the crashed or killed attempt left running.
   const stopped = await stopRunProcesses({ ...context, runId, spawner, processTable });
+  stopOnInterruptedBreach(run, { left, worktree: tree.path });
   run.transition(left, { resume: true });
   context.log.updateRunBaseCommit(runId, head);
   if (newCap !== undefined) context.log.updateRunCap(runId, newCap);

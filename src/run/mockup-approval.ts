@@ -19,6 +19,7 @@ import { phaseToResume } from '../run-state/transition.js';
 import { stop, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import { requireWorktree } from '../worktree/handle.js';
+import { stopOnInterruptedBreach } from './interrupted-step.js';
 import { openMockup } from './mockup.js';
 import { refinePass } from './refine.js';
 
@@ -142,6 +143,7 @@ export async function changeMockup(run: Run, input: ChangeMockupInput) {
   ].join('\n');
 
   const stopped = await stopRunProcesses({ ...context, runId, spawner: input.spawner, processTable: input.processTable });
+  stopOnInterruptedBreach(run, { left, worktree });
   run.transition(left, { resume: true });
   run.transition('changes_requested');
   if (newCap !== undefined) log.updateRunCap(runId, newCap);

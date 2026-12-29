@@ -27,7 +27,7 @@ The diagram is the choice after a stop. `passed` is not a new run. The other thr
 | `cost_missing` | Fix the model CLI's usage report or the `rate_table` entry. After building, resume. During planning, abandon then plan. |
 | `config_drift` | Fix the named key, or restore the lockfile or script. If the run is still `awaiting_approval`, run `factory run <ticket>` again. If the status is `config_drift`, abandon it, then `factory plan <ticket>`. |
 | `killed`, `interrupted` | After building, `factory resume <ticket>`. Before building, abandon then plan. |
-| `refused`, `breach`, `abandoned` | Fix the cause, then `factory run <ticket>`. `breach` exits 3 and cannot be resumed. |
+| `refused`, `breach`, `abandoned` | Fix the cause, then `factory run <ticket>`. `breach` exits 3 and cannot be resumed. After a crash, do not edit a protected file before `factory resume`: factory cannot tell your edit from the agent's, puts it back and ends the run. |
 | `cannot_reproduce` | A bug run that never saw its test fail. Read the attempts in `report.md` and `evidence/repro/`. Add the missing steps, data or expected result to the ticket, then `factory plan <ticket> --replace`. A resume does not add attempts. |
 
 A refusal is exit 2 and the run often stays where it was.

@@ -1,7 +1,10 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { openWriteScope } from '../../src/write-scope/guard.js';
 import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { scopeConfig } from '../support/write-scope.js';
 import { eventsOf, listedWorktrees } from '../support/worktree-fixture.js';
 import {
   baseCommitOf,
@@ -60,6 +63,69 @@ describe('resuming a stopped run', () => {
 
     expect(run.exitCode, run.stderr).toBe(2);
     expect(run.stderr).toContain('does not say which phase it left');
+    expect(worker.requests).toEqual([]);
+    expect(state.status()).toBe('interrupted');
+  });
+});
+
+describe('a step that a crash left unchecked', () => {
+  /** Starts a guarded `build` that edits `file` and never ends, as when the factory process dies in the middle of it. */
+  function crashedAfterEditing(state: RunStateFixture, file: string): void {
+    stoppedRun(state, { left: 'building', stop: 'interrupted', steps: [{ step: 'build', status: 'running' }] });
+    const scope = openWriteScope(
+      { context: state.context, runId: 'run-1' },
+      { config: scopeConfig({ protected_globs: ['README.md'] }), tempDir: join(state.fx.sb.tmp, 'scratch') },
+    );
+    mkdirSync(join(state.fx.sb.tmp, 'scratch'), { recursive: true });
+    void scope.guard({ role: 'builder', stepId: 'build', attempt: 1, cwd: state.worktree }, () => new Promise<void>(() => undefined));
+    writeFileSync(join(state.worktree, file), 'edited\n');
+  }
+
+  test('its forbidden edit is put back and the resume ends the run as a breach without starting a worker', async () => {
+    const state = setup();
+    crashedAfterEditing(state, 'README.md');
+    const worker = state.scenarioRuntime('build-edit');
+
+    const run = await resumeCli(state, ['FE-123'], worker);
+
+    expect(run.exitCode, run.stderr).toBe(3);
+    expect(run.stderr).toContain('README.md');
+    expect(worker.requests).toEqual([]);
+    expect(state.status()).toBe('breach');
+    expect(readFileSync(join(state.worktree, 'README.md'), 'utf8')).toBe('example\n');
+    expect(state.rows('SELECT step, attempt, status, exit_reason FROM steps')).toEqual([{ step: 'build', attempt: 1, status: 'failed', exit_reason: 'breach' }]);
+  });
+
+  test('an allowed edit is kept and the run goes on', async () => {
+    const state = setup();
+    crashedAfterEditing(state, 'src/app.ts');
+
+    const run = await resumeCli(state, ['FE-123'], state.scenarioRuntime('build-edit'));
+
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(state.status()).toBe('passed');
+  });
+
+  test('a breach that was logged before the run could be stopped still ends it', async () => {
+    const state = setup();
+    stoppedRun(state, { left: 'building', stop: 'killed' });
+    state.fx.log.appendEvent({ run_id: 'run-1', type: 'write_scope', step: 'build', attempt: 1, status: 'breach', payload: { changes: [], restored: ['README.md'] } });
+
+    const run = await resumeCli(state, ['FE-123'], state.scenarioRuntime('build-edit'));
+
+    expect(run.exitCode, run.stderr).toBe(3);
+    expect(state.status()).toBe('breach');
+  });
+
+  test('a damaged record is refused and the run stays stopped', async () => {
+    const state = setup();
+    crashedAfterEditing(state, 'README.md');
+    writeFileSync(join(state.runFolder, 'runs', 'run-1', 'write-scope.json'), '{');
+    const worker = state.scenarioRuntime('build-edit');
+
+    const run = await resumeCli(state, ['FE-123'], worker);
+
+    expect(run.exitCode, run.stderr).toBe(2);
     expect(worker.requests).toEqual([]);
     expect(state.status()).toBe('interrupted');
   });

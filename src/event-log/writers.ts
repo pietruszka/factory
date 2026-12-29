@@ -123,7 +123,7 @@ function toNumber(value: number | bigint): number {
 export function createWriters({ db, deps, secrets }: WriterContext): EventLogWriters {
   const now = (): string => deps.toIso(deps.now());
 
-  /** Every string in the row, and in a JSON column's value, is redacted before it reaches SQL. */
+  /** Every string in the row, and in a JSON column's value, is redacted before it reaches SQL, except run ids, repos, tickets and paths. */
   // SAFETY: redactValue only replaces string leaves, so the result keeps the shape of row and is still a T.
   const redactRow = <T extends Redacted>(row: T): T => redactValue(row, secrets) as T;
 

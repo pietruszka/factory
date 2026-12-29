@@ -45,6 +45,9 @@ interface Plain {
   [key: string]: PlainValue;
 }
 
+/** Never in a snapshot, at any depth: tools write caches there. A repo cannot turn it off. */
+const NODE_MODULES = '**/node_modules/**';
+
 /** Values used when neither file sets a key (FR-9 caps, estimates). */
 const DEFAULTS = {
   version: 1,
@@ -273,7 +276,7 @@ export function loadConfig(options: LoadOptions): LoadedConfig {
   const merged = deepMerge(deepMerge(structuredClone(DEFAULTS), global.config), repoSettings);
   // Union only this list, after the file merge. A repo cannot turn the builtin glob off.
   const listed = Array.isArray(merged.snapshot_ignore) ? merged.snapshot_ignore : [];
-  merged.snapshot_ignore = ['node_modules/**', ...listed.filter((item) => item !== 'node_modules/**')];
+  merged.snapshot_ignore = [NODE_MODULES, ...listed.filter((item) => item !== NODE_MODULES)];
   const config = validate<Config>(MergedConfigSchema, found.parsed, merged);
 
   return {

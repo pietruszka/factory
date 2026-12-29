@@ -40,6 +40,7 @@ runs/<repo>/<ticket>/
     mockup.figcraft
     mockup/
     frozen-tests.json
+    write-scope.json
     context/
       pack.json
     evidence/
@@ -129,13 +130,15 @@ The worktree path must be absolute and strictly inside the cache root, symlinks 
 | A, E, H | `plan.md`, `plan.approved`, `evidence/diff.patch`, `report.md` |
 | F | `review.md`, `report.md` |
 
+`write-scope.json` is there only while a step runs, or after a crash until the next resume ([Write scope](/reference/write-scope#a-step-that-never-ended)). It is not listed in the report.
+
 Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `grill.json`, `decisions.md`, `refined-acs.md`, `questions.md`, `mockup.figcraft`, the `context/`, `evidence/gates/`, `evidence/repro/`, `mockup/` and `verify/` directories (even when empty), files under those folders, `evidence/input/` and `prompts/`, and the other flow's files. Paths are relative to `runs/<runId>/`. A later run that has not logged `frozen_tests` reads its own `frozen-tests.json` and does not see an earlier run's file. Resume of a run that has logged `frozen_tests` leaves that run's file.
 
 `canPassFromReport(runFolder)` takes the per-run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false. The function still sees only files. For flow A, `transition` also requires an approving `review` event and a `draft_pr` event.
 
 ## Redaction
 
-`savePrompt` redacts before it writes: first the exact values of environment variables whose names match KEY, TOKEN, SECRET, PASSWORD, PASS, AUTH or CREDENTIAL (and `extraSecrets`), then the token-pattern scan from `src/redaction/`. See [Event log](/reference/event-log#redaction) for the rules. The raw prompt is never written to disk.
+`savePrompt` redacts before it writes: first the exact values of environment variables whose names match KEY, TOKEN, SECRET, PASSWORD, PASS, AUTH (not AUTHOR) or CREDENTIAL (and `extraSecrets`), then the token-pattern scan from `src/redaction/`. See [Event log](/reference/event-log#redaction) for the rules. The raw prompt is never written to disk.
 
 `evidence/diff.patch` and `report.md` are written as given. They are not redacted.
 

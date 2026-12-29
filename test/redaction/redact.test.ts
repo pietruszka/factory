@@ -20,8 +20,11 @@ describe('collectSecretValues', () => {
     expect(collectSecretValues(env).sort()).toEqual(Object.values(env).sort());
   });
 
-  test('ignores values of other names', () => {
-    expect(collectSecretValues({ EXAMPLE_NAME: 'plain-value-here', PATH: '/tmp/bin' })).toEqual([]);
+  test('ignores values of other names, a git author included', () => {
+    expect(
+      collectSecretValues({ EXAMPLE_NAME: 'plain-value-here', PATH: '/tmp/bin', GIT_AUTHOR_NAME: 'example-dev', GIT_AUTHOR_EMAIL: 'dev@example.test' }),
+    ).toEqual([]);
+    expect(collectSecretValues({ PROXY_AUTHORIZATION: FAKE_ENV_SECRET })).toEqual([FAKE_ENV_SECRET]);
   });
 
   test('a value shorter than 6 characters is not used as an exact-value secret', () => {

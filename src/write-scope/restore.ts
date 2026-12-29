@@ -1,6 +1,7 @@
 import { readdirSync, rmSync, rmdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
+import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import type { ScopeChange } from './snapshot.js';
 import { git, withTempIndex } from './temp-index.js';
 
@@ -43,20 +44,20 @@ function removeEmptyParents(root: string, file: string): void {
 export function restorePaths({ env, cwd, tree, changes, tempDir }: RestoreOptions): void {
   const root = resolve(cwd);
   const present = changes.filter(({ kind }) => kind !== 'added').map(({ path }) => path);
+  const realRoot = resolveComparablePath(root);
   for (const { path, kind } of changes) {
-    if (kind === 'added') {
-      rmSync(join(root, path), { force: true, recursive: true });
-      removeEmptyParents(root, join(root, path));
-    } else if (isFolder(join(root, path))) {
-      // The step put a folder where the file was.
-      rmSync(join(root, path), { force: true, recursive: true });
-    }
+    const full = join(root, path);
+    // A parent that is a link may lead outside the worktree, and a recursive delete would follow it.
+    if (kind !== 'added' || !isWithinOrSamePath(realRoot, resolveComparablePath(dirname(full)))) continue;
+    rmSync(full, { force: true, recursive: true });
+    removeEmptyParents(root, full);
   }
   if (present.length === 0) {
     return;
   }
   withTempIndex(tempDir, (index) => {
     git(env, cwd, 'read the snapshot into a temporary index', ['read-tree', tree], index);
+    // `--force` also replaces a folder or a link that the step put in the way. It does not follow a link.
     for (let i = 0; i < present.length; i += BATCH) {
       git(env, cwd, 'restore files from the snapshot', ['checkout-index', '--force', '--', ...present.slice(i, i + BATCH)], index);
     }

@@ -23,7 +23,7 @@ The repo comes from the current folder, the same way as [`factory kill`](/refere
 
 All checks come first. Nothing is stopped, written or started when one of them refuses.
 
-1. **Leftover processes.** Process rows of the run that are still open get `Spawner.termTree`, then `Spawner.killTree` (the same walk as `factory kill`, including a process group whose recorded pid has already exited). `stopRunProcesses` ends those rows. This is how a crashed orchestrator's worker is stopped; you do not need to run `factory kill` first. `killTree` stays SIGKILL, and resume code never calls `process.kill`.
+1. **Leftover processes.** Process rows of the run that are still open get `Spawner.termTree`, then `Spawner.killTree` (the same walk as `factory kill`, including a process group whose recorded pid has already exited). `stopRunProcesses` ends those rows. This is how a crashed orchestrator's worker is stopped; you do not need to run `factory kill` first. `killTree` stays SIGKILL, and resume code never calls `process.kill`. Then a step that a crash left in the middle is checked against its [write scope](/reference/write-scope#a-step-that-never-ended). A forbidden edit is put back, the run ends as `breach`, and no worker starts.
 2. **Back to the phase the run left.** A stopped run goes back, through `transition`, to the phase it left, never to a later one. A run that was left in a phase stays in it. A later phase is entered only by finishing the steps before it.
 3. **New base.** `runs.base_commit` is set to the current `HEAD` of the worktree recorded on this run's `worktree_created` event. That path lives under the cache root (D-39). A run started before the per-run folder still resumes from the `<repo>/<ticket>` path already on its event. Commits you made in the worktree become the new base, and the next step starts with that commit as `HEAD`. No second worktree is created. A run with no recorded worktree, or a recorded folder that is gone, is refused as `worktree_missing`. The worktree is never removed.
 4. **Plan hash.** `openPlanApproval(run).assertCurrent()` runs on every resume, including one that already reached `building`. A missing approval is `approval_missing`. A `plan.md` that no longer matches the approval is `plan_changed_since_approval`. Nothing is stopped or written. The progress section is outside the hash. A planning stop whose run folder has no `plan.md` skips this check: there is no plan to approve yet. So does a stopped revise, because nothing is built.
@@ -109,6 +109,8 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `minutes_required` | 2 | The run is `timeout` and `--minutes` is missing. A stopped revise does not need it |
 | `minutes_reached` | 2 | `--minutes` still leaves the active time at or over the new wall-clock cap |
 | `worktree_missing` | 2 | The run's worktree is gone |
+| `resume_breach` | 3 | The step that was interrupted had changed a file it may not. The edit is put back and the run is `breach` |
+| `write_scope_record_invalid` | 2 | `write-scope.json` of the interrupted step cannot be read. The run stays stopped |
 | `approval_missing` | 2 | The run is `awaiting_approval`, has no `approvals` row and no readable `plan.approved` |
 | `plan_changed_since_approval` | 2 | The run has not reached building and its approval does not match the current `plan.md` |
 

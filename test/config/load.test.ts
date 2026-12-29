@@ -146,7 +146,7 @@ describe('loadConfig required fields', () => {
       forbidden_globs: ['**/.env*'],
       role_write_globs: { builder: ['src/**', 'test/**'] },
       risk_tiers: { high: ['src/auth/**'] },
-      snapshot_ignore: ['node_modules/**', '**/*.map'],
+      snapshot_ignore: ['**/node_modules/**', '**/*.map'],
       pr_labels: ['factory'],
       ui: {
         dev_server: 'pnpm dev',
@@ -170,14 +170,14 @@ describe('loadConfig required fields', () => {
     });
   });
 
-  test('an omitted snapshot_ignore is node_modules/** and a repo list keeps its globs after that', () => {
+  test('an omitted snapshot_ignore is **/node_modules/** and a repo list keeps its globs after that', () => {
     const box = sandbox();
     box.writeGlobal('version: 1\n');
     box.writeRepo(repoText());
-    expect(load(box).config.snapshot_ignore).toEqual(['node_modules/**']);
+    expect(load(box).config.snapshot_ignore).toEqual(['**/node_modules/**']);
 
     box.writeRepo(repoText('snapshot_ignore: ["dist/**"]'));
-    expect(load(box).config.snapshot_ignore).toEqual(['node_modules/**', 'dist/**']);
+    expect(load(box).config.snapshot_ignore).toEqual(['**/node_modules/**', 'dist/**']);
   });
 
   test('unset caps become the default caps', () => {
@@ -862,7 +862,8 @@ describe('loadConfig merge and hash', () => {
 
     const { config, hash } = load(box);
 
-    expect(hash.digest).toBe('586fb7e4eb7afb53e33b9380400e9f250bbf05d85eccd71bde3f80b8e34ab54c');
+    // Changes only when a default does, last with the node_modules glob of FAC-276.
+    expect(hash.digest).toBe('a1b6731f9386cc9d0a21785e7fa7169d3371a0aa91270b7a716c91c71b82d184');
     expect(config.inspector).toEqual({ host: '127.0.0.1', port: 4317 });
   });
 
@@ -1040,7 +1041,7 @@ describe('loadConfig repo globs', () => {
 
     expect(config.protected_globs).toEqual(['.github/**', 'src/**', '**/*.md', 'docs/', 'src/pages/[id].tsx']);
     expect(config.forbidden_globs).toEqual(['./.env*']);
-    expect(config.snapshot_ignore).toEqual(['node_modules/**', './dist/**']);
+    expect(config.snapshot_ignore).toEqual(['**/node_modules/**', './dist/**']);
     expect(config.pr_labels).toEqual(['./factory']);
     expect(config.timing_sensitive_globs).toEqual(['./*.timing.test.ts']);
   });
