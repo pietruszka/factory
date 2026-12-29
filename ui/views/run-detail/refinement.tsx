@@ -11,15 +11,16 @@ import { Questions } from './refinement-questions';
 export function Refinement() {
   const run = useRun();
   const query = useRefinement(run.run_id, run.status);
-  if (query.data === undefined) return <QueryGate query={query} error="could not load refinement" testId="refinement.error" />;
-  const body = query.data.refinement;
-  if (body === null) return <p data-testid="refinement.empty">this run has no refinement</p>;
   return (
-    <div className={stack}>
-      <Pause run={run} body={body} />
-      <Questions questions={body.questions} approval={body.approval} />
-      <Documents decisions={body.decisions} criteria={body.criteria} accepted={body.approval === null ? [] : body.questions} />
-      <Mockup mockup={body.mockup} approval={body.approval} />
-    </div>
+    <QueryGate query={query} what="refinement" testId="refinement.error">
+      {({ refinement: body }) => body === null ? <p data-testid="refinement.empty">this run has no refinement</p> : (
+        <div className={stack}>
+          <Pause run={run} body={body} />
+          <Questions questions={body.questions} approval={body.approval} />
+          <Documents decisions={body.decisions} criteria={body.criteria} accepted={body.approval === null ? [] : body.questions} />
+          <Mockup mockup={body.mockup} approval={body.approval} />
+        </div>
+      )}
+    </QueryGate>
   );
 }

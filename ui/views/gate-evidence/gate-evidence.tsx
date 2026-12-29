@@ -17,18 +17,20 @@ function stateOf(checks: readonly { ok: boolean }[], status: string | null): Sho
 export function GateEvidence() {
   const run = useRun();
   const gateEvidence = useGateEvidence(run.run_id, run.status);
-  if (gateEvidence.data === undefined) return <QueryGate query={gateEvidence} error="could not load gates" testId="gate-evidence.error" />;
-  const page = gateEvidence.data;
   return (
-    <div className={stack}>
-      <CodeGates gates={page.gates.map((gate) => ({
-        ...gate,
-        shown: stateOf(gate.checks.filter((check) => check.item.startsWith('gates.')), null),
-      }))} />
-      <div className={pair}>
-        <Verifiers verifiers={page.verifiers.map((verifier) => ({ ...verifier, shown: stateOf(verifier.checks, verifier.status) }))} />
-        <AcMap acMap={page.ac_map} gaps={page.gaps} verifiers={page.verifiers} frozen={page.frozen_paths} />
-      </div>
-    </div>
+    <QueryGate query={gateEvidence} what="gates" testId="gate-evidence.error">
+      {(page) => (
+        <div className={stack}>
+          <CodeGates gates={page.gates.map((gate) => ({
+            ...gate,
+            shown: stateOf(gate.checks.filter((check) => check.item.startsWith('gates.')), null),
+          }))} />
+          <div className={pair}>
+            <Verifiers verifiers={page.verifiers.map((verifier) => ({ ...verifier, shown: stateOf(verifier.checks, verifier.status) }))} />
+            <AcMap acMap={page.ac_map} gaps={page.gaps} verifiers={page.verifiers} frozen={page.frozen_paths} />
+          </div>
+        </div>
+      )}
+    </QueryGate>
   );
 }

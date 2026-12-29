@@ -76,7 +76,7 @@ async function advance(ms: number): Promise<void> {
 }
 
 function pageHasLoading(): boolean {
-  return (document.body.textContent ?? '').includes('Loading');
+  return screen.queryByRole('status') !== null;
 }
 
 function failure(kind: Failure): Response {

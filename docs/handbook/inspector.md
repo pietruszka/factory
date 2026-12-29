@@ -16,7 +16,7 @@ flowchart TD
   gates --> events["Event log"]
 ```
 
-The diagram is the pages you move through. The bar says the page is read-only and, after it has asked once, names the host and port. Nothing on the page kills a run, approves a plan, or writes a file.
+The diagram is the pages you move through. The bar says the page is read-only and, after it has asked once, names the host and port. Nothing on the page kills a run, approves a plan, or writes a file. While a page waits for its data it shows a small conveyor and what it is loading, then a cyan line sweeps the page in. With reduced motion turned on in your system, the conveyor is still and the page fades in.
 
 The run list is `/runs`. Tiles count the active runs and the cost of the last seven days. Flow chips are the flows that actually appear. Status chips are active (a phase), waiting for approval, passed, needs human, stopped, or refused. `abandoned` is shown on the card and is not one of those chips. Search matches a ticket or a pull request number and stays out of the address. A card shows the ticket, the flow, the status and the cost. Cost is `reported` when the model CLI sent a dollar figure, `est.` when factory priced tokens, and an en dash when nothing was priced. A run still in a phase whose process is gone is marked stale. The stored status is left as it is.
 
