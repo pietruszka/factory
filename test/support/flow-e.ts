@@ -206,7 +206,7 @@ export function useFlowE() {
     hostCalls: () => host.calls,
     run: (steps: Steps, answers: Answers | GateRunner, args: string[] = []) =>
       cli(['run', 'FE-123', ...args], { run: createRunCommand({ ...options(steps), ...building(runnerOf(answers)) }) }),
-    resume: (steps: Steps, answers: Answers | GateRunner) =>
-      cli(['resume', 'FE-123'], { resume: createResumeCommand({ deps, runtime: worker(steps), ...building(runnerOf(answers)) }) }),
+    resume: (steps: Steps, answers: Answers | GateRunner, args: string[] = []) =>
+      cli(['resume', 'FE-123', ...args], { resume: createResumeCommand({ deps, runtime: worker(steps), ...building(runnerOf(answers)) }) }),
   };
 }
