@@ -4,6 +4,7 @@ import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
 
+import { runHistoryOfRows } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { isPhase } from '../event-log/schema.js';
@@ -340,8 +341,7 @@ function eventsOf(reader: EventLogReadOnly, runId: string): LogEvent[] {
 
 function explaining(events: LogEvent[], runStatus: string | null): LogEvent | undefined {
   if (runStatus === null) return undefined;
-  const stops = events.filter((event) => event.type === 'run_stop' && event.status === runStatus);
-  const lastStop = stops[stops.length - 1];
+  const lastStop = runHistoryOfRows(events).latestStop(runStatus);
   if (lastStop !== undefined) return lastStop;
   if (runStatus === 'killed') return events.filter((event) => event.type === 'killed').at(-1);
   let found: LogEvent | undefined;
@@ -563,6 +563,7 @@ function findingOf(item: z.infer<typeof looseFinding>): ReviewFindingJson {
   };
 }
 
+// Looser than the shared `review` schema on purpose: an older or damaged finding still shows its text on the card.
 function readReviewCard(row: { payload_json?: unknown }): ReviewCardPayload | null {
   const raw = z.string().safeParse(row.payload_json);
   if (!raw.success) return null;

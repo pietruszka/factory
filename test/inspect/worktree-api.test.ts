@@ -211,6 +211,26 @@ describe('inspect run worktree and app_run', () => {
     expect(body.run.worktree).toBeNull();
   });
 
+  test('a damaged worktree_removed payload leaves the path shown as not removed', async () => {
+    const sb = home();
+    const { deps, log } = openLog(sb);
+    addRun(log);
+    const path = worktreePath(sb);
+    addCreated(log, path);
+    log.close();
+    openRaw(sb.dbPath)
+      .prepare(
+        "INSERT INTO events (run_id, type, started_at, payload_json) VALUES (?, 'worktree_removed', ?, '{')",
+      )
+      .run(RUN, START);
+
+    const body = (await httpGet(await start(deps), `/api/runs/${RUN}`)).body as {
+      run: { worktree: unknown };
+    };
+
+    expect(body.run.worktree).toEqual({ path, mode: 'linked', removed: false, exists: false });
+  });
+
   test('app_run reads ui.dev_server and ui.url from the repo yaml only', async () => {
     const sb = home();
     const { deps, log } = openLog(sb);
