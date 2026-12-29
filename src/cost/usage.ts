@@ -55,15 +55,16 @@ const TOKEN_KEYS = [
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
 /**
- * The usage of a step that made several model calls. The cost, or the tokens, are left out when a call that ended `ok`
- * did not report them, so a gap never counts as zero. A call that failed or was cut counts when it reported.
+ * The usage of a step that made several model calls. A call that reported neither cost nor tokens adds nothing, as in
+ * the run's own sum. When a call that ended `ok` reported only one of the two, the other is left out of the total, so a
+ * gap never counts as zero. A call that failed or was cut counts when it reported.
  */
 export function sumUsage(calls: ReadonlyArray<Pick<StepResult, 'exitReason' | 'usage' | 'costUsd'>>): Pick<StepResult, 'usage' | 'costUsd'> {
-  const read = calls.map(({ exitReason, usage, costUsd }) => ({
-    ok: exitReason === 'ok',
-    cost: jsonFinite.safeParse(costUsd).data,
-    tokens: isJsonValue(usage) && normalizeUsageTokens(usage) !== null ? reportedUsageColumns(usage) : undefined,
-  }));
+  const read = calls.flatMap(({ exitReason, usage, costUsd }) => {
+    const cost = jsonFinite.safeParse(costUsd).data;
+    const tokens = isJsonValue(usage) && normalizeUsageTokens(usage) !== null ? reportedUsageColumns(usage) : undefined;
+    return cost === undefined && tokens === undefined ? [] : [{ ok: exitReason === 'ok', cost, tokens }];
+  });
   const total: Pick<StepResult, 'usage' | 'costUsd'> = {};
   const costs = read.flatMap(({ cost }) => cost ?? []);
   if (costs.length > 0 && !read.some(({ ok, cost }) => ok && cost === undefined)) total.costUsd = sum(costs);

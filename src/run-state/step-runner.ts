@@ -21,6 +21,8 @@ export interface StepSpec {
   role: string;
   model: string;
   prompt: string;
+  /** The runtime writes the prompt of each model call itself, so a retry does not add the parse error to `prompt`. */
+  ownPrompts?: boolean;
   readOnly?: boolean;
   outputSchema?: unknown;
   /** Defaults to 15 minutes. */
@@ -92,6 +94,7 @@ function isStepDone({ reader }: RunStateContext, runId: string, stepId: string):
 }
 
 function retryPrompt(spec: StepSpec, parseError: string | undefined): string {
+  if (spec.ownPrompts) return spec.prompt;
   return `${spec.prompt}\n\nYour previous reply could not be parsed: ${parseError ?? 'invalid structured output'}\nReply again with valid JSON only.`;
 }
 

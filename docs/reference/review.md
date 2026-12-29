@@ -57,7 +57,7 @@ sequenceDiagram
   E->>B: openBrowserSession
   loop until every criterion has a verdict, or a limit
     E->>B: snapshot
-    E->>M: open criteria, what was done, page snapshot
+    E->>M: path of the prompt file: open criteria, what was done, page snapshot
     M-->>E: JSON with actions and verdicts
     E->>B: click, type or navigate
   end
@@ -65,11 +65,11 @@ sequenceDiagram
   E->>D: stop
 ```
 
-Factory drives the browser. The model gets the page as text and answers with JSON: the next actions and any finished verdicts. The role `explorer` may change nothing, and the write-scope check covers the whole step, so a file that the dev server writes in the worktree counts too. Such a change is `explore_breach` (exit 3).
+Factory drives the browser. For each model call it writes the open criteria, what was done and the page as text to `prompts/explore-1-round-<n>.md` in the run folder, redacted and mode 0600, and the model gets only that path. So no page text or typed text is in a process argument. A later attempt writes `explore-1-<attempt>-round-<n>.md`. The model answers with JSON: the next actions and any finished verdicts. The role `explorer` may change nothing, and the write-scope check covers the whole step, so a file that the dev server writes in the worktree counts too. Such a change is `explore_breach` (exit 3).
 
 - **Verdicts.** `seen`, `not seen`, `broken` or `not checkable`, one per criterion, final once given. They are advisory: `broken` does not stop the run and does not change the review. What is behind a login page is `not checkable` with the note `login required`.
-- **Limits.** 10 model calls, 5 minutes and $0.50 per run, set with [`explorer`](/reference/factory-config#settings-in-either-file). At a limit the criteria that are left get `not seen` with the note `limit reached`, and the run goes on. The dollar limit needs a cost that the CLI reports or that `rate_table` can price. The run's own caps still stop the run.
-- **Failures of the explorer itself.** A browser that does not start or stops answering, a taken port, a dev server that does not answer, or a reply that is not valid is retried once. The retry keeps the verdicts and has what is left of the limits. A second failure stops the run `needs_human` as `explore_stopped`, and the next action is `factory resume <ticket>`. That resume runs the review again, then the explorer from the start.
+- **Limits.** 10 model calls, 5 minutes and $0.50 per run, set with [`explorer`](/reference/factory-config#settings-in-either-file). At a limit the criteria that are left get `not seen` with the note `limit reached`, and the run goes on. The dollar limit needs a cost that the CLI reports or that `rate_table` can price; a call that reports neither cost nor tokens adds nothing. The run's own caps still stop the run.
+- **Failures of the explorer itself.** A browser that does not start or stops answering, a taken port, a dev server that does not answer, or a reply that is not valid is retried once. The retry keeps the verdicts and has what is left of the limits. A first attempt that failed and used all the minutes before any model call counts as a failure, not as a limit. A second failure stops the run `needs_human` as `explore_stopped`, and the next action is `factory resume <ticket>`. That resume runs the review again, then the explorer from the start.
 - **Evidence.** `runs/<runId>/explore/` holds the browser trace, and a video when Playwright's ffmpeg is installed. They stay on your machine.
 
 The model is `models.explorer`, or the reviewer's when that is not set. The whole step is one `usage` event.

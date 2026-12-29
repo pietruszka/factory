@@ -69,11 +69,11 @@ describe('the usage of a step with several model calls', () => {
 
   test('leaves out a figure that a finished call did not report', () => {
     expect(sumUsage([{ ...ok, usage: { inputTokens: 10 }, costUsd: 0.1 }, { ...ok, usage: { inputTokens: 5 } }])).toEqual({ usage: { inputTokens: 15 } });
-    expect(sumUsage([{ ...ok, usage: { inputTokens: 10 } }, ok])).toEqual({});
     expect(sumUsage([])).toEqual({});
   });
 
-  test('keeps the known figures when a call was cut before it reported', () => {
+  test('keeps the known figures when a call reported nothing, finished or cut', () => {
+    expect(sumUsage([{ ...ok, usage: { inputTokens: 10 }, costUsd: 0.1 }, ok])).toEqual({ usage: { inputTokens: 10 }, costUsd: 0.1 });
     expect(sumUsage([{ ...ok, usage: { inputTokens: 10 } }, { exitReason: 'timeout' }])).toEqual({ usage: { inputTokens: 10 } });
   });
 });

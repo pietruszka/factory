@@ -64,6 +64,7 @@ The writers add these files:
 | Function | Writes |
 | --- | --- |
 | `savePrompt({ env, repo, ticket, runId, step, prompt, extraSecrets? })` | `runs/<runId>/prompts/<step>.md` |
+| `runExploring` (`src/run/exploring.ts`), through `savePrompt` | `runs/<runId>/prompts/explore-1-round-<n>.md`, one for each model call, and `explore-1-<attempt>-round-<n>.md` for a later attempt. `explore-1.md` only names these files |
 | `openConversation({ env, repo, ticket, runId, step, deps })` | `runs/<runId>/conversations/<step>.ndjson` |
 | `openScreenshots({ env, repo, ticket, runId, step, deps })` | `runs/<runId>/evidence/screenshots/<step>/<nn>.png` and `index.ndjson`, from an inline PNG or a temp inbox |
 | `openStepArtifacts({ env, repo, ticket, runId }, stepId, attempt)` | reads, and does not write. Stem, `runs/<runId>/prompts/<stem>.md`, `runs/<runId>/conversations/<stem>.ndjson`, and the screenshot directory for that attempt |

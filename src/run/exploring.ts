@@ -13,6 +13,7 @@ import { openBrowserSession, type BrowserSession } from '../ports/browser-sessio
 import type { UiPorts } from '../ports/ui-browser.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
+import { promptStem, savePrompt } from '../run-folder/prompts.js';
 import { runSteps } from '../run-state/step-runner.js';
 import type { Run } from '../session/run.js';
 import { startDevServer } from '../verify/dev-server.js';
@@ -47,6 +48,9 @@ const LINE_CHARS = 300;
 /** What the model did wrong or the app refused. It is told and goes on; any other error is the explorer's own. */
 const TOLD = new Set(['ui_action_failed', 'ui_navigation_refused']);
 
+/** Saved as the prompt of the step. The model never gets it. */
+const PROMPT = `Each model call of this step has its own prompt in this folder: ${STEP}-round-<n>.md for attempt 1, ${STEP}-<attempt>-round-<n>.md for a later one.`;
+
 const actionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('click'), ref: z.string() }),
   z.strictObject({ action: z.literal('type'), ref: z.string(), text: z.string() }),
@@ -72,7 +76,7 @@ const RULES = [
 ].join('\n');
 
 /** One line of model or browser text, short enough to store. */
-const line = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, LINE_CHARS);
+const line = (text: string): string => text.replace(/[\s\0]+/g, ' ').trim().slice(0, LINE_CHARS);
 
 /** Undefined when the explorer must run. */
 function skipReason(run: Run, { config, writeScope }: RunExploringInput): string | undefined {
@@ -80,8 +84,9 @@ function skipReason(run: Run, { config, writeScope }: RunExploringInput): string
   if (ui === undefined) return 'The repo config has no ui block.';
   const { repo, ticket, runId, context } = run;
   if (readTicketSnapshot({ env: context.env, repo, ticket, runId })?.mockup !== undefined) return undefined;
-  const changed = requireWorktree(context, runId, ticket).changedPaths({
-    baseCommit: run.baseCommit(),
+  const worktree = requireWorktree(context, runId, ticket);
+  const changed = worktree.changedPaths({
+    baseCommit: worktree.startCommit() ?? run.baseCommit(),
     indexPath: openWriteScope({ context, runId }, writeScope).tempFile('explore.index'),
   });
   if (changed.some((path) => matchesAnyGlob(path, ui.paths ?? []))) return undefined;
@@ -163,7 +168,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
       'Done so far:',
       ...done,
       'Everything below is the page snapshot:',
-      // A NUL cannot be passed to a CLI as an argument.
+      // A file with a NUL reads as binary.
       page.replaceAll('\0', '').slice(0, SNAPSHOT_CHARS),
     ].join('\n');
   }
@@ -179,11 +184,11 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     let stopped = false;
     let running: RunningStep | undefined;
 
-    /** Why the step ends now. Undefined while there is something left to do. */
+    /** Why the step ends now. Undefined while there is something left to do. A failure that used all the minutes before any model call is no limit. */
     function ended(): StepExitReason | undefined {
       if (stopped || run.status() === 'killed') return 'killed';
       if (open().length === 0) return 'ok';
-      if (deps.now() >= end) return late;
+      if (deps.now() >= end) return late === 'ok' && calls.length === 0 && problem !== undefined ? 'malformed' : late;
       return overLimit() ? 'ok' : undefined;
     }
 
@@ -195,7 +200,11 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
         const text = prompt(await snapshot(session));
         const after = ended();
         if (after !== undefined) return after;
-        running = runtime.start({ ...request, prompt: text, timeoutMs: end - deps.now() });
+        // The page and typed text go in a file, because an argument shows in `ps` and in processes.command.
+        const step = `${promptStem(STEP, request.attempt)}-round-${calls.length - firstCall + 1}`;
+        const path = savePrompt({ env, repo, ticket, runId, step, prompt: text });
+        const pointer = `Read your instructions at ${path}. It is outside the worktree. Reply only with the JSON that the file describes. Change no file.`;
+        running = runtime.start({ ...request, prompt: pointer, timeoutMs: end - deps.now() });
         const result = await running.result;
         calls.push(result);
         badReply = undefined;
@@ -296,7 +305,7 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
     writeScope: input.writeScope,
     budget: input.budget,
     // Just over the explorer's own minutes, so a shorter timeout always means the run's cap.
-    steps: [{ stepId: STEP, role: 'explorer', model: input.model, prompt: RULES, readOnly: true, timeoutMs: limits.minutes * MINUTE_MS + 1 }],
+    steps: [{ stepId: STEP, role: 'explorer', model: input.model, prompt: PROMPT, ownPrompts: true, readOnly: true, timeoutMs: limits.minutes * MINUTE_MS + 1 }],
     // The verdicts live only in this call, so a done step runs again.
     rerun: [STEP],
   });

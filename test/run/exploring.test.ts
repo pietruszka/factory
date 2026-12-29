@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
@@ -11,8 +11,10 @@ import { createFakeUiBrowser } from '../../src/ports/ui-browser.js';
 import { runExploring } from '../../src/run/exploring.js';
 import type { StepRequest, StepResult, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
+import { requireWorktree } from '../../src/worktree/handle.js';
 import { MINUTE_MS } from '../support/cost.js';
 import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { git } from '../support/work-repo.js';
 import { scopeConfig } from '../support/write-scope.js';
 
 afterEach(cleanupRunStateTest);
@@ -27,14 +29,15 @@ const seen = (...acs: number[]) => ({ actions: [], verdicts: acs.map((ac) => ({ 
 const click = (ref: string) => ({ actions: [{ action: 'click', ref }], verdicts: [] });
 
 /** A run whose review approved a change of `src/app.ts`, and an explorer whose model gives `replies` in order. */
-function arrange(options: { replies?: Reply[]; config?: Partial<Config>; pages?: BrowserDriver; takenPorts?: number[]; minutes?: number } = {}) {
-  const state = runStateFixture();
+function arrange(options: { replies?: Reply[]; config?: Partial<Config>; pages?: BrowserDriver; takenPorts?: number[]; minutes?: number; capUsd?: number } = {}) {
+  const state = runStateFixture({ run: options.capUsd === undefined ? {} : { cap_usd_effective: options.capUsd } });
   createWorktree(state.fx.options());
   writeFileSync(join(state.worktree, 'src', 'app.ts'), 'export const app = 2;\n');
   state.arrange('reviewing');
   const tempDir = join(state.fx.sb.tmp, 'scratch');
   mkdirSync(tempDir);
   const requests: StepRequest[] = [];
+  const promptFiles: string[] = [];
   const replies = [...(options.replies ?? [])];
   const runtime: WorkerRuntime = {
     id: 'fake-worker',
@@ -42,6 +45,8 @@ function arrange(options: { replies?: Reply[]; config?: Partial<Config>; pages?:
     detectVersion: () => Promise.resolve('0'),
     start: (request) => {
       requests.push(request);
+      if (request.prompt.includes('\0')) throw new TypeError('a spawn refuses an argument with a NUL');
+      promptFiles.push(/ at (.+\.md)\. It is outside the worktree\./.exec(request.prompt)?.[1] ?? 'no prompt file named');
       const reply = replies.shift();
       if (reply === undefined) throw new Error('the model was called once more than scripted');
       const base: StepResult = { exitReason: 'ok', rawText: '', durationMs: 0, processes: [], usage: { inputTokens: 1000, outputTokens: 10 } };
@@ -68,6 +73,9 @@ function arrange(options: { replies?: Reply[]; config?: Partial<Config>; pages?:
   return {
     state,
     requests,
+    promptFiles,
+    /** What the model read in call `index`. */
+    prompt: (index: number) => readFileSync(promptFiles[index] ?? '', 'utf8'),
     spawner,
     explore,
     payloads,
@@ -101,12 +109,16 @@ describe('the explorer', () => {
     await box.explore();
 
     expect(pages.actions).toEqual([`goto ${HOME}`, 'type e3 milk', 'click e2']);
-    const [first, second, third] = box.requests.map(({ prompt }) => prompt);
+    const [first, second, third] = [0, 1, 2].map(box.prompt);
     expect(first).toContain('ac-1: Adding an item lists it\nac-2: The count goes up');
     expect(first).toContain('- button "Add" [ref=e2]');
     expect(second).toContain('type "milk" into e3: done\nclick e2: done\nclick #bad: Clicking #bad failed: "#bad" is not a ref.\n');
     expect(second).toContain('- text: 1 item');
     expect(third).not.toContain('ac-1:');
+    // An argument shows in `ps` and in processes.command, so it holds no page text and no typed text.
+    expect(box.requests.map(({ prompt }) => prompt).join()).not.toMatch(/milk|button|item/);
+    expect(box.promptFiles).toEqual([1, 2, 3].map((round) => join(box.state.runFolder, 'runs', 'run-1', 'prompts', `explore-1-round-${round}.md`)));
+    expect(box.promptFiles.map((path) => statSync(path).mode & 0o777)).toEqual([0o600, 0o600, 0o600]);
     expect(box.requests[0]).toMatchObject({ stepId: 'explore-1', role: 'explorer', model: 'example-model', readOnly: true, cwd: box.state.worktree });
     expect(box.payloads('explorer')).toEqual([
       { verdicts: [{ ac: 1, verdict: 'seen', note: 'milk is listed' }, { ac: 2, verdict: 'broken', note: 'stays at 0' }] },
@@ -133,8 +145,8 @@ describe('the explorer', () => {
 
     await box.explore();
 
-    expect(box.requests[1]?.prompt).toContain('click e2: The browser failed: the page did not load.');
-    expect(box.requests[1]?.prompt).toContain('- text: start page');
+    expect(box.prompt(1)).toContain('click e2: The browser failed: the page did not load.');
+    expect(box.prompt(1)).toContain('- text: start page');
     expect(box.attempts()).toEqual([{ attempt: 1, exit_reason: 'ok' }]);
   });
 
@@ -147,14 +159,15 @@ describe('the explorer', () => {
 
     await box.explore();
 
-    expect(box.requests[0]?.prompt).toContain('Navigation to https://login.example.test/start is outside http://127.0.0.1:5173 and was refused.');
-    expect(box.requests[0]?.prompt).toContain('"not checkable" with the note "login required"');
+    expect(box.prompt(0)).toContain('Navigation to https://login.example.test/start is outside http://127.0.0.1:5173 and was refused.');
+    expect(box.prompt(0)).toContain('"not checkable" with the note "login required"');
     expect(box.rows()).toEqual(['ac-1', 'ac-2'].map((item) => ({ item, ok: 0, note: `not checkable: ${note}` })));
   });
 
   test.each([
     ['rounds', { rounds: 2 }, [seen(1), click('e1')]],
     ['dollars', { usd: 0.2 }, [seen(1), click('e1')]],
+    ['dollars, when one call reported no usage', { usd: 0.1 }, [() => ({ parsed: seen(1), usage: undefined }), click('e1')]],
     [
       'minutes, which cut the call',
       { minutes: 1 },
@@ -197,6 +210,61 @@ describe('the explorer', () => {
     expect(box.payloads('explorer')).toEqual([]);
   });
 
+  test('the dollar cap of the run stops the run after the explorer', async () => {
+    const box = arrange({ capUsd: 0.1, replies: [seen(1, 2)] });
+
+    await expect(box.explore()).rejects.toMatchObject({ code: 'explore_stopped' });
+
+    expect(box.state.status()).toBe('budget');
+    expect(box.payloads('run_stop')).toMatchObject([{ next: expect.stringContaining('factory resume FE-123 --cap') }]);
+  });
+
+  test('a NUL in typed text, a note or the page does not stop the step', async () => {
+    const box = arrange({
+      pages: createFakeBrowserDriver({ snapshots: { [HOME]: '- text: a\0b' } }),
+      replies: [
+        { actions: [{ action: 'type', ref: 'e1', text: 'mi\0lk' }], verdicts: [{ ac: 1, verdict: 'seen', note: 'li\0sted' }] },
+        seen(2),
+      ],
+    });
+
+    await box.explore();
+
+    expect(box.prompt(1)).not.toContain('\0');
+    expect(box.rows()).toEqual([{ item: 'ac-1', ok: 1, note: 'seen: li sted' }, { item: 'ac-2', ok: 1, note: 'seen' }]);
+    expect(box.attempts()).toEqual([{ attempt: 1, exit_reason: 'ok' }]);
+  });
+
+  test('a first attempt that failed and used all the minutes is a failure, not a reached limit', async () => {
+    const box = arrange({
+      pages: {
+        ...createFakeBrowserDriver(),
+        connect: () => {
+          box.state.fx.deps.advance(5 * MINUTE_MS);
+          return Promise.reject(new Error('no DevTools port'));
+        },
+      },
+    });
+
+    await expect(box.explore()).rejects.toMatchObject({ code: 'explore_stopped', message: expect.stringContaining('The browser did not start: no DevTools port') });
+
+    expect(box.state.status()).toBe('needs_human');
+    expect(box.attempts()).toEqual([{ attempt: 1, exit_reason: 'malformed' }, { attempt: 2, exit_reason: 'schema_invalid' }]);
+    expect(box.payloads('explorer')).toEqual([]);
+  });
+
+  test('a run resumed after a commit in the worktree still finds the changed files', async () => {
+    const box = arrange({ replies: [seen(1, 2)] });
+    const { context } = box.state;
+    const worktree = requireWorktree(context, 'run-1', 'FE-123');
+    git(box.state.worktree, 'commit', '-qam', 'work');
+    context.log.updateRunBaseCommit('run-1', worktree.head('FE-123'));
+
+    await box.explore();
+
+    expect(box.payloads('explorer')).toEqual([{ verdicts: [1, 2].map((ac) => ({ ac, verdict: 'seen', note: '' })) }]);
+  });
+
   test.each([
     ['not JSON', () => ({ exitReason: 'malformed' as const, parseError: 'no JSON' }), 'no JSON'],
     ['nothing to do', { actions: [], verdicts: [] }, 'it has no action and no verdict'],
@@ -209,8 +277,8 @@ describe('the explorer', () => {
     await box.explore();
 
     expect(box.attempts()).toEqual([{ attempt: 1, exit_reason: 'malformed' }, { attempt: 2, exit_reason: 'ok' }]);
-    expect(box.requests[2]?.prompt).toContain(`Your previous reply could not be used: ${reason}.`);
-    expect(box.requests[2]?.prompt).not.toContain('ac-1:');
+    expect(box.prompt(2)).toContain(`Your previous reply could not be used: ${reason}.`);
+    expect(box.prompt(2)).not.toContain('ac-1:');
     expect(box.rows()).toEqual([{ item: 'ac-1', ok: 1, note: 'seen' }, { item: 'ac-2', ok: 1, note: 'seen' }]);
     expect(box.leftOver()).toEqual([]);
   });
@@ -231,7 +299,11 @@ describe('the explorer', () => {
     await box.explore();
 
     expect(box.attempts()).toEqual([{ attempt: 1, exit_reason: 'malformed' }, { attempt: 2, exit_reason: 'ok' }]);
-    expect(box.requests[0]?.prompt).not.toContain('previous reply');
+    expect(box.prompt(0)).not.toContain('previous reply');
+    expect(box.promptFiles).toEqual([expect.stringMatching(/explore-1-2-round-1\.md$/)]);
+    const saved = (name: string) => readFileSync(join(box.state.runFolder, 'runs', 'run-1', 'prompts', name), 'utf8');
+    expect(saved('explore-1.md')).toContain('explore-1-round-<n>.md');
+    expect(saved('explore-1-2.md')).toBe(saved('explore-1.md'));
     expect(box.leftOver()).toEqual([]);
   });
 
