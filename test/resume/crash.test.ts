@@ -74,6 +74,8 @@ describe('a crashed factory child is resumed', () => {
 
     const first = startFactoryChild(state, 'latch');
     await waitUntilBlocked(first, ready);
+    // The row is written once `ps` gave the start time, which can be after the worker is ready.
+    await waitFor(() => state.rows('SELECT id FROM processes').length > 0);
     const blocked = state.rows('SELECT pid, ended_at FROM processes WHERE run_id = ?', 'run-1');
     const workerPid = Number(blocked[0]?.pid);
     expect(blocked).toHaveLength(1);
