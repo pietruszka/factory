@@ -44,7 +44,7 @@ export function startStep(options: StartStepOptions): RunningStep {
   const kill = (): Promise<void> =>
     (killing ??= spawned.then(
       async (child) => {
-        if ((await spawner.killTree(child.pid, commandLine)) === 'killed') stopped ??= 'killed';
+        if ((await spawner.killTree(child.pid, child.startTime)) === 'killed') stopped ??= 'killed';
       },
       () => undefined, // The child never started: nothing to kill.
     ));
@@ -52,9 +52,9 @@ export function startStep(options: StartStepOptions): RunningStep {
   const result = spawned.then(async (child): Promise<StepResult> => {
     let row: { id: number } | undefined;
     try {
-      row = eventLog?.appendProcess({ run_id: request.runId, step: request.stepId, pid: child.pid, command: commandLine });
+      row = eventLog?.appendProcess({ run_id: request.runId, step: request.stepId, pid: child.pid, command: commandLine, start_time: child.startTime });
     } catch (error) {
-      await spawner.killTree(child.pid, commandLine);
+      await spawner.killTree(child.pid, child.startTime);
       throw error;
     }
     const timer = deps.setTimer(() => {

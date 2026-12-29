@@ -58,6 +58,7 @@ export function createRecordingSpawner(processTable: ProcessTable, deps: Deps): 
         pid: child.pid,
         command: [request.command, ...request.args].join(' '),
         startedAt: deps.now(),
+        startTime: child.startTime,
       });
       return child;
     },
@@ -73,6 +74,7 @@ export function withExitAfter(spawner: Spawner, advance: (ms: number) => void, m
       const child = await spawner.spawn(request);
       return {
         pid: child.pid,
+        startTime: child.startTime,
         exit: child.exit.then((result) => {
           advance(ms);
           return result;

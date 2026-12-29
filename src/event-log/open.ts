@@ -157,9 +157,9 @@ function withSecuredWrites(writers: EventLogWriters, dbPath: string): EventLogWr
         after();
       }
     },
-    updateRunStatus: (run_id, status, ended_at) => {
+    updateRunStatus: (run_id, status, ended_at, unlessKilled) => {
       try {
-        writers.updateRunStatus(run_id, status, ended_at);
+        writers.updateRunStatus(run_id, status, ended_at, unlessKilled);
       } finally {
         after();
       }

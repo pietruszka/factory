@@ -15,6 +15,7 @@
   ],
   "ignore": [
     "test/support/resume-child.ts",
+    "test/support/signal-child.ts",
     "scripts/sandbox/**"
   ],
   "ignoreBinaries": ["agent", "factory"],

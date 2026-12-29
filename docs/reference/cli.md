@@ -78,7 +78,7 @@ factory kill FE-123
 
 `kill` finds the repo from the current folder: the git top folder of `cwd`, the repo config that matches it, and the config file name without `.yaml` (for example `repos/example-frontend.yaml` gives `example-frontend`). A repo config whose name is not a slug is refused as `repo_name_invalid` before the event log is opened. It then takes the one run of that repo and ticket that is not `passed`, `approved`, `refused`, `breach` or `abandoned`. A run that is already `killed` counts.
 
-It stops the recorded process trees (children first, a polite stop before SIGKILL), moves the run to `killed`, writes a `killed` event and keeps the worktree. On success the text names the ticket, that the worktree was kept, and the run folder path. `next_command` is `factory resume FE-123` when the run had reached building. A kill in `preflight`, `routing`, `planning` or `awaiting_approval`, or of a flow C run, names `factory abandon FE-123`. Details: [factory kill](/reference/kill); to continue a build-phase run, see [`factory resume`](#factory-resume-ticket).
+It moves the run to `killed`, stops the recorded process trees (children first, a polite stop before SIGKILL), writes a `killed` event and keeps the worktree. On success the text names the ticket, that the worktree was kept, and the run folder path. `next_command` is `factory resume FE-123` when the run had reached building. A kill in `preflight`, `routing`, `planning` or `awaiting_approval`, or of a flow C run, names `factory abandon FE-123`. Details: [factory kill](/reference/kill); to continue a build-phase run, see [`factory resume`](#factory-resume-ticket).
 
 A second `factory kill FE-123` on a run that is already `killed`, with no live matching process, exits 0, signals nothing and keeps the worktree.
 
@@ -428,6 +428,8 @@ The output is checked against its schema (`CliOutputSchema` in `src/cli/schemas.
 
 An uncaught error in a command is caught at the top and reported as `internal_error` with exit 4.
 
+A command stopped by a signal prints no envelope and exits 130 (`SIGINT`, Ctrl-C), 143 (`SIGTERM`) or 129 (`SIGHUP`). It first kills the workers and gates it started. See [factory kill](/reference/kill#ctrl-c).
+
 ## Error codes
 
 | Code | Exit | When | Next action |
@@ -522,6 +524,7 @@ An uncaught error in a command is caught at the top and reported as `internal_er
 | `client_invalid` | 2 | `approve --client` is not 1 to 32 characters of letters, digits, `.`, `_` or `-`, starting with a letter or digit | pass for example `--client opencode` |
 | `changes_missing` | 2 | `revise` got no `--changes` text, or only blanks | pass `--changes "..."` |
 | `revision_limit` | 1 | `revise` on a run that already used its 2 revisions; the run is now `needs_human` | `factory status <ticket>` |
+| `run_killed` | 1 | the run was stopped by `factory kill` while this command worked on it; nothing more was started | `factory status <ticket>` |
 | `illegal_transition` | 2 | `kill` on a run that is stopped for another reason, or final; nothing was signalled | see [Run state](/reference/run-state) |
 | `node_too_old` | 2 | Node.js older than 22.13 | install Node.js 22.13 or newer |
 | `git_missing` | 2 | `git --version` could not be run | install git 2.40 or newer |

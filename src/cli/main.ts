@@ -18,6 +18,7 @@ import {
   type CommandTable,
 } from './router.js';
 import type { CliOutput } from './schemas.js';
+import { killChildrenOnSignal } from './stop-signals.js';
 import { checkEnvironment, runGitVersion } from './version-check.js';
 
 export interface RunCliOptions extends CliIo {
@@ -141,6 +142,7 @@ export async function runMain(opts: RunMainOptions): Promise<number | undefined>
   }
 }
 
+if (isEntryPoint()) killChildrenOnSignal();
 const exitCode = await runMain({
   argv: process.argv.slice(2),
   processVersion: process.version,

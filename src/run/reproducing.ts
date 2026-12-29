@@ -5,7 +5,7 @@ import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import { readPayload, type EventPayload } from '../event-log/payloads.js';
-import type { GateRunner } from '../gates/gate.js';
+import { runRecorded, type GateRunner } from '../gates/gate.js';
 import { GATE_TIMEOUT_MS } from '../gates/suite.js';
 import { FactoryError } from '../platform/errors.js';
 import { parseTestRef } from '../platform/test-ref.js';
@@ -95,14 +95,15 @@ type Ran = Awaited<ReturnType<GateRunner>> & { command: string };
 
 const cwdOf = (input: TestOneInput): string => join(input.worktree, input.config.gates_cwd);
 
-async function exec(input: TestOneInput, command: string): Promise<Ran> {
+async function exec(run: Run, input: TestOneInput, command: string): Promise<Ran> {
   const timeoutMs = Math.min(GATE_TIMEOUT_MS, input.budget.remainingMs());
-  return { command, ...(await input.gateRun(command, { cwd: cwdOf(input), timeoutMs })) };
+  const recorded = { context: run.context, runId: run.runId, step: 'repro', run: input.gateRun };
+  return { command, ...(await runRecorded(recorded, command, { cwd: cwdOf(input), timeoutMs })) };
 }
 
-function execTestOne(input: TestOneInput, testOne: string, ref: string): Promise<Ran> {
+function execTestOne(run: Run, input: TestOneInput, testOne: string, ref: string): Promise<Ran> {
   const { file, name } = parseTestRef(ref);
-  return exec(input, testOneCommand(testOne, relative(cwdOf(input), join(input.worktree, file)), name));
+  return exec(run, input, testOneCommand(testOne, relative(cwdOf(input), join(input.worktree, file)), name));
 }
 
 /** Writes one command, its exit code, the result and the end of its output. Returns that redacted output. */
@@ -117,11 +118,11 @@ function saveRan(run: Run, path: string, ran: Ran, result: string): string {
 
 /** Typechecks, then runs the one test. Only the named test failing is a reproduction. */
 async function redRun(run: Run, input: RunReproducingInput, testOne: string, n: number): Promise<Attempt> {
-  let last = await exec(input, input.config.gates.typecheck);
+  let last = await exec(run, input, input.config.gates.typecheck);
   let ok = false;
   let result = 'the typecheck gate failed';
   if (!last.timedOut && last.exitCode === 0) {
-    last = await execTestOne(input, testOne, input.repro.test);
+    last = await execTestOne(run, input, testOne, input.repro.test);
     if (last.exitCode === 0) result = 'the test did not fail';
     else {
       ok = last.exitCode !== null && !last.timedOut && namesFailedTest(last.output, parseTestRef(input.repro.test).name);
@@ -144,7 +145,7 @@ export async function greenRun(run: Run, input: TestOneInput, ref: string): Prom
   const n = 1 + Number(
     run.context.reader.query("SELECT COUNT(*) AS n FROM check_rows c JOIN events e ON e.id = c.event_id WHERE e.run_id = ? AND c.item = 'repro-green'", run.runId)[0]?.n,
   );
-  const ran = await execTestOne(input, testOne, ref);
+  const ran = await execTestOne(run, input, testOne, ref);
   const ok = ran.exitCode === 0 && !ran.timedOut;
   const note = ran.timedOut ? 'the command timed out' : `exit ${ran.exitCode ?? 'none'}`;
   return { ok, note, output: saveRan(run, `evidence/repro/verify-${n}.txt`, ran, ok ? 'the test passed' : 'the test did not pass') };

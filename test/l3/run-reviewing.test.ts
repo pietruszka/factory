@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { createRunCommand } from '../../src/cli/run.js';
 import { DEFAULT_MODELS, renderModelsSectionYaml, type CompleteModelsSection } from '../../src/config/models.js';
-import { createRecordingCodeHost } from '../../src/ports/code-host.js';
+import { killRun } from '../../src/kill/kill-run.js';
+import { createRecordingCodeHost, type RecordingCodeHost } from '../../src/ports/code-host.js';
+import { createFakeProcessTable } from '../../src/ports/process-table.js';
+import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
@@ -117,6 +120,7 @@ interface RunOutcome {
   result: CliRun;
   requests: StepRequest[];
   calls: GateCall[];
+  host: RecordingCodeHost;
 }
 
 interface StopExpect {
@@ -242,7 +246,7 @@ function byStep(state: RunStateFixture, steps: StepMap): ByStep {
 }
 
 /** `factory run FE-123` with a passing install, playing `steps`; every gate command is answered by `scriptedGates` with a pass. */
-async function run(state: RunStateFixture, steps: StepMap): Promise<RunOutcome> {
+async function run(state: RunStateFixture, steps: StepMap, afterGate?: (calls: readonly GateCall[]) => Promise<void>): Promise<RunOutcome> {
   const { runtime, requests } = byStep(state, steps);
   const { runner, calls } = scriptedGates(new Map());
   pointEnvAt(state);
@@ -261,11 +265,15 @@ async function run(state: RunStateFixture, steps: StepMap): Promise<RunOutcome> 
     probe: probe(),
     loadCatalog: catalogSpy().loadCatalog,
     installRun: () => Promise.resolve({ exitCode: 0 }),
-    gateRun: runner,
+    gateRun: async (gate, options) => {
+      const ran = await runner(gate, options);
+      await afterGate?.(calls);
+      return ran;
+    },
     cost: COST,
   });
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
-  return { result, requests, calls };
+  return { result, requests, calls, host: codeHost };
 }
 
 function expectOpened(result: CliRun): void {
@@ -395,6 +403,27 @@ describe('factory run review', () => {
     ).toEqual([{ step: 'review-verify-1', attempt: 1, role: 'verifier', status: 'ok', payload_json: '{"changes":[],"restored":[]}' }]);
     expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch'), 'utf8')).toContain('export const app = 3');
     expect(payloads(state, 'loop')).toEqual([{ kind: 'review' }]);
+  });
+
+  test('a run killed during the gate re-check starts nothing more and opens no pull request', async () => {
+    const state = arrange({ plan: manualPlan(['src/app.ts']) });
+    // The fourth gate call is the first one of the re-check after review-fix-1.
+    const kill = async (calls: readonly GateCall[]): Promise<void> => {
+      if (calls.length === 4) await killRun({ run: state.run, spawner: createFakeSpawner(), processTable: createFakeProcessTable() });
+    };
+
+    const { result, requests, calls, host } = await run(
+      state,
+      { build: 'session-edit', review1: 'review-changes', fix1: 'fix-touch', review2: 'review-approve' },
+      kill,
+    );
+
+    expectStop(result, { exit: 1, code: 'run_killed', message: 'Run run-1 of FE-123 was killed, so nothing more was started.', nextCommand: STATUS });
+    expect(state.status()).toBe('killed');
+    expect(stepIds(requests)).toEqual(['build', 'review-1', 'review-fix-1']);
+    expect(calls).toHaveLength(4);
+    expect(host.calls).toEqual([]);
+    expect(git(state.worktree, 'log', '--format=%s')).not.toContain('FE-123');
   });
 
   test('a third changes-requested round stops needs_human', async () => {

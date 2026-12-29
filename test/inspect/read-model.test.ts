@@ -138,8 +138,9 @@ describe('inspect read model', () => {
       pid: 4242,
       command: 'agent --example-flag run-phase',
       started_at: '2026-03-01T00:00:00.000Z',
+      start_time: 'start of 4242',
     });
-    table.record({ pid: 4242, command: 'agent --example-flag run-phase', startedAt: 0 });
+    table.record({ pid: 4242, command: 'agent --example-flag run-phase', startedAt: 0, startTime: 'start of 4242' });
     log.close();
 
     const body = (await httpGet(await start(table), '/api/list')).body as { runs: { run_id: string }[] };
@@ -237,8 +238,8 @@ describe('inspect read model', () => {
     const command = 'agent --example-flag run-stale';
     addRun(log, { runId: 'run-stale', ticket: 'FE-701', status: 'building', startedAt: '2026-02-01T00:00:00.000Z' });
     addStatus(log, 'run-stale', 'building', '2026-03-01T00:00:00.000Z');
-    log.appendProcess({ run_id: 'run-stale', step: 'implement', pid: 4242, command, started_at: '2026-03-01T00:00:00.000Z' });
-    table.record({ pid: 4242, command, startedAt: 0 });
+    log.appendProcess({ run_id: 'run-stale', step: 'implement', pid: 4242, command, started_at: '2026-03-01T00:00:00.000Z', start_time: 'start of 4242' });
+    table.record({ pid: 4242, command, startedAt: 0, startTime: 'start of 4242' });
     table.plantRecycledPid(4242, 'sleep 100');
     log.close();
 

@@ -24,7 +24,7 @@ const FIXTURE = join(import.meta.dirname, '..', 'fixtures', 'sigterm-orphan.mjs'
 /** A process this file started, with the command `ps` showed for it. */
 interface TrackedPid {
   pid: number;
-  command: string;
+  startTime: string;
 }
 
 interface Sent {
@@ -59,13 +59,11 @@ const tracked: TrackedPid[] = [];
 const psField = async (field: string, pid: number): Promise<string> =>
   (await runCommand('ps', ['-o', `${field}=`, '-p', String(pid)])).stdout.trim();
 
-const commandOf = (pid: number): Promise<string> => psField('command', pid);
-
 const ppidOf = async (pid: number): Promise<number> => Number(await psField('ppid', pid));
 
-/** SIGKILL a process this file started, only when its pid still runs the command it was started with. */
-async function reapIfMatches({ pid, command }: TrackedPid): Promise<void> {
-  if (!(await createPosixProcessTable().stillMatches(pid, command))) return;
+/** SIGKILL a process this file started, only when its pid is still that process. */
+async function reapIfMatches({ pid, startTime }: TrackedPid): Promise<void> {
+  if (!(await createPosixProcessTable().stillMatches(pid, startTime))) return;
   try {
     process.kill(pid, 'SIGKILL');
   } catch {
@@ -84,20 +82,20 @@ afterEach(async () => {
 
 /**
  * Starts the worker in `fixtures/sigterm-orphan.mjs` through the real Spawner. The returned table asserts, the
- * first time the root stops matching its command, that the orphan is alive and no longer a descendant of the root.
+ * first time the root stops matching, that the orphan is alive and no longer a descendant of the root.
  */
 async function startOrphan(state: RunStateFixture): Promise<OrphanSetup> {
   createWorktree(state.fx.options());
   state.arrange('building');
   const pidFile = join(state.worktree, 'orphan.pid');
   const inner = createPosixProcessTable();
-  let root: TrackedPid = { pid: 0, command: '' };
-  let orphan: TrackedPid = { pid: 0, command: '' };
+  let root: TrackedPid = { pid: 0, startTime: '' };
+  let orphan: TrackedPid = { pid: 0, startTime: '' };
   let outside = false;
   const processTable: ProcessTable = {
     ...inner,
-    stillMatches: async (pid, command) => {
-      const matches = await inner.stillMatches(pid, command);
+    stillMatches: async (pid, startTime) => {
+      const matches = await inner.stillMatches(pid, startTime);
       if (!matches && pid === root.pid && !outside) {
         expect(isAlive(orphan.pid)).toBe(true);
         expect(await descendantsOf(root.pid)).not.toContain(orphan.pid);
@@ -109,13 +107,13 @@ async function startOrphan(state: RunStateFixture): Promise<OrphanSetup> {
   };
   const spawner = createPosixSpawner({ processTable, deps: state.fx.deps });
   const child = await spawner.spawn({ command: process.execPath, args: [FIXTURE, pidFile], cwd: state.worktree });
-  root = { pid: child.pid, command: await commandOf(child.pid) };
+  root = { pid: child.pid, startTime: child.startTime };
   tracked.push(root);
-  state.fx.log.appendProcess({ run_id: 'run-1', step: 'implement', pid: root.pid, command: root.command });
+  state.fx.log.appendProcess({ run_id: 'run-1', step: 'implement', pid: root.pid, command: 'orphan-parent', start_time: root.startTime });
 
   await waitFor(() => existsSync(pidFile) && readFileSync(pidFile, 'utf8').trim() !== '');
   const orphanPid = Number(readFileSync(pidFile, 'utf8').trim());
-  orphan = { pid: orphanPid, command: await commandOf(orphanPid) };
+  orphan = { pid: orphanPid, startTime: await createPosixProcessTable().startTime(orphanPid) };
   tracked.push(orphan);
   expect(await descendantsOf(root.pid)).toContain(orphan.pid);
 
@@ -228,10 +226,10 @@ function installKillMock(): KillMock {
 async function termedTree(stat: string, extraKillLines: readonly string[] = []): Promise<ScriptedTree> {
   const mock = installKillMock();
   const processTable = createFakeProcessTable();
-  processTable.record({ pid: 5000, command: WORKER_COMMAND, startedAt: 0 });
+  processTable.record({ pid: 5000, command: WORKER_COMMAND, startedAt: 0, startTime: 'start of 5000' });
   const spawner = createPosixSpawner({ processTable, deps: createFakeDeps(), run: scriptedPs(stat, extraKillLines) });
 
-  await expect(spawner.termTree(5000, WORKER_COMMAND)).resolves.toBe('killed');
+  await expect(spawner.termTree(5000, 'start of 5000')).resolves.toBe('killed');
   expect(mock.sent).toEqual([
     { pid: 5002, signal: 'SIGTERM' },
     { pid: 5003, signal: 'SIGTERM' },
@@ -244,18 +242,18 @@ async function termedTree(stat: string, extraKillLines: readonly string[] = []):
 describe('killTree after termTree, with a scripted ps', () => {
   test('killTree sends no signal when the root pid was recycled after termTree', async () => {
     const { spawner, processTable, mock } = await termedTree('S');
-    processTable.plantRecycledPid(5000, 'some-other-program');
+    processTable.plantRecycledPid(5000, 'another start');
 
-    await expect(spawner.killTree(5000, WORKER_COMMAND)).resolves.toBe('pid_reused');
+    await expect(spawner.killTree(5000, 'start of 5000')).resolves.toBe('pid_reused');
 
     expect(mock.sent).toEqual([]);
   });
 
   test('killTree treats a zombie root after termTree as gone and SIGKILLs its process group', async () => {
     const { spawner, processTable, mock } = await termedTree('Z');
-    processTable.plantRecycledPid(5000, '(example-worker)');
+    processTable.plantRecycledPid(5000, '');
 
-    await expect(spawner.killTree(5000, WORKER_COMMAND)).resolves.toBe('killed');
+    await expect(spawner.killTree(5000, 'start of 5000')).resolves.toBe('killed');
 
     expect(mock.sent).toEqual([
       { pid: 5002, signal: 'SIGKILL' },
@@ -267,7 +265,7 @@ describe('killTree after termTree, with a scripted ps', () => {
     const { spawner, mock } = await termedTree('S');
     mock.dead.add(5000);
 
-    await expect(spawner.killTree(5000, WORKER_COMMAND)).resolves.toBe('killed');
+    await expect(spawner.killTree(5000, 'start of 5000')).resolves.toBe('killed');
 
     expect(mock.sent).toEqual([
       { pid: 5002, signal: 'SIGKILL' },
@@ -279,9 +277,9 @@ describe('killTree after termTree, with a scripted ps', () => {
     const { spawner, mock } = await termedTree('S', ['0 0 5000 kernel-task', '-7 1 5000 broken-row']);
     mock.dead.add(5000);
 
-    await expect(spawner.termTree(0, WORKER_COMMAND)).resolves.toBe('gone');
-    await expect(spawner.killTree(-7, WORKER_COMMAND)).resolves.toBe('gone');
-    await expect(spawner.killTree(5000, WORKER_COMMAND)).resolves.toBe('killed');
+    await expect(spawner.termTree(0, 'start of 0')).resolves.toBe('gone');
+    await expect(spawner.killTree(-7, 'start of -7')).resolves.toBe('gone');
+    await expect(spawner.killTree(5000, 'start of 5000')).resolves.toBe('killed');
 
     expect(mock.sent).toEqual([
       { pid: 5002, signal: 'SIGKILL' },

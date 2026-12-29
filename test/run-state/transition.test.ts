@@ -85,8 +85,8 @@ describe('only legal transitions are allowed and every run ends in a terminal or
 
     state.arrange('changes_requested');
     transition(state.context, 'run-1', 'killed');
-    expectRefusal(() => transition(state.context, 'run-1', 'mockup'), ['illegal_transition']);
-    transition(state.context, 'run-1', 'changes_requested');
+    expectRefusal(() => transition(state.context, 'run-1', 'mockup', { resume: true }), ['illegal_transition']);
+    transition(state.context, 'run-1', 'changes_requested', { resume: true });
     expect(state.status()).toBe('changes_requested');
   });
 
@@ -120,6 +120,20 @@ describe('only legal transitions are allowed and every run ends in a terminal or
 
       expect(state.status(), `${from} -> ${to}`).toBe(from);
     }
+  });
+
+  test('only a resume takes a killed run back to the phase it left', () => {
+    const state = runStateFixture();
+    state.arrange('reviewing');
+    transition(state.context, 'run-1', 'killed');
+
+    for (const to of ['reviewing', 'opening_pr', 'needs_human'] as const) {
+      expect(errorFields(thrownBy(() => transition(state.context, 'run-1', to)))).toMatchObject({ code: 'run_killed', exitCode: 1 });
+    }
+    expect(state.status()).toBe('killed');
+
+    transition(state.context, 'run-1', 'reviewing', { resume: true });
+    expect(state.status()).toBe('reviewing');
   });
 
   test('a stopped run can continue back into the phase it left, and into no other phase', () => {

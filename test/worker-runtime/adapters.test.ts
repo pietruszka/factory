@@ -236,14 +236,14 @@ describe('the Cursor agent and OpenCode runtimes', () => {
     expect(result.exitReason).toBe('exit_nonzero');
   });
 
-  test('kill calls Spawner.killTree with the child pid and command, and the result has exit reason killed', async () => {
+  test('kill calls Spawner.killTree with the child pid and start time, and the result has exit reason killed', async () => {
     const { sandbox, spawner, options } = setup();
     const step = createOpenCodeRuntime(options).start(stepRequest(sandbox.worktree));
 
     await step.kill();
     const result = await step.result;
 
-    expect(spawner.kills).toEqual([{ pid: 1000, command: result.processes[0]?.command }]);
+    expect(spawner.kills).toEqual([{ pid: 1000, startTime: 'start of 1000' }]);
     expect(result.processes[0]?.command).toMatch(/^opencode run /);
     expect(result.exitReason).toBe('killed');
   });
@@ -252,7 +252,7 @@ describe('the Cursor agent and OpenCode runtimes', () => {
     const { sandbox, processTable, deps } = setup();
     let finish: (value: { code: number | null; signal: string | null }) => void = () => undefined;
     const spawner: Spawner = {
-      spawn: async () => ({ pid: 2000, exit: new Promise((resolve) => (finish = resolve)) }),
+      spawn: async () => ({ pid: 2000, startTime: 'start of 2000', exit: new Promise((resolve) => (finish = resolve)) }),
       killTree: async () => {
         finish({ code: null, signal: 'SIGKILL' });
         return 'killed';

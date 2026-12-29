@@ -142,7 +142,7 @@ export async function changeMockup(run: Run, input: ChangeMockupInput) {
   ].join('\n');
 
   const stopped = await stopRunProcesses({ ...context, runId, spawner: input.spawner, processTable: input.processTable });
-  run.transition(left);
+  run.transition(left, { resume: true });
   run.transition('changes_requested');
   if (newCap !== undefined) log.updateRunCap(runId, newCap);
   log.appendEvent({

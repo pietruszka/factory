@@ -17,7 +17,7 @@ const REAP_MS = 3_000;
 
 interface TrackedSpawn {
   pid: number;
-  command: string;
+  startTime: string;
   spawner: Spawner;
 }
 
@@ -41,7 +41,7 @@ async function reapTracked(): Promise<void> {
     try {
       if (!isAlive(entry.pid)) continue;
       const descendants = await descendantsOf(entry.pid);
-      const result = await entry.spawner.killTree(entry.pid, entry.command);
+      const result = await entry.spawner.killTree(entry.pid, entry.startTime);
       if (result === 'killed') {
         for (const pid of [...descendants].reverse()) signalPid(pid, 'SIGKILL');
         signalPid(entry.pid, 'SIGKILL');
@@ -58,7 +58,7 @@ async function reapTracked(): Promise<void> {
 
 async function trackSpawn(spawner: Spawner, request: SpawnRequest) {
   const child = await spawner.spawn({ ...request, cwd: request.cwd ?? makeTempHome() });
-  tracked.push({ pid: child.pid, command: [request.command, ...request.args].join(' '), spawner });
+  tracked.push({ pid: child.pid, startTime: child.startTime, spawner });
   return child;
 }
 
@@ -72,6 +72,7 @@ afterEach(async () => {
 });
 
 const COMMAND = 'example-worker --print';
+const OTHER_START = 'Thu Jan 1 00:00:00 2026';
 
 /** `ps -A -o pid=,ppid=` text for a root (5000) with children 5001 and 5003, and a grandchild 5002 under 5001. */
 const PS_TREE = ['5000 1', '5001 5000', '5002 5001', '5003 5000'].join('\n');
@@ -91,7 +92,7 @@ function interceptSignals(): Array<{ pid: number; signal: string | number | unde
 /** A macOS Spawner over a fake process table and a fake `ps`, so the tree is made of pids nobody owns. */
 function treeSetup(wrap: (table: FakeProcessTable) => ProcessTable = (table) => table) {
   const processTable = createFakeProcessTable();
-  processTable.record({ pid: 5000, command: COMMAND, startedAt: 0 });
+  processTable.record({ pid: 5000, command: COMMAND, startedAt: 0, startTime: 'start of 5000' });
   const spawner = createPosixSpawner({ processTable: wrap(processTable), deps: createFakeDeps(), run: fakePs });
   return { spawner, processTable };
 }
@@ -101,7 +102,7 @@ describe('termTree and killTree walk the tree children first', () => {
     const sent = interceptSignals();
     const { spawner } = treeSetup();
 
-    await expect(spawner.termTree(5000, COMMAND)).resolves.toBe('killed');
+    await expect(spawner.termTree(5000, 'start of 5000')).resolves.toBe('killed');
     expect(sent).toEqual([
       { pid: 5002, signal: 'SIGTERM' },
       { pid: 5001, signal: 'SIGTERM' },
@@ -110,7 +111,7 @@ describe('termTree and killTree walk the tree children first', () => {
     ]);
 
     sent.length = 0;
-    await expect(spawner.killTree(5000, COMMAND)).resolves.toBe('killed');
+    await expect(spawner.killTree(5000, 'start of 5000')).resolves.toBe('killed');
     expect(sent).toEqual([
       { pid: 5002, signal: 'SIGKILL' },
       { pid: 5001, signal: 'SIGKILL' },
@@ -127,10 +128,10 @@ describe('the macOS termTree', () => {
     return { spawner, child };
   };
 
-  test('stops a running child that still matches its command with SIGTERM, not SIGKILL', async () => {
+  test('stops a running child that still matches its start time with SIGTERM, not SIGKILL', async () => {
     const { spawner, child } = await sleeper();
 
-    await expect(spawner.termTree(child.pid, '/bin/sleep 30')).resolves.toBe('killed');
+    await expect(spawner.termTree(child.pid, child.startTime)).resolves.toBe('killed');
 
     await expect(child.exit).resolves.toEqual({ code: null, signal: 'SIGTERM' });
   });
@@ -140,7 +141,7 @@ describe('the macOS termTree', () => {
     const child = await trackSpawn(spawner, { command: '/usr/bin/true', args: [] });
     await child.exit;
 
-    await expect(spawner.termTree(child.pid, '/usr/bin/true')).resolves.toBe('gone');
+    await expect(spawner.termTree(child.pid, child.startTime)).resolves.toBe('gone');
   });
 
   test('a timed-out or failed term-tree sleeper is reaped', async () => {
@@ -155,32 +156,32 @@ describe('the macOS termTree', () => {
     expect(descendants.every((pid) => !isAlive(pid))).toBe(true);
   });
 
-  test('when the recorded pid no longer matches the recorded command, termTree and killTree return pid_reused and the fake or macOS spawner sends no signal', async () => {
+  test('when the recorded pid no longer matches the recorded start time, termTree and killTree return pid_reused and the fake or macOS spawner sends no signal', async () => {
     const { spawner, child } = await sleeper();
 
-    const term = await spawner.termTree(child.pid, 'some-other-program');
-    const kill = await spawner.killTree(child.pid, 'some-other-program');
+    const term = await spawner.termTree(child.pid, OTHER_START);
+    const kill = await spawner.killTree(child.pid, OTHER_START);
 
     expect({ term, kill }).toEqual({ term: 'pid_reused', kill: 'pid_reused' });
     expect(isAlive(child.pid)).toBe(true);
-    // The child is still ours: stop it with its real command.
-    await expect(spawner.killTree(child.pid, '/bin/sleep 30')).resolves.toBe('killed');
+    // The child is still ours: stop it with its real start time.
+    await expect(spawner.killTree(child.pid, child.startTime)).resolves.toBe('killed');
     await child.exit;
   });
 
   test('a recycled pid in the fake process table gets no signal from termTree or killTree', async () => {
     const sent = interceptSignals();
     const { spawner, processTable } = treeSetup();
-    processTable.plantRecycledPid(5000, 'some-other-program');
+    processTable.plantRecycledPid(5000, OTHER_START);
 
-    const term = await spawner.termTree(5000, COMMAND);
-    const kill = await spawner.killTree(5000, COMMAND);
+    const term = await spawner.termTree(5000, 'start of 5000');
+    const kill = await spawner.killTree(5000, 'start of 5000');
 
     expect({ term, kill }).toEqual({ term: 'pid_reused', kill: 'pid_reused' });
     expect(sent).toEqual([]);
   });
 
-  test('the macOS termTree, like killTree, asks ProcessTable.stillMatches before signalling and refuses a pid whose command no longer matches', async () => {
+  test('the macOS termTree, like killTree, asks ProcessTable.stillMatches before signalling and refuses a pid whose start time no longer matches', async () => {
     const order: string[] = [];
     vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
       if (signal !== 0) order.push(`${String(signal)} ${pid}`);
@@ -188,19 +189,19 @@ describe('the macOS termTree', () => {
     });
     const { spawner, processTable } = treeSetup((inner) => ({
       ...inner,
-      stillMatches: async (pid, command) => {
-        order.push(`stillMatches ${pid} ${command}`);
-        return inner.stillMatches(pid, command);
+      stillMatches: async (pid, startTime) => {
+        order.push(`stillMatches ${pid} ${startTime}`);
+        return inner.stillMatches(pid, startTime);
       },
     }));
 
-    const matching = await spawner.termTree(5000, COMMAND);
+    const matching = await spawner.termTree(5000, 'start of 5000');
     expect(matching).toBe('killed');
-    expect(order.slice(0, 2)).toEqual([`stillMatches 5000 ${COMMAND}`, 'SIGTERM 5002']);
+    expect(order.slice(0, 2)).toEqual([`stillMatches 5000 start of 5000`, 'SIGTERM 5002']);
 
     order.length = 0;
-    processTable.plantRecycledPid(5000, 'some-other-program');
-    await expect(spawner.termTree(5000, COMMAND)).resolves.toBe('pid_reused');
-    expect(order).toEqual([`stillMatches 5000 ${COMMAND}`]);
+    processTable.plantRecycledPid(5000, OTHER_START);
+    await expect(spawner.termTree(5000, 'start of 5000')).resolves.toBe('pid_reused');
+    expect(order).toEqual([`stillMatches 5000 start of 5000`]);
   });
 });

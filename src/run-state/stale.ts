@@ -10,31 +10,31 @@ interface RecordedProcess {
   id: number;
   runId: string;
   pid: number;
-  command: string;
+  startTime: string;
 }
 
 function openProcesses({ reader }: RunStateContext): RecordedProcess[] {
   const phases = ALL_PHASES.map((phase) => `'${phase}'`).join(', ');
   return reader
     .query(
-      `SELECT p.id, p.run_id, p.pid, p.command FROM processes p
+      `SELECT p.id, p.run_id, p.pid, p.start_time FROM processes p
        JOIN runs r ON r.run_id = p.run_id
        WHERE p.ended_at IS NULL AND r.status IN (${phases})
        ORDER BY p.id`,
     )
-    .map((row) => ({ id: Number(row.id), runId: String(row.run_id), pid: Number(row.pid), command: String(row.command) }));
+    .map((row) => ({ id: Number(row.id), runId: String(row.run_id), pid: Number(row.pid), startTime: String(row.start_time) }));
 }
 
 /**
  * Moves every run that sits in a phase to `interrupted` when none of its recorded processes is still
- * the command it was recorded with (pid gone, or recycled by another command). Dead process rows are
+ * the process it was recorded for (pid gone, or recycled by another process). Dead process rows are
  * ended. No pid is signalled. Returns the ids of the runs that were moved.
  */
 export async function markStaleRuns(options: MarkStaleRunsOptions): Promise<string[]> {
   const { processTable, ...context } = options;
   const alive = new Map<string, boolean>();
   for (const child of openProcesses(context)) {
-    const matches = await processTable.stillMatches(child.pid, child.command);
+    const matches = await processTable.stillMatches(child.pid, child.startTime);
     if (!matches) {
       context.log.endProcess(child.id);
     }

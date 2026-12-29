@@ -2,7 +2,7 @@ import { writeReport } from '../run-folder/report.js';
 import { readRun, type RunStateContext, type RunStatus } from '../run-state/context.js';
 import { findLatestRun, findOpenRun } from '../run-state/find-run.js';
 import { enterLoop, type LoopDecision, type LoopKind } from '../run-state/loops.js';
-import { phasesOf, transition } from '../run-state/transition.js';
+import { phasesOf, transition, type TransitionOptions } from '../run-state/transition.js';
 
 export interface Run {
   readonly runId: string;
@@ -12,7 +12,7 @@ export interface Run {
   readonly context: RunStateContext;
   status(): RunStatus;
   baseCommit(): string;
-  transition(to: RunStatus): void;
+  transition(to: RunStatus, options?: TransitionOptions): void;
   enterLoop(kind: LoopKind, limit: number): LoopDecision;
 }
 
@@ -38,8 +38,8 @@ function bindRun(context: RunStateContext, ids: BoundRun): Run {
       // String() matches the call sites this replaced: a null column becomes "null".
       return String(context.reader.query('SELECT base_commit FROM runs WHERE run_id = ?', runId)[0]?.base_commit);
     },
-    transition(to) {
-      transition(context, runId, to);
+    transition(to, options) {
+      transition(context, runId, to, options);
     },
     enterLoop(kind, limit) {
       return enterLoop(context, runId, kind, limit);

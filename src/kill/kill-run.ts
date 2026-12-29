@@ -3,7 +3,6 @@ import { z } from 'zod';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
 import { isoNow, type RunStateContext, type RunStatus } from '../run-state/context.js';
-import { ALL_PHASES } from '../run-state/transition.js';
 import type { Run } from '../session/run.js';
 
 export interface KillRunOptions {
@@ -39,23 +38,23 @@ const POLL_MS = 50;
 interface OpenProcess {
   id: number;
   pid: number;
-  command: string;
+  startTime: string;
 }
 
 const openProcesses = ({ reader }: RunStateContext, runId: string): OpenProcess[] =>
   reader
-    .query('SELECT id, pid, command FROM processes WHERE run_id = ? AND ended_at IS NULL ORDER BY id', runId)
-    .map((row) => ({ id: Number(row.id), pid: Number(row.pid), command: String(row.command) }));
+    .query('SELECT id, pid, start_time FROM processes WHERE run_id = ? AND ended_at IS NULL ORDER BY id', runId)
+    .map((row) => ({ id: Number(row.id), pid: Number(row.pid), startTime: String(row.start_time) }));
 
 const stillRunning = async (processTable: ProcessTable, rows: OpenProcess[]): Promise<OpenProcess[]> => {
   const alive: OpenProcess[] = [];
   for (const row of rows) {
-    if (await processTable.stillMatches(row.pid, row.command)) alive.push(row);
+    if (await processTable.stillMatches(row.pid, row.startTime)) alive.push(row);
   }
   return alive;
 };
 
-/** Waits until none of `rows` still runs its command, or `graceMs` has passed; returns the ones that still do. */
+/** Waits until none of `rows` still runs, or `graceMs` has passed; returns the ones that still do. */
 async function waitForExit(
   { deps }: RunStateContext,
   processTable: ProcessTable,
@@ -95,16 +94,16 @@ export async function stopRunProcesses(options: StopProcessesOptions): Promise<S
   const { runId, spawner, processTable, graceMs = DEFAULT_GRACE_MS, ...context } = options;
   const rows = openProcesses(context, runId);
   const term = new Map<number, TreeResult>();
-  for (const row of rows) term.set(row.id, await spawner.termTree(row.pid, row.command));
+  for (const row of rows) term.set(row.id, await spawner.termTree(row.pid, row.startTime));
 
   const stopping = rows.filter((row) => term.get(row.id) === 'killed');
   const stubborn = await waitForExit(context, processTable, stopping, graceMs);
   const kill = new Map<number, TreeResult>();
-  for (const row of stubborn) kill.set(row.id, await spawner.killTree(row.pid, row.command));
+  for (const row of stubborn) kill.set(row.id, await spawner.killTree(row.pid, row.startTime));
   for (const row of stopping) {
     if (kill.has(row.id)) continue;
     // The recorded pid already exited; this reaps its process group. The result is dropped so `kill` stays null.
-    await spawner.killTree(row.pid, row.command);
+    await spawner.killTree(row.pid, row.startTime);
   }
 
   const processes = rows.map((row) => ({
@@ -117,11 +116,12 @@ export async function stopRunProcesses(options: StopProcessesOptions): Promise<S
 }
 
 /**
- * Stops the process trees of a run and moves it to `killed`. Each recorded process gets a polite stop
- * (`termTree`); trees that still run after the grace get `killTree`, and so does a `killed` term whose pid has
- * already exited, which reaps its process group. `stopRunProcesses` ends the process rows. Then the run goes
- * to `killed` through `transition` and a `killed` event is appended. The worktree is never touched. A run
- * that is already `killed` is not changed again: it only stops what is still alive.
+ * Moves a run to `killed` through `transition` and stops its process trees. The status comes first: the command
+ * that works on the run sees it before its worker dies, so it neither starts a step nor picks another status. Each
+ * recorded process then gets a polite stop (`termTree`); trees that still run after the grace get `killTree`, and
+ * so does a `killed` term whose pid has already exited, which reaps its process group. `stopRunProcesses` ends the
+ * process rows. Last a `killed` event is appended. The worktree is never touched. A run that is already `killed`
+ * is not changed again: it only stops what is still alive.
  * A run that is neither in a phase nor `killed` is refused as `illegal_transition` before anything is signalled.
  */
 export async function killRun(options: KillRunOptions): Promise<KillRunResult> {
@@ -129,14 +129,8 @@ export async function killRun(options: KillRunOptions): Promise<KillRunResult> {
   const context = run.context;
   const runId = run.runId;
   const previousStatus = run.status();
-  // SAFETY: ALL_PHASES is a tuple of RunStatus values, so widening it to readonly RunStatus[] only lets includes accept any RunStatus.
-  const inPhase = (ALL_PHASES as readonly RunStatus[]).includes(previousStatus);
-  if (previousStatus !== 'killed' && !inPhase) {
-    run.transition('killed'); // throws illegal_transition; nothing has been signalled yet
-  }
-
-  const { rows, processes } = await stopRunProcesses({ ...context, runId, spawner, processTable, graceMs });
   run.transition('killed');
+  const { rows, processes } = await stopRunProcesses({ ...context, runId, spawner, processTable, graceMs });
   if (previousStatus !== 'killed' || rows.length > 0) {
     const open = context.reader.query(
       `SELECT step, attempt FROM steps WHERE run_id = ? AND status = 'running'`,

@@ -6,6 +6,8 @@ import type { Deps } from '../platform/deps.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import type { RunStateContext } from '../run-state/context.js';
+import { assertNotKilled } from '../run-state/transition.js';
 import { junitRows, readJunitReport } from './junit.js';
 
 export type GateName = 'lint' | 'typecheck' | 'test' | 'build' | 'e2e';
@@ -13,6 +15,8 @@ export type GateName = 'lint' | 'typecheck' | 'test' | 'build' | 'e2e';
 interface GateCommandOptions {
   cwd: string;
   timeoutMs: number;
+  /** Called once the command runs. When it throws, the command is killed and the call rejects. */
+  onStart?: (child: { pid: number; startTime: string }) => void;
 }
 
 interface GateRun {
@@ -83,11 +87,40 @@ function reportRows(cwd: string, reportPath: string, xmlPath: string): CheckRow[
   return [{ item: 'gates.test_report', ok: true, note: 'parsed' }, ...junitRows(report.cases)];
 }
 
+/**
+ * Runs one command with a `processes` row while it runs, so `factory kill` can stop it. On a killed run nothing is
+ * started, and a command the kill stopped throws `run_killed` instead of counting as a failed check.
+ */
+export async function runRecorded(
+  { context, runId, step, run }: { context: RunStateContext; runId: string; step: string; run: GateRunner },
+  command: string,
+  options: Pick<GateCommandOptions, 'cwd' | 'timeoutMs'>,
+): Promise<GateRun> {
+  assertNotKilled(context, runId);
+  let row: { id: number } | undefined;
+  try {
+    const ran = await run(command, {
+      ...options,
+      onStart: ({ pid, startTime }) => {
+        row = context.log.appendProcess({ run_id: runId, step, pid, command, start_time: startTime });
+      },
+    });
+    assertNotKilled(context, runId);
+    return ran;
+  } finally {
+    if (row !== undefined) context.log.endProcess(row.id);
+  }
+}
+
 /** Runs one gate command, writes its redacted log, then stores one `gate` event and its check rows. */
 export async function runGate(options: RunGateOptions): Promise<GateResult> {
   const { env, deps, log, reader, repo, ticket, runId, gate, command } = options;
   const startedAt = deps.now();
-  const ran = await options.run(command, { cwd: options.cwd, timeoutMs: options.timeoutMs });
+  const ran = await runRecorded(
+    { context: { env, deps, log, reader }, runId, step: `gates.${gate}`, run: options.run },
+    command,
+    { cwd: options.cwd, timeoutMs: options.timeoutMs },
+  );
   const output = redactText(ran.output, collectSecretValues(env));
   const note = ran.timedOut ? `timeout after ${options.timeoutMs} ms` : `exit ${ran.exitCode ?? 127}`;
   const row: CheckRow = { item: `gates.${gate}`, ok: !ran.timedOut && ran.exitCode === 0, note };

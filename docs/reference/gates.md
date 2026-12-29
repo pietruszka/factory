@@ -48,4 +48,4 @@ The run moves to verifying. Plan conformance and the acceptance-criterion check 
 
 `factory resume` re-enters these gates when the run stopped in `gating`. See [factory resume](/reference/resume).
 
-The production runner is `createGateCommandRunner` in `src/ports/shell-command.ts`; see [Ports](/reference/ports). The repo config is trusted, so a gate command runs through the shell with the caller's permissions and is not sandboxed.
+The production runner is `createGateCommandRunner` in `src/ports/shell-command.ts`; see [Ports](/reference/ports). The repo config is trusted, so a gate command runs through the shell with the caller's permissions and is not sandboxed. A gate has a `processes` row while it runs, so [`factory kill`](/reference/kill) stops it.

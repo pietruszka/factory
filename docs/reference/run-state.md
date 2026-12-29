@@ -88,7 +88,7 @@ The builder writes the test and code decides. An attempt counts as a reproductio
 | The last phase of that flow (`opening_pr`, or `drafting` on F) | `passed`, but only when `canPassFromReport` is true, and for flow A an approving `review` event and a `draft_pr` event exist (below). |
 | `awaiting_mockup_approval` (flow C) | `approved`, `changes_requested`, or any stop status. Never `passed`. |
 | `changes_requested` (flow C) | `awaiting_mockup_approval`, or any stop status. |
-| A stop status other than `refused`, `breach` and `abandoned` | The phase the run left (library continue), or `abandoned`. |
+| A stop status other than `refused`, `breach` and `abandoned` | The phase the run left (library continue), or `abandoned`. From `killed` the phase needs `{ resume: true }`; without it the move is refused as `run_killed` (exit 1). See [factory kill](/reference/kill#what-the-running-command-does). |
 | `passed`, `approved`, `refused`, `breach`, `abandoned` | Nothing. These are not resumable. |
 
 - Moving to the status the run already has is a no-op: no write and no history entry.
@@ -140,7 +140,7 @@ With the optional `budget` argument, `runSteps` also records usage, enforces the
 
 ## Stale runs
 
-`markStaleRuns({ ...context, processTable })` looks at the `processes` rows that have no `ended_at`, for runs in a phase. A row is dead when `ProcessTable.stillMatches(pid, command)` is false: the pid is gone, or it now runs another command. Dead rows are ended. A run with no live row left is moved to `interrupted` (resumable, worktree kept). No pid is signalled. A run with a live row is left as it is, and a run that is already `interrupted` is not touched again. The function returns the ids it moved.
+`markStaleRuns({ ...context, processTable })` looks at the `processes` rows that have no `ended_at`, for runs in a phase. A row is dead when `ProcessTable.stillMatches(pid, startTime)` is false: the pid is gone, or it is now another process. Dead rows are ended. A run with no live row left is moved to `interrupted` (resumable, worktree kept). No pid is signalled. A run with a live row is left as it is, and a run that is already `interrupted` is not touched again. The function returns the ids it moved.
 
 ## One active run
 

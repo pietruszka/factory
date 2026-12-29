@@ -56,13 +56,13 @@ export function statusCost(totals: RunCostTotals | undefined): StatusCost {
   };
 }
 
-/** True when some un-ended process row of the run still runs the command it was recorded with. */
+/** True when some un-ended process row of the run is still the process that was recorded. */
 export async function hasLiveProcess(
   processTable: ProcessTable,
   rows: readonly Record<string, SQLOutputValue>[],
 ): Promise<boolean> {
   for (const row of rows) {
-    if (await processTable.stillMatches(Number(row.pid), String(row.command))) return true;
+    if (await processTable.stillMatches(Number(row.pid), String(row.start_time))) return true;
   }
   return false;
 }

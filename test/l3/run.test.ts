@@ -535,6 +535,7 @@ describe('factory run', () => {
     raw.exec('PRAGMA foreign_keys = OFF');
     raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     raw.prepare("INSERT INTO events (run_id, type, started_at) VALUES ('missing', 'kept', '2026-01-01T00:00:00.000Z')").run();
+    raw.exec('ALTER TABLE processes DROP COLUMN start_time');
     raw.prepare("UPDATE meta SET value = '1' WHERE key = 'schema_version'").run();
     raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     raw.close();
@@ -572,7 +573,7 @@ describe('factory run', () => {
       `Warning: foreign key violation already present: events rowid 1\nPlanned FE-123 (run ${runId}); it is awaiting_approval.`,
     );
     const version = openRaw(join(factoryHome, 'factory.db'), { readOnly: true });
-    expect(String(version.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value)).toBe('4');
+    expect(String(version.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value)).toBe('5');
     version.close();
   });
 });

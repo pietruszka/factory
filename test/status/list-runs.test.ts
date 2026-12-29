@@ -254,8 +254,8 @@ describe('listRuns: a run whose process is gone', () => {
   test('a run with one gone and one live process row is not stale', async () => {
     const fx = statusFixture();
     fx.addRun({ runId: 'run-705', ticket: 'FE-705', status: 'building', lastEventAgoMs: MINUTE, process: 'gone' });
-    fx.log.appendProcess({ run_id: 'run-705', step: 'verify', pid: 7001, command: 'agent --example-second' });
-    fx.processTable.record({ pid: 7001, command: 'agent --example-second', startedAt: NOW });
+    fx.log.appendProcess({ run_id: 'run-705', step: 'verify', pid: 7001, command: 'agent --example-second', start_time: 'start of 7001' });
+    fx.processTable.record({ pid: 7001, command: 'agent --example-second', startedAt: NOW, startTime: 'start of 7001' });
 
     const rows = await list(fx);
 
@@ -264,7 +264,7 @@ describe('listRuns: a run whose process is gone', () => {
 
   test('a finished run with a gone process row is not stale', async () => {
     const fx = statusFixture();
-    fx.addRun({ runId: 'run-706', ticket: 'FE-706', status: 'killed', lastEventAgoMs: MINUTE, process: 'gone' });
+    fx.addRun({ runId: 'run-706', ticket: 'FE-706', status: 'interrupted', lastEventAgoMs: MINUTE, process: 'gone' });
     fx.addRun({ runId: 'run-707', ticket: 'FE-707', status: 'passed', lastEventAgoMs: 2 * MINUTE, process: 'gone' });
 
     const rows = await list(fx);

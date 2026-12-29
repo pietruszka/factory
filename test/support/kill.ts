@@ -12,8 +12,8 @@ export interface RunningWorker {
   step: RunningStep;
   /** Pid of the fake worker child, from its `processes` row. */
   pid: number;
-  /** Command text of that row. */
-  command: string;
+  /** Start time of that row. */
+  startTime: string;
   /** Pids of the grandchildren it started, from `ps`. */
   descendants: number[];
 }
@@ -91,14 +91,14 @@ export async function startWorkerInRun(
   try {
     await waitFor(isReady, timeoutMs);
     await waitFor(() => state.rows('SELECT id FROM processes').length > 0, timeoutMs);
-    const row = state.rows('SELECT pid, command FROM processes')[0];
+    const row = state.rows('SELECT pid, start_time FROM processes')[0];
     const pid = Number(row?.pid);
-    const command = String(row?.command);
+    const startTime = String(row?.start_time);
     const descendants = await descendantsOf(pid);
     if (descendants.length !== expectedChildren) {
       throw new Error(`expected ${expectedChildren} grandchildren of ${pid}, found ${descendants.length}`);
     }
-    return { step, pid, command, descendants };
+    return { step, pid, startTime, descendants };
   } catch (error) {
     try {
       await stopWorkerTree(step, state);
@@ -144,7 +144,7 @@ export async function withClock<T>(promise: Promise<T>, deps: FakeDeps, tickMs =
 export interface SpawnerCall {
   op: 'term' | 'kill';
   pid: number;
-  command: string;
+  startTime: string;
   result: 'killed' | 'pid_reused' | 'gone';
 }
 
@@ -155,14 +155,14 @@ export function recordingSpawner(inner: Spawner): { spawner: Spawner; calls: Spa
     calls,
     spawner: {
       spawn: (request) => inner.spawn(request),
-      termTree: async (pid, command) => {
-        const result = await inner.termTree(pid, command);
-        calls.push({ op: 'term', pid, command, result });
+      termTree: async (pid, startTime) => {
+        const result = await inner.termTree(pid, startTime);
+        calls.push({ op: 'term', pid, startTime, result });
         return result;
       },
-      killTree: async (pid, command) => {
-        const result = await inner.killTree(pid, command);
-        calls.push({ op: 'kill', pid, command, result });
+      killTree: async (pid, startTime) => {
+        const result = await inner.killTree(pid, startTime);
+        calls.push({ op: 'kill', pid, startTime, result });
         return result;
       },
     },
