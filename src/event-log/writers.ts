@@ -5,7 +5,8 @@ import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
 import { isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.js';
 import { redactValue, type Redacted } from '../redaction/redact.js';
-import { abandonThenPlan, advertiseAbandon, phaseLeft } from '../run-state/pre-approval-next.js';
+import { abandonThenPlan, advertiseAbandon } from '../run-state/pre-approval-next.js';
+import { openRunHistory } from './history.js';
 import { EVENT_PAYLOAD_SCHEMAS, isKnownEventType } from './payloads.js';
 import {
   approvalSchema,
@@ -149,7 +150,7 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
     const heldId = String(existing.run_id);
     const heldStatus = String(existing.status);
     const query = (sql: string, ...params: Array<string | number | null>) => db.prepare(sql).all(...params);
-    const left = phaseLeft({ query }, heldId, heldStatus);
+    const left = openRunHistory({ query }, heldId).phaseLeft(heldStatus);
     // plan.md is irrelevant here: factory plan on a held timeout still cannot insert a second run.
     const heldNext = advertiseAbandon(heldStatus, left, false)
       ? `Run \`factory status\` to see it. ${abandonThenPlan(ticket).next}`

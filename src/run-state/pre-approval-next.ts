@@ -1,18 +1,10 @@
 import { existsSync } from 'node:fs';
-import type { SQLOutputValue } from 'node:sqlite';
 
-import { readPayload } from '../event-log/payloads.js';
-import { isPhase } from '../event-log/schema.js';
-import { jsonText } from '../platform/json.js';
+import { openRunHistory, type HistoryReader } from '../event-log/history.js';
 import { openRunFolder } from '../run-folder/folder.js';
 
 /** Phases at or after the approved build. A stop that left one of these still resumes. */
 const AFTER_APPROVAL = ['reproducing', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr', 'drafting'] as const;
-
-/** Minimal read used so this module does not import the event-log opener. */
-export interface RecoveryQuery {
-  query(sql: string, ...params: Array<string | number | null>): Array<Record<string, SQLOutputValue>>;
-}
 
 export interface RecoveryNext {
   next: string;
@@ -43,19 +35,6 @@ function planMissing(env: NodeJS.ProcessEnv, repo: string, ticket: string, runId
   return !existsSync(openRunFolder(env, { repo, ticket }).run(runId).plan.path);
 }
 
-/** The phase a run sits in, or the phase a stop left. Undefined when that was not recorded. */
-export function phaseLeft(reader: RecoveryQuery, runId: string, status: string): string | undefined {
-  if (isPhase(status)) return status;
-  const last = reader.query(
-    'SELECT status, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id DESC LIMIT 1',
-    runId,
-    'run_status',
-  )[0];
-  if (last?.status !== status || !jsonText.safeParse(last.payload_json).success) return undefined;
-  const from = readPayload(last, 'run_status').from;
-  return isPhase(from) ? from : undefined;
-}
-
 function reachedBuilding(status: string, left: string | undefined): boolean {
   return AFTER_APPROVAL.some((phase) => phase === status || phase === left);
 }
@@ -82,13 +61,13 @@ export function advertiseAbandon(status: string, left: string | undefined, missi
 
 export function recoveryOf(input: {
   env: NodeJS.ProcessEnv;
-  reader: RecoveryQuery;
+  reader: HistoryReader;
   runId: string;
   repo: string;
   ticket: string;
   status: string;
 }): Recovery {
-  const left = phaseLeft(input.reader, input.runId, input.status);
+  const left = openRunHistory(input.reader, input.runId).phaseLeft(input.status);
   const missingPlan = planMissing(input.env, input.repo, input.ticket, input.runId);
   return {
     left,

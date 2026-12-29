@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { permissionRefusal, refusalParts } from '../adapters/permission-refusal.js';
 import type { Budget } from '../cost/budget.js';
+import { openRunHistory } from '../event-log/history.js';
 import { readPayload } from '../event-log/payloads.js';
 import { jsonText } from '../platform/json.js';
 import { openConversation } from '../run-folder/conversation.js';
@@ -86,14 +87,7 @@ function inputHash(spec: StepSpec, prompt: string): string {
 
 /** Whether the latest attempt of the step is done. An earlier done attempt does not count once a newer one exists. */
 export function isStepDone({ reader }: RunStateContext, runId: string, stepId: string): boolean {
-  return (
-    reader.query('SELECT status FROM steps WHERE run_id = ? AND step = ? ORDER BY attempt DESC LIMIT 1', runId, stepId)[0]
-      ?.status === 'done'
-  );
-}
-
-function lastAttempt({ reader }: RunStateContext, runId: string, stepId: string): number {
-  return Number(reader.query('SELECT MAX(attempt) AS n FROM steps WHERE run_id = ? AND step = ?', runId, stepId)[0]?.n ?? 0);
+  return openRunHistory(reader, runId).latestAttempt(stepId)?.status === 'done';
 }
 
 function retryPrompt(spec: StepSpec, parseError: string | undefined): string {
@@ -274,7 +268,7 @@ interface StepEnd {
 
 /** Runs one step, with exactly one retry on malformed output. Returns the stop, or undefined when the step is done. */
 async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<StepEnd | undefined> {
-  const first = lastAttempt(options.run.context, options.run.runId, spec.stepId) + 1;
+  const first = (openRunHistory(options.run.context.reader, options.run.runId).latestAttempt(spec.stepId)?.attempt ?? 0) + 1;
   const firstResult = await startAttempt(options, spec, first, spec.prompt, spec.resumeSessionId);
   recordRefusal(options, spec, first, firstResult);
   if (firstResult.exitReason !== 'malformed') {

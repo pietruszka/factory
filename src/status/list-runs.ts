@@ -2,6 +2,7 @@ import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
 
+import { currentStepOf, openRunHistory } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
@@ -100,22 +101,6 @@ const groupBy = (rows: readonly Row[]): Map<string, Row[]> => {
   return groups;
 };
 
-/**
- * The step whose latest attempt is not done (the first one, in the order the steps were first
- * recorded), else the last step whose latest attempt is done, else null. Same rule as `isStepDone`.
- */
-function currentStep(stepRows: readonly Row[]): string | null {
-  const latest = new Map<string, { attempt: number; status: string }>();
-  for (const row of stepRows) {
-    const step = String(row.step);
-    const attempt = Number(row.attempt);
-    const seen = latest.get(step);
-    if (seen === undefined || attempt > seen.attempt) latest.set(step, { attempt, status: String(row.status) });
-  }
-  const steps = [...latest];
-  return (steps.find(([, { status }]) => status !== 'done') ?? steps.at(-1))?.[0] ?? null;
-}
-
 interface RouteNotes {
   rule?: string;
   /** The route event's `next`, when that event exists. */
@@ -158,12 +143,8 @@ function nextForEnded(
 
 /** The rule, the route next, and the latest `run_stop` that is still the run status. */
 function routeNotes(reader: EventLogReadOnly, runId: string, status: string): RouteNotes {
-  const events = reader.query(
-    "SELECT type, status, payload_json FROM events WHERE run_id = ? AND type IN ('route', 'run_stop') ORDER BY id",
-    runId,
-  );
-  const routed = events.find((event) => event.type === 'route');
-  const stop = events.filter((event) => event.type === 'run_stop' && event.status === status).at(-1);
+  const routed = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'route' ORDER BY id LIMIT 1", runId)[0];
+  const stop = openRunHistory(reader, runId).latestStop(status);
   const notes: RouteNotes = {};
   if (routed !== undefined) {
     const payload = readPayload(routed, 'route');
@@ -242,7 +223,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
       repo: String(run.repo),
       flow: String(run.flow),
       status,
-      current_step: currentStep(steps.get(runId) ?? []),
+      current_step: currentStepOf(steps.get(runId) ?? [])?.step ?? null,
       ...statusCost(costs.get(runId)),
       ...notes,
       ...shadow,

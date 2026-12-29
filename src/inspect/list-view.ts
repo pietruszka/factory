@@ -157,7 +157,7 @@ function indexByRun(rows: readonly SqlRow[]): Map<string, SqlRow> {
   return index;
 }
 
-/** The step whose latest attempt is not done, else the last done step. Same rule as `currentStep` in `list-runs.ts`. */
+/** The step whose latest attempt is not done, else the last done step. Same rule as `currentStepOf` in `src/event-log/history.ts`. */
 function currentStep(stepRows: readonly SqlRow[]): { step: string; attempt: number } | null {
   const latest = new Map<string, { attempt: number; status: string }>();
   for (const row of stepRows) {

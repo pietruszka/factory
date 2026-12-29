@@ -4,8 +4,9 @@ import type { SQLOutputValue } from 'node:sqlite';
 
 import { MODEL_ROLES } from '../config/models.js';
 import { formatUsd } from '../cost/format.js';
+import { openRunHistory } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload } from '../event-log/payloads.js';
+import { readPayload, readPresentPayload } from '../event-log/payloads.js';
 import { ALL_PHASES } from '../event-log/schema.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
@@ -153,13 +154,8 @@ function costLines(log: EventLogReadOnly, runId: string): string[] {
 }
 
 /** The recorded next action of a stop that is still the run's status (cap reached, cost missing); empty otherwise. */
-function nextActionLines(log: EventLogReadOnly, runId: string): string[] {
-  const row = log.query(
-    `SELECT e.payload_json FROM events e JOIN runs r ON r.run_id = e.run_id
-     WHERE e.run_id = ? AND e.type = 'run_stop' AND e.status = r.status ORDER BY e.id DESC LIMIT 1`,
-    runId,
-  )[0];
-  const next = row !== undefined && jsonText.safeParse(row.payload_json).success ? readPayload(row, 'run_stop').next : undefined;
+function nextActionLines(log: EventLogReadOnly, runId: string, status: string): string[] {
+  const next = readPresentPayload(openRunHistory(log, runId).latestStop(status), 'run_stop')?.next;
   return next === undefined ? [] : ['## Next action', '', next, ''];
 }
 
@@ -330,7 +326,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     ...warningLines(log, runId),
     ...(rootCause === undefined ? [] : ['## Root cause', '', rootCause, '']),
     ...outcomeLines(log, runId),
-    ...nextActionLines(log, runId),
+    ...nextActionLines(log, runId, String(run.status)),
   ].join('\n');
 }
 

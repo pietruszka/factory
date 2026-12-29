@@ -1,7 +1,7 @@
+import { openRunHistory } from '../event-log/history.js';
 import { readPayload } from '../event-log/payloads.js';
 import { ALL_PHASES, NON_RESUMABLE_RUN_STATUSES, phasesOf } from '../event-log/schema.js';
 import { FactoryError } from '../platform/errors.js';
-import { jsonText } from '../platform/json.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { canPassFromReport } from '../run-folder/report.js';
 import { isoNow, readRun, type RunStateContext, type RunStatus } from './context.js';
@@ -35,27 +35,12 @@ function isFinal(status: RunStatus): boolean {
   return (NON_RESUMABLE_RUN_STATUSES as readonly RunStatus[]).includes(status);
 }
 
-/** The phase a stopped run left, from the last status event; undefined when the status was not written by `transition`. */
-function phaseLeft(context: RunStateContext, runId: string, status: RunStatus): RunStatus | undefined {
-  const last = context.reader.query(
-    'SELECT status, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id DESC LIMIT 1',
-    runId,
-    EVENT_TYPE,
-  )[0];
-  if (last?.status !== status || !jsonText.safeParse(last.payload_json).success) {
-    return undefined;
-  }
-  const from = readPayload(last, 'run_status').from;
-  return isPhase(from) ? from : undefined;
-}
-
 /**
  * The phase a run goes back to when it is resumed: its own status when it sits in a phase, the phase it left
  * when it stopped, and undefined when that is not known (the stop was not written by `transition`).
  */
 export function phaseToResume(context: RunStateContext, runId: string): RunStatus | undefined {
-  const { status } = readRun(context, runId);
-  return isPhase(status) ? status : phaseLeft(context, runId, status);
+  return openRunHistory(context.reader, runId).phaseLeft(readRun(context, runId).status);
 }
 
 /** The statuses a run can move to from `from`. A stopped run goes back to the phase it left, or to any phase of its flow when that is not known. */
@@ -119,10 +104,6 @@ function approvingReview(context: RunStateContext, runId: string): boolean {
   return rows.some((row) => readPayload(row, 'review').outcome === 'approve');
 }
 
-function hasDraftPr(context: RunStateContext, runId: string): boolean {
-  return context.reader.query("SELECT id FROM events WHERE run_id = ? AND type = 'draft_pr' LIMIT 1", runId).length > 0;
-}
-
 /**
  * Moves a run to `to`. The only production writer of `runs.status`: it refuses an illegal move as
  * `illegal_transition` and leaves the stored status unchanged. `passed` also needs `canPassFromReport`.
@@ -134,7 +115,7 @@ export function transition(context: RunStateContext, runId: string, to: RunStatu
     return;
   }
   const stoppedAndResumable = !isPhase(run.status) && !isFinal(run.status);
-  const targets = legalTargets(run.status, stoppedAndResumable ? phaseLeft(context, runId, run.status) : undefined, run.flow);
+  const targets = legalTargets(run.status, stoppedAndResumable ? openRunHistory(context.reader, runId).phaseLeft(run.status) : undefined, run.flow);
   if (!targets.includes(to)) {
     throw illegal(runId, run.status, to, targets);
   }
@@ -145,7 +126,7 @@ export function transition(context: RunStateContext, runId: string, to: RunStatu
     }
     if (run.flow === 'A') {
       if (!approvingReview(context, runId)) throw cannotPass(runId, folder, 'review');
-      if (!hasDraftPr(context, runId)) throw cannotPass(runId, folder, 'draft_pr');
+      if (openRunHistory(context.reader, runId).latestDraftPr() === undefined) throw cannotPass(runId, folder, 'draft_pr');
     }
   }
   context.log.updateRunStatus(runId, to, isPhase(to) ? undefined : isoNow(context));

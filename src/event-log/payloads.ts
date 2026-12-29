@@ -237,3 +237,11 @@ export function readPayload<T extends KnownEventType>(
   // SAFETY: safeParse succeeded against EVENT_PAYLOAD_SCHEMAS[type], whose parsed shape is EventPayload<T> for that type.
   return result.data as EventPayload<T>;
 }
+
+/** `readPayload` for a row that may be absent or carry no payload: both read as undefined. A damaged payload still throws. */
+export function readPresentPayload<T extends KnownEventType>(
+  row: { payload_json?: unknown } | undefined,
+  type: T,
+): EventPayload<T> | undefined {
+  return row === undefined || !jsonText.safeParse(row.payload_json).success ? undefined : readPayload(row, type);
+}

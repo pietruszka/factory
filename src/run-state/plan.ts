@@ -2,7 +2,7 @@ import { unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Config } from '../config/schema.js';
-import { jsonText } from '../platform/json.js';
+import { openRunHistory } from '../event-log/history.js';
 import type { Budget } from '../cost/budget.js';
 import { MANIFEST_GLOBS, NO_PATH_LINE, plannerPrompt, refinementLines, plannerRetryPrompt, plannerRevisePrompt, validatePlan, type PlanCriterion } from '../plan/contract.js';
 import { evaluateShadowVerdict } from '../plan/shadow-verdict.js';
@@ -48,14 +48,9 @@ const MISSING_PLAN = 'The plan step ended without a plan.md.';
 /** One `run_stop` when a plan step left the run in `needs_human` without one (a cap already stored it). */
 function recordPlanFailure(run: Run): void {
   if (hasRunStop(run)) return;
-  const reason = jsonText.safeParse(
-    run.context.reader.query(
-      "SELECT exit_reason FROM steps WHERE run_id = ? AND step = 'plan' ORDER BY attempt DESC LIMIT 1",
-      run.runId,
-    )[0]?.exit_reason,
-  );
-  if (!reason.success || reason.data === '') return;
-  stop(run, 'needs_human', { next: `The plan step failed (${reason.data}).` });
+  const reason = openRunHistory(run.context.reader, run.runId).latestAttempt('plan')?.exitReason;
+  if (reason === undefined || reason === '') return;
+  stop(run, 'needs_human', { next: `The plan step failed (${reason}).` });
 }
 
 interface PlanRevise {
