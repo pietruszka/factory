@@ -42,7 +42,7 @@ interface RunExploringInput {
 
 const STEP = stepName('explore');
 /** First guesses, to tune after real runs. */
-const LIMITS = { rounds: 10, minutes: 5, usd: 0.5 };
+const LIMITS = { rounds: 15, minutes: 10, usd: 1.5 };
 const MINUTE_MS = 60_000;
 const SNAPSHOT_CHARS = 20_000;
 const LINE_CHARS = 300;
