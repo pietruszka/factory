@@ -8,6 +8,7 @@ import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import type { GateRunner } from '../gates/gate.js';
 import { GATE_TIMEOUT_MS } from '../gates/suite.js';
 import { FactoryError } from '../platform/errors.js';
+import { parseTestRef } from '../platform/test-ref.js';
 import { reproPrompt } from '../plan/builder-prompt.js';
 import { testFile, type AcCheck, type PlanEvidence, type PlanRepro } from '../plan/contract.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
@@ -39,12 +40,6 @@ type Attempt = EventPayload<'repro'>;
 
 const STEP = 'write_repro';
 const OUTPUT_TAIL = 8000;
-
-/** `<file>::<name>`, split at the first `::`. */
-function splitRef(ref: string) {
-  const at = ref.indexOf('::');
-  return { file: ref.slice(0, at), name: ref.slice(at + 2) };
-}
 
 const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -106,7 +101,7 @@ async function exec(input: TestOneInput, command: string): Promise<Ran> {
 }
 
 function execTestOne(input: TestOneInput, testOne: string, ref: string): Promise<Ran> {
-  const { file, name } = splitRef(ref);
+  const { file, name } = parseTestRef(ref);
   return exec(input, testOneCommand(testOne, relative(cwdOf(input), join(input.worktree, file)), name));
 }
 
@@ -129,7 +124,7 @@ async function redRun(run: Run, input: RunReproducingInput, testOne: string, n: 
     last = await execTestOne(input, testOne, input.repro.test);
     if (last.exitCode === 0) result = 'the test did not fail';
     else {
-      ok = last.exitCode !== null && !last.timedOut && namesFailedTest(last.output, splitRef(input.repro.test).name);
+      ok = last.exitCode !== null && !last.timedOut && namesFailedTest(last.output, parseTestRef(input.repro.test).name);
       result = ok ? 'the named test failed' : 'the command failed, but its output does not show the named test failing';
     }
   }
@@ -175,7 +170,7 @@ function stopHere(run: Run, options: { status: 'needs_human' | 'cannot_reproduce
  */
 export async function runReproducing(run: Run, input: RunReproducingInput): Promise<RunStepsOutcome | undefined> {
   const testOne = input.config.gates.test_one;
-  const { file } = splitRef(input.repro.test);
+  const { file } = parseTestRef(input.repro.test);
   const confirmed = (): undefined => {
     openFrozenTests(run).freezeRepro(input.worktree, file);
   };

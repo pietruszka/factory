@@ -1,5 +1,7 @@
 import { XMLParser } from 'fast-xml-parser';
 
+import { formatTestRef } from '../platform/test-ref.js';
+
 export type JunitStatus = 'passed' | 'failed' | 'skipped' | 'error';
 
 export interface JunitCase {
@@ -156,10 +158,10 @@ export function junitRows(cases: readonly JunitCase[]): Array<{ item: string; ok
         ? entry.classname
         : '';
     const ok = entry.status === 'passed';
-    const bare = `${file}::${entry.name}`;
+    const bare = formatTestRef(file, entry.name);
     rows.push({ item: bare, ok, note: entry.status });
     if (entry.suites.length === 0) continue;
-    const titled = `${file}::${[...entry.suites, entry.name].join(' > ')}`;
+    const titled = formatTestRef(file, [...entry.suites, entry.name].join(' > '));
     if (titled !== bare) rows.push({ item: titled, ok, note: entry.status });
   }
   return rows;
