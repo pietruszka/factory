@@ -25,7 +25,7 @@ export function stoppedMs(
 }
 
 /** Statuses in which a run waits for a person's approval. */
-export const WAITS = ['awaiting_approval', 'awaiting_mockup_approval'];
+const WAITS = ['awaiting_approval', 'awaiting_mockup_approval'];
 
 /** Milliseconds spent waiting for a person's approval of a plan or a mockup: each wait until the next other status, or until `now` when still waiting. */
 export function approvalWaitMs(

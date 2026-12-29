@@ -13,6 +13,7 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { isKnownEventType, readPayload, readTolerantPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
+import { durationWords } from '../platform/duration.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
@@ -21,12 +22,13 @@ import { folderOf } from '../run-folder/step-artifacts.js';
 import { isSlug } from '../run-folder/path.js';
 import { readPlanApproval } from '../run-state/approval.js';
 import { laneOf, type Lane } from './lanes.js';
+import { costText } from './cost-text.js';
 import { countFixLoops } from './fix-loops.js';
 import { textCell, wholeNumber } from './sql-cells.js';
 import type { ProcessTable } from '../ports/process-table.js';
-import { stoppedMs } from '../run-state/stopped-ms.js';
+import { runDuration } from '../run-state/run-duration.js';
 import { isPhase } from '../event-log/schema.js';
-import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
+import { costByRun, hasLiveProcess } from '../status/run-facts.js';
 
 const NO_COST = '\u2013';
 const text = z.string().min(1);
@@ -219,13 +221,6 @@ function nullableCell(value: SQLOutputValue | undefined): string | null {
   return parsed.success ? parsed.data : null;
 }
 
-function costText(totals: RunCostTotals | undefined): string {
-  if (totals === undefined || totals.priced === 0) return NO_COST;
-  const label = totals.reported === totals.priced ? 'reported' : totals.reported === 0 ? 'est.' : 'reported + est.';
-  const figure = `${formatUsdCents(totals.usd)} ${label}`;
-  return totals.unpriced > 0 ? `≥ ${figure}` : figure;
-}
-
 const TOKEN_COLUMNS = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'reasoning_tokens'] as const;
 
 function finiteNumber(value: SQLOutputValue | undefined): number | null {
@@ -305,37 +300,8 @@ function usageOf(rows: readonly SqlRow[]): UsageJson {
   };
 }
 
-/** Same words as the private formatter in `list-view.ts` and `src/run-folder/report.ts`. */
-function clockWords(ms: number): string {
-  const seconds = Math.round(ms / 1000);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const rest = seconds % 60;
-  return hours > 0 ? `${hours}h ${minutes}m ${rest}s` : minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
-}
-
-function formatSpan(startedAt: string | null, endedAt: string | null, pausedMs = 0): string {
-  if (startedAt === null || endedAt === null) return 'not finished (no end time recorded)';
-  const ms = Date.parse(endedAt) - Date.parse(startedAt) - pausedMs;
-  if (!Number.isFinite(ms) || ms < 0) return 'unknown (the start and end times do not form a duration)';
-  return clockWords(ms);
-}
-
 /** Inclusive: the ticket says 7 days or more. This is not worktree cleanup in `factory clean`. */
 const OUTCOME_MISSING_MS = 7 * 24 * 60 * 60 * 1000;
-
-function durationOf(
-  status: string | null,
-  startedAt: string | null,
-  endedAt: string | null,
-  nowIso: string,
-  statusRows: readonly SqlRow[],
-): string {
-  const end = status !== null && isPhase(status) ? nowIso : endedAt;
-  const endMs = end === null ? NaN : Date.parse(end);
-  const paused = Number.isFinite(endMs) ? stoppedMs(statusRows, endMs) : 0;
-  return formatSpan(startedAt, end, paused);
-}
 
 /** The latest approval whose hash is the current plan.md, or none when the file or a match is missing. */
 function matchingApproval(
@@ -355,7 +321,7 @@ function approvalWait(from: string | null, approvedAt: string | null): string | 
   if (from === null || approvedAt === null) return null;
   const ms = Date.parse(approvedAt) - Date.parse(from);
   if (!Number.isFinite(ms) || ms < 0) return null;
-  return clockWords(ms);
+  return durationWords(ms);
 }
 
 function stepKey(step: string | null, attempt: number | null): string {
@@ -846,11 +812,9 @@ export async function readRun(options: {
       summary: snapshot?.ticket.summary ?? null,
       pr: readTolerantPayload(runHistoryOfRows(events).latestDraftPr(), 'draft_pr') ?? null,
       fix_loops: { count: countFixLoops(loops), cap: fixLoopCap(env, summary.flow) },
-      duration: durationOf(
-        summary.status,
+      duration: runDuration(
         startedAt,
-        endedAt,
-        nowIso,
+        summary.status !== null && isPhase(summary.status) ? nowIso : endedAt,
         events.filter((event) => nullableCell(event.type) === 'run_status'),
       ),
       approval_wait: approvalWait(waitFrom, approvedAt),
