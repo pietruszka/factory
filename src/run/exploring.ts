@@ -11,6 +11,7 @@ import { stepName } from '../event-log/step-id.js';
 import { FactoryError } from '../platform/errors.js';
 import { openBrowserSession, type BrowserSession } from '../ports/browser-session.js';
 import type { UiPorts } from '../ports/ui-browser.js';
+import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { promptStem, savePrompt } from '../run-folder/prompts.js';
@@ -76,7 +77,6 @@ const RULES = [
 ].join('\n');
 
 /** One line of model or browser text, short enough to store. */
-const line = (text: string): string => text.replace(/[\s\0]+/g, ' ').trim().slice(0, LINE_CHARS);
 
 /** Undefined when the explorer must run. */
 function skipReason(run: Run, { config, writeScope }: RunExploringInput): string | undefined {
@@ -94,7 +94,7 @@ function skipReason(run: Run, { config, writeScope }: RunExploringInput): string
 }
 
 function readReply(result: StepResult, open: readonly number[]): ReplyRead<Reply> {
-  if (result.exitReason === 'malformed') return { ok: false, parseError: line(result.parseError ?? 'it was not valid JSON') };
+  if (result.exitReason === 'malformed') return { ok: false, parseError: result.parseError ?? 'it was not valid JSON' };
   const parsed = replySchema.safeParse(replyValue(result));
   if (!parsed.success) return { ok: false, parseError: 'it does not match the reply format' };
   const { actions, verdicts } = parsed.data;
@@ -120,6 +120,10 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   let ownEnd: number | undefined;
   let problem: string | undefined;
   let badReply: string | undefined;
+
+  const secrets = collectSecretValues(env);
+  // Redacted before the cut, because half a secret no longer matches.
+  const line = (text: string): string => redactText(text, secrets).replace(/[\s\0]+/g, ' ').trim().slice(0, LINE_CHARS);
 
   const open = () => criteria.filter(({ ac }) => !verdicts.has(ac));
 
@@ -169,7 +173,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
       ...done,
       'Everything below is the page snapshot:',
       // A file with a NUL reads as binary.
-      page.replaceAll('\0', '').slice(0, SNAPSHOT_CHARS),
+      redactText(page, secrets).replaceAll('\0', '').slice(0, SNAPSHOT_CHARS),
     ].join('\n');
   }
 
@@ -215,7 +219,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
         }
         const reply = readReply(result, open().map(({ ac }) => ac));
         if (!reply.ok) {
-          badReply = reply.parseError;
+          badReply = line(reply.parseError);
           problem = `The model's reply could not be used: ${badReply}.`;
           return 'malformed';
         }

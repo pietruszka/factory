@@ -137,6 +137,22 @@ describe('the explorer', () => {
     ]);
   });
 
+  test('a secret that crosses the length limit of a line or of the page is cut out whole', async () => {
+    const secret = 'zq9SECRETvalue0123456789';
+    const box = arrange({
+      pages: createFakeBrowserDriver({ snapshots: { [HOME]: `${'p'.repeat(19_990)}${secret}` } }),
+      replies: [
+        { actions: [{ action: 'type', ref: 'e3', text: `${'a'.repeat(280)}${secret}` }], verdicts: [{ ac: 1, verdict: 'broken', note: `${'b'.repeat(290)}${secret}` }] },
+        seen(2),
+      ],
+    });
+    box.state.fx.sb.env.MY_API_TOKEN = secret;
+
+    await box.explore();
+
+    expect([box.prompt(0), box.prompt(1), JSON.stringify(box.payloads('explorer')), JSON.stringify(box.rows())].filter((text) => text.includes('zq9'))).toEqual([]);
+  });
+
   test('a page that does not load is left for the start page, and the check goes on', async () => {
     const box = arrange({
       pages: createFakeBrowserDriver({ links: { e2: `${HOME}dead` }, down: [`${HOME}dead`], snapshots: { [HOME]: '- text: start page' } }),
