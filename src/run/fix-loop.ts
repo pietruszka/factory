@@ -32,7 +32,7 @@ interface FixLoopInput<Failure> {
 /**
  * Checks the work and sends each failure back to the builder, until the check passes or the run has used
  * `caps.<flow>.fix_loops` fixes of this kind. Fixes from before a resume count. Each fix saves the diff again at once,
- * so a stop after it cannot leave the reviewer an old diff.
+ * so a run that stops after it still shows the current diff.
  */
 export async function runFixLoop<Failure>(run: Run, input: FixLoopInput<Failure>): Promise<void> {
   const { worktree, writeScope, phase } = input;
@@ -52,7 +52,7 @@ export async function runFixLoop<Failure>(run: Run, input: FixLoopInput<Failure>
     const session = latestBuilderSession(run.context.reader, run.runId);
     if (session !== undefined) step.resumeSessionId = session;
     const outcome = await runSteps({ run, runtime: input.runtime, phase, cwd: worktree, writeScope, budget: input.budget, steps: [step] });
-    // Before the check: a fix that reached a cap is done, and a resume does not run it again.
+    // Before the check, so a fix that reached a cap has its diff in the run folder.
     saveEvidence(run, writeScope);
     if (outcome.status !== phase) {
       stopStage(run, outcome.status, { code: input.step.replace('-', '_'), name: input.step.replace('-', ' '), where: step.stepId });

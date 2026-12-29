@@ -11,6 +11,8 @@ After the verifiers pass, `factory run` runs a second model on the diff. The pur
 
 The reviewer runs in phase `reviewing`, on `models.reviewer`, as step `review-1`. The step is read-only: role `reviewer` may change nothing, and a changed file is `review_breach` (exit 3). See [Write scope](/reference/write-scope).
 
+Right before each review step starts, factory saves the worktree's diff to `evidence/diff.patch` again (`saveEvidence` in `src/run/evidence.ts`). The reviewer therefore reads the code as it is at that moment, also when a fix step was killed or crashed, or the worktree was edited by hand, before `factory resume`. A diff that cannot be saved stops the run `needs_human` as `evidence_diff_failed`, and no reviewer starts.
+
 The prompt names the approved plan, `runs/<runId>/evidence/diff.patch`, and each acceptance criterion with its check. On flow E it also names the reproduction test. The reply is JSON: a verdict (`approve` or `changes_requested`), one status (`met` or `unmet`) per criterion, and findings. A finding has a severity (`blocking` or `minor`), a file, a line and a text.
 
 A reply that is one JSON verdict, a verdict after leading prose, or a verdict inside one `` ```json `` fence, is a verdict. A reply with no JSON object, or JSON that is not a verdict, is malformed. The step is retried once; a second failure stops the run `needs_human` as `review_stopped`.
@@ -33,7 +35,7 @@ One `review` event per round stores `verdict`, `outcome`, `problems` and `findin
 
 ## Changes requested
 
-A changes-requested outcome goes back to the builder as `review-fix-1`, `review-fix-2` and so on, up to `caps.<flow>.fix_loops` (2 by default), in `reviewing`. The loop is `runFixLoop` in `src/run/fix-loop.ts`. The loop kind is `review`. A fix that changed the tree writes `runs/<runId>/evidence/diff.patch` again. Every configured gate and the verifiers then run again, in the same phase, and a failure there is the next return to the builder. A passing recheck starts the next review round.
+A changes-requested outcome goes back to the builder as `review-fix-1`, `review-fix-2` and so on, up to `caps.<flow>.fix_loops` (2 by default), in `reviewing`. The loop is `runFixLoop` in `src/run/fix-loop.ts`. The loop kind is `review`. Each fix step writes `runs/<runId>/evidence/diff.patch` again as soon as it ends. Every configured gate and the verifiers then run again, in the same phase, and a failure there is the next return to the builder. A passing recheck starts the next review round.
 
 A return past the limit is `review_failed` (exit 1). The run is `needs_human`, and the report names the blocking findings or the first problem. A fix step that stops is `review_fix_breach` (exit 3) or `review_fix_stopped` (exit 1).
 
