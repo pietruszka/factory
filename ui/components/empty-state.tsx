@@ -13,8 +13,8 @@ function toUri(svg: string): string {
 }
 
 const still = toUri(stillSvg);
-// The design loop is 4 s. The page plays it in 1 s.
-const loop = toUri(loopSvg.replaceAll('dur="4.0s"', 'dur="1s"'));
+// The design loop is 4 s. The page plays it in 2 s.
+const loop = toUri(loopSvg.replaceAll('dur="4.0s"', 'dur="2s"'));
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;

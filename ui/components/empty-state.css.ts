@@ -72,13 +72,15 @@ export const loadingLine = style({
 });
 
 // Gate Scan Handoff (FAC-266). The content is wiped in while the loading view is wiped out, with the plane on the edge.
-const SWEEP = '240ms linear both';
+const SWEEP = '400ms ease-in-out both';
 
 const wipeIn = keyframes({ from: { clipPath: 'inset(0 100% 0 0)' }, to: { clipPath: 'inset(0 0 0 0)' } });
 const wipeOut = keyframes({ from: { clipPath: 'inset(0 0 0 0)' }, to: { clipPath: 'inset(0 0 0 100%)' } });
 const fadeIn = keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 const fadeOut = keyframes({ from: { opacity: 1 }, to: { opacity: 0 } });
-const travel = keyframes({ '0%': { left: '0%', opacity: 1 }, '99%': { left: '100%', opacity: 1 }, '100%': { left: '100%', opacity: 0 } });
+// `left` has only its two ends, so the line eases exactly as the wipes do. The opacity stops do not bend it.
+const travel = keyframes({ '0%': { left: '0%', opacity: 0 }, '15%': { opacity: 1 }, '85%': { opacity: 1 }, '100%': { left: '100%', opacity: 0 } });
+const lineEnds = 'linear-gradient(to bottom, transparent, #000 80px, #000 calc(100% - 80px), transparent)';
 
 /** Spans the content box of `main`, which is padded 36px by 32px. */
 export const gate = style({
@@ -102,14 +104,16 @@ export const leaving = style({
 });
 
 export const scanLine = style({
+  maskImage: lineEnds,
+  WebkitMaskImage: lineEnds,
   '::after': {
     content: '""',
     position: 'absolute',
     top: 0,
     bottom: 0,
-    width: '2px',
+    width: '1px',
     background: vars.color.accent,
-    boxShadow: `0 0 16px 4px ${vars.color.accentBorder}`,
+    boxShadow: `0 0 8px 1px ${vars.color.accentBorder}`,
     animation: `${travel} ${SWEEP}`,
   },
 });
