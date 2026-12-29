@@ -13,7 +13,6 @@ import { approvalIsCurrent, assertApprovalCurrent } from '../../src/run-state/ap
 import { createWorktree } from '../../src/worktree/create.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
 import { pointEnvAt } from '../support/resume.js';
-import { RESUME_STAGES } from '../support/resume-stages.js';
 import {
   cleanupRunStateTest,
   runStateFixture,
@@ -115,15 +114,11 @@ function resume(
   state: RunStateFixture,
   args: string[],
   worker?: InstrumentedRuntime,
-  stages?: typeof RESUME_STAGES,
 ): Promise<CliRun> {
   if (worker === undefined) {
     return run(state, ['resume', 'FE-123', ...args], { resume: createResumeCommand({ deps: state.fx.deps }) });
   }
-  const command =
-    stages === undefined
-      ? createResumeCommand({ deps: state.fx.deps, runtime: worker.runtime, cost: COST })
-      : createResumeCommand({ deps: state.fx.deps, runtime: worker.runtime, cost: COST, stages });
+  const command = createResumeCommand({ deps: state.fx.deps, runtime: worker.runtime, cost: COST });
   return run(state, ['resume', 'FE-123', ...args], { resume: command });
 }
 
@@ -443,7 +438,7 @@ describe('factory revise', () => {
     expect(approvalIsCurrent(current(state))).toBe(false);
   });
 
-  test('a revise that stops does not void, and resume continues', async () => {
+  test('a revise that stops does not void, and resume waits for approval without a build', async () => {
     const state = arrange();
     createWorktree(state.fx.options());
     await approve(state);
@@ -457,12 +452,32 @@ describe('factory revise', () => {
     expect(planText(state)).toBe(PLAN_BODY);
     expect(loops(state)).toHaveLength(1);
 
-    const resumed = await resume(state, [], state.scenarioRuntime('edits'), RESUME_STAGES);
+    const worker = state.scenarioRuntime('edits');
+    const resumed = await resume(state, [], worker);
 
-    expect(resumed.exitCode, resumed.stderr).not.toBe(2);
-    expect(parseEnvelope(resumed).errors[0]?.code).not.toBe('plan_changed_since_approval');
-    expect(parseEnvelope(resumed).message).toContain('Resumed FE-123 (run run-1) from needs_human');
-    expect(approvals(state)).toHaveLength(1);
+    expect(resumed.exitCode, resumed.stderr).toBe(0);
+    expect(parseEnvelope(resumed).message).toContain('That plan is still approved, so factory run FE-123 builds it as it is.');
+    expect(worker.requests).toEqual([]);
+    expect(state.status()).toBe('awaiting_approval');
+    expect(planApproved(state)).toBe(approved);
+  });
+
+  test('a revise whose planner timed out, never approved, resumes to awaiting_approval and can be approved', async () => {
+    const state = arrange();
+    createWorktree(state.fx.options());
+    const slow = state.scenarioRuntime('plan-revise', () => state.fx.deps.advance(31 * 60_000));
+    await revise(state, slow);
+    expect(state.status()).toBe('timeout');
+    expect(state.rows("SELECT payload_json FROM events WHERE type = 'run_stop' ORDER BY id DESC LIMIT 1")[0]?.payload_json).toContain('factory resume FE-123');
+
+    const worker = state.scenarioRuntime('edits');
+    const resumed = await resume(state, [], worker);
+
+    expect(resumed.exitCode, resumed.stderr).toBe(0);
+    expect(parseEnvelope(resumed)).toMatchObject({ data: { status: 'awaiting_approval', approvable: true }, next_command: null });
+    expect(worker.requests).toEqual([]);
+    expect(planText(state)).toBe(PLAN_BODY);
+    expect((await approve(state)).exitCode).toBe(0);
   });
 
   test('a revise stores a shadow verdict and stays awaiting_approval', async () => {

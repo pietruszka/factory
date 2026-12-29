@@ -32,6 +32,8 @@ const GhViewSchema = z.strictObject({
   mergedAt: z.union([time, z.null()]),
 });
 
+const GhListSchema = z.array(GhViewSchema.pick({ number: true, title: true, url: true }));
+
 function slugOf(repo: string): string | undefined {
   const parts = repo.split('/');
   if ((parts.length !== 2 && parts.length !== 3) || !parts.every((part) => SEGMENT.test(part))) return undefined;
@@ -107,24 +109,27 @@ function failureFor(repo: string, number: number, result: CommandResult): Factor
   return failed(repo, number, result.exitCode);
 }
 
-function viewOf(repo: string, number: number, stdout: string): PullRequest {
-  let parsed: unknown;
+/** gh's JSON output read by `schema`. Undefined when it is not JSON or has another shape. */
+function parsed<T>(schema: z.ZodType<T>, stdout: string): T | undefined {
   try {
-    parsed = JSON.parse(stdout);
+    return schema.safeParse(JSON.parse(stdout)).data;
   } catch {
-    throw unreadable(repo, number);
+    return undefined;
   }
-  const view = GhViewSchema.safeParse(parsed);
-  if (!view.success || view.data.number !== number) throw unreadable(repo, number);
+}
+
+function viewOf(repo: string, number: number, stdout: string): PullRequest {
+  const view = parsed(GhViewSchema, stdout);
+  if (view === undefined || view.number !== number) throw unreadable(repo, number);
   return {
-    number: view.data.number,
-    title: view.data.title,
-    url: view.data.url,
-    headBranch: view.data.headRefName,
-    headSha: view.data.headRefOid,
-    baseRef: view.data.baseRefName,
-    body: view.data.body,
-    mergedAt: view.data.mergedAt,
+    number: view.number,
+    title: view.title,
+    url: view.url,
+    headBranch: view.headRefName,
+    headSha: view.headRefOid,
+    baseRef: view.baseRefName,
+    body: view.body,
+    mergedAt: view.mergedAt,
   };
 }
 
@@ -134,6 +139,10 @@ function gitPushArgs(input: PushInput): readonly string[] {
 
 function ghDraftArgs(input: DraftPrInput): readonly string[] {
   return ['pr', 'create', '--repo', input.repo, '--draft', '--head', input.branch, '--base', input.base, '--title', input.title, '--body-file', '-'];
+}
+
+function ghFindArgs(repo: string, branch: string): readonly string[] {
+  return ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number,title,url'];
 }
 
 function gitDeleteArgs(input: PushInput): readonly string[] {
@@ -207,11 +216,19 @@ function openFailure(repo: string, branch: string, result: CommandResult): Facto
 
 /**
  * GitHub code host: one `gh pr view` for the pull request, one `git push` of HEAD to a `factory/` branch, one
- * `git push :refs/heads/<branch>` to delete that branch, and one `gh pr create --draft`. No force flag, merge, review, comment or approve exists here.
+ * `git push :refs/heads/<branch>` to delete that branch, and one `gh pr create --draft`. When
+ * that create fails, one `gh pr list` looks for the open pull request of the branch. No force flag, merge, review, comment or approve exists here.
  * `run` defaults to the real runner; tests inject one, so nothing in `npm test` starts git or gh.
  */
 export function createGhCodeHost(options: { run?: RunCommand } = {}): CodeHost {
   const run = options.run ?? runCommand;
+  /** The open pull request of a branch. Undefined when there is none or gh cannot say. */
+  const findOpen = async (repo: string, branch: string): Promise<PullRequest | undefined> => {
+    const listed = await run('gh', ghFindArgs(repo, branch));
+    if (listed.errorCode !== undefined || listed.exitCode !== 0) return undefined;
+    const found = parsed(GhListSchema, listed.stdout)?.[0];
+    return found === undefined ? undefined : { ...found, headBranch: branch };
+  };
   return {
     fetchPullRequest: async (repo, number) => {
       const slug = slugOf(repo);
@@ -246,7 +263,12 @@ export function createGhCodeHost(options: { run?: RunCommand } = {}): CodeHost {
       const slug = guardWrite('openDraftPr', input.repo, input.branch);
       const opened = await run('gh', ghDraftArgs(input), input.body);
       const failure = openFailure(slug, input.branch, opened);
-      if (failure) throw failure;
+      if (failure) {
+        // gh fails when the branch already has an open pull request, as after a stop between the open and its event.
+        const existing = opened.exitCode === FAILED_EXIT ? await findOpen(slug, input.branch) : undefined;
+        if (existing !== undefined) return existing;
+        throw failure;
+      }
       const match = PULL_URL.exec(opened.stdout.trim());
       const url = match?.[1];
       const digits = match?.[2];

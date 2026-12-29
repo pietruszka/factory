@@ -1,13 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { createResumeCommand } from '../../src/cli/resume.js';
-import { openBudget } from '../../src/cost/budget.js';
-import type { CostOptions } from '../../src/cost/types.js';
-import { createPosixProcessTable } from '../../src/ports/process-table.js';
-import { createPosixSpawner } from '../../src/ports/spawner.js';
-import type { ResumeRunOptions } from '../../src/resume/resume-run.js';
+import type { ResumeCommandOptions } from '../../src/cli/resume.js';
+import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { transition } from '../../src/run-state/transition.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { runCapture, type CliRun } from './cli-harness.js';
@@ -20,7 +16,23 @@ import {
   type InstrumentedRuntime,
   type RunStateFixture,
 } from './run-state.js';
-import { RESUME_COST, RESUME_STAGES } from './resume-stages.js';
+import { fakeResumeCommand } from './resume-command.js';
+import { git, gitSucceeds } from './work-repo.js';
+
+// `ready.txt` and `latch.txt` are what the `latch` fake worker leaves in the worktree.
+const PLAN =
+  '---\nallowed_paths:\n  - src/**\n  - operator.txt\n  - ready.txt\n  - latch.txt\ndeny_paths: []\nac_checks:\n  - ac: 1\n    manual: "checked by hand"\nopen_questions: []\n---\n\n# Plan\n\nExample plan.\n';
+const TICKET = `${JSON.stringify({
+  ticket: {
+    key: 'FE-123',
+    summary: 'Example summary',
+    description: 'Example description.',
+    acceptanceCriteria: 'Given a run folder, intake writes ticket.json.',
+    status: 'To Do',
+    labels: ['flow-a'],
+  },
+  hash: { algorithm: 'sha256', digest: '681db3c98a256778211c5b3f18336dfc4f182b05ebd573df3040f4282a1a2ac5' },
+})}\n`;
 
 /** A seeded step checkpoint of `run-1`. */
 interface SeededStep {
@@ -50,7 +62,10 @@ export function stoppedRun(state: RunStateFixture, options: StoppedRunOptions): 
     transition(state.context, 'run-1', phase);
     if (phase === options.left) break;
   }
-  putFile(join(state.runFolder, 'runs', 'run-1'), 'plan.md', '# Plan\n\nA stub plan.\n');
+  const folder = join(state.runFolder, 'runs', 'run-1');
+  putFile(folder, 'plan.md', PLAN);
+  putFile(folder, 'context/pack.json', '{"criteria":[{"ac":1,"text":"Example criteria"}],"protected_globs":[]}\n');
+  putFile(folder, 'ticket.json', TICKET);
   injectApproval(state);
   for (const seeded of options.steps ?? []) {
     type SeededCheckpoint = {
@@ -67,7 +82,7 @@ export function stoppedRun(state: RunStateFixture, options: StoppedRunOptions): 
       run_id: 'run-1',
       step: seeded.step,
       attempt: seeded.attempt ?? 1,
-      role: 'implementer',
+      role: 'builder',
       model: 'example-model',
       status: seeded.status,
     };
@@ -97,44 +112,37 @@ export function seedCost(state: RunStateFixture, step: string, attempt: number, 
   });
 }
 
-/** The options `resumeRun` needs for `run-1`, with a fake worker. Real Spawner and process table, temp home only. */
-export function resumeOptions(
-  state: RunStateFixture,
-  worker: InstrumentedRuntime,
-  overrides: Partial<Omit<ResumeRunOptions, 'budget'>> & { cost?: CostOptions } = {},
-): ResumeRunOptions {
-  const { cost = RESUME_COST, ...rest } = overrides;
-  const processTable = createPosixProcessTable();
-  return {
-    runtime: worker.runtime,
-    spawner: createPosixSpawner({ processTable, deps: state.fx.deps }),
-    processTable,
-    stages: RESUME_STAGES,
-    ...rest,
-    budget: openBudget(state.run, cost),
-  };
-}
-
 /** Points HOME and FACTORY_HOME at the fixture's temp folder, for the in-process CLI. Restore them in afterEach. */
 export function pointEnvAt(state: RunStateFixture): void {
   process.env.HOME = state.fx.sb.tmp;
   process.env.FACTORY_HOME = state.fx.sb.home;
 }
 
-/** `factory resume ...` from inside the disposable example-frontend checkout, with a fake worker. */
+/** What a draft pull request needs beside the run: model roles, a git identity in the temp home, and a fake origin. */
+export function readyForPr(state: RunStateFixture): void {
+  const config = join(state.fx.sb.home, 'config.yaml');
+  if (!readFileSync(config, 'utf8').includes('\nmodels:')) appendFileSync(config, `\n${renderModelsSectionYaml()}\n`);
+  writeFileSync(join(state.fx.sb.tmp, '.gitconfig'), '[user]\n\tname = example-dev\n\temail = dev@example.test\n');
+  if (!gitSucceeds(state.fx.repo.path, 'remote', 'get-url', 'origin')) {
+    git(state.fx.repo.path, 'remote', 'add', 'origin', 'https://example.invalid/example-org/example-frontend.git');
+  }
+}
+
+/** `factory resume ...` from inside the disposable example-frontend checkout. The reviewer approves; `worker` plays every other step. */
 export function resumeCli(
   state: RunStateFixture,
   args: string[],
   worker: InstrumentedRuntime,
-  cwd = state.fx.repo.path,
+  options: ResumeCommandOptions = {},
 ): Promise<CliRun> {
-  const command = createResumeCommand({
+  readyForPr(state);
+  const command = fakeResumeCommand({
+    ...options,
     deps: state.fx.deps,
-    runtime: worker.runtime,
-    stages: RESUME_STAGES,
-    cost: RESUME_COST,
+    worker: worker.runtime,
+    reviewer: state.scenarioRuntime('review-approve').runtime,
   });
-  return runCapture(['resume', ...args], { cwd, commands: { resume: command } });
+  return runCapture(['resume', ...args], { cwd: state.fx.repo.path, commands: { resume: command } });
 }
 
 /** `factory resume ...` through the command as `defaultCommands` registers it. Only for runs that are refused. */

@@ -14,7 +14,7 @@ import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { UiPorts } from '../ports/ui-browser.js';
 import type { ApprovedPlan } from '../run-state/approved-plan.js';
-import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { requireWorktree } from '../worktree/handle.js';
@@ -318,11 +318,6 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     writeSecureFile(folder.review.path, reviewMarkdown(verdict, check, shown));
   }
 
-  /** Done review steps up to this round. A later review step is not counted. */
-  function doneReviews(round: number): number {
-    return Array.from({ length: round }, (_, index) => stepName('review', index + 1)).filter((id) => isStepDone(run.context, run.runId, id)).length;
-  }
-
   /** One review step. Undefined for a consistent approve; otherwise the round that sends the work back. */
   async function oneReview(round: number): Promise<ReviewRound | undefined> {
     const stepId = stepName('review', round);
@@ -335,9 +330,6 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       readOnly: true,
       outputSchema: REVIEW_OUTPUT_SCHEMA,
     };
-    const reviewEvents = run.context.reader.query("SELECT id FROM events WHERE run_id = ? AND type = 'review'", run.runId).length;
-    // A done attempt is not a verdict until record() writes the review event. The cap can stop the run between the two.
-    const rerun = isStepDone(run.context, run.runId, stepId) && reviewEvents < doneReviews(round) ? [stepId] : undefined;
     // Here and not only after each fix: a kill or a crash ends a fix step before its diff is saved.
     saveEvidence(run, writeScope);
     const outcome = await runSteps({
@@ -348,7 +340,8 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       writeScope,
       budget,
       steps: [step],
-      rerun,
+      // A verdict lives only in this call, so a review step that is already done runs again.
+      rerun: [stepId],
     });
     if (outcome.status !== 'reviewing') {
       stopStage(run, outcome.status, { code: 'review', name: 'review', where: stepId });

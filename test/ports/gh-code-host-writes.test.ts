@@ -113,6 +113,21 @@ describe('gh code host: writes', () => {
     expect(error.message).toBe(`gh is not signed in, so factory cannot open a draft pull request for factory/FE-123 in ${SLUG}.`);
   });
 
+  test('open returns the open pull request the branch already has when gh pr create fails', async () => {
+    const { run, calls } = scriptedRun([{ exitCode: 1 }, { stdout: JSON.stringify([{ number: 17, title: TITLE, url: PULL_URL }]) }]);
+
+    const pullRequest = await createGhCodeHost({ run }).openDraftPr(draftInput());
+
+    expect(calls[1]?.args).toEqual(['pr', 'list', '--repo', SLUG, '--head', BRANCH, '--state', 'open', '--json', 'number,title,url']);
+    expect(pullRequest).toEqual({ number: 17, title: TITLE, url: PULL_URL, headBranch: BRANCH });
+  });
+
+  test('open still fails when gh pr create fails and the branch has no open pull request', async () => {
+    const { run } = scriptedRun([{ exitCode: 1 }, { stdout: '[]' }]);
+
+    expect((await refusal(createGhCodeHost({ run }).openDraftPr(draftInput()))).code).toBe('code_host_failed');
+  });
+
   test('open with no pull URL is draft_pr_unreadable', async () => {
     const { run } = scriptedRun([{ stdout: 'not a url\n', exitCode: 0 }]);
 

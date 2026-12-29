@@ -5,13 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
-import { stoppedRun } from '../support/resume.js';
+import { readyForPr, stoppedRun } from '../support/resume.js';
 import { eventsOf } from '../support/worktree-fixture.js';
 import { isAlive, waitFor } from '../support/worker-runtime.js';
 
 const repoRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const CHILD = join(repoRoot, 'test', 'support', 'resume-child.ts');
-const SCENARIOS = join(repoRoot, 'test', 'fixtures', 'worker-scenarios');
 
 /** Children this test started and the latch files that release their fake workers, so nothing outlives the test. */
 const started: ChildProcess[] = [];
@@ -34,11 +33,11 @@ interface FactoryChild {
   output: () => { stdout: string; stderr: string };
 }
 
-/** Starts the production resume entry (`resumeRun`) as a child process under the fixture's temp home. */
+/** Starts `factory resume` as a child process under the fixture's temp home. */
 function startFactoryChild(state: RunStateFixture, scenario: string): FactoryChild {
   let stdout = '';
   let stderr = '';
-  const child = spawn(process.execPath, ['--import', 'tsx', CHILD, JSON.stringify({ scenarioPath: join(SCENARIOS, `${scenario}.json`) })], {
+  const child = spawn(process.execPath, ['--import', 'tsx', CHILD, JSON.stringify({ scenario, checkout: state.fx.repo.path })], {
     cwd: repoRoot,
     env: { PATH: process.env.PATH ?? '', HOME: state.fx.sb.tmp, FACTORY_HOME: state.fx.sb.home },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -67,8 +66,9 @@ async function waitUntilBlocked(child: FactoryChild, readyFile: string): Promise
 describe('a crashed factory child is resumed', () => {
   test('when the factory child is killed with kill -9 while the fake worker blocks on a latch, factory resume completes the run without redoing finished steps', async () => {
     const state = runStateFixture();
-    // A crashed orchestrator leaves the run in its phase, with `prepare` finished.
-    stoppedRun(state, { left: 'building', steps: [{ step: 'prepare', status: 'done' }] });
+    // A crashed orchestrator leaves the run in its phase, with `plan` finished.
+    stoppedRun(state, { left: 'building', steps: [{ step: 'plan', status: 'done' }] });
+    readyForPr(state);
     const ready = join(state.worktree, 'ready.txt');
     latches.push(join(state.worktree, 'latch.txt'));
 
@@ -87,22 +87,22 @@ describe('a crashed factory child is resumed', () => {
     expect(isAlive(workerPid)).toBe(true);
     expect(state.status()).toBe('building');
 
-    const second = startFactoryChild(state, 'session-id');
+    const second = startFactoryChild(state, 'build-edit');
     const result = await second.exited;
 
     expect(result.code, second.output().stderr).toBe(0);
-    expect(JSON.parse(second.output().stdout.trim())).toMatchObject({
-      status: 'reviewing',
-      ran: ['implement', 'verify', 'review'],
-      skipped: ['prepare'],
-    });
-    expect(state.status()).toBe('reviewing');
+    expect(JSON.parse(second.output().stdout.trim())).toMatchObject({ status: 'passed' });
+    expect(state.status()).toBe('passed');
     // The blocked worker of the crashed attempt was stopped, and its process row ended.
     expect(isAlive(workerPid)).toBe(false);
     expect(state.rows('SELECT ended_at FROM processes WHERE pid = ?', workerPid)[0]?.ended_at).not.toBeNull();
-    // `prepare` was not run again; `implement` got a second attempt.
-    expect(state.rows("SELECT attempt, status FROM steps WHERE step = 'prepare'")).toEqual([{ attempt: 1, status: 'done' }]);
-    expect(state.rows("SELECT attempt, status FROM steps WHERE step = 'implement' ORDER BY attempt").map((row) => row.attempt)).toEqual([1, 2]);
+    // `plan` was not run again; `build` got a second attempt.
+    expect(state.rows('SELECT step, attempt FROM steps ORDER BY rowid')).toEqual([
+      { step: 'plan', attempt: 1 },
+      { step: 'build', attempt: 1 },
+      { step: 'build', attempt: 2 },
+      { step: 'review-1', attempt: 1 },
+    ]);
     // The same worktree was reused.
     expect(existsSync(state.worktree)).toBe(true);
     expect(eventsOf(state.fx.reader, 'run-1', 'worktree_created')).toHaveLength(1);

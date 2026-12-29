@@ -14,7 +14,7 @@ import { parseEnvelope, runCapture } from './cli-harness.js';
 import { cappedBuilding, costOptions, costRows, nextActionSection } from './cost.js';
 import { allGone, startWorkerInRun } from './kill.js';
 import { contentsUnder, retentionFixture } from './retention.js';
-import { stoppedRun } from './resume.js';
+import { readyForPr, stoppedRun } from './resume.js';
 import { cleanupRunStateTest, runStateFixture, stepSpec, type RunStateFixture } from './run-state.js';
 import { cleanupStatusTest, pointEnvAt } from './status.js';
 import { descendantsOf, isAlive, waitFor } from './worker-runtime.js';
@@ -23,7 +23,6 @@ import { writeScopeFixture } from './write-scope.js';
 
 const repoRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const RESUME_CHILD = join(repoRoot, 'test', 'support', 'resume-child.ts');
-const SCENARIOS = join(repoRoot, 'test', 'fixtures', 'worker-scenarios');
 const APP_TS = 'export const app = 1;\n';
 
 /** Factory children the crash driver started, and the latch files that release their fake workers. */
@@ -138,7 +137,8 @@ export interface BlockedResumeChild {
  */
 export async function startBlockedResumeChild(): Promise<BlockedResumeChild> {
   const state = runStateFixture();
-  stoppedRun(state, { left: 'building', steps: [{ step: 'prepare', status: 'done' }] });
+  stoppedRun(state, { left: 'building', steps: [{ step: 'plan', status: 'done' }] });
+  readyForPr(state);
   const ready = join(state.worktree, 'ready.txt');
   crashLatches.push(join(state.worktree, 'latch.txt'));
   const child = startFactoryChild(state, 'latch');
@@ -274,10 +274,8 @@ export interface CrashResumeResult {
   /** Exit code of the child that resumed the run. */
   resumeExitCode: number | null;
   resumeStatus: string;
-  ran: string[];
-  skipped: string[];
-  /** The attempts of the `implement` step. */
-  implementAttempts: number[];
+  /** Every step attempt of the run, in the order it was recorded. */
+  steps: string[];
   /** True when the blocked worker of the crashed attempt was stopped. */
   crashedWorkerStopped: boolean;
 }
@@ -288,13 +286,13 @@ interface FactoryChild {
   output: () => { stdout: string; stderr: string };
 }
 
-/** Starts the production resume entry (`resumeRun`) as a child, the same way the crash fixture does. */
+/** Starts `factory resume` as a child, the same way the crash fixture does. */
 function startFactoryChild(state: RunStateFixture, scenario: string): FactoryChild {
   let stdout = '';
   let stderr = '';
   const child = spawn(
     process.execPath,
-    ['--import', 'tsx', RESUME_CHILD, JSON.stringify({ scenarioPath: join(SCENARIOS, `${scenario}.json`) })],
+    ['--import', 'tsx', RESUME_CHILD, JSON.stringify({ scenario, checkout: state.fx.repo.path })],
     {
       cwd: repoRoot,
       env: { PATH: process.env.PATH ?? '', HOME: state.fx.sb.tmp, FACTORY_HOME: state.fx.sb.home },
@@ -328,10 +326,11 @@ async function waitUntilBlocked(child: FactoryChild, readyFile: string): Promise
   }, 30_000);
 }
 
-/** A crashed factory child with a fake worker blocked on a latch, then the production resume entry. */
+/** A crashed factory child with a fake worker blocked on a latch, then `factory resume`. */
 export const runCrashResumeScenario = async (): Promise<CrashResumeResult> => {
   const state = runStateFixture();
-  stoppedRun(state, { left: 'building', steps: [{ step: 'prepare', status: 'done' }] });
+  stoppedRun(state, { left: 'building', steps: [{ step: 'plan', status: 'done' }] });
+  readyForPr(state);
   const ready = join(state.worktree, 'ready.txt');
   crashLatches.push(join(state.worktree, 'latch.txt'));
 
@@ -352,21 +351,17 @@ export const runCrashResumeScenario = async (): Promise<CrashResumeResult> => {
   await first.exited;
   const statusAfterCrash = state.status();
 
-  const second = startFactoryChild(state, 'session-id');
+  const second = startFactoryChild(state, 'build-edit');
   const result = await second.exited;
-  const outcome = JSON.parse(second.output().stdout.trim()) as { status?: string; ran?: string[]; skipped?: string[] };
-  const attempts = state
-    .rows("SELECT attempt FROM steps WHERE step = 'implement' ORDER BY attempt")
-    .map((row) => Number(row.attempt));
+  const outcome = JSON.parse(second.output().stdout.trim()) as { status?: string };
+  const steps = state.rows('SELECT step, attempt FROM steps ORDER BY rowid').map((row) => `${String(row.step)} ${String(row.attempt)}`);
   const endedAt = state.rows('SELECT ended_at FROM processes WHERE pid = ?', workerPid)[0]?.ended_at;
 
   return {
     statusAfterCrash,
     resumeExitCode: result.code,
     resumeStatus: text(outcome.status),
-    ran: outcome.ran ?? [],
-    skipped: outcome.skipped ?? [],
-    implementAttempts: attempts,
+    steps,
     crashedWorkerStopped: !isAlive(workerPid) && endedAt !== null && endedAt !== undefined,
   };
 };

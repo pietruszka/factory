@@ -86,7 +86,7 @@ function inputHash(spec: StepSpec, prompt: string): string {
 }
 
 /** Whether the latest attempt of the step is done. An earlier done attempt does not count once a newer one exists. */
-export function isStepDone({ reader }: RunStateContext, runId: string, stepId: string): boolean {
+function isStepDone({ reader }: RunStateContext, runId: string, stepId: string): boolean {
   return openRunHistory(reader, runId).latestAttempt(stepId)?.status === 'done';
 }
 

@@ -73,6 +73,7 @@ export function recoveryOf(input: {
     left,
     missingPlan,
     fac101: fac101Timeout(input.status, missingPlan),
-    abandon: advertiseAbandon(input.status, left, missingPlan),
+    // A stop in planning with a plan.md is a stopped revise: a resume returns it to awaiting_approval.
+    abandon: (left !== 'planning' || missingPlan) && advertiseAbandon(input.status, left, missingPlan),
   };
 }

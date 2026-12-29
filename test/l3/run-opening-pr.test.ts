@@ -402,7 +402,7 @@ describe('factory run opens a draft pull request', () => {
     expectStop(result, { exit: 1, code: 'pr_open_failed', message, nextCommand: STATUS });
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'CodeHost.openDraftPr' });
     expect(state.status()).toBe('needs_human');
-    expect(payloads(state, 'run_stop')).toEqual([{ next: message }]);
+    expect(payloads(state, 'run_stop')).toEqual([{ next: `${message} Fix the cause, then run factory resume FE-123.` }]);
     expect(payloadStrings(state, 'draft_pr')).toEqual([]);
     expect(methods(host)).toEqual(['push', 'openDraftPr']);
     const report = runReport(state);

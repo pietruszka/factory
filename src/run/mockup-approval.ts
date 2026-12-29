@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import type { Config } from '../config/schema.js';
-import { openBudget } from '../cost/budget.js';
+import { capFlag, openBudget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload, type EventPayload } from '../event-log/payloads.js';
@@ -173,7 +173,7 @@ export async function changeMockup(run: Run, input: ChangeMockupInput) {
   } catch (error) {
     const status = run.status();
     if (status === 'breach') throw error;
-    const raise = status === 'budget' ? ` and add --cap '+$2'` : status === 'timeout' ? ' and add --minutes +15' : '';
+    const raise = status === 'budget' ? ` and add ${capFlag(context.reader, runId)}` : status === 'timeout' ? ' and add --minutes +15' : '';
     const next = `Run factory resume ${ticket} --changes again with the same --note${raise}.`;
     // Replaces the generic next action of the stop, which names abandon.
     stop(run, status === 'changes_requested' ? 'needs_human' : status, { next, worktreePath: worktree });

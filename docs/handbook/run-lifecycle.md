@@ -32,7 +32,7 @@ The diagram shows the happy path. Any phase can also end in a stop status. `fact
 | Status | What is happening | What you do |
 | --- | --- | --- |
 | `preflight`, `routing`, `planning` | Factory checks the tools, picks the flow and writes `plan.md`. | Wait. |
-| `awaiting_approval` | The plan is ready. | Read `plan.md`, then `factory approve <ticket>` or `factory revise <ticket> --changes "..."`. |
+| `awaiting_approval` | The plan is ready. | Read `plan.md`, then `factory approve <ticket>` or `factory revise <ticket> --changes "..."`. If the revise stops, `factory resume <ticket>` brings the run back here with the plan from before it. |
 | `reproducing` | Flow E after approval. The builder writes the planned test and factory checks that it fails on the current code, in three attempts at most. | Nothing. |
 | `building` | The builder writes the acceptance tests when the plan names tests, then the code. On flow H it writes no tests: the ones in the repo are the spec. | Nothing. Watch it in the inspector. |
 | `gating` | Your lint, typecheck, test and, when set, build and e2e commands run. A failure goes back to the builder, twice by default (`caps.<flow>.fix_loops`). | Nothing. |
