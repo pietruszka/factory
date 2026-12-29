@@ -5,7 +5,7 @@ description: How to open the local read-only page and read a run, its checks, an
 
 # The inspector
 
-`factory inspect` prints a URL, `http://127.0.0.1:<port>`, and keeps serving until you stop the process. The default port is `0`, so the operating system picks a free one. The command does not check git, does not need a checkout, and does not write the event log. Anything other than host `127.0.0.1` is refused before a socket is opened. A port that is already taken is `inspect_port_busy`: stop the other process, or set `inspector.port` to `0` in `~/.factory/config.yaml`. A missing event log still starts the server and shows an empty list. It does not create the database.
+`factory inspect` prints a URL, `http://127.0.0.1:<port>`, and keeps serving until you stop the process. The default port is `0`, so the operating system picks a free one. The command does not check git, does not need a checkout, and does not write the event log. Anything other than host `127.0.0.1` is refused before a socket is opened. A port that is already taken is `inspect_port_busy`: stop the other process, or set `inspector.port` to `0` in `~/.factory/config.yaml`. A missing event log still starts the server and shows an empty list, and the first run appears without a restart. It does not create the database.
 
 ```mermaid
 flowchart TD
