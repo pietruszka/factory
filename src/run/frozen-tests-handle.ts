@@ -23,6 +23,8 @@ export interface FrozenTests {
   freeze(worktree: string, checks: readonly AcCheck[]): readonly string[];
   /** Adds the reproduction test as `kind: repro`. */
   freezeRepro(worktree: string, path: string): void;
+  /** Forgets the mapped files so the next `freeze` hashes them again. The reproduction test keeps its hash. */
+  thaw(): void;
   /** The file frozen as `kind: repro`, if any. */
   reproPath(): string | undefined;
   presentHashes(worktree: string, paths: readonly string[]): readonly HashedFile[];
@@ -75,15 +77,18 @@ export function openFrozenTests(run: Run): FrozenTests {
     return result.data.files;
   };
 
+  const save = (files: readonly HashedFile[]): void => {
+    const opened = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId);
+    opened.require();
+    writeSecureFile(opened.frozenTests.path, `${JSON.stringify({ files }, null, 2)}\n`);
+    run.context.log.appendEvent({ run_id: run.runId, type: 'frozen_tests', status: 'ok', payload: { files } });
+  };
+
   const add = (files: readonly HashedFile[]): void => {
     const known = hashes();
     const added = files.filter((file) => !known.some((entry) => entry.path === file.path));
     if (isFrozen() && added.length === 0) return;
-    const all = [...known, ...added];
-    const opened = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId);
-    opened.require();
-    writeSecureFile(opened.frozenTests.path, `${JSON.stringify({ files: all }, null, 2)}\n`);
-    run.context.log.appendEvent({ run_id: run.runId, type: 'frozen_tests', status: 'ok', payload: { files: all } });
+    save([...known, ...added]);
   };
 
   return {
@@ -99,6 +104,11 @@ export function openFrozenTests(run: Run): FrozenTests {
     },
     freezeRepro(worktree, path) {
       add([{ ...hashFile(worktree, path), kind: 'repro' }]);
+    },
+    thaw() {
+      const known = hashes();
+      const kept = known.filter((file) => file.kind === 'repro');
+      if (kept.length < known.length) save(kept);
     },
     reproPath() {
       return hashes().find((file) => file.kind === 'repro')?.path;
