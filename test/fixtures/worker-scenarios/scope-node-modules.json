@@ -1,1 +1,1 @@
-{"edits":[{"path":"node_modules/example/index.js","content":"example\n"}]}
+{"edits":[{"path":"node_modules/example/index.js","content":"example\n"},{"path":"packages/a/node_modules/.cache/x.json","content":"{}\n"}]}

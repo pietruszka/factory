@@ -90,6 +90,24 @@ describe('payload redaction', () => {
   });
 });
 
+describe('fields the factory reads back', () => {
+  test('a run id, repo, ticket or path that contains a secret value is stored as it is, and other text is still redacted', () => {
+    // A user name that is also the value of a secret-named variable.
+    const { sb, log } = setup({ EXAMPLE_API_TOKEN: 'example-dev', GIT_AUTHOR_NAME: 'example-dev' });
+    const path = '/home/example-dev/worktrees/sk-example-frontend/FE-124/run-example-dev';
+    log.insertRun(runInput({ run_id: 'run-example-dev', repo: 'sk-example-frontend', ticket: 'FE-124' }));
+
+    log.appendEvent({ run_id: 'run-example-dev', type: 'worktree_created', payload: { path, base_commit: 'abc1234', mode: 'linked', allowed_paths: ['src/example-dev/**'] } });
+    log.appendEvent({ run_id: 'run-example-dev', type: 'tool_called', payload: { note: `example-dev ${FAKE_GITHUB_TOKEN}` } });
+
+    const raw = openRaw(sb.dbPath, { readOnly: true });
+    expect(raw.prepare("SELECT run_id, repo FROM runs WHERE ticket = 'FE-124'").get()).toEqual({ run_id: 'run-example-dev', repo: 'sk-example-frontend' });
+    const [created, called] = raw.prepare("SELECT payload_json FROM events WHERE run_id = 'run-example-dev' ORDER BY id").all();
+    expect(JSON.parse(String(created?.payload_json))).toMatchObject({ path, allowed_paths: ['src/example-dev/**'] });
+    expect(called?.payload_json).toBe('{"note":"[REDACTED] [REDACTED]"}');
+  });
+});
+
 describe('redaction before the write', () => {
   test('the raw secret does not appear in payload_json or in other written text columns', () => {
     const { sb, log } = setup({ EXAMPLE_API_TOKEN: FAKE_ENV_SECRET });

@@ -59,7 +59,7 @@ The diagram shows the happy path. Any phase can also end in a stop status. `fact
 | `killed` | You ran `factory kill <ticket>` while the run was in a phase. | After building, `factory resume <ticket>`. Before building, `factory abandon <ticket>`, then `factory plan <ticket>`. |
 | `interrupted` | The process died, for example after a crash. This stop does not write its own next line, so `factory status` shows the rule and no `Next:` line. | After building, `factory resume <ticket>`. Before building, abandon then plan. |
 | `refused` | The ticket or the tools were refused, or a start step such as making the run folder or the worktree failed, before work started. Final. | Fix the cause, then `factory run <ticket>`. |
-| `breach` | A step wrote outside its write scope. Final. The process exits 3. | `factory run <ticket>` for a new run. |
+| `breach` | A step wrote outside its write scope. After a crash this is found by the next `factory resume`. Final. The process exits 3. | `factory run <ticket>` for a new run. |
 | `abandoned` | You ended the run with `factory abandon <ticket>`. Final. | `factory run <ticket>` for a new run. |
 
 Every stop keeps the worktree. A ticket has at most one run that is not `passed`, `approved`, `refused`, `breach` or `abandoned`. Resume or abandon a stopped run before a new one can start. `factory plan <ticket> --replace` abandons that open run, then plans.

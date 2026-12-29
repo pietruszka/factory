@@ -1,10 +1,11 @@
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { loadConfig } from '../../src/config/load.js';
+import { runSteps } from '../../src/run-state/step-runner.js';
 import { transition } from '../../src/run-state/transition.js';
-import { cleanupRunStateTest, PHASE_ORDER } from '../support/run-state.js';
+import { cleanupRunStateTest, PHASE_ORDER, stepSpec } from '../support/run-state.js';
 import { errorFields, thrownBy } from '../support/event-log.js';
 import { git } from '../support/work-repo.js';
 import { scopeConfig, writeScopeFixture, type WriteScopeFixture } from '../support/write-scope.js';
@@ -36,7 +37,7 @@ describe('a role that writes outside its scope fails as a breach', () => {
   test('a planner that writes under node_modules is not a breach when the repo sets no snapshot_ignore', async () => {
     const scope = writeScopeFixture();
     const loaded = loadConfig({ env: scope.env, repoPath: scope.state.fx.repo.path, originUrl: null });
-    expect(loaded.config.snapshot_ignore).toEqual(['node_modules/**']);
+    expect(loaded.config.snapshot_ignore).toEqual(['**/node_modules/**']);
 
     const outcome = await scope.runScoped('scope-node-modules', 'planner', {
       protected_globs: loaded.config.protected_globs,
@@ -47,6 +48,7 @@ describe('a role that writes outside its scope fails as a breach', () => {
     expect(outcome.status).toBe('building');
     expect(scope.writeScopeEvents().flatMap((event) => event.rows)).toEqual([]);
     expect(existsSync(join(scope.worktree, 'node_modules', 'example', 'index.js'))).toBe(true);
+    expect(existsSync(join(scope.worktree, 'packages/a/node_modules/.cache/x.json'))).toBe(true);
   });
 
   test('a planner that writes plan.md in the worktree is not a breach', async () => {
@@ -110,6 +112,38 @@ describe('a role that writes outside its scope fails as a breach', () => {
     expect(refused).toMatchObject({ isFactoryError: true, code: 'illegal_transition', exitCode: 2 });
     expect(refused.where).toMatch(/\S/);
     expect(refused.next).toMatch(/\S/);
+  });
+});
+
+describe('a step that throws is checked too', () => {
+  test.each([
+    ['README.md', 'breach', 'breach'],
+    ['src/app.ts', 'needs_human', 'error'],
+  ])('a worker that edits %s and then fails to answer ends the run as %s', async (file, status, exitReason) => {
+    const scope = writeScopeFixture();
+    const before = readFileSync(join(scope.worktree, file), 'utf8');
+    const { runtime } = scope.state.scenarioRuntime('final-json');
+    const crash: Promise<unknown> = runSteps({
+      run: scope.state.run,
+      runtime: {
+        ...runtime,
+        start: () => {
+          writeFileSync(join(scope.worktree, file), 'edited\n');
+          throw new Error('worker crashed');
+        },
+      },
+      phase: 'building',
+      cwd: scope.worktree,
+      steps: [stepSpec('step', { role: 'builder' })],
+      writeScope: { config: scopeConfig({ protected_globs: ['README.md'] }), tempDir: scope.scratch },
+    });
+
+    if (status === 'breach') expect(await crash).toMatchObject({ status, stop: { rawText: 'worker crashed' } });
+    else await expect(crash).rejects.toThrow('worker crashed');
+
+    expect(scope.state.status()).toBe(status);
+    expect(scope.state.rows(STEP_ROWS)).toEqual([{ step: 'step', status: 'failed', exit_reason: exitReason }]);
+    expect(readFileSync(join(scope.worktree, file), 'utf8')).toBe(status === 'breach' ? before : 'edited\n');
   });
 });
 

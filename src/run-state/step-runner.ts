@@ -5,12 +5,13 @@ import type { Budget } from '../cost/budget.js';
 import { openRunHistory } from '../event-log/history.js';
 import { readPayload } from '../event-log/payloads.js';
 import { jsonText } from '../platform/json.js';
+import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { openConversation } from '../run-folder/conversation.js';
 import { savePrompt } from '../run-folder/prompts.js';
 import { openScreenshots, type ScreenshotTap } from '../run-folder/screenshots.js';
 import { openStepArtifacts } from '../run-folder/step-artifacts.js';
 import type { StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
-import { openWriteScope } from '../write-scope/guard.js';
+import { openWriteScope, type GuardOutcome } from '../write-scope/guard.js';
 import type { Run } from '../session/run.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { isoNow, type RunStateContext, type RunStatus } from './context.js';
@@ -148,7 +149,7 @@ async function startAttempt(
   let shots: ScreenshotTap | undefined;
   try {
     const captures = runtime.id === 'cursor-agent' || runtime.id === 'opencode';
-    let started: { result: StepResult; breach: boolean };
+    let started: GuardOutcome<StepResult>;
     try {
       if (prompt !== '' || captures) {
         const { repo, ticket } = run;
@@ -206,8 +207,11 @@ async function startAttempt(
     }
     // A breach outranks every other exit reason: the step is recorded as failed and the run stops.
     // A worker that `factory kill` stopped looks like a failed one, so the stored status decides.
-    const killed = started.result.exitReason !== 'ok' && run.status() === 'killed';
-    const checked: AttemptResult = started.breach || killed ? { ...started.result, exitReason: started.breach ? 'breach' : 'killed' } : started.result;
+    const result: StepResult = 'error' in started
+      ? { exitReason: 'exit_nonzero', rawText: started.error.message, durationMs: 0, processes: [] }
+      : started.result;
+    const killed = result.exitReason !== 'ok' && run.status() === 'killed';
+    const checked: AttemptResult = started.breach || killed ? { ...result, exitReason: started.breach ? 'breach' : 'killed' } : result;
     return withUsage(options, spec, attempt, checked);
   } catch (error) {
     log.upsertStep({ ...base, status: 'failed', exit_reason: 'error', ended_at: isoNow(run.context) });
@@ -235,13 +239,15 @@ function checkpoint(options: RunStepsOptions, stepId: string, attempt: number, r
 function recordRefusal(options: RunStepsOptions, spec: StepSpec, attempt: number, result: AttemptResult): void {
   const line = permissionRefusal(result.rawText, '');
   if (line === undefined) return;
-  const { tool, path, reason } = refusalParts(line);
+  const parts = refusalParts(line);
+  // The agent wrote this path, so it can be any argument. The event log does not redact a path.
+  const path = parts.path === null ? null : redactText(parts.path, collectSecretValues(options.run.context.env));
   options.run.context.log.appendEvent({
     run_id: options.run.runId,
     step: spec.stepId,
     attempt,
     type: 'step_refusal',
-    payload: { tool, path, reason },
+    payload: { ...parts, path },
   });
 }
 
@@ -305,7 +311,7 @@ async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<StepEn
  *
  * A run that `factory kill` stopped while a step ran ends here as `killed` and starts no further step.
  *
- * With `writeScope`, every started attempt is snapshotted before the worker and checked after it returns. A
+ * With `writeScope`, every started attempt is snapshotted before the worker and checked after it returns or throws. A
  * path the step's role may not change is restored, and the step ends as `breach` (see `src/write-scope`).
  */
 export async function runSteps(options: RunStepsOptions): Promise<RunStepsOutcome> {

@@ -101,6 +101,8 @@ export const EVENT_PAYLOAD_SCHEMAS = {
       }),
     ),
     restored: z.array(z.string()),
+    /** On a breach: the git tree of the worktree before the restore. It still holds the edits that were put back. */
+    rejected_tree: text.optional(),
   }),
   route: z.strictObject({
     flow: z.enum(FLOW_IDS),

@@ -13,7 +13,13 @@ const REDACTED = '[REDACTED]';
 /** Exact-value secrets shorter than this are skipped: they would blank out ordinary text. */
 const MIN_SECRET_LENGTH = 6;
 
-const SECRET_NAME_PATTERN = /(KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)/i;
+// GIT_AUTHOR_NAME is a person's name, which is often part of a path. AUTHORIZATION still matches.
+const SECRET_NAME_PATTERN = /(KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH(?!OR(?!I))|CREDENTIAL)/i;
+
+/** Fields the factory reads back to find a run or a file. A secret-like value inside one must not change it. */
+const KEPT_FIELDS: ReadonlySet<string> = new Set([
+  'run_id', 'repo', 'ticket', 'path', 'paths', 'allowed_paths', 'restored', 'log_path', 'file', 'pngs', 'screenshot',
+]);
 
 // A prefix alone ("sk-") is not a token, so a body of at least 8 characters is required.
 const TOKEN_PATTERN = /\b(?:gh[opus]_|github_pat_|sk-|AKIA|xox[bpa]-)[A-Za-z0-9_-]{8,}/g;
@@ -24,7 +30,7 @@ const PEM_PRIVATE_KEY_PATTERN =
 
 /**
  * Secret values to replace exactly: values of environment names matching KEY, TOKEN, SECRET,
- * PASSWORD, PASS, AUTH or CREDENTIAL, plus `extra`. Values shorter than 6 characters are skipped.
+ * PASSWORD, PASS, AUTH (not AUTHOR) or CREDENTIAL, plus `extra`. Values shorter than 6 characters are skipped.
  * Longest first, so a secret that contains another one is replaced whole.
  */
 export function collectSecretValues(env: NodeJS.ProcessEnv, extra: readonly string[] = []): string[] {
@@ -49,7 +55,7 @@ export function redactText(text: string, secrets: readonly string[]): string {
 
 export type Redacted = null | boolean | number | string | bigint | symbol | undefined | ((...args: never[]) => void) | Redacted[] | { [key: string]: Redacted };
 
-/** Returns a copy of `value` with every string, and every object key, redacted. Other values are kept. */
+/** Returns a copy of `value` with every string, and every object key, redacted. Other values and the `KEPT_FIELDS` are kept. */
 export function redactValue(value: Redacted, secrets: readonly string[]): Redacted {
   const text = jsonText.safeParse(value);
   if (text.success) {
@@ -60,7 +66,9 @@ export function redactValue(value: Redacted, secrets: readonly string[]): Redact
   }
   if (isJsonRecord(value)) {
     return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [redactText(key, secrets), redactValue(entry, secrets)]),
+      Object.entries(value).map(([key, entry]) =>
+        KEPT_FIELDS.has(key) && !isJsonRecord(entry) ? [key, entry] : [redactText(key, secrets), redactValue(entry, secrets)],
+      ),
     );
   }
   return value;

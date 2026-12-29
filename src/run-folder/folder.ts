@@ -85,6 +85,10 @@ export interface RunScopedFolder {
     /** Pure join. Does not call `require()`. */
     readonly path: string;
   };
+  /** The snapshot and write scope of the attempt that runs now. Gone once that attempt is checked. */
+  readonly writeScope: {
+    readonly path: string;
+  };
   readonly ticket: {
     readonly path: string;
   };
@@ -271,6 +275,7 @@ function openScoped(ticketPath: string, runId: string): RunScopedFolder {
       },
     },
     frozenTests: { path: join(path, 'frozen-tests.json') },
+    writeScope: { path: join(path, 'write-scope.json') },
     ticket: { path: join(path, 'ticket.json') },
     pullRequest: { path: join(path, 'pull_request.json') },
     report: { path: join(path, 'report.md') },
