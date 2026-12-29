@@ -345,6 +345,31 @@ describe('factory run code gates', () => {
     expect(state.rows("SELECT status FROM events WHERE status IN ('verifying', 'reviewing', 'opening_pr', 'passed')")).toEqual([]);
   });
 
+  test('caps.A.fix_loops of 3 allows fix-3, which continues the session of fix-2', async () => {
+    const state = arrange();
+    appendFileSync(join(state.fx.sb.home, 'config.yaml'), 'caps:\n  A:\n    fix_loops: 3\n');
+    const steps: StepMap = { build: 'session-edit', fix1: 'fix-ok', fix2: 'session-fix' };
+
+    const { result, requests } = await run(state, steps, new Map([['npm test', [FAIL, FAIL, FAIL]]]));
+
+    expectOpened(result);
+    expect(stepIds(requests)).toEqual(['build', 'fix-1', 'fix-2', 'fix-3', 'review-1']);
+    expect(requests[2]?.resumeSessionId).toBe('session-example-1');
+    expect(requests[3]?.resumeSessionId).toBe('session-example-2');
+  });
+
+  test('caps.A.fix_loops of 0 stops at the first failed gate with no fix step', async () => {
+    const state = arrange();
+    appendFileSync(join(state.fx.sb.home, 'config.yaml'), 'caps:\n  A:\n    fix_loops: 0\n');
+
+    const { result, requests } = await run(state, CLEAN, new Map([['npm test', [FAIL]]]));
+
+    expectStop(result, { exit: 1, code: 'gates_failed', message: 'Gates for FE-123 failed on gates.test: exit 1.', nextCommand: STATUS });
+    expect(stepIds(requests)).toEqual(['build']);
+    expect(state.status()).toBe('needs_human');
+    expect(payloads(state, 'loop')).toEqual([]);
+  });
+
   test('a gate that fails twice then passes records two fix loops and moves on to verifying', async () => {
     const state = arrange();
 

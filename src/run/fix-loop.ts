@@ -1,0 +1,60 @@
+import type { Config } from '../config/schema.js';
+import type { Budget } from '../cost/budget.js';
+import { fixLoopLimit } from '../cost/caps.js';
+import type { LoopKind } from '../run-state/loops.js';
+import { runSteps, type StepSpec } from '../run-state/step-runner.js';
+import type { Run } from '../session/run.js';
+import type { WorkerRuntime } from '../worker-runtime/types.js';
+import type { WriteScopeOptions } from '../write-scope/types.js';
+import { latestBuilderSession } from './builder-session.js';
+import { saveEvidence } from './evidence.js';
+import { stopStage } from './stage-stop.js';
+
+interface FixLoopInput<Failure> {
+  config: Config;
+  worktree: string;
+  model: string;
+  runtime: WorkerRuntime;
+  writeScope: WriteScopeOptions;
+  budget: Budget;
+  phase: 'gating' | 'verifying' | 'reviewing';
+  kind: Exclude<LoopKind, 'revision'>;
+  /** The step id without its number: `verify-fix` gives `verify-fix-1`. */
+  step: 'fix' | 'verify-fix' | 'review-fix';
+  /** One check of the work, counted from 1 in this call. Undefined when it passes. */
+  check: (round: number) => Promise<Failure | undefined>;
+  prompt: (failure: Failure) => string;
+  /** Ends the stage when the limit is used. The run is already `needs_human`. */
+  stopFailed: (failure: Failure) => never;
+}
+
+/**
+ * Checks the work and sends each failure back to the builder, until the check passes or the run has used
+ * `caps.<flow>.fix_loops` fixes of this kind. Fixes from before a resume count. Each fix saves the diff again at once,
+ * so a stop after it cannot leave the reviewer an old diff.
+ */
+export async function runFixLoop<Failure>(run: Run, input: FixLoopInput<Failure>): Promise<void> {
+  const { worktree, writeScope, phase } = input;
+  const limit = fixLoopLimit(input.config.caps, run.flow);
+  for (let round = 1; ; round += 1) {
+    const failure = await input.check(round);
+    if (failure === undefined) return;
+    const decision = run.enterLoop(input.kind, limit);
+    if (!decision.allowed) return input.stopFailed(failure);
+    const step: StepSpec = {
+      stepId: `${input.step}-${decision.count}`,
+      role: 'builder',
+      model: input.model,
+      prompt: input.prompt(failure),
+      readOnly: false,
+    };
+    const session = latestBuilderSession(run.context.reader, run.runId);
+    if (session !== undefined) step.resumeSessionId = session;
+    const outcome = await runSteps({ run, runtime: input.runtime, phase, cwd: worktree, writeScope, budget: input.budget, steps: [step] });
+    // Before the check: a fix that reached a cap is done, and a resume does not run it again.
+    saveEvidence(run, writeScope);
+    if (outcome.status !== phase) {
+      stopStage(run, outcome.status, { code: input.step.replace('-', '_'), name: input.step.replace('-', ' '), where: step.stepId });
+    }
+  }
+}

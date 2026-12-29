@@ -4,8 +4,7 @@ import type { FlowCaps } from './types.js';
 
 export { checkCaps, spentUsdOf } from './budget.js';
 
-/** The dollar and minute caps of a flow from the merged config. An unknown flow is `unknown_flow`. */
-export function flowCaps(caps: Config['caps'], flow: string): FlowCaps {
+function capsOf(caps: Config['caps'], flow: string): Config['caps'][keyof Config['caps']] {
   // SAFETY: Object.hasOwn confirmed flow is an own key of caps, so it is a keyof Config['caps'].
   const found = Object.hasOwn(caps, flow) ? caps[flow as keyof Config['caps']] : undefined;
   if (found === undefined) {
@@ -17,5 +16,16 @@ export function flowCaps(caps: Config['caps'], flow: string): FlowCaps {
       exitCode: 2,
     });
   }
-  return { usd: found.usd, minutes: found.minutes };
+  return found;
+}
+
+/** The dollar and minute caps of a flow from the merged config. An unknown flow is `unknown_flow`. */
+export function flowCaps(caps: Config['caps'], flow: string): FlowCaps {
+  const { usd, minutes } = capsOf(caps, flow);
+  return { usd, minutes };
+}
+
+/** `caps.<flow>.fix_loops` from the merged config: how many fixes of each kind a run gets. */
+export function fixLoopLimit(caps: Config['caps'], flow: string): number {
+  return capsOf(caps, flow).fix_loops;
 }

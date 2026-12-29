@@ -35,7 +35,7 @@ The diagram shows the happy path. Any phase can also end in a stop status. `fact
 | `awaiting_approval` | The plan is ready. | Read `plan.md`, then `factory approve <ticket>` or `factory revise <ticket> --changes "..."`. |
 | `reproducing` | Flow E after approval. The builder writes the planned test and factory checks that it fails on the current code, in three attempts at most. | Nothing. |
 | `building` | The builder writes the acceptance tests when the plan names tests, then the code. On flow H it writes no tests: the ones in the repo are the spec. | Nothing. Watch it in the inspector. |
-| `gating` | Your lint, typecheck, test and, when set, build and e2e commands run. A failure goes back to the builder, at most twice. | Nothing. |
+| `gating` | Your lint, typecheck, test and, when set, build and e2e commands run. A failure goes back to the builder, twice by default (`caps.<flow>.fix_loops`). | Nothing. |
 | `verifying` | Code checks that the change stays inside the plan and covers every acceptance criterion. On flow E also that the reproduction test is unchanged and passes. | Nothing. |
 | `reviewing` | A read-only reviewer reads the plan and the diff. | Nothing. |
 | `awaiting_mockup_approval` | Flow C. The decisions, the criteria and, for a UI ticket, the mockup are ready. Nothing runs or costs while it waits. | Read them, then `factory resume <ticket> --approve` or `factory resume <ticket> --changes --note "..."`. |

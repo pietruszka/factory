@@ -96,6 +96,7 @@ interface StepMap {
   review1?: string;
   review2?: string;
   review3?: string;
+  review4?: string;
   fix1?: string;
   fix2?: string;
 }
@@ -213,7 +214,7 @@ function scriptedGates(gates: ReadonlyMap<string, readonly ScriptedRun[]>): Scri
 }
 
 /**
- * One runtime that plays `build`, then `review-1` to `review-3` (default `review-approve`) and `review-fix-1`
+ * One runtime that plays `build`, then `review-1` to `review-4` (default `review-approve`) and `review-fix-1`
  * and `review-fix-2` (default `fix-ok`) from their own scenarios. Any other step id plays the build scenario.
  * `requests` is every start, in order.
  */
@@ -223,6 +224,7 @@ function byStep(state: RunStateFixture, steps: StepMap): ByStep {
     ['review-1', state.scenarioRuntime(steps.review1 ?? 'review-approve')],
     ['review-2', state.scenarioRuntime(steps.review2 ?? 'review-approve')],
     ['review-3', state.scenarioRuntime(steps.review3 ?? 'review-approve')],
+    ['review-4', state.scenarioRuntime(steps.review4 ?? 'review-approve')],
     ['review-fix-1', state.scenarioRuntime(steps.fix1 ?? 'fix-ok')],
     ['review-fix-2', state.scenarioRuntime(steps.fix2 ?? 'fix-ok')],
   ]);
@@ -420,6 +422,23 @@ describe('factory run review', () => {
     expect(payloadStrings(state, 'loop')).toEqual(['{"kind":"review"}', '{"kind":"review"}']);
     expect(stepIds(requests)).toEqual(['build', 'review-1', 'review-fix-1', 'review-2', 'review-fix-2', 'review-3']);
     expect(stepIds(requests)).not.toContain('review-fix-3');
+  });
+
+  test('caps.A.fix_loops of 3 gives a refused review three review-fix steps', async () => {
+    const state = arrange({ plan: CLEAN_PLAN });
+    appendFileSync(join(state.fx.sb.home, 'config.yaml'), 'caps:\n  A:\n    fix_loops: 3\n');
+
+    const { result, requests } = await run(state, {
+      build: 'build-edit',
+      review1: 'review-changes',
+      review2: 'review-changes',
+      review3: 'review-changes',
+      review4: 'review-changes',
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ code: 'review_failed', where: 'review-4' });
+    expect(stepIds(requests)).toEqual(['build', 'review-1', 'review-fix-1', 'review-2', 'review-fix-2', 'review-3', 'review-fix-3', 'review-4']);
   });
 
   test('a reviewer that writes a file ends breach', async () => {

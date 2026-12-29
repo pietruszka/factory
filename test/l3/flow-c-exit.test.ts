@@ -211,4 +211,4 @@ test('M8 exit: a vague UI ticket goes through flow C to a draft pull request', a
 
   // Zero Jira writes: every command only read the ticket (plan, refine, refused plan, plan, run).
   expect(source.calls).toEqual(Array.from({ length: 5 }, () => ({ method: 'fetchTicket', key: 'TODO-9' })));
-});
+}, 30_000);

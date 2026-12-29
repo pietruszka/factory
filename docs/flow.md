@@ -243,11 +243,11 @@ After approval, tests are written before the builder starts. Flow H skips that s
 
 The builder works in one git worktree per run, from a pinned base commit, through the CLI adapter. The Developer's working copy is never modified. The worktree path and the base commit are in the run report.
 
-Code gates are lint, typecheck, unit tests, build, and e2e. They are the repo's own commands, judged by exit code, and they run in the worktree in that order. Build and e2e run only when the config sets them. A failure goes back to the builder at most twice, then the run stops needs_human. See [Code gates](/reference/gates).
+Code gates are lint, typecheck, unit tests, build, and e2e. They are the repo's own commands, judged by exit code, and they run in the worktree in that order. Build and e2e run only when the config sets them. A failure goes back to the builder up to `caps.<flow>.fix_loops` times (2 by default), then the run stops needs_human. See [Code gates](/reference/gates).
 
-Plan conformance and the acceptance-criterion check run after the gates, in verifying. They are code, not a model. A failure goes back to the builder at most twice, then the run stops needs_human. See [Verifiers](/reference/verifiers).
+Plan conformance and the acceptance-criterion check run after the gates, in verifying. They are code, not a model. A failure goes back to the builder up to `caps.<flow>.fix_loops` times (2 by default), then the run stops needs_human. See [Verifiers](/reference/verifiers).
 
-The reviewer runs after the verifiers, in reviewing, on the reviewer model, and it cannot write files. An approve that still has a blocking finding or an unmet criterion is changes requested. Changes requested go back to the builder at most twice, and the gates and verifiers run again in that phase. See [Review](/reference/review).
+The reviewer runs after the verifiers, in reviewing, on the reviewer model, and it cannot write files. An approve that still has a blocking finding or an unmet criterion is changes requested. Changes requested go back to the builder up to `caps.<flow>.fix_loops` times (2 by default), and the gates and verifiers run again in that phase. See [Review](/reference/review).
 
 | Verifier | Rule stated in the requirements |
 | --- | --- |
@@ -264,7 +264,7 @@ The comparison is a pixel diff in a 4 by 4 grid: a region above 2% fails. A visi
 
 A different model family for the reviewer is recommended. One model for every role is valid, including `grok-4.7`, for budget or testing. It checks the diff against the plan and each acceptance criterion, with file and line evidence. Code rejects an approval that leaves a blocking item or an unmet criterion.
 
-Gate failures, verifier failures (including a mockup miss), and review findings each return to the builder at most twice. After that the run stops as `needs_human` and no PR is opened. The report says which check failed and why.
+Gate failures, verifier failures (including a mockup miss), and review findings each return to the builder up to `caps.<flow>.fix_loops` times (2 by default), counted separately. After that the run stops as `needs_human` and no PR is opened. The report says which check failed and why.
 
 For a flow E fix, the new test passes, existing tests pass, and the reproduction file is unchanged since it was confirmed failing.
 
@@ -557,7 +557,7 @@ flowchart TB
 | Code gate | Lint, typecheck, unit tests, or build, judged by exit code |
 | Verifier | A code check after the gates. See [Build and verify](#build-and-verify) |
 | Reviewer | Checks the diff. A different model family from the builder is recommended |
-| Fix loop | One return to the builder after a failed gate, verifier, or review. The cap is 2 |
+| Fix loop | One return to the builder after a failed gate, verifier, or review. The cap is `caps.<flow>.fix_loops`, 2 by default, for each of the three |
 | `needs_human` | Stop after the loop cap. No draft PR |
 | `cannot_reproduce` | Flow E stop when the bug is not reproduced within the cap |
 | `exit_reason` | `budget` or `timeout` when a per-run cap is hit. The worktree is kept |

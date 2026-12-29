@@ -1,21 +1,23 @@
 ---
 title: Code gates (FAC-75)
-description: The repo's own lint, typecheck, test, build and e2e commands run in the worktree after the build, the two fix loops, the stored evidence, and the stops.
+description: The repo's own lint, typecheck, test, build and e2e commands run in the worktree after the build, the fix loop, the stored evidence, and the stops.
 ---
 
 # Code gates (FAC-75)
 
-After the builder step and a saved `evidence/diff.patch`, `factory run` runs the repo's own check commands. The code is `src/gates/gate.ts` (one command), `src/gates/suite.ts` (the round and the timeout cap) and `src/run/gating.ts` (the fix loop). There is no new `factory` command.
+After the builder step and a saved `evidence/diff.patch`, `factory run` runs the repo's own check commands. The code is `src/gates/gate.ts` (one command), `src/gates/suite.ts` (the round and the timeout cap), `src/run/gating.ts` (the stage) and `src/run/fix-loop.ts` (the fix loop). There is no new `factory` command.
 
 ```mermaid
 flowchart LR
   runGating["src/run/gating.ts runGating"] --> openGateSuite["src/gates/suite.ts openGateSuite"]
   openGateSuite --> runAll["GateSuite.runAll"]
   runAll --> runGate["src/gates/gate.ts runGate"]
-  runGating --> fixPrompt["GateSuite.fixPrompt"]
+  runGating --> runFixLoop["src/run/fix-loop.ts runFixLoop"]
+  runFixLoop -->|"each round"| runAll
+  runFixLoop -->|"a failure"| fixPrompt["GateSuite.fixPrompt"]
 ```
 
-`runGating` opens a `GateSuite` and asks it for each round. The suite runs one command through `runGate` and builds the fix prompt. The fix loop stays in `src/run/gating.ts`.
+`runGating` opens a `GateSuite` and hands its round and its fix prompt to `runFixLoop`. The suite runs one command through `runGate`. `runVerifying` and `runReviewing` use the same loop with their own checks.
 
 ## Which commands run
 
@@ -36,9 +38,9 @@ The exit code decides. Exit 0 passes. Any other exit fails. A command still runn
 
 ## Fix loop
 
-A failed gate goes back to the builder as step `fix-1`, then `fix-2`, in the same CLI session when one was stored. The prompt names the check, the reason and the redacted output; only the last 8000 characters of the output are sent, after a marker line when the output was cut. After each fix every configured gate runs again from the first. A fix counts against the same dollar cap as the build and uses the same protected paths, frozen tests included. Each fix step writes `evidence/diff.patch` again as soon as it ends, also when the run then stops on a cap.
+A failed gate goes back to the builder as step `fix-1`, `fix-2` and so on, up to `caps.<flow>.fix_loops` (2 by default), in the same CLI session when one was stored. The prompt names the check, the reason and the redacted output; only the last 8000 characters of the output are sent, after a marker line when the output was cut. After each fix every configured gate runs again from the first. A fix counts against the same dollar cap as the build and uses the same protected paths, frozen tests included. Each fix step writes `evidence/diff.patch` again as soon as it ends, also when the run then stops on a cap.
 
-The third failure is `gates_failed` (exit 1). The run is `needs_human`, the report names the check, and review and the pull request do not run. A fix step that stops as `breach`, `budget`, `timeout` or any other stop is `fix_breach` (exit 3) or `fix_stopped` (exit 1), the same way the build step is.
+A failure past the limit is `gates_failed` (exit 1). The run is `needs_human`, the report names the check, and review and the pull request do not run. A fix step that stops as `breach`, `budget`, `timeout` or any other stop is `fix_breach` (exit 3) or `fix_stopped` (exit 1), the same way the build step is.
 
 ## When the gates pass
 
