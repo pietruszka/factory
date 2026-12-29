@@ -15,7 +15,7 @@ description: The only npm scripts in the factory repository.
 | `ui:dev` | `vite --config ui/vite.config.ts` | Vite dev server for `ui/` with reload. Proxies `/api` to `factory inspect` on `127.0.0.1`. The port is `FACTORY_INSPECT_PORT`, or `4317` when that is unset or empty. Not part of `check` |
 | `lint` | `oxlint -c oxlint.config.ts src test scripts ui && knip` | Oxlint over `src/`, `test/`, `scripts/` and `ui/` (type-aware on `src/` only), then knip for unused exports and dependencies. See [Lint](/reference/lint) |
 | `test` | `vitest run` | All tests |
-| `test:l3` | `tsx scripts/run-layer.ts` | Only the `test/l3/` folder, with the time printed and a 120 s budget |
+| `test:l3` | `tsx scripts/run-layer.ts` | Only the `test/l3/` folder, with the time printed and a 180 s budget |
 | `test:sample-gates` | `tsx scripts/sample-gates.ts` | Opt-in, needs network: installs the to-do sample in a temp folder and runs its gates. Not part of `test` or `test:l3`. See [Sandbox](/reference/sandbox) |
 | `test:inspect-browser` | `vite build --config ui/vite.config.ts && vitest run --config vitest.browser.config.ts` | Opt-in. Builds the inspector page and opens it in system Chrome. Not part of `test`, `test:l3` or `check` |
 | `check` | `typecheck && lint && test && test:l3 && build && docs:build` | All quality gates in order; stops at the first failure |
@@ -75,7 +75,7 @@ Runs every test once with Vitest 5.1.2 on the `forks` pool, capped at two worker
 
 ## `test:l3`
 
-Runs `scripts/run-layer.ts`, which starts `vitest run test/l3/ --maxWorkers=3`, prints `L3 took N s` and exits non-zero when vitest fails or the run is over its budget. The budget is 120 s, printed as `L3 took 121 s, budget 120 s` on breach. When `test/l3/` has no `*.test.ts` file, it prints `test/l3/ has no test files` and exits 1 without starting vitest. See [Testing](/reference/testing#l3-tests-and-their-budget).
+Runs `scripts/run-layer.ts`, which starts `vitest run test/l3/ --maxWorkers=3`, prints `L3 took N s` and exits non-zero when vitest fails or the run is over its budget. The budget is 180 s, printed as `L3 took 181 s, budget 180 s` on breach. When `test/l3/` has no `*.test.ts` file, it prints `test/l3/ has no test files` and exits 1 without starting vitest. See [Testing](/reference/testing#l3-tests-and-their-budget).
 
 ## `ticket:live`
 

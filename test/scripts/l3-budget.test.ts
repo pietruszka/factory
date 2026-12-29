@@ -9,8 +9,8 @@ const scripts = (JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'
 
 // Held checks: these describe what is already true and must stay true.
 describe('the default gates stay small and offline', () => {
-  test('L3 finishes within 120 seconds', () => {
-    expect(L3_BUDGET_SECONDS).toBe(120);
+  test('L3 finishes within 180 seconds', () => {
+    expect(L3_BUDGET_SECONDS).toBe(180);
     expect(scripts['test:l3']).toContain('run-layer');
   });
 

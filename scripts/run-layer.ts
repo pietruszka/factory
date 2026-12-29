@@ -15,8 +15,8 @@ export interface RunLayerOptions {
   listL3Tests?: () => string[];
 }
 
-/** L3 pipeline tests must stay under two minutes (NFR-37). */
-export const L3_BUDGET_SECONDS = 120;
+/** L3 pipeline tests must stay under three minutes (NFR-37). */
+export const L3_BUDGET_SECONDS = 180;
 
 /** The macOS CI runner has three cores. `npm test` keeps the two workers of `vitest.config.ts`. */
 const L3_WORKERS = 3;

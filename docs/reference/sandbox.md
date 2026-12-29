@@ -114,7 +114,7 @@ A refusal is a `FactoryError` (exit 2) with the bad entry name in `where`, and n
 
 ## Default tests stay offline
 
-`npm test` and `npm run test:l3` never run `npm ci` or `npm install` in the sample and need no network. They unpack the zip, check the manifest, the config, the refusals and the extractor, and read `package.json` and the lockfile from git without installing. Unpacking runs only local `git` in a temp folder. `npm run test:sample-gates` and `npm run sandbox:pack` are not called by `test`, `test:l3` or `scripts/run-layer.ts`, and `L3_BUDGET_SECONDS` stays 120.
+`npm test` and `npm run test:l3` never run `npm ci` or `npm install` in the sample and need no network. They unpack the zip, check the manifest, the config, the refusals and the extractor, and read `package.json` and the lockfile from git without installing. Unpacking runs only local `git` in a temp folder. `npm run test:sample-gates` and `npm run sandbox:pack` are not called by `test`, `test:l3` or `scripts/run-layer.ts`, and `L3_BUDGET_SECONDS` stays 180.
 
 ### `npm run test:sample-gates` (opt-in, needs network)
 
@@ -123,7 +123,7 @@ Unpacks the sample into a fresh temp folder (never a real factory home or cache)
 - `todo-v0`: lint, typecheck and unit tests must pass.
 - `todo-v1`, `todo-v2` and `review/todo-v1`: lint and typecheck must pass and the unit tests must fail (the planted bug).
 
-It prints one line per gate with the time and exits 1 if any result differs from the expectation. A cold install can take one to three minutes, which is why this is not under the 120 s L3 budget.
+It prints one line per gate with the time and exits 1 if any result differs from the expectation. A cold install can take one to three minutes, which is why this is not under the 180 s L3 budget.
 
 ### `npm run sandbox:pack` (dev only)
 
