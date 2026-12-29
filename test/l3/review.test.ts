@@ -287,6 +287,18 @@ describe('factory review <url>', () => {
     expect(runs()).toMatchObject([{ status: 'passed' }, { status: 'passed' }]);
   });
 
+  test('a run folder that cannot be created leaves a refused run', async () => {
+    script();
+    mkdirSync(join(home, 'runs', 'app', 'pr-7', '.git'), { recursive: true });
+    const result = await review(URL_7);
+    expect(result.exitCode).toBe(2);
+    expect(errorOf(result)?.code).toBe('run_folder_invalid');
+    expect(runs()).toMatchObject([{ status: 'refused' }]);
+    expect(query("SELECT json_extract(payload_json, '$.next') AS next FROM events WHERE type = 'run_stop'")).toEqual([
+      { next: 'Move the checkout out of the run folder, then run the command again.' },
+    ]);
+  });
+
   test('a head origin does not have leaves a refused run and no worktree', async () => {
     script();
     git(join(home, 'origin.git'), 'update-ref', '-d', 'refs/pull/7/head');
@@ -459,6 +471,7 @@ describe('factory review: the second-model filter', () => {
     expect(result.exitCode).toBe(2);
     expect(errorOf(result)?.code).toBe('filter_equals_reviewer');
     expect(requests).toEqual([]);
+    expect(runs()).toMatchObject([{ status: 'refused' }]);
   });
 });
 

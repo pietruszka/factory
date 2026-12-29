@@ -15,24 +15,21 @@ import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import { parseTicketKey, type TicketKey } from '../platform/ticket-key.js';
 import type { ModelCatalogLoader } from '../preflight/models.js';
-import { preflight } from '../preflight/preflight.js';
 import type { CodeHost, PullRequest } from '../ports/code-host.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import type { TicketSource } from '../ports/ticket-source.js';
 import type { Platform } from '../ports/platform.js';
 import { QUESTIONS, route } from '../router/route.js';
-import { createRunFolder } from '../run-folder/create.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
-import { intakeTicket } from '../run-folder/intake.js';
 import { stop } from '../session/run.js';
 import { openSession, type Session } from '../session/session.js';
 import { runGit } from '../worktree/git.js';
-import { openWorktree } from '../worktree/handle.js';
 import type { CommandRunner } from '../worktree/install.js';
 import { runReviewChecks, writeReviewDiff } from './review-checks.js';
 import { draftReview } from './review-draft.js';
+import { openRunIntake } from './run-intake.js';
 
 interface EnterReviewOptions {
   env: NodeJS.ProcessEnv;
@@ -130,7 +127,7 @@ function fetchHead({ env, checkout, number, remote }: EnterReviewOptions): void 
 }
 
 async function intake(options: EnterReviewOptions, session: Session) {
-  const { env, deps, checkout, repo, config, url, packageVersion } = options;
+  const { env, deps, checkout, repo, config, url } = options;
   const pull = await readPull(options);
 
   const review = passedReview(options, session, pull.headSha);
@@ -156,11 +153,23 @@ async function intake(options: EnterReviewOptions, session: Session) {
     await abandonRun({ run: open, processTable, spawner: createPosixSpawner({ processTable, deps }), reason: 'superseded' });
   }
 
-  const run = session.startRun(
-    { repo, ticket: url, flow: 'F', tier: routed?.tier ?? 'T2', base_commit: pull.headSha, config_hash: options.configHash, factory_version: packageVersion },
-    { caps: config.caps },
-  );
-  const { runId, context } = run;
+  const { run, folder, prepare, guard } = await openRunIntake(session, options, {
+    key: url,
+    flow: 'F',
+    tier: routed?.tier ?? 'T2',
+    baseCommit: pull.headSha,
+    command: `factory review ${url}`,
+    // The command is the route. The ticket still gives the tier, size and clarity.
+    route: routed && {
+      ...routed,
+      flow: 'F',
+      rule: 'command:review',
+      decision: 'accept',
+      reason: 'factory review starts flow F.',
+      next: 'Check out the pull request head.',
+    },
+  });
+  const { runId } = run;
 
   if (read === undefined || routed === undefined) {
     const next = `Run factory review ${url} --ticket <KEY>.`;
@@ -174,53 +183,30 @@ async function intake(options: EnterReviewOptions, session: Session) {
     });
   }
 
-  try {
-    // The command is the route. The ticket still gives the tier, size and clarity.
-    session.log.appendEvent({
-      run_id: runId,
-      type: 'route',
-      payload: {
-        flow: 'F',
-        tier: routed.tier,
-        size: routed.size,
-        clarity: routed.clarity,
-        ui_involvement: routed.uiInvolvement,
-        contract_need: routed.contractNeed,
-        rule: 'command:review',
-        decision: 'accept',
-        reason: 'factory review starts flow F.',
-        next: 'Check out the pull request head.',
-        paths: routed.paths,
-      },
-    });
-    await preflight({ env, repoPath: checkout, deps, probe: options.probe, loadCatalog: options.loadCatalog, run: { context, runId } });
-
-    createRunFolder({ env, repo, ticket: url, workRepoPath: checkout });
-    const folder = openRunFolder(env, { repo, ticket: url }).run(runId);
-    folder.create();
-    await intakeTicket({ env, repo, ticket: read.ticket, runKey: url, runId, source: { fetchTicket: () => Promise.resolve(read.fetched) } });
-    const { number, title, headBranch, headSha, baseRef, body } = pull;
-    writeSecureFile(
-      folder.pullRequest.path,
-      `${JSON.stringify({ url, number, title, headBranch, headSha, baseRef, body, ticketKey: read.ticket }, null, 2)}\n`,
-    );
-
-    run.transition('routing');
-
-    const criteria = splitCriteria(read.fetched.acceptanceCriteria);
-    if (criteria.length === 0) {
-      const next = `Add acceptance criteria to ${read.ticket}, then run factory review ${url}.`;
-      stop(run, 'needs_human', { next: `${QUESTIONS} ${next}` });
-      throw new FactoryError({ code: 'criteria_empty', message: QUESTIONS, where: read.ticket, next, exitCode: EXIT_CODES.needsAttention });
-    }
-
-    fetchHead(options);
-    const worktree = openWorktree({ env, deps, log: session.log, reader: session.reader, config }, { repo, ticket: url, runId });
-    worktree.create({ repoPath: checkout, baseCommit: pull.headSha });
+  const { number, title, headBranch, headSha, baseRef, body } = pull;
+  const { worktree, before: criteria } = await prepare({
+    ticket: read.ticket,
+    fetched: read.fetched,
+    beforeWorktree: () => {
+      writeSecureFile(
+        folder.pullRequest.path,
+        `${JSON.stringify({ url, number, title, headBranch, headSha, baseRef, body, ticketKey: read.ticket }, null, 2)}\n`,
+      );
+      const listed = splitCriteria(read.fetched.acceptanceCriteria);
+      if (listed.length === 0) {
+        const next = `Add acceptance criteria to ${read.ticket}, then run factory review ${url}.`;
+        stop(run, 'needs_human', { next: `${QUESTIONS} ${next}` });
+        throw new FactoryError({ code: 'criteria_empty', message: QUESTIONS, where: read.ticket, next, exitCode: EXIT_CODES.needsAttention });
+      }
+      fetchHead(options);
+      return listed;
+    },
+  });
+  // The checks start in `routing`, so a bad reviewer config is still a failed start.
+  const reviewed = await guard(async () => {
     await worktree.install({ repoPath: checkout, run: options.installRun });
     const diffPath = writeReviewDiff({ env, checkout, remote: options.remote, worktree: worktree.path, baseRef, headSha, diff: folder.diff });
-
-    const reviewed = await runReviewChecks(run, {
+    return await runReviewChecks(run, {
       config,
       url,
       ticket: read.ticket,
@@ -232,42 +218,36 @@ async function intake(options: EnterReviewOptions, session: Session) {
       runtime: options.runtime,
       cost: options.cost,
     });
+  });
 
-    const draft = await draftReview(run, {
-      ...reviewed,
-      url,
+  const draft = await draftReview(run, {
+    ...reviewed,
+    url,
+    ticket: read.ticket,
+    headSha: pull.headSha,
+    folder,
+    worktree: worktree.path,
+    platform: options.platform,
+  });
+
+  const copied = draft.warning ?? 'It is on the clipboard.';
+  return {
+    message: `Reviewed ${url} against ${read.ticket} (run ${runId}): ${reviewed.outcome}. The draft is ${draft.path}. ${copied} Nothing was posted. The PR head is checked out at ${worktree.path}.`,
+    data: {
+      run_id: runId,
+      pull_request: url,
       ticket: read.ticket,
-      headSha: pull.headSha,
-      folder,
+      repo,
+      status: run.status(),
+      outcome: reviewed.outcome,
+      gates: reviewed.gates,
+      head_sha: pull.headSha,
       worktree: worktree.path,
-      platform: options.platform,
-    });
-
-    const copied = draft.warning ?? 'It is on the clipboard.';
-    return {
-      message: `Reviewed ${url} against ${read.ticket} (run ${runId}): ${reviewed.outcome}. The draft is ${draft.path}. ${copied} Nothing was posted. The PR head is checked out at ${worktree.path}.`,
-      data: {
-        run_id: runId,
-        pull_request: url,
-        ticket: read.ticket,
-        repo,
-        status: run.status(),
-        outcome: reviewed.outcome,
-        gates: reviewed.gates,
-        head_sha: pull.headSha,
-        worktree: worktree.path,
-        run_folder: folder.path,
-        review: draft.path,
-        warning: draft.warning ?? null,
-      },
-    };
-  } catch (error) {
-    // Preflight may already have stopped the run.
-    if (run.status() === 'preflight' || run.status() === 'routing') {
-      stop(run, 'refused', { next: error instanceof FactoryError ? error.next : `Run factory review ${url} again.` });
-    }
-    throw error;
-  }
+      run_folder: folder.path,
+      review: draft.path,
+      warning: draft.warning ?? null,
+    },
+  };
 }
 
 /** `factory review <url>`: intake, a worktree at the PR head, the gates, the reviewer and the draft. Writes nothing to any host. */

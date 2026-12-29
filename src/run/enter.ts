@@ -13,7 +13,6 @@ import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import type { TicketKey } from '../platform/ticket-key.js';
 import { jsonText } from '../platform/json.js';
-import { writeContextPack } from '../plan/context-pack.js';
 import { MANIFEST_GLOBS } from '../plan/contract.js';
 import { preflight } from '../preflight/preflight.js';
 import type { ModelCatalogLoader } from '../preflight/models.js';
@@ -22,13 +21,11 @@ import { createGateCommandRunner, runShellCommand } from '../ports/shell-command
 import type { TicketSource } from '../ports/ticket-source.js';
 import { createUiPorts, type UiPorts } from '../ports/ui-browser.js';
 import { route } from '../router/route.js';
-import { createRunFolder } from '../run-folder/create.js';
 import type { EvidenceInput } from '../run-folder/evidence-input.js';
 import {
   assertTicketUnchanged,
   changedTicketFields,
   evidenceChanged,
-  intakeTicket,
   mockupChanged,
   readTicketSnapshot,
 } from '../run-folder/intake.js';
@@ -37,17 +34,16 @@ import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { runPlan } from '../run-state/plan.js';
 import { abandonThenPlan, recoveryOf } from '../run-state/pre-approval-next.js';
-import { transition } from '../run-state/transition.js';
 import { stop, type Run } from '../session/run.js';
 import { openSession, type Session } from '../session/session.js';
 import { runGit } from '../worktree/git.js';
-import { openWorktree } from '../worktree/handle.js';
 import type { CommandRunner } from '../worktree/install.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import type { EnvironmentProbe } from '../cli/version-check.js';
 import { runBuild } from './build.js';
 import { stopStage } from './stage-stop.js';
 import { readHandoff } from './handoff.js';
+import { openRunIntake } from './run-intake.js';
 
 interface EnterTicketOptions {
   command: 'plan' | 'run';
@@ -79,7 +75,7 @@ interface EnterTicketOptions {
 
 /** The planning sequence of `factory plan`, and of `factory run` when there is no run to continue. */
 async function planTicket(options: EnterTicketOptions, session: Session) {
-  const { env, deps, checkout, repo, config, ticket, evidence, packageVersion, source } = options;
+  const { env, deps, checkout, repo, config, ticket, evidence, source } = options;
   const model = plannerModel({ config, model: options.model });
   const head = runGit(env, checkout, ['rev-parse', 'HEAD'], { profile: 'user' });
   if (!head.ok) {
@@ -120,86 +116,21 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     });
   }
 
-  const log = session.log;
-  const reader = session.reader;
-  const run = session.startRun(
-    {
-      repo,
-      ticket,
-      flow: result.flow,
-      tier: result.tier,
-      base_commit: baseCommit,
-      config_hash: options.configHash,
-      factory_version: packageVersion,
-    },
-    // Only A, C, E, F and H have caps; for the other flows `flowCaps` would throw `unknown_flow`.
-    Object.hasOwn(config.caps, result.flow) ? { caps: config.caps } : {},
-  );
-  const runId = run.runId;
-  const context = run.context;
-  log.appendEvent({
-    run_id: runId,
-    type: 'route',
-    started_at: routeStartedAt,
-    ended_at: routeEndedAt,
-    payload: {
-      flow: result.flow,
-      tier: result.tier,
-      size: result.size,
-      clarity: result.clarity,
-      ui_involvement: result.uiInvolvement,
-      contract_need: result.contractNeed,
-      rule: result.rule,
-      decision: result.decision,
-      reason: result.reason,
-      next: result.next,
-      paths: result.paths,
-    },
+  const intake = await openRunIntake(session, options, {
+    key: ticket,
+    flow: result.flow,
+    tier: result.tier,
+    baseCommit,
+    command: `factory plan ${ticket}`,
+    route: result,
+    routedAt: { started_at: routeStartedAt, ended_at: routeEndedAt },
   });
-  // A stopped route needs no preflight, run folder, context pack or worktree; only the accept path sets `pack`.
-  let pack!: ReturnType<typeof writeContextPack>;
-  if (result.decision === 'accept') {
-    await preflight({
-      env,
-      repoPath: checkout,
-      deps,
-      probe: options.probe,
-      loadCatalog: options.loadCatalog,
-      run: { context, runId },
-    });
-    createRunFolder({ env, repo, ticket, workRepoPath: checkout });
-    openRunFolder(env, { repo, ticket }).run(runId).create();
-    // Intake fetches again; this returns the ticket already read, so the source is read once.
-    await intakeTicket({
-      env,
-      repo,
-      ticket,
-      runId,
-      source: { fetchTicket: () => Promise.resolve(fetched) },
-      evidence,
-      mockup: options.mockup,
-      viewports: config.ui?.viewports,
-    });
-    pack = writeContextPack({
-      env,
-      repo,
-      ticket,
-      runId,
-      fetched: planned,
-      refinement: handoff?.refinement,
-      riskTiers: result.checkPlanTier ? config.risk_tiers : undefined,
-      flow: result.flow,
-      tier: result.tier,
-      baseCommit,
-      gates: config.gates,
-      gatesCwd: config.gates_cwd,
-      protectedGlobs: evidence === undefined ? config.protected_globs : [...config.protected_globs, ...MANIFEST_GLOBS],
-      forbiddenGlobs: config.forbidden_globs,
-    });
-  }
-  transition(context, runId, 'routing');
+  const { run } = intake;
+  const { runId } = run;
+  // A stopped route needs no preflight, run folder, context pack or worktree.
   if (result.decision !== 'accept') {
     const status = result.decision;
+    run.transition('routing');
     stop(run, status, { next: result.next });
     type RouteStop = { code: string; message: string; where: string; next: string; nextCommand?: string };
     const routeStop: RouteStop = {
@@ -212,30 +143,32 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     if (result.rule === 'risk_tiers_missing') routeStop.nextCommand = FACTORY_INIT_COMMAND;
     throw status === 'refused' ? refused(routeStop) : new FactoryError({ ...routeStop, exitCode: EXIT_CODES.needsAttention });
   }
-  let worktree: string;
-  try {
-    worktree = openWorktree({ env, deps, log, reader, config }, { repo, ticket, runId }).create({
-      repoPath: checkout,
-      baseCommit,
-    }).path;
-  } catch (error) {
-    const next = error instanceof FactoryError ? error.next : `Run factory plan ${ticket} again.`;
-    stop(run, 'refused', { next });
-    throw error;
-  }
+  const { worktree, before: pack } = await intake.prepare({
+    ticket,
+    fetched,
+    evidence,
+    mockup: options.mockup,
+    beforeWorktree: (writePack) =>
+      writePack({
+        fetched: planned,
+        refinement: handoff?.refinement,
+        riskTiers: result.checkPlanTier ? config.risk_tiers : undefined,
+        protectedGlobs: evidence === undefined ? config.protected_globs : [...config.protected_globs, ...MANIFEST_GLOBS],
+      }),
+  });
 
   const bindings = plannerBindings({
     env,
     deps,
     config,
     flow: result.flow,
-    log,
+    log: session.log,
     runtime: options.runtime,
     writeScope: options.writeScope,
   });
   const outcome = await runPlan(run, {
     runtime: bindings.runtime,
-    worktree,
+    worktree: worktree.path,
     model,
     writeScope: bindings.writeScope,
     packPath: pack.path,

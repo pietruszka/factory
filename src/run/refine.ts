@@ -7,24 +7,20 @@ import { prependUpgradeWarnings } from '../event-log/open.js';
 import { isPhase } from '../event-log/schema.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import type { JsonValue } from '../platform/json.js';
-import { writeContextPack } from '../plan/context-pack.js';
-import { preflight } from '../preflight/preflight.js';
 import { copyReferences, type Reference } from '../refine/references.js';
 import { GRILL_OUTPUT_SCHEMA, grillPrompt, parseGrill, renderDecisions, renderQuestions, renderRefinedAcs, type Grill } from '../refine/grill.js';
 import { badCitations, missingUiStates } from '../refine/verify.js';
 import { route } from '../router/route.js';
-import { createRunFolder } from '../run-folder/create.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder, type RunScopedFolder } from '../run-folder/folder.js';
-import { intakeTicket } from '../run-folder/intake.js';
 import { pauseNext } from '../run-state/pre-approval-next.js';
 import { runSteps } from '../run-state/step-runner.js';
 import { advanceRunTo, stop, type Run } from '../session/run.js';
 import { openSession, type Session } from '../session/session.js';
 import { runGit } from '../worktree/git.js';
-import { openWorktree } from '../worktree/handle.js';
 import { checkedRuntime, stepReply, type ReplyRead } from './checked-step.js';
 import { runMockup, type MockupInput, type MockupResult } from './mockup.js';
+import { openRunIntake } from './run-intake.js';
 
 type RefineOptions = Omit<ReturnType<typeof ticketEnterOptions>, 'command'> & { references: readonly Reference[] };
 
@@ -167,7 +163,7 @@ export async function refinePass(run: Run, input: RefinePassInput) {
 }
 
 async function refine(options: RefineOptions, session: Session) {
-  const { env, deps, checkout, repo, config, ticket, packageVersion } = options;
+  const { env, deps, checkout, config, ticket } = options;
   const model = plannerModel({ config, model: options.model });
   const head = runGit(env, checkout, ['rev-parse', 'HEAD'], { profile: 'user' });
   if (!head.ok) {
@@ -196,64 +192,20 @@ async function refine(options: RefineOptions, session: Session) {
     });
   }
 
-  const run = session.startRun(
-    { repo, ticket, flow: 'C', tier: routed.tier, base_commit: baseCommit, config_hash: options.configHash, factory_version: packageVersion },
-    { caps: config.caps },
-  );
-  const { runId, context } = run;
-  const folder = openRunFolder(env, { repo, ticket }).run(runId);
-  let worktree: string;
-  let packPath: string;
-  try {
-    session.log.appendEvent({
-      run_id: runId,
-      type: 'route',
-      payload: {
-        flow: 'C',
-        tier: routed.tier,
-        size: routed.size,
-        clarity: routed.clarity,
-        ui_involvement: routed.uiInvolvement,
-        contract_need: routed.contractNeed,
-        rule: routed.rule,
-        decision: routed.decision,
-        reason: routed.reason,
-        next: 'Question the ticket.',
-        paths: routed.paths,
-      },
-    });
-    await preflight({ env, repoPath: checkout, deps, probe: options.probe, loadCatalog: options.loadCatalog, run: { context, runId } });
-    run.transition('routing');
-    run.transition('context');
-    createRunFolder({ env, repo, ticket, workRepoPath: checkout });
-    folder.create();
-    // Intake fetches again; this returns the ticket already read, so the source is read once.
-    await intakeTicket({ env, repo, ticket, runId, source: { fetchTicket: () => Promise.resolve(fetched) } });
-    packPath = writeContextPack({
-      env,
-      repo,
-      ticket,
-      runId,
-      fetched,
-      flow: 'C',
-      tier: routed.tier,
-      baseCommit,
-      gates: config.gates,
-      gatesCwd: config.gates_cwd,
-      protectedGlobs: config.protected_globs,
-      forbiddenGlobs: config.forbidden_globs,
-    }).path;
-    worktree = openWorktree({ env, deps, log: session.log, reader: session.reader, config }, { repo, ticket, runId }).create({
-      repoPath: checkout,
-      baseCommit,
-    }).path;
-  } catch (error) {
-    // Preflight may already have stopped the run.
-    if (['preflight', 'routing', 'context'].includes(run.status())) {
-      stop(run, 'refused', { next: error instanceof FactoryError ? error.next : `Run factory refine ${ticket} again.` });
-    }
-    throw error;
-  }
+  const { run, folder, prepare } = await openRunIntake(session, options, {
+    key: ticket,
+    flow: 'C',
+    tier: routed.tier,
+    baseCommit,
+    command: `factory refine ${ticket}`,
+    route: { ...routed, next: 'Question the ticket.' },
+  });
+  const { worktree, before: pack } = await prepare({
+    ticket,
+    fetched,
+    contextPhase: true,
+    beforeWorktree: (writePack) => writePack({ fetched, protectedGlobs: config.protected_globs }),
+  });
 
   const bindings = plannerBindings({
     env,
@@ -267,7 +219,7 @@ async function refine(options: RefineOptions, session: Session) {
   });
   try {
     const references = copyReferences(folder.figcraft.refsDir, options.references);
-    return await refinePass(run, { config, model, bindings, worktree, packPath, references });
+    return await refinePass(run, { config, model, bindings, worktree: worktree.path, packPath: pack.path, references });
   } catch (error) {
     // A step that stopped has already stopped the run.
     if (isPhase(run.status())) {

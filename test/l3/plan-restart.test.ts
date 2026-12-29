@@ -8,6 +8,7 @@ import { createPlanCommand } from '../../src/cli/plan.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import { runFolderPath } from '../../src/run-folder/path.js';
 import { runInput } from '../support/event-log.js';
 import { parseEnvelope, type CliRun } from '../support/cli-harness.js';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
@@ -74,7 +75,7 @@ const ticket = () => ({
   status: 'To Do',
 });
 
-function planCommand(deps: FakeDeps, factoryHome: string, scenario = 'plan-only.json') {
+function planCommand(deps: FakeDeps, factoryHome: string, scenario = 'plan-only.json', loadCatalog = catalogSpy().loadCatalog) {
   const tempDir = join(factoryHome, 'scratch');
   mkdirSync(tempDir, { recursive: true });
   return createPlanCommand({
@@ -90,7 +91,7 @@ function planCommand(deps: FakeDeps, factoryHome: string, scenario = 'plan-only.
       }),
     model: 'test-model',
     probe: probe(),
-    loadCatalog: catalogSpy().loadCatalog,
+    loadCatalog,
     writeScope: { config: scopeConfig(), tempDir },
   });
 }
@@ -99,6 +100,9 @@ function createdPath(runId: string): string {
   const row = query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'worktree_created'", runId)[0];
   return String((JSON.parse(String(row?.payload_json)) as { path: string }).path);
 }
+
+const runStops = () =>
+  query("SELECT status, json_extract(payload_json, '$.next') AS next FROM events WHERE type = 'run_stop' ORDER BY id");
 
 function runStatus(runId: string): string {
   return String(query('SELECT status FROM runs WHERE run_id = ?', runId)[0]?.status);
@@ -158,6 +162,51 @@ describe('factory plan starts again in a new worktree folder', () => {
       expect(readFileSync(join(firstPath, 'kept.txt'), 'utf8')).toBe('kept\n');
     },
   );
+
+  test('a run folder that cannot be created refuses the run, and the next plan needs no abandon', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const deps = createFakeDeps();
+    const plan = () => capture(['plan', 'FE-123', '--json'], { cwd: checkout, commands: { plan: planCommand(deps, factoryHome) } });
+    const blocker = join(runFolderPath(process.env, 'todo-app', 'FE-123'), '.git');
+    mkdirSync(blocker, { recursive: true });
+
+    const failed = await plan();
+    expect(failed.exitCode, failed.stderr).toBe(2);
+    expect(parseEnvelope(failed).errors[0]).toMatchObject({ code: 'run_folder_invalid', where: blocker });
+    expect(query('SELECT status FROM runs')).toEqual([{ status: 'refused' }]);
+    expect(runStops()).toEqual([{ status: 'refused', next: 'Move the checkout out of the run folder, then run the command again.' }]);
+
+    rmSync(blocker, { recursive: true });
+    const second = await plan();
+    expect(second.exitCode, second.stderr).toBe(0);
+    expect(query('SELECT status FROM runs ORDER BY rowid')).toEqual([{ status: 'refused' }, { status: 'awaiting_approval' }]);
+  });
+
+  test.each(['ticket.json', 'context/pack.json'])('a plan that cannot write %s refuses the run', async (file) => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    // A folder where the file goes makes the write fail with a plain error.
+    mkdirSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), 'runs', 'run_0001', file), { recursive: true });
+
+    const failed = await capture(['plan', 'FE-123', '--json'], { cwd: checkout, commands: { plan: planCommand(createFakeDeps(), factoryHome) } });
+    expect(failed.exitCode).toBe(4);
+    expect(parseEnvelope(failed).errors[0]?.message).toContain(file.split('/').at(-1));
+    expect(query('SELECT run_id, status FROM runs')).toEqual([{ run_id: 'run_0001', status: 'refused' }]);
+    expect(runStops()).toEqual([{ status: 'refused', next: 'Run factory plan FE-123 again.' }]);
+    expect(query("SELECT id FROM events WHERE type = 'worktree_created'")).toEqual([]);
+  });
+
+  test('a preflight failure refuses the plan once, without a run_stop', async () => {
+    const { factoryHome, checkout } = await arrangeSampleHome();
+    const command = planCommand(createFakeDeps(), factoryHome, 'plan-only.json', async () => ({ 'cursor-agent': [] }));
+
+    const failed = await capture(['plan', 'FE-123', '--json'], { cwd: checkout, commands: { plan: command } });
+    expect(failed.exitCode).toBe(2);
+    expect(parseEnvelope(failed).errors[0]?.code).toBe('model_not_accepted_by_cli');
+    expect(query("SELECT status FROM events WHERE type = 'run_status'")).toHaveLength(1);
+    expect(query('SELECT status FROM runs')).toEqual([{ status: 'refused' }]);
+    expect(runStops()).toEqual([]);
+    expect(existsSync(runFolderPath(process.env, 'todo-app', 'FE-123'))).toBe(false);
+  });
 
   test('a plan that fails the overlap check leaves the run refused, and a second plan fails the same way', async () => {
     const { factoryHome, checkout } = await arrangeSampleHome();

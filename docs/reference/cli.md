@@ -158,10 +158,11 @@ flowchart TB
   I -->|"stop"| J["Move to routing, set refused or needs_human, write run_stop"]
   J --> K["Exit 2 route_refused, or exit 1 route_questions or route_deployed_only. No preflight, run folder, context pack, worktree or worker"]
   I -->|"flow A or E at T0 or T1"| L{"Preflight passes?"}
-  L -->|"yes"| N["Create the run folder and write ticket.json"]
+  L -->|"yes"| P["Move to routing"]
+  P --> N["Create the run folder and write ticket.json"]
   N --> O["Write context/pack.json"]
-  O --> P["Move to routing"]
-  P --> Q["Create the worktree"]
+  O --> Q["Create the worktree"]
+  N & O & Q -->|"fails"| Fs["Run refused, write run_stop, show the original error. No worker"]
   Q --> R["Planner step, write scope on, that flow's caps, usage recorded"]
   R -->|"breach"| Sb["Exit 3 plan_breach"]
   R -->|"budget, timeout, killed, cost_missing or other stop"| Sx["Exit 1 plan_stopped. The run status is the stop reason"]
@@ -201,7 +202,7 @@ flowchart TB
   class R,V agent
   class B,D,I,L,T,U,W decision
   class Ok1,Ok2 ok
-  class R0,K,M,Sb,Sx,Sn,Y stop
+  class R0,K,M,Fs,Sb,Sx,Sn,Y stop
 ```
 
 Blue is factory code, violet is the planner, teal is a decision, green is success and red is a stop.
