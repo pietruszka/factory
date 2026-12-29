@@ -72,7 +72,7 @@ export const loadingLine = style({
 });
 
 // Gate Scan Handoff (FAC-266). The content is wiped in while the loading view is wiped out, with the plane on the edge.
-const SWEEP = '480ms linear both';
+const SWEEP = '240ms linear both';
 
 const wipeIn = keyframes({ from: { clipPath: 'inset(0 100% 0 0)' }, to: { clipPath: 'inset(0 0 0 0)' } });
 const wipeOut = keyframes({ from: { clipPath: 'inset(0 0 0 0)' }, to: { clipPath: 'inset(0 0 0 100%)' } });
@@ -90,6 +90,17 @@ export const gate = style({
   pointerEvents: 'none',
 });
 
+/** The loading view once the page is in: laid over it, where it was, and wiped out while its conveyor runs on. */
+export const leaving = style({
+  position: 'absolute',
+  top: '36px',
+  left: '32px',
+  right: '32px',
+  pointerEvents: 'none',
+  animation: `${wipeOut} ${SWEEP}`,
+  '@media': { '(prefers-reduced-motion: reduce)': { animation: `${fadeOut} 150ms linear both` } },
+});
+
 export const scanLine = style({
   '::after': {
     content: '""',
@@ -103,15 +114,10 @@ export const scanLine = style({
   },
 });
 
-function onTransition(pseudo: 'old' | 'new', name: string, sweep: string, fade: string): void {
-  globalStyle(`::view-transition-${pseudo}(.${name})`, {
-    animation: `${sweep} ${SWEEP}`,
-    '@media': { '(prefers-reduced-motion: reduce)': { animation: `${fade} 150ms linear both` } },
-  });
-}
-
-onTransition('new', 'gate-in', wipeIn, fadeIn);
-onTransition('old', 'gate-out', wipeOut, fadeOut);
+globalStyle('::view-transition-new(.gate-in)', {
+  animation: `${wipeIn} ${SWEEP}`,
+  '@media': { '(prefers-reduced-motion: reduce)': { animation: `${fadeIn} 150ms linear both` } },
+});
 // The plane animates itself, and the navbar in the root snapshot never moves.
 globalStyle('::view-transition-group(.gate-line), ::view-transition-new(.gate-line), ::view-transition-new(root)', { animation: 'none' });
 globalStyle('::view-transition-old(root)', { display: 'none' });
