@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { LuMoon, LuSun } from 'react-icons/lu';
 import { Link } from 'react-router';
 
-import { barTools, brandBlock, main, nav, navLink, page, product, readOnly, themeButton, top, wordmark } from './app.css';
+import headUrl from './assets/idle-head.svg';
+import { barTools, brandBlock, logo, main, nav, navLink, page, product, readOnly, themeButton, top, wordmark } from './app.css';
 import { useServer } from './hooks/use-server';
 import { darkTheme, lightTheme } from './theme.css';
 
@@ -16,6 +17,7 @@ export function AppWrapper({ children }: { children: ReactNode }) {
     <div className={`${theme} ${page}`}>
       <header className={top}>
         <div className={brandBlock}>
+          <img className={logo} src={headUrl} alt="" />
           <p className={wordmark}>factory</p>
           <p className={product}>inspect</p>
           <nav className={nav} aria-label="Inspector">

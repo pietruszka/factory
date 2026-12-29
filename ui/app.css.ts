@@ -81,6 +81,10 @@ export const brandBlock = style({
   gap: '12px',
 });
 
+export const logo = style({
+  height: '28px',
+});
+
 export const wordmark = style({
   margin: 0,
   fontSize: '15px',

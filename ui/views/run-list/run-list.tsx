@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { QueryGate } from '../../components/empty-state';
+import { QueryGate, QueryState } from '../../components/empty-state';
 import { useServer } from '../../hooks/use-server';
 import { useRunList } from '../../hooks/use-run-list';
 import { footerLeft, matchesSearch, matchesStatus } from './display';
@@ -33,49 +33,63 @@ export function RunList() {
     setSearchParams(new URLSearchParams([['flow', nextFlow], ['status', nextStatus]]));
   }
 
-  const runs = list?.runs ?? [];
-  const shown = runs.filter((run) => {
-    if (flowFilter !== 'all' && run.flow !== flowFilter) return false;
-    if (!matchesStatus(run.status, statusFilter)) return false;
-    if (!matchesSearch(run, query)) return false;
-    return true;
-  });
+  const heading = (
+    <div>
+      <p className={eyebrow}>Inspector · read-only</p>
+      <h1 className={title}>Runs</h1>
+      <p className={lede}>Every run in ~/.factory/factory.db and runs/, newest first. Nothing here changes a run, a file, a PR or Jira.</p>
+    </div>
+  );
+  // A failed first load keeps the heading over its error line.
+  if (runList.isError && list === undefined) {
+    return (
+      <>
+        <div className={headingRow}>{heading}</div>
+        <QueryState error testId="run-list.error">could not load runs</QueryState>
+      </>
+    );
+  }
 
   return (
-    <>
-      <div className={headingRow}>
-        <div>
-          <p className={eyebrow}>Inspector · read-only</p>
-          <h1 className={title}>Runs</h1>
-          <p className={lede}>Every run in ~/.factory/factory.db and runs/, newest first. Nothing here changes a run, a file, a PR or Jira.</p>
-        </div>
-        {list === undefined ? null : <Tiles list={list} />}
-      </div>
-      {list === undefined || serverPending ? <QueryGate query={runList} error="could not load runs" testId="run-list.error" /> : (
-        <>
-          <Filters
-            runs={runs}
-            flowFilter={flowFilter}
-            statusFilter={statusFilter}
-            query={query}
-            onFilter={write}
-            onQuery={setQuery}
-          />
-          <div className={columns} aria-hidden="true">
-            <span className={runHeading}>Run</span>
-            <span>Role lanes</span>
-            <span>Status</span>
-            <span>Cost</span>
-            <span>Duration</span>
-            <span>Tokens</span>
-          </div>
-          <RunCards runs={shown} />
-          <footer className={footer} data-testid="run-list.footer">
-            <span data-testid="run-list.footer.line">{footerLeft(list, server, shown.length)}</span>
-            <span data-testid="run-list.footer.note">No buttons here change runs, files, PRs or Jira.</span>
-          </footer>
-        </>
-      )}
-    </>
+    <QueryGate query={runList} what="runs" testId="run-list.error" ready={!serverPending}>
+      {(loaded) => {
+        const runs = loaded.runs;
+        const shown = runs.filter((run) => {
+          if (flowFilter !== 'all' && run.flow !== flowFilter) return false;
+          if (!matchesStatus(run.status, statusFilter)) return false;
+          if (!matchesSearch(run, query)) return false;
+          return true;
+        });
+        return (
+          <>
+            <div className={headingRow}>
+              {heading}
+              <Tiles list={loaded} />
+            </div>
+            <Filters
+              runs={runs}
+              flowFilter={flowFilter}
+              statusFilter={statusFilter}
+              query={query}
+              onFilter={write}
+              onQuery={setQuery}
+            />
+            <div className={columns} aria-hidden="true">
+              <span className={runHeading}>Run</span>
+              <span>Role lanes</span>
+              <span>Status</span>
+              <span>Cost</span>
+              <span>Duration</span>
+              <span>Tokens</span>
+            </div>
+            <RunCards runs={shown} />
+            <footer className={footer} data-testid="run-list.footer">
+              <span data-testid="run-list.footer.line">{footerLeft(loaded, server, shown.length)}</span>
+              <span data-testid="run-list.footer.note">No buttons here change runs, files, PRs or Jira.</span>
+            </footer>
+          </>
+        );
+      }}
+    </QueryGate>
   );
 }

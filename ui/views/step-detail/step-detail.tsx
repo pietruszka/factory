@@ -33,10 +33,10 @@ export function StepDetail() {
   const screenshots = useScreenshots(runId, step, resolved, row?.status ?? null, row?.ended_at ?? null);
   const serverInfo = useServer();
   const [scroll, setScroll] = useConversationScroll(conversation.records.length);
-  if (runDetail.data === undefined) return <QueryGate query={runDetail} error="could not load run" testId="step-detail.error" />;
+  if (runDetail.data === undefined) return <QueryGate query={runDetail} what="run" testId="step-detail.error" />;
   if (run === null) return <p data-testid="step-detail.empty">run not found</p>;
   if (resolved === null) return <p data-testid="step-detail.empty">step not found</p>;
-  if (stepDetail.data === undefined) return <QueryGate query={stepDetail} error="could not load step" testId="step-detail.error" />;
+  if (stepDetail.data === undefined) return <QueryGate query={stepDetail} what="step" testId="step-detail.error" />;
   const files = stepDetail.data.step;
   if (row === undefined || files === null) return <p data-testid="step-detail.empty">step not found</p>;
   const eventCount = conversationCount(conversation);
@@ -45,63 +45,67 @@ export function StepDetail() {
   const mockups = files.mockup_outputs;
   const tabNote = tab === 'mockups' ? mockupsNote(mockups) : tab === 'screenshots' ? screenshotsNote(shotBody) : tab === 'conversation' ? conversationNote(conversation, run.run_id) : null;
   return (
-    <EditorProvider editor={serverInfo.data?.server.editor} run={run}>
-      <div className={page}>
-        <StepCrumb run={run} step={step} />
-        <div className={layout}>
-          <div className={main}>
-            <StepHeader run={run} row={row} files={files} tab={tab} />
-            <WhyItRan run={run} row={row} files={files} />
-            <TabBar active={tab} trailing={tabNote === null ? null : <span className={tabMeta}>{tabNote}</span>}>
-              <TabButton on={tab === 'overview'} testId="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</TabButton>
-              <TabButton on={tab === 'conversation'} testId="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
-                Conversation
-                {eventCount === null ? null : <span className={tabCount} data-testid="step-detail.tabs.conversation.count">{eventCount}</span>}
-              </TabButton>
-              {step === 'build' ? (
-                <TabButton on={tab === 'screenshots'} testId="step-detail.tabs.screenshots" onClick={() => setTab('screenshots')}>
-                  Screenshots
-                  {saved === null ? null : <span className={tabCount} data-testid="step-detail.tabs.screenshots.count">{saved.shots.length}</span>}
-                </TabButton>
-              ) : null}
-              {mockups === null ? null : (
-                <TabButton on={tab === 'mockups'} testId="step-detail.tabs.mockups" onClick={() => setTab('mockups')}>
-                  Mockups
-                  {mockups.gap !== null ? null : <span className={tabCount} data-testid="step-detail.tabs.mockups.count">{mockups.pngs.length}</span>}
-                </TabButton>
-              )}
-            </TabBar>
-            {tab === 'overview' ? (
-              <StepMain run={run} row={row} files={files} strip={saved} onViewShots={viewShots} onOpenShot={openShot} />
-            ) : tab === 'conversation' ? (
-              <ConversationTab
-                run={run}
-                row={row}
-                files={files}
-                conversation={conversation}
-                scroll={scroll}
-                onScroll={setScroll}
-                onOverview={() => setTab('overview')}
-              />
-            ) : tab === 'mockups' ? (
-              mockups === null ? null : <MockupsTab runId={run.run_id} outputs={mockups} shot={shot} onOpen={openShot} onClose={closeShot} />
-            ) : (
-              <ScreenshotsTab
-                run={run}
-                row={row}
-                files={files}
-                screenshots={screenshots}
-                conversation={conversation.query.data?.conversation ?? null}
-                shot={shot}
-                onConversation={() => setTab('conversation')}
-                onOpen={openShot}
-                onClose={closeShot}
-              />
-            )}
+    <QueryGate query={stepDetail} what="step" testId="step-detail.error">
+      {() => (
+        <EditorProvider editor={serverInfo.data?.server.editor} run={run}>
+          <div className={page}>
+            <StepCrumb run={run} step={step} />
+            <div className={layout}>
+              <div className={main}>
+                <StepHeader run={run} row={row} files={files} tab={tab} />
+                <WhyItRan run={run} row={row} files={files} />
+                <TabBar active={tab} trailing={tabNote === null ? null : <span className={tabMeta}>{tabNote}</span>}>
+                  <TabButton on={tab === 'overview'} testId="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</TabButton>
+                  <TabButton on={tab === 'conversation'} testId="step-detail.tabs.conversation" onClick={() => setTab('conversation')}>
+                    Conversation
+                    {eventCount === null ? null : <span className={tabCount} data-testid="step-detail.tabs.conversation.count">{eventCount}</span>}
+                  </TabButton>
+                  {step === 'build' ? (
+                    <TabButton on={tab === 'screenshots'} testId="step-detail.tabs.screenshots" onClick={() => setTab('screenshots')}>
+                      Screenshots
+                      {saved === null ? null : <span className={tabCount} data-testid="step-detail.tabs.screenshots.count">{saved.shots.length}</span>}
+                    </TabButton>
+                  ) : null}
+                  {mockups === null ? null : (
+                    <TabButton on={tab === 'mockups'} testId="step-detail.tabs.mockups" onClick={() => setTab('mockups')}>
+                      Mockups
+                      {mockups.gap !== null ? null : <span className={tabCount} data-testid="step-detail.tabs.mockups.count">{mockups.pngs.length}</span>}
+                    </TabButton>
+                  )}
+                </TabBar>
+                {tab === 'overview' ? (
+                  <StepMain run={run} row={row} files={files} strip={saved} onViewShots={viewShots} onOpenShot={openShot} />
+                ) : tab === 'conversation' ? (
+                  <ConversationTab
+                    run={run}
+                    row={row}
+                    files={files}
+                    conversation={conversation}
+                    scroll={scroll}
+                    onScroll={setScroll}
+                    onOverview={() => setTab('overview')}
+                  />
+                ) : tab === 'mockups' ? (
+                  mockups === null ? null : <MockupsTab runId={run.run_id} outputs={mockups} shot={shot} onOpen={openShot} onClose={closeShot} />
+                ) : (
+                  <ScreenshotsTab
+                    run={run}
+                    row={row}
+                    files={files}
+                    screenshots={screenshots}
+                    conversation={conversation.query.data?.conversation ?? null}
+                    shot={shot}
+                    onConversation={() => setTab('conversation')}
+                    onOpen={openShot}
+                    onClose={closeShot}
+                  />
+                )}
+              </div>
+              <StepRail run={run} row={row} step={step} />
+            </div>
           </div>
-          <StepRail run={run} row={row} step={step} />
-        </div>
-      </div>
-    </EditorProvider>
+        </EditorProvider>
+      )}
+    </QueryGate>
   );
 }

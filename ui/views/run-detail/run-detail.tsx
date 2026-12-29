@@ -19,17 +19,21 @@ export function RunDetail() {
   const id = runId === '' ? null : runId;
   const runDetail = useRunDetail(id);
   const serverInfo = useServer();
-  if (runDetail.data === undefined) return <QueryGate query={runDetail} error="could not load run" testId="run-detail.error" />;
+  if (runDetail.data === undefined) return <QueryGate query={runDetail} what="run" testId="run-detail.error" />;
   const run = runDetail.data.run;
   if (run == null) return <p data-testid="run-detail.empty">run not found</p>;
   return (
-    <>
-      <Header run={run} />
-      <WorktreeStrip run={run} />
-      <EditorProvider editor={serverInfo.data?.server.editor} run={run}>
-        <Outlet context={{ run } satisfies RunOutlet} />
-      </EditorProvider>
-    </>
+    <QueryGate query={runDetail} what="run" testId="run-detail.error">
+      {() => (
+        <>
+          <Header run={run} />
+          <WorktreeStrip run={run} />
+          <EditorProvider editor={serverInfo.data?.server.editor} run={run}>
+            <Outlet context={{ run } satisfies RunOutlet} />
+          </EditorProvider>
+        </>
+      )}
+    </QueryGate>
   );
 }
 
@@ -50,6 +54,9 @@ export function RunTimeline() {
 export function RunEvents() {
   const run = useRun();
   const runEvents = useRunEvents(run.run_id, run.status);
-  if (runEvents.data === undefined) return <QueryGate query={runEvents} error="could not load events" testId="run-detail.events.error" />;
-  return <EventLog events={runEvents.data.events} gaps={run.gaps} approvals={run.approvals} />;
+  return (
+    <QueryGate query={runEvents} what="events" testId="run-detail.events.error">
+      {({ events }) => <EventLog events={events} gaps={run.gaps} approvals={run.approvals} />}
+    </QueryGate>
+  );
 }
