@@ -1,4 +1,4 @@
-import { formatUsd } from '../../../src/cost/format';
+import { formatUsdCents } from '../../../src/cost/format';
 import type { RunStatus } from '../../../src/event-log/schema';
 import type { ListBody } from '../../hooks/use-run-list';
 import type { ServerInfo } from '../../hooks/use-server';
@@ -59,7 +59,7 @@ function ageLabel(delta: number): string {
 }
 
 export function statusLine(run: ListRun): string | null {
-  if (run.status === 'budget' && run.cap_usd_effective !== null) return `cap ${formatUsd(run.cap_usd_effective)} reached`;
+  if (run.status === 'budget' && run.cap_usd_effective !== null) return `cap ${formatUsdCents(run.cap_usd_effective)} reached`;
   if (run.refinement_line !== null) return run.refinement_line;
   if (run.reason !== null) return run.reason;
   if (run.status !== null && LIVE.has(run.status) && run.step !== null) {

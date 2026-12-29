@@ -502,6 +502,22 @@ test('mixed reported and estimated cost splits the dollars', async () => {
   expect(await see('run-detail.header.cost-detail')).toBe('$0.40 reported + $0.25 est.');
 });
 
+test('two costs are added before the total is rounded to cents', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-cents', ticket: 'FE-303' });
+  log.upsertStep({ run_id: 'run-cents', step: 'plan', status: 'done', started_at: '2026-12-01T00:01:00.000Z', ended_at: '2026-12-01T00:02:00.000Z' });
+  log.appendEvent({ run_id: 'run-cents', type: 'usage', step: 'plan', attempt: 1, started_at: '2026-12-01T00:01:00.000Z', cost_usd: 0.004, usage_source: 'estimated' });
+  log.upsertStep({ run_id: 'run-cents', step: 'build', status: 'done', started_at: '2026-12-01T00:03:00.000Z', ended_at: '2026-12-01T00:04:00.000Z' });
+  log.appendEvent({ run_id: 'run-cents', type: 'usage', step: 'build', attempt: 1, started_at: '2026-12-01T00:03:00.000Z', cost_usd: 0.004, usage_source: 'estimated' });
+  log.close();
+  const port = await start(createFakeProcessTable());
+  const body = await httpGet(port, '/api/runs/run-cents') as { run: { steps: { usage: { cost: string } }[] } };
+  expect(body.run.steps.map((step) => step.usage.cost)).toEqual(['$0.00 est.', '$0.00 est.']);
+  await show('/runs/run-cents', port);
+  expect(await see('run-detail.header.cost')).toBe('$0.01');
+});
+
 test('no priced usage is a dash', async () => {
   const sb = home();
   const log = openLog(sb);
