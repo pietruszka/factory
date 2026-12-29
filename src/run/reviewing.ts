@@ -7,12 +7,13 @@ import { parseStepName, stepName } from '../event-log/step-id.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, internal } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.js';
-import { acCheckText, type AcCheck, type PlanCriterion } from '../plan/contract.js';
+import { acCheckText } from '../plan/contract.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { checkReview, parseReviewVerdict, type ReviewCheck, type ReviewVerdict } from '../review/verdict.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { UiPorts } from '../ports/ui-browser.js';
+import type { ApprovedPlan } from '../run-state/approved-plan.js';
 import { isStepDone, runSteps, type StepSpec } from '../run-state/step-runner.js';
 import { stop, type Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
@@ -32,8 +33,7 @@ interface RunReviewingInput {
   runtime: WorkerRuntime;
   gateRun: GateRunner;
   ui: UiPorts;
-  plan: { path: string; allowedPaths: readonly string[]; denyPaths: readonly string[]; checks: readonly AcCheck[]; repro?: string | undefined };
-  criteria: readonly PlanCriterion[];
+  plan: ApprovedPlan;
   /** WriteScopeOptions until a later ticket can pass the FAC-171 handle. runSteps still opens it. */
   writeScope: WriteScopeOptions;
   budget: Budget;
@@ -294,7 +294,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
   const tree = requireWorktree(run.context, run.runId, run.ticket);
   const shown: ReviewCriterion[] = input.plan.checks.map((check) => ({
     ac: check.ac,
-    text: input.criteria.find((criterion) => criterion.ac === check.ac)?.text ?? '',
+    text: input.plan.pack.criteria.find((criterion) => criterion.ac === check.ac)?.text ?? '',
     check: acCheckText(check),
   }));
   const next = `Check the run with \`factory status ${run.ticket}\`.`;
@@ -330,7 +330,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       stepId,
       role: 'reviewer',
       model: input.reviewerModel,
-      prompt: reviewPrompt(input.plan.path, diffPath, shown, input.plan.repro),
+      prompt: reviewPrompt(input.plan.path, diffPath, shown, input.plan.repro?.test),
       readOnly: true,
       outputSchema: REVIEW_OUTPUT_SCHEMA,
     };
@@ -378,10 +378,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       budget: input.budget,
       gateRun: input.gateRun,
       ui: input.ui,
-      allowedPaths: input.plan.allowedPaths,
-      denyPaths: input.plan.denyPaths,
-      checks: input.plan.checks,
-      repro: input.plan.repro,
+      plan: input.plan,
       round,
     });
     if (failure === undefined) return undefined;

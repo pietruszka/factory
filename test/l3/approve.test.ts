@@ -326,6 +326,9 @@ describe('factory approve', () => {
       const result = await approve(state);
 
       expectRefusal(result, { code: 'pack_missing', next_command: 'factory plan FE-123' });
+      const worker = state.scenarioRuntime('plan-revise');
+      expectRefusal(await revise(state, worker), { code: 'pack_missing', next_command: 'factory plan FE-123' });
+      expect(loops(state)).toEqual([]);
       expect(approvals(state)).toEqual([]);
       expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'plan.approved'))).toBe(false);
     }

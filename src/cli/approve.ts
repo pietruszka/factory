@@ -5,12 +5,10 @@ import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
-import { validatePlan } from '../plan/contract.js';
-import { readContextPack } from '../plan/context-pack.js';
-import { openRunFolder } from '../run-folder/folder.js';
-import { evidenceOf } from '../run-folder/intake.js';
+import { openRunFolder, type ReadPack } from '../run-folder/folder.js';
 import { approvalHash } from '../run-folder/progress.js';
 import { openPlanApproval } from '../run-state/approval.js';
+import { openApprovedPlan, requirePack } from '../run-state/approved-plan.js';
 import { withRun, type Run } from '../session/session.js';
 import { textAtCommit } from '../worktree/git.js';
 import { checkoutRoot, repoNameOf } from './checkout.js';
@@ -50,7 +48,7 @@ interface TicketRun {
   log: EventLog;
   reader: EventLogReadOnly;
   markdown: string;
-  pack: NonNullable<ReturnType<typeof readContextPack>>;
+  pack: ReadPack;
   run: Run;
 }
 
@@ -103,16 +101,7 @@ export function withTicketRun<T>(
           nextCommand: `factory plan ${ticket}`,
         });
       }
-      const pack = readContextPack({ env, repo, ticket, runId });
-      if (pack === undefined) {
-        throw refused({
-          code: 'pack_missing',
-          message: `Run ${runId} has no readable context pack, so the plan cannot be checked.`,
-          where: folder.pack.path,
-          next: `Run \`factory plan ${ticket}\` again.`,
-          nextCommand: `factory plan ${ticket}`,
-        });
-      }
+      const pack = requirePack(run);
       return body({
         env,
         deps: systemDeps,
@@ -148,29 +137,12 @@ export function clientName(client = 'cli'): string {
 export function runApprove({ ticket, cwd, packageVersion, client: givenClient, deps }: ApproveOptions) {
   const client = clientName(givenClient);
   return withTicketRun({ command: 'approve', ticket, cwd, packageVersion, deps }, (opened) => {
-    const { env, checkout, repo, runId, markdown, pack, run } = opened;
-    const verdict = validatePlan({
-      markdown,
-      criteria: pack.criteria,
-      protectedGlobs: pack.protectedGlobs,
-      riskTiers: pack.riskTiers,
-      flow: run.flow,
-      evidence: evidenceOf({ env, repo, ticket, runId })?.name,
-      baseText: (path) => textAtCommit(env, checkout, run.baseCommit(), path),
-    });
-    if (!verdict.ok) {
-      throw refused({
-        code: 'plan_invalid',
-        message: verdict.error,
-        where: 'plan.md',
-        next: `Fix plan.md, then run \`factory approve ${ticket}\` again.`,
-        nextCommand: `factory approve ${ticket}`,
-      });
-    }
-    if (!verdict.approvable) {
+    const { env, checkout, repo, runId, markdown, run } = opened;
+    const plan = openApprovedPlan(run, { baseText: (path) => textAtCommit(env, checkout, run.baseCommit(), path) });
+    if (plan.questions.length > 0) {
       throw refused({
         code: 'plan_not_approvable',
-        message: `This plan has blocking questions, so it cannot be approved yet.\n${verdict.questions.join('\n')}`,
+        message: `This plan has blocking questions, so it cannot be approved yet.\n${plan.questions.join('\n')}`,
         where: 'plan.md',
         next: `Answer them with \`factory revise ${ticket} --changes "..."\`, then approve.`,
         nextCommand: `factory revise ${ticket}`,

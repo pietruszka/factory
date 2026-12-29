@@ -156,6 +156,7 @@ test('a verifier event records the clock before its checks and the clock after t
       allowedPaths: ['src/app.ts'],
       denyPaths: [],
       checks: [{ ac: 1, manual: 'checked by hand' }],
+      repro: undefined,
     },
   });
 
