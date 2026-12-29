@@ -370,6 +370,7 @@ describe('factory review: gates and the criteria check', () => {
     expect(errorOf(result)?.code).toBe('review_stopped');
     expect(query('SELECT exit_reason FROM steps ORDER BY attempt')).toEqual([{ exit_reason: 'malformed' }, { exit_reason: 'schema_invalid' }]);
     expect(runs()).toMatchObject([{ status: 'needs_human' }]);
+    expect(query("SELECT json_extract(payload_json, '$.next') AS next FROM events WHERE type = 'run_stop'")).toEqual([{ next: `Run factory review ${URL_7} again.` }]);
   });
 });
 

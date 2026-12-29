@@ -325,6 +325,15 @@ describe('factory run verifiers', () => {
     expect(promptOf(requests, 'verify-fix-1')).toBe(`Verifier plan_conformance failed.\nsrc/new-file.ts: ${OUTSIDE}\n${FIX_LINE}`);
   });
 
+  test('a verify fix step that ends needs_human saves one stop that names resume', async () => {
+    const state = arrange({ plan: manualPlan(['src/app.ts']) });
+
+    const { result } = await run(state, { build: 'build-edit', fix1: 'fail' });
+
+    expectStop(result, { exit: 1, code: 'verify_fix_stopped', message: 'The verify fix step for FE-123 stopped as needs_human.', nextCommand: STATUS });
+    expect(payloads(state, 'run_stop')).toEqual([{ next: 'factory resume FE-123' }]);
+  });
+
   test('a file in deny_paths fails', async () => {
     const state = arrange({ plan: manualPlan(['src/app.ts', 'src/new-file.ts'], ['src/new-file.ts']) });
 

@@ -1,10 +1,10 @@
-import { EXIT_CODES } from '../cli/exit-codes.js';
-import type { EventLogReadOnly } from '../event-log/open.js';
-import { FactoryError, internal } from '../platform/errors.js';
+import { internal } from '../platform/errors.js';
 import type { JsonValue } from '../platform/json.js';
-import { refusalSuffix, type RunStepsOutcome } from '../run-state/step-runner.js';
+import type { RunStepsOutcome } from '../run-state/step-runner.js';
+import type { Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { replyValue } from './reviewing.js';
+import { stopStage } from './stage-stop.js';
 
 export type ReplyRead<T> = { ok: true; value: T } | { ok: false; parseError: string };
 
@@ -30,26 +30,26 @@ export function checkedRuntime<T>(runtime: WorkerRuntime, read: (value: JsonValu
 
 /** The reply of a flow C step, or the refusal that names how the step stopped. */
 export function stepReply<T>(input: {
+  run: Run;
   outcome: RunStepsOutcome;
   stored: readonly T[];
   phase: string;
   stepId: string;
-  ticket: string;
-  reader: EventLogReadOnly;
-  runId: string;
 }): T {
-  const { outcome, stored, phase, stepId, ticket, reader, runId } = input;
+  const { run, outcome, stored, phase, stepId } = input;
+  const { ticket } = run;
   if (outcome.status !== phase) {
     const breach = outcome.status === 'breach';
-    throw new FactoryError({
-      code: breach ? 'refine_breach' : 'refine_stopped',
-      message: `The ${stepId} step for ${ticket} stopped as ${outcome.status}.${refusalSuffix(reader, runId)}`,
+    stopStage(run, outcome.status, {
+      code: 'refine',
+      name: stepId,
       where: stepId,
-      next: breach
-        ? `Read factory status ${ticket}, then run factory refine ${ticket} again.`
-        : `Abandon it with factory abandon ${ticket}, then run factory refine ${ticket} again.`,
-      nextCommand: breach ? `factory status ${ticket}` : `factory abandon ${ticket}`,
-      exitCode: breach ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
+      next: {
+        next: breach
+          ? `Read factory status ${ticket}, then run factory refine ${ticket} again.`
+          : `Abandon it with factory abandon ${ticket}, then run factory refine ${ticket} again.`,
+        nextCommand: breach ? `factory status ${ticket}` : `factory abandon ${ticket}`,
+      },
     });
   }
   const value = stored.at(-1);

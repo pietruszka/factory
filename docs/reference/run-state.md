@@ -114,6 +114,23 @@ A step that does not finish moves the run to a stop status: `exitReason` `timeou
 
 `runSteps` also takes an optional `writeScope` argument. With it, each attempt is snapshotted before and checked after the worker, and a step that writes outside its role's scope ends as `breach`; see [Write scope](/reference/write-scope).
 
+### A stopped step
+
+Every stage of `factory run`, `plan`, `revise`, `resume`, `refine` and `review` ends a stopped step through `stopStage(run, status, stage)` in `src/run/stage-stop.ts`. The stage gives its error code, the step name and, for flows C and F, its own next step.
+
+```mermaid
+flowchart LR
+  steps["runSteps"] -->|"stop status"| stage["stopStage"]
+  stage --> has{"hasRunStop"}
+  has -->|"no"| save["stop: run_stop with the next step"]
+  has -->|"yes, from a cap"| report["writeReport, with a worktree"]
+  save --> report
+  report --> error["FactoryError: exit 3 for breach, else 1"]
+  save --> status["factory status: Next line"]
+```
+
+`hasRunStop` in `src/session/run.ts` looks only at the current stop, so a second stop after a resume saves its own next step. Without a next step from the stage, a `breach` saves `factory run <ticket>`, a stop before the build names abandon and plan, and any other stop names `factory resume <ticket>`, with `--minutes +15` for a `timeout`.
+
 ## Retry and loop limits
 
 - **Malformed structured output.** The step is retried exactly once, in the same call, with the parse error added to the prompt and `resumeSessionId` set when the first attempt reported a session. A retry that returns valid output finishes the step and the run stays in its phase. A second malformed result ends the step as `failed` with `exit_reason` `schema_invalid` and the run as `needs_human`.

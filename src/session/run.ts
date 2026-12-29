@@ -69,7 +69,7 @@ export function tierOf(run: Run): string {
 
 export interface StopOptions {
   next: string;
-  /** Passed only by the 4 sites that write report.md. The run folder is not on the Run (FAC-177). */
+  /** Set when this call also writes report.md. `stopStage` writes the report itself. */
   worktreePath?: string;
 }
 
@@ -90,6 +90,24 @@ export function stop(run: Run, to: RunStatus, options: StopOptions): void {
       worktreePath: options.worktreePath,
     });
   }
+}
+
+/**
+ * Whether the stop the run is in already has its `run_stop`. A cap saves it before the status changes, so this looks
+ * from the status before the stop on. An earlier stop of the same kind, before a resume, does not count.
+ */
+export function hasRunStop(run: Run): boolean {
+  return (
+    run.context.reader.query(
+      `SELECT 1 AS ok FROM events
+        WHERE run_id = ? AND type = 'run_stop' AND status = ?
+          AND id > COALESCE((SELECT id FROM events WHERE run_id = ? AND type = 'run_status' ORDER BY id DESC LIMIT 1 OFFSET 1), 0)
+        LIMIT 1`,
+      run.runId,
+      run.status(),
+      run.runId,
+    ).length > 0
+  );
 }
 
 /** The run with this id. A missing run is `readRun`'s by-id `run_not_found`. */

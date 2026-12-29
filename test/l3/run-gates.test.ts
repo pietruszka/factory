@@ -3,9 +3,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { createRunCommand } from '../../src/cli/run.js';
+import { createStatusCommand } from '../../src/cli/status.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import type { RunInput } from '../../src/event-log/open.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
+import { createFakeProcessTable } from '../../src/ports/process-table.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
@@ -390,6 +392,21 @@ describe('factory run code gates', () => {
     expect(prompt).not.toContain('ghp_EXAMPLE1234567890');
   });
 
+  test('a fix step that ends needs_human is resumed, says factory status', async () => {
+    const state = arrange();
+
+    const { result } = await run(state, { build: 'build-edit', fix1: 'fail', fix2: 'fix-ok' }, new Map([['npm test', [FAIL]]]));
+
+    expectStop(result, { exit: 1, code: 'fix_stopped', message: 'The fix step for FE-123 stopped as needs_human.', nextCommand: STATUS });
+    expect(payloads(state, 'run_stop')).toEqual([{ next: 'factory resume FE-123' }]);
+    expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8')).toContain('## Next action\n\nfactory resume FE-123\n');
+    const status = await runCapture(['status', 'FE-123', '--json'], {
+      cwd: state.fx.repo.path,
+      commands: { status: createStatusCommand({ deps: state.fx.deps, processTable: createFakeProcessTable() }) },
+    });
+    expect(parseEnvelope(status).data).toMatchObject({ rows: [{ status: 'needs_human', next: 'factory resume FE-123' }] });
+  });
+
   test('a fix step that passes the dollar cap stops budget', async () => {
     const state = arrange({ run: { cap_usd_effective: 1.5 } });
     const steps: StepMap = { build: 'build-edit', fix1: 'fix-cost', fix2: 'fix-ok' };
@@ -404,6 +421,7 @@ describe('factory run code gates', () => {
     });
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'fix-1', next: 'Check the run with `factory status FE-123`.' });
     expect(state.status()).toBe('budget');
+    expect(payloads(state, 'run_stop')).toEqual([expect.objectContaining({ next: expect.stringContaining("factory resume FE-123 --cap '+$2'") })]);
     expect(stepIds(requests)).toEqual(['build', 'fix-1']);
     // A resume does not run the finished fix again, so its diff must be saved already.
     expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch'), 'utf8')).toContain('export const app = 3');

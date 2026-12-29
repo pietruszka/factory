@@ -358,6 +358,15 @@ describe('factory run review', () => {
     expect(lines).toContain('- [minor] No line');
   });
 
+  test('a review fix step that ends needs_human saves one stop that names resume', async () => {
+    const state = arrange({ plan: CLEAN_PLAN });
+
+    const { result } = await run(state, { build: 'build-edit', review1: 'review-changes', fix1: 'fail' });
+
+    expectStop(result, { exit: 1, code: 'review_fix_stopped', message: 'The review fix step for FE-123 stopped as needs_human.', nextCommand: STATUS });
+    expect(payloads(state, 'run_stop')).toEqual([{ next: 'factory resume FE-123' }]);
+  });
+
   test('changes requested sends the findings to the builder and the checks run again', async () => {
     const state = arrange({ plan: manualPlan(['src/app.ts']) });
 
@@ -486,6 +495,7 @@ describe('factory run review', () => {
     });
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'review-1' });
     expect(state.status()).toBe('needs_human');
+    expect(payloads(state, 'run_stop')).toEqual([{ next: 'factory resume FE-123' }]);
     expect(attempts(state, 'review-1')).toEqual([
       { attempt: 1, exit_reason: 'malformed' },
       { attempt: 2, exit_reason: 'schema_invalid' },

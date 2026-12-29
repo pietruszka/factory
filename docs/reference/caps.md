@@ -66,9 +66,9 @@ The worktree is never removed. A step's `timeoutMs` is tightened to the wall-clo
 
 ## Next action
 
-Each cap or `cost_missing` stop writes an `events` row of type `run_stop` whose payload has a `next` text. While the run's status is still that stop, `writeReport` prints it under `## Next action`.
+Each stop of a step writes an `events` row of type `run_stop` whose payload has a `next` text. While the run's status is still that stop, `writeReport` prints it under `## Next action`.
 
-A `budget` or wall-clock `timeout` stop also rewrites `report.md` for this run id. The worktree path in the report is `worktreePath` for that run. `cost_missing` still only writes the `run_stop` row. A step that hits its own time limit, without the wall-clock cap, does not rewrite `report.md`.
+A `budget` or wall-clock `timeout` stop also rewrites `report.md` for this run id. The worktree path in the report is `worktreePath` for that run. For every other stop of a step, `cost_missing` and a step's own time limit included, `stopStage` writes `report.md` when the run has a worktree. See [Run state](/reference/run-state#a-stopped-step).
 
 ```mermaid
 flowchart LR
@@ -78,7 +78,7 @@ flowchart LR
   tr --> rep["writeReport for this run id"]
 ```
 
-`Budget.enforce` records the stop, moves the run, then replaces `report.md`. The caller still throws.
+`Budget.enforce` records the stop, moves the run, then replaces `report.md`. `stopStage` then throws and keeps that `run_stop`.
 
 ```mermaid
 flowchart TD

@@ -538,6 +538,7 @@ describe('factory refine at L3 (FAC-255)', () => {
     expect(result.exitCode).toBe(1);
     expect(parseEnvelope(result)).toMatchObject({ next_command: 'factory abandon FE-123', errors: [{ code: 'refine_stopped' }] });
     expect(requests).toHaveLength(2);
+    expect(payloads('run_stop')).toEqual([{ next: 'Abandon it with factory abandon FE-123, then run factory refine FE-123 again.' }]);
     expect(requests[1]?.prompt).toContain('answers.0.citations');
     expect(query('SELECT status FROM runs')).toEqual([{ status: 'needs_human' }]);
     for (const file of ['grill.json', 'decisions.md', 'refined-acs.md', 'questions.md']) expect(existsSync(join(runFolder(), file)), file).toBe(false);

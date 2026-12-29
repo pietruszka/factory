@@ -4,13 +4,12 @@ import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { PlanCommandOptions } from '../cli/plan.js';
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import type { Config } from '../config/schema.js';
-import { openBudget, spentUsdOf, type Budget } from '../cost/budget.js';
+import { openBudget, type Budget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, refused } from '../platform/errors.js';
-import { jsonNumber } from '../platform/json.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt, testsPrompt } from '../plan/builder-prompt.js';
 import { chorePaths, MANIFEST_GLOBS, testFile, validatePlan, type AcCheck, type PlanCriterion, type PlanEvidence, type PlanRepro } from '../plan/contract.js';
@@ -19,13 +18,14 @@ import { openRunFolder } from '../run-folder/folder.js';
 import { evidenceOf } from '../run-folder/intake.js';
 import type { RunStatus } from '../run-state/context.js';
 import { runPlan } from '../run-state/plan.js';
-import { isStepDone, refusalSuffix, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
+import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { advanceRunTo, stop, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
 import { type CommandRunner } from '../worktree/install.js';
 import { assertCanStart } from '../worktree/start.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
+import { stopStage } from './stage-stop.js';
 import { saveEvidence } from './evidence.js';
 import { openFrozenTests } from './frozen-tests-handle.js';
 import { runFrozenTests } from './frozen-tests.js';
@@ -100,18 +100,6 @@ interface LoadedPlan {
 
 const EARLY_PHASES: readonly RunStatus[] = ['preflight', 'routing', 'planning'];
 
-/** The resume line stored when a build step stops and no `run_stop` for that status exists yet. */
-function resumeHint(run: Run, status: string): string {
-  const ticket = run.ticket;
-  if (status !== 'timeout') return `factory resume ${ticket}`;
-  const spent = spentUsdOf(run.context.reader, run.runId);
-  const stored = run.context.reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', run.runId)[0]?.cap;
-  const parsed = jsonNumber.safeParse(stored);
-  const cap = parsed.success && Number.isFinite(parsed.data) ? parsed.data : undefined;
-  if (cap !== undefined && spent >= cap) return `factory resume ${ticket} --minutes +15 --cap '+$2'`;
-  return `factory resume ${ticket} --minutes +15`;
-}
-
 /** The paths the write scope put back at the latest breach, so the message can name them. */
 function breachPaths(run: Run): string {
   const row = run.context.reader.query(
@@ -122,24 +110,15 @@ function breachPaths(run: Run): string {
 }
 
 function buildStopped(run: Run, outcome: RunStepsOutcome, step: 'build' | 'write_repro' = 'build'): never {
-  const ticket = run.ticket;
-  const already = run.context.reader.query(
-    `SELECT 1 AS ok FROM events WHERE run_id = ? AND type = 'run_stop' AND status = ? LIMIT 1`,
-    run.runId,
-    outcome.status,
-  );
-  if (already.length === 0) stop(run, outcome.status, { next: resumeHint(run, outcome.status) });
-  const detail =
+  const text =
     outcome.status === 'needs_human' && outcome.stop !== undefined && outcome.stop.rawText !== ''
       ? ` ${outcome.stop.stepId} (${outcome.stop.model}): ${outcome.stop.rawText}`
       : '';
-  throw new FactoryError({
-    code: `${step === 'build' ? 'build' : 'repro'}_${outcome.status === 'breach' ? 'breach' : 'stopped'}`,
-    message: `The ${step} step for ${ticket} stopped as ${outcome.status}.${detail}${outcome.status === 'breach' ? breachPaths(run) : ''}${refusalSuffix(run.context.reader, run.runId)}`,
+  stopStage(run, outcome.status, {
+    code: step === 'build' ? 'build' : 'repro',
+    name: step,
     where: step,
-    next: `Check the run with \`factory status ${ticket}\`.`,
-    nextCommand: `factory status ${ticket}`,
-    exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
+    detail: outcome.status === 'breach' ? breachPaths(run) : text,
   });
 }
 
@@ -279,14 +258,7 @@ async function rerunWriteTests(run: Run, input: RunBuildInput, loaded: LoadedPla
     ],
   });
   if (outcome.status !== 'building') {
-    throw new FactoryError({
-      code: outcome.status === 'breach' ? 'tests_breach' : 'tests_stopped',
-      message: `The write_tests step for ${run.ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, run.runId)}`,
-      where: 'write_tests',
-      next: `Check the run with \`factory status ${run.ticket}\`.`,
-      nextCommand: `factory status ${run.ticket}`,
-      exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
-    });
+    stopStage(run, outcome.status, { code: 'tests', name: 'write_tests', where: 'write_tests' });
   }
 }
 
@@ -480,14 +452,7 @@ async function replan(run: Run, input: ContinueRunInput): Promise<ContinueOutcom
     });
   }
   if (outcome.status !== 'awaiting_approval') {
-    throw new FactoryError({
-      code: outcome.status === 'breach' ? 'plan_breach' : 'plan_stopped',
-      message: `The plan step for ${ticket} stopped as ${outcome.status}.${refusalSuffix(run.context.reader, runId)}`,
-      where: 'plan',
-      next: `Check the run with \`factory status ${ticket}\`.`,
-      nextCommand: `factory status ${ticket}`,
-      exitCode: outcome.status === 'breach' ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
-    });
+    stopStage(run, outcome.status, { code: 'plan', name: 'plan', where: 'plan' });
   }
   const questions = outcome.questions ?? [];
   const result: ContinueOutcome = {

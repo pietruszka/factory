@@ -1,6 +1,5 @@
 import type { PlanCommandOptions } from '../cli/plan.js';
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
-import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
 import { openBudget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
@@ -17,15 +16,16 @@ import {
   type FilterReply,
   type NumberedFinding,
 } from '../review/filter.js';
-import { FactoryError, internal, refused } from '../platform/errors.js';
+import { internal, refused } from '../platform/errors.js';
 import { checkReview, type ReviewCheck, type ReviewVerdict } from '../review/verdict.js';
 import type { RunScopedFolder } from '../run-folder/folder.js';
 import { writeReport } from '../run-folder/report.js';
-import { refusalSuffix, runSteps, type StepSpec } from '../run-state/step-runner.js';
+import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import type { Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { runGit } from '../worktree/git.js';
 import { readingRuntime, EVIDENCE_REVIEW_OUTPUT_SCHEMA, replyValue, storeReview } from './reviewing.js';
+import { stopStage } from './stage-stop.js';
 
 interface ReviewDiffInput {
   env: NodeJS.ProcessEnv;
@@ -173,13 +173,12 @@ export async function runReviewChecks(run: Run, input: ReviewChecksInput): Promi
   async function readOnlyStep(runtime: WorkerRuntime, step: StepSpec): Promise<void> {
     const outcome = await runSteps({ run, runtime, phase: 'reviewing', cwd: worktree, writeScope, budget, steps: [step] });
     if (outcome.status === 'reviewing') return;
-    const breach = outcome.status === 'breach';
-    throw new FactoryError({
-      code: breach ? 'review_breach' : 'review_stopped',
-      message: `The ${step.stepId} step for ${input.url} stopped as ${outcome.status}.${refusalSuffix(reader, run.runId)}`,
+    stopStage(run, outcome.status, {
+      code: 'review',
+      name: step.stepId,
       where: step.stepId,
-      next: `Run factory review ${input.url} again.`,
-      exitCode: breach ? EXIT_CODES.breach : EXIT_CODES.needsAttention,
+      subject: input.url,
+      next: { next: `Run factory review ${input.url} again.` },
     });
   }
 

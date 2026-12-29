@@ -176,7 +176,7 @@ export async function changeMockup(run: Run, input: ChangeMockupInput) {
     const raise = status === 'budget' ? ` and add --cap '+$2'` : status === 'timeout' ? ' and add --minutes +15' : '';
     const next = `Run factory resume ${ticket} --changes again with the same --note${raise}.`;
     // Replaces the generic next action of the stop, which names abandon.
-    stop(run, status === 'changes_requested' ? 'needs_human' : status, { next });
+    stop(run, status === 'changes_requested' ? 'needs_human' : status, { next, worktreePath: worktree });
     if (!(error instanceof FactoryError)) throw error;
     const { code, message, where, exitCode } = error;
     throw new FactoryError({ code, message, where, next, exitCode });

@@ -161,7 +161,7 @@ export async function runMockup(run: Run, input: MockupInput): Promise<MockupRes
         },
       ],
     });
-    const spec = stepReply({ outcome, stored, phase: input.phase, stepId, ticket, reader, runId });
+    const spec = stepReply({ run, outcome, stored, phase: input.phase, stepId });
     const figcraft = await connectFigcraft({ command: input.command ?? 'figcraft-cli', root: folder.path, env, deps });
     try {
       const drawn = await draw(figcraft, folder.figcraft.file, spec);

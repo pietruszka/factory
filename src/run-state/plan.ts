@@ -10,7 +10,7 @@ import { openRunFolder } from '../run-folder/folder.js';
 import { evidenceOf } from '../run-folder/intake.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { approvalHash } from '../run-folder/progress.js';
-import { stop, tierOf, type Run } from '../session/run.js';
+import { hasRunStop, stop, tierOf, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import { textAtCommit } from '../worktree/git.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -45,13 +45,9 @@ const BLOCKING_NEXT = 'This plan has blocking questions, so it cannot be approve
 const SYMLINK_ERROR = 'plan.md in the worktree is a symlink.';
 const MISSING_PLAN = 'The plan step ended without a plan.md.';
 
-/** One `run_stop` when a plan step left the run in `needs_human` without one (a cap or an earlier stop already stored it). */
+/** One `run_stop` when a plan step left the run in `needs_human` without one (a cap already stored it). */
 function recordPlanFailure(run: Run): void {
-  const already = run.context.reader.query(
-    "SELECT id FROM events WHERE run_id = ? AND type = 'run_stop' AND status = 'needs_human' LIMIT 1",
-    run.runId,
-  );
-  if (already.length > 0) return;
+  if (hasRunStop(run)) return;
   const reason = jsonText.safeParse(
     run.context.reader.query(
       "SELECT exit_reason FROM steps WHERE run_id = ? AND step = 'plan' ORDER BY attempt DESC LIMIT 1",
