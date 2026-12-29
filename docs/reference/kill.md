@@ -10,7 +10,7 @@ description: What factory kill does - the polite stop, the escalation, a run tha
 ## What `killRun` does
 
 1. Moves the run to `killed` with `transition`. This comes first, so the command that works on the run sees the kill before its worker or gate dies. See [What the running command does](#what-the-running-command-does).
-2. Reads the run's `processes` rows that have no `ended_at`: the worker of a step, a running gate or reproduction command, and the dev server of the mockup check.
+2. Reads the run's `processes` rows that have no `ended_at`: the worker of a step, a running gate or reproduction command, the dev server of the mockup check, and the dev server and Chrome of the explorer or of a login.
 3. Calls `Spawner.termTree(pid, startTime)` on each. This sends `SIGTERM`, children first, and only when [`ProcessTable.stillMatches`](/reference/ports#spawner-and-processtable) says the pid is still the recorded process.
 4. Waits up to the grace for those trees to exit. The grace is 10 seconds by default (the FR-31 estimate, not a minimum). It looks again every 50 ms with `Deps.sleep`, so a tree that is already gone ends the wait at once. The dead pid is not signalled again. Step 5 still runs for that row.
 5. Calls `Spawner.killTree(pid, startTime)` (`SIGKILL`) on every row whose `termTree` returned `killed`. A recorded pid that is still the same process is signalled children first, then the parent, and so is any other process still in that pid's process group. A recorded pid that is already gone stays null in the `killed` event's `kill` field. `killTree` still SIGKILLs processes whose process group is that pid, which reaps a descendant reparented during the polite stop.
@@ -34,7 +34,7 @@ The diagram shows `killRun` taking the `Run` from the command, moving it to `kil
 
 ## A run that waits for a login
 
-A `needs_human` run with open `processes` rows has left a dev server and a [login window](/reference/ports#login-window) running. `factory kill` stops both the same way and removes the profile. The run stays `needs_human`, no `killed` event is written, and `next_command` is `factory resume <ticket>`. A `needs_human` run without open rows is refused as `illegal_transition`, so a second kill is too.
+A `needs_human` run with open `processes` rows has left a dev server and a [login window](/reference/ports#login-window) running. No command leaves a run like that yet. `factory kill` stops both the same way and removes the profile. The run stays `needs_human`, no `killed` event is written, and `next_command` is `factory resume <ticket>`. A `needs_human` run without open rows is refused as `illegal_transition`, so a second kill is too.
 
 ## Chrome profiles
 

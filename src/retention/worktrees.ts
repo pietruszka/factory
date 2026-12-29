@@ -62,14 +62,22 @@ function codeHostRepo(options: ApplyCleanOptions, runId: string, path: string, f
 
 /**
  * Whether the run's worktree is eligible: status is `breach` or `refused` and `ended_at` is set, the latest
- * outcome is `abandoned`, or the pull request has a parseable merge time. No file time is read.
+ * outcome is `abandoned`, or the pull request has a parseable merge time. A `needs_human` run with open process rows
+ * waits for a login, so its dev server still uses the worktree. No file time is read.
  */
 async function worktreeDue(options: ApplyCleanOptions, run: RetentionRun, path: string): Promise<Verdict> {
   const { reader, codeHost } = options;
   if ((run.status === 'breach' || run.status === 'refused') && run.ended_at !== null) {
     return { due: true };
   }
-  if (abandonedAt(reader, run.run_id) !== undefined) return { due: true };
+  if (abandonedAt(reader, run.run_id) !== undefined) {
+    const waits = run.status === 'needs_human' && reader.query('SELECT 1 FROM processes WHERE run_id = ? AND ended_at IS NULL LIMIT 1', run.run_id).length > 0;
+    if (!waits) return { due: true };
+    return {
+      due: false,
+      skip: { reason: `Run ${run.run_id} still has its dev server and login window open.`, next: `Run factory kill ${run.ticket}, then factory clean again.` },
+    };
+  }
 
   const number = pullRequestNumber(reader, run.run_id);
   if (number === undefined) return { due: false };
