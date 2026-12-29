@@ -245,3 +245,15 @@ export function readPresentPayload<T extends KnownEventType>(
 ): EventPayload<T> | undefined {
   return row === undefined || !jsonText.safeParse(row.payload_json).success ? undefined : readPayload(row, type);
 }
+
+/** `readPresentPayload` for a page that must still answer: a damaged payload reads as nothing too. */
+export function readTolerantPayload<T extends KnownEventType>(
+  row: { payload_json?: unknown } | undefined,
+  type: T,
+): EventPayload<T> | undefined {
+  try {
+    return readPresentPayload(row, type);
+  } catch {
+    return undefined;
+  }
+}

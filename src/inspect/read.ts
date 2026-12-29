@@ -8,8 +8,9 @@ import { formatUsdCents } from '../cost/format.js';
 import { fixLoopCap } from '../config/load.js';
 import { RepoFileSchema } from '../config/schema.js';
 import { readYamlConfig } from '../config/yaml.js';
+import { openRunHistory, runHistoryOfRows } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { isKnownEventType, readPayload } from '../event-log/payloads.js';
+import { isKnownEventType, readPayload, readTolerantPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
@@ -410,20 +411,6 @@ function markFrom(row: SqlRow, type: string | null, payload: JsonValue): MarkJso
   return mark;
 }
 
-function prOf(rows: readonly SqlRow[]): { number: number; url?: string } | null {
-  let latest: SqlRow | undefined;
-  for (const row of rows) {
-    if (nullableCell(row.type) === 'draft_pr') latest = row;
-  }
-  if (latest === undefined) return null;
-  try {
-    const payload = readPayload(latest, 'draft_pr');
-    return payload.url === undefined ? { number: payload.number } : { number: payload.number, url: payload.url };
-  } catch {
-    return null;
-  }
-}
-
 function summaryOf(runId: string, row: SqlRow, gaps: string[]): Omit<RunSummary, 'cost' | 'stale'> {
   const prefix = `runs.${runId}`;
   return {
@@ -604,27 +591,8 @@ function latestEvent(reader: EventLogReadOnly, runId: string, type: string): Sql
 
 /** Latest `worktree_created`, including after a later remove. A missing or rejected payload is null. */
 function worktreeOf(reader: EventLogReadOnly, runId: string): WorktreeJson | null {
-  const created = latestEvent(reader, runId, 'worktree_created');
-  if (created === undefined) return null;
-  let payload: ReturnType<typeof readPayload<'worktree_created'>>;
-  try {
-    payload = readPayload(created, 'worktree_created');
-  } catch {
-    return null;
-  }
-  const path = payload.path;
-  let removed = false;
-  const gone = latestEvent(reader, runId, 'worktree_removed');
-  const createdId = wholeNumber(created.id);
-  const goneId = gone === undefined ? null : wholeNumber(gone.id);
-  if (gone !== undefined && createdId !== null && goneId !== null && goneId > createdId) {
-    try {
-      removed = resolveComparablePath(readPayload(gone, 'worktree_removed').path) === resolveComparablePath(path);
-    } catch {
-      removed = false;
-    }
-  }
-  return { path, mode: payload.mode, removed, exists: existsSync(path) };
+  const found = openRunHistory(reader, runId).worktree(readTolerantPayload);
+  return found === undefined ? null : { ...found, exists: existsSync(found.path) };
 }
 
 const ARTIFACT_FILES = ['plan.md', 'review.md', 'decisions.md', 'refined-acs.md', 'frozen-tests.json', 'mockup.figcraft', 'evidence/diff.patch'];
@@ -881,7 +849,7 @@ export async function readRun(options: {
       base_commit: nullableCell(row.base_commit),
       config_hash: nullableCell(row.config_hash),
       summary: snapshot?.ticket.summary ?? null,
-      pr: prOf(events),
+      pr: readTolerantPayload(runHistoryOfRows(events).latestDraftPr(), 'draft_pr') ?? null,
       fix_loops: { count: countFixLoops(loops), cap: fixLoopCap(env, summary.flow) },
       duration: durationOf(
         summary.status,

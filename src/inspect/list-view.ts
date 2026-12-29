@@ -4,8 +4,9 @@ import { z } from 'zod';
 
 import { fixLoopCap } from '../config/load.js';
 import { formatUsdCents } from '../cost/format.js';
+import { currentStepOf, runHistoryOfRows } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload } from '../event-log/payloads.js';
+import { readPayload, readTolerantPayload } from '../event-log/payloads.js';
 import { RUN_STATUSES, type RunStatus } from '../event-log/schema.js';
 import { isJsonRecord, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
@@ -157,41 +158,6 @@ function indexByRun(rows: readonly SqlRow[]): Map<string, SqlRow> {
   return index;
 }
 
-/** The step whose latest attempt is not done, else the last done step. Same rule as `currentStepOf` in `src/event-log/history.ts`. */
-function currentStep(stepRows: readonly SqlRow[]): { step: string; attempt: number } | null {
-  const latest = new Map<string, { attempt: number; status: string }>();
-  for (const row of stepRows) {
-    const step = textCell(row.step);
-    const attempt = asNumber(row.attempt);
-    const status = textCell(row.status);
-    if (step === null || attempt === null || status === null) continue;
-    const seen = latest.get(step);
-    if (seen === undefined || attempt > seen.attempt) latest.set(step, { attempt, status });
-  }
-  const steps = [...latest];
-  const picked = steps.find(([, step]) => step.status !== 'done') ?? steps.at(-1);
-  if (picked === undefined) return null;
-  return { step: picked[0], attempt: picked[1].attempt };
-}
-
-function nextOf(row: SqlRow | undefined): string | null {
-  if (row === undefined || !jsonText.safeParse(row.payload_json).success) return null;
-  try {
-    return readPayload(row, 'run_stop').next;
-  } catch {
-    return null;
-  }
-}
-
-function spentOf(row: SqlRow | undefined): number | null {
-  if (row === undefined || !jsonText.safeParse(row.payload_json).success) return null;
-  try {
-    return readPayload(row, 'run_stop').spentUsd ?? null;
-  } catch {
-    return null;
-  }
-}
-
 function latestOf(rows: readonly SqlRow[], type: string): SqlRow | undefined {
   let latest: SqlRow | undefined;
   for (const row of rows) {
@@ -205,17 +171,6 @@ function reasonOf(rows: readonly SqlRow[]): string | null {
   if (row === undefined) return null;
   try {
     return readPayload(row, 'route').reason;
-  } catch {
-    return null;
-  }
-}
-
-function prOf(rows: readonly SqlRow[]): { number: number; url?: string } | null {
-  const row = latestOf(rows, 'draft_pr');
-  if (row === undefined) return null;
-  try {
-    const payload = readPayload(row, 'draft_pr');
-    return payload.url === undefined ? { number: payload.number } : { number: payload.number, url: payload.url };
   } catch {
     return null;
   }
@@ -347,13 +302,9 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
     const lastEventAt = textCell(row.last_event_at);
     const eventRows = events.get(runId) ?? [];
     const stepRows = steps.get(runId) ?? [];
-    const current = currentStep(stepRows);
-    let stop: SqlRow | undefined;
-    if (status !== null) {
-      for (const event of eventRows) {
-        if (textCell(event.type) === 'run_stop' && textCell(event.status) === status) stop = event;
-      }
-    }
+    const current = currentStepOf(stepRows);
+    const history = runHistoryOfRows(eventRows);
+    const stop = status === null ? undefined : readTolerantPayload(history.latestStop(status), 'run_stop');
     const snapshot = repo !== null && ticket !== null ? readTicketSnapshot({ env, repo, ticket, runId }) : undefined;
     listed.push({
       run_id: textCell(row.run_id),
@@ -374,15 +325,15 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
       tokens: tokenText(tokens.get(runId)),
       step: current?.step ?? null,
       attempt: current?.attempt ?? null,
-      next: nextOf(stop),
+      next: stop?.next ?? null,
       last_event_at: lastEventAt,
       started_at: textCell(row.started_at),
       stale: await staleOf(processTable, status, processes.get(runId) ?? []),
       reason: reasonOf(eventRows),
       refinement_line: flow === 'C' ? refinementLine(status, eventRows) : null,
       cap_usd_effective: asNumber(row.cap_usd_effective),
-      spent_usd: spentOf(stop),
-      pr: prOf(eventRows),
+      spent_usd: stop?.spentUsd ?? null,
+      pr: readTolerantPayload(history.latestDraftPr(), 'draft_pr') ?? null,
       fix_loops: { count: countFixLoops(eventRows.filter((event) => textCell(event.type) === 'loop')), cap: fixLoopCap(env, flow) },
       lanes: lanesOf(eventRows, stepRows),
     });
@@ -400,7 +351,7 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
     runs: listed,
     active: only === undefined
       ? { count: phase.length }
-      : { count: 1, status: only.status, step: currentStep(steps.get(only.runId) ?? [])?.step ?? null, ticket: only.ticket },
+      : { count: 1, status: only.status, step: currentStepOf(steps.get(only.runId) ?? [])?.step ?? null, ticket: only.ticket },
     week: { count: weekCount, cost: mergedCost(weekTotals) },
   };
 }

@@ -1,6 +1,7 @@
 import type { SQLOutputValue } from 'node:sqlite';
 
-import { readPresentPayload } from './payloads.js';
+import { resolveComparablePath } from '../platform/path-helpers.js';
+import { readPresentPayload, type EventPayload } from './payloads.js';
 import { isPhase, type RunStatus } from './schema.js';
 
 type Row = Record<string, SQLOutputValue>;
@@ -27,12 +28,25 @@ export interface RunHistory {
   /** The phase a run with this status sits in, or the phase its stop left. Undefined when `transition` did not write that stop. */
   phaseLeft<S extends string>(status: S): S | RunStatus | undefined;
   latestAttempt(stepId: string): StepAttempt | undefined;
+  /**
+   * The latest `worktree_created`, and whether a later `worktree_removed` names that same path. `read` decides
+   * whether a damaged event throws or reads as nothing. A damaged remove then leaves `removed` false.
+   */
+  worktree(read: typeof readPresentPayload): (Pick<EventPayload<'worktree_created'>, 'path' | 'mode'> & { removed: boolean }) | undefined;
+}
+
+/** The latest-event questions over one run's rows in id order, so a list can load every run at once. */
+export function runHistoryOfRows<T extends { type?: unknown; status?: unknown }>(rows: readonly T[]) {
+  return {
+    latestStop: (status: string): T | undefined => rows.filter((row) => row.type === 'run_stop' && row.status === status).at(-1),
+    latestDraftPr: (): T | undefined => rows.filter((row) => row.type === 'draft_pr').at(-1),
+  };
 }
 
 export function openRunHistory(reader: HistoryReader, runId: string): RunHistory {
   const latest = (type: string, status: string | null = null): Row | undefined =>
     reader.query(
-      'SELECT status, payload_json FROM events WHERE run_id = ? AND type = ? AND (? IS NULL OR status = ?) ORDER BY id DESC LIMIT 1',
+      'SELECT id, status, payload_json FROM events WHERE run_id = ? AND type = ? AND (? IS NULL OR status = ?) ORDER BY id DESC LIMIT 1',
       runId,
       type,
       status,
@@ -58,6 +72,19 @@ export function openRunHistory(reader: HistoryReader, runId: string): RunHistory
         attempt: Number(row.attempt),
         status: String(row.status),
         exitReason: row.exit_reason === null ? undefined : String(row.exit_reason),
+      };
+    },
+    worktree(read) {
+      const made = latest('worktree_created');
+      const gone = latest('worktree_removed');
+      const created = read(made, 'worktree_created');
+      const removed = read(gone, 'worktree_removed');
+      if (created === undefined) return undefined;
+      return {
+        path: created.path,
+        mode: created.mode,
+        removed: removed !== undefined && Number(gone?.id) > Number(made?.id)
+          && resolveComparablePath(removed.path) === resolveComparablePath(created.path),
       };
     },
   };

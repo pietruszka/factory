@@ -1,12 +1,13 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { openEventLog, openEventLogReadOnly, type EventLog } from '../../src/event-log/open.js';
 import type { RunInput } from '../../src/event-log/schema.js';
 import { readListView } from '../../src/inspect/list-view.js';
 import { createFakeProcessTable, type FakeProcessTable } from '../../src/ports/process-table.js';
-import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log.js';
+import { listRuns } from '../../src/status/list-runs.js';
+import { eventLogSandbox, openRaw, runInput, track, type EventLogSandbox } from '../support/event-log.js';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
 import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
 
@@ -776,4 +777,55 @@ test('a planning run with a multi-line prompt is not stale while that pid is ali
   const { body } = await view(sb, CLOCK, table);
 
   expect(body.runs.find((run) => run.run_id === 'run-live')?.stale).toBe(false);
+});
+
+test('list and factory status name the next step of the latest stop with the run status', async () => {
+  const sb = home();
+  const { deps, log } = openLog(sb);
+  addRun(log, { runId: 'run-stop', ticket: 'FE-911', status: 'needs_human', startedAt: CLOCK });
+  for (const [status, next] of [['needs_human', 'the first'], ['needs_human', 'the second'], ['timeout', 'another']] as const) {
+    log.appendEvent({ run_id: 'run-stop', type: 'run_stop', status, started_at: CLOCK, payload: { next } });
+  }
+  log.close();
+
+  const { body } = await view(sb, CLOCK);
+  const reader = track(openEventLogReadOnly({ env: sb.env }));
+  const rows = await listRuns({ reader, deps, processTable: createFakeProcessTable(), ticket: 'FE-911' });
+
+  expect(body.runs[0]?.next).toBe('the second');
+  expect(rows[0]?.next).toBe('the second');
+});
+
+test('a damaged stop or draft PR event leaves that field null', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  addRun(log, { runId: 'run-bad', ticket: 'FE-912', status: 'budget', startedAt: CLOCK });
+  log.close();
+  const insert = openRaw(sb.dbPath).prepare(
+    "INSERT INTO events (run_id, type, status, started_at, payload_json) VALUES ('run-bad', ?, 'budget', ?, '{')",
+  );
+  insert.run('run_stop', CLOCK);
+  insert.run('draft_pr', CLOCK);
+
+  const { body } = await view(sb, CLOCK);
+
+  expect(body.runs[0]).toMatchObject({ next: null, spent_usd: null, pr: null });
+});
+
+test('the list makes the same number of queries for one run as for three', async () => {
+  const sb = home();
+  const { log } = openLog(sb);
+  const queries = async (): Promise<number> => {
+    const reader = track(openEventLogReadOnly({ env: sb.env }));
+    const query = vi.spyOn(reader, 'query');
+    await readListView({ reader, env: sb.env, nowMs: Date.parse(CLOCK), nowIso: CLOCK, processTable: createFakeProcessTable() });
+    return query.mock.calls.length;
+  };
+  addRun(log, { runId: 'run-1', ticket: 'FE-913', status: 'needs_human', startedAt: CLOCK });
+  const one = await queries();
+  addRun(log, { runId: 'run-2', ticket: 'FE-914', status: 'needs_human', startedAt: CLOCK });
+  addRun(log, { runId: 'run-3', ticket: 'FE-915', status: 'passed', startedAt: CLOCK });
+
+  expect(await queries()).toBe(one);
+  log.close();
 });
