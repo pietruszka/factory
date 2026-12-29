@@ -7,7 +7,7 @@ description: The read-only inspector server on 127.0.0.1. GET and HEAD only. It 
 
 `factory inspect` serves a read-only page from this install on `127.0.0.1`. It prints the URL it bound and keeps serving. It does not check git, and it does not need a checkout or a repo config. See [The factory command](/reference/cli#factory-inspect).
 
-The server is [Express](https://expressjs.com/) `^5.3.0`, locked at 5.3.0. There is no ORM. When `factory.db` already exists, the event log is opened with `openEventLogReadOnly` and that connection stays open until the server closes. It is not wrapped in a transaction, so a writer that stays open does not hide a committed row. The read model is `src/inspect/read.ts`. It does not call `listRuns`.
+The server is [Express](https://expressjs.com/) `^5.3.0`, locked at 5.3.0. There is no ORM. The event log is opened with `openEventLogReadOnly`, at startup when `factory.db` already exists and otherwise on the first `/api` request after a factory command has created it. That connection stays open until the server closes. It is not wrapped in a transaction, so a writer that stays open does not hide a committed row. The read model is `src/inspect/read.ts`. It does not call `listRuns`.
 
 ## Bind
 

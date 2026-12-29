@@ -18,7 +18,7 @@ import { CONVERSATION_POLL_MS, pollConversation, readConversation } from '../ins
 import { readScreenshotFile, readScreenshots } from '../inspect/screenshots.js';
 import { readStep } from '../inspect/step.js';
 import { createSystemDeps, type Deps } from '../platform/deps.js';
-import { refused } from '../platform/errors.js';
+import { FactoryError, refused } from '../platform/errors.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { createPosixListenerLookup, type ListenerLookup } from '../ports/listener.js';
 import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
@@ -211,7 +211,11 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
       const factoryVersion = options.factoryVersion ?? packageVersion();
       const { dbPath } = resolveFactoryPaths(process.env);
       let reader: EventLogReadOnly | undefined;
-      if (existsSync(dbPath)) reader = openEventLogReadOnly({ env: process.env });
+      // The first run of a new home creates the file after inspect has started.
+      const openReader = (): void => {
+        if (reader === undefined && existsSync(dbPath)) reader = openEventLogReadOnly({ env: process.env });
+      };
+      openReader();
 
       const app = express();
       const server = createServer(app);
@@ -229,6 +233,15 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           return;
         }
         res.status(400).type('text/plain').send('Bad request');
+      });
+      app.use('/api', (_req, _res, next) => {
+        try {
+          openReader();
+        } catch (error) {
+          // A writer that is still creating the file reads as schema 0. The next request tries again.
+          if (!(error instanceof FactoryError && error.code === 'db_schema_older')) throw error;
+        }
+        next();
       });
       app.get('/api/runs/:id/events', (req, res) => {
         if (reader === undefined) {

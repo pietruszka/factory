@@ -375,6 +375,32 @@ describe('inspect routes', () => {
     expect(root.body).toBe('Not found');
   });
 
+  test('a run recorded after inspect started without factory.db is listed, without a restart', async () => {
+    const sb = useHome();
+    const run = await inspect([]);
+    expect(run.exitCode, run.stderr).toBe(0);
+    const server = openInspectServers[0];
+    if (!server) throw new Error('inspect did not listen');
+    const { port } = listenInfo(server);
+    const runIds = async (): Promise<string[]> => {
+      const reply = await httpCall(port, 'GET', '/api/list');
+      expect(reply.status, reply.body).toBe(200);
+      return (JSON.parse(reply.body) as { runs: { run_id: string }[] }).runs.map((row) => row.run_id);
+    };
+    expect(await runIds()).toEqual([]);
+
+    // The file exists but the writer has not migrated it yet.
+    mkdirSync(sb.home, { recursive: true });
+    writeFileSync(sb.dbPath, '');
+    expect(await runIds()).toEqual([]);
+
+    const log = track(openEventLog({ env: sb.env, deps: createFakeDeps() }));
+    log.insertRun(runInput({ run_id: 'run-1', ticket: 'FE-1' }));
+    log.close();
+
+    expect(await runIds()).toEqual(['run-1']);
+  });
+
   test('schema version 0 exits db_schema_older and stays 0', async () => {
     const sb = useHome();
     const before = writeSchema(sb, '0');

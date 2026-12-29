@@ -37,7 +37,7 @@ export function RunList() {
     <div>
       <p className={eyebrow}>Inspector · read-only</p>
       <h1 className={title}>Runs</h1>
-      <p className={lede}>Every run in ~/.factory/factory.db and runs/, newest first. Nothing here changes a run, a file, a PR or Jira.</p>
+      <p className={lede}>Every run in factory.db and runs/ under the factory home, newest first. Nothing here changes a run, a file, a PR or Jira.</p>
     </div>
   );
   // A failed first load keeps the heading over its error line.
