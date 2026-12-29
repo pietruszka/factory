@@ -13,6 +13,7 @@ import { runCapture } from '../support/cli-harness.js';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log.js';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
 import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
+import { waitFor } from '../support/worker-runtime.js';
 
 const START = '2026-03-01T12:00:00.000Z';
 const SECRET = 'supersecretvalue';
@@ -211,18 +212,17 @@ describe('conversation inspector routes', () => {
 
     appendFileSync(path, '{"kind":"stdout","line":"hello-line","at":"2026-03-01T12:00:00.000Z"}\n');
     deps.advance(200);
-    await settle();
+    // The frames cross a real socket, so a fixed wait can be too short on a slow machine.
+    await waitFor(() => stream.text().includes('hello-line'));
 
     expect(stream.text()).toContain('event: record');
-    expect(stream.text()).toContain('hello-line');
 
     log.upsertStep({ run_id: 'run-1', step: 'build', attempt: 1, status: 'done', ended_at: '2026-03-01T12:00:01.000Z' });
     deps.advance(200);
-    await settle();
+    await waitFor(() => stream.ended());
 
     expect(stream.text()).toContain('event: done');
     expect(stream.text()).toContain('{"reason":"complete"}');
-    expect(stream.ended()).toBe(true);
   });
 
   test('destroying the request clears the timer', async () => {
