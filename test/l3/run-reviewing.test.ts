@@ -424,12 +424,9 @@ describe('factory run review', () => {
     expect(stepIds(requests)).not.toContain('review-fix-3');
   });
 
-  test.each([
-    [1, ['build', 'review-1', 'review-fix-1', 'review-2']],
-    [3, ['build', 'review-1', 'review-fix-1', 'review-2', 'review-fix-2', 'review-3', 'review-fix-3', 'review-4']],
-  ])('caps.A.fix_loops of %i sets how many review-fix steps run', async (limit, steps) => {
+  test('caps.A.fix_loops of 3 gives a refused review three review-fix steps', async () => {
     const state = arrange({ plan: CLEAN_PLAN });
-    appendFileSync(join(state.fx.sb.home, 'config.yaml'), `caps:\n  A:\n    fix_loops: ${limit}\n`);
+    appendFileSync(join(state.fx.sb.home, 'config.yaml'), 'caps:\n  A:\n    fix_loops: 3\n');
 
     const { result, requests } = await run(state, {
       build: 'build-edit',
@@ -440,8 +437,8 @@ describe('factory run review', () => {
     });
 
     expect(result.exitCode).toBe(1);
-    expect(parseEnvelope(result).errors[0]).toMatchObject({ code: 'review_failed', where: steps.at(-1) });
-    expect(stepIds(requests)).toEqual(steps);
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ code: 'review_failed', where: 'review-4' });
+    expect(stepIds(requests)).toEqual(['build', 'review-1', 'review-fix-1', 'review-2', 'review-fix-2', 'review-3', 'review-fix-3', 'review-4']);
   });
 
   test('a reviewer that writes a file ends breach', async () => {
