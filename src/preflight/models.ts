@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import {
   MODEL_ROLES,
+  REQUIRED_MODEL_ROLES,
   ModelsSectionSchema,
   type ModelRole,
   type ModelsSection,
@@ -143,7 +144,7 @@ export function checkModelsPreflight(
 ): ModelsPreflightError[] {
   const errors: ModelsPreflightError[] = [];
 
-  for (const role of MODEL_ROLES) {
+  for (const role of REQUIRED_MODEL_ROLES) {
     if (!config[role]) {
       errors.push({
         code: 'missing_role',

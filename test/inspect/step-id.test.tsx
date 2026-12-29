@@ -15,6 +15,7 @@ describe('step names', () => {
     ['mockup-v2', 'mockup', 'Draw mockup version 2'],
     ['mockup-v2-fix1', 'mockup', 'Fix overlaps 1 in mockup version 2'],
     ['filter-1', 'filter', 'Filter the review findings'],
+    ['explore-1', 'build', 'Check the criteria in the running app'],
     ['my-step', 'build', 'my-step'],
     ['fix-0', 'build', 'fix-0'],
     ['grill-v1', 'build', 'grill-v1'],

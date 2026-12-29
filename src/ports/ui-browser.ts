@@ -41,7 +41,7 @@ export interface UiPorts {
   /** Production has none until an image path for the `visionJudge` model is confirmed (D-6). */
   judge?: VisionJudge;
   /** The Chrome of a browser session. */
-  pages?: BrowserDriver;
+  pages: BrowserDriver;
 }
 
 interface FakeUiBrowser extends UiBrowser {

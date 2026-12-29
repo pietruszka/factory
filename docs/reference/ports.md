@@ -117,11 +117,11 @@ The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` 
 
 `src/ports/ui-browser.ts` holds what the mockup verifier needs: `portTaken(port)` connects to `127.0.0.1` and `::1`, `answers(url)` accepts any HTTP response, and `screenshot({ url, width, height, path })` writes a PNG of exactly that size. The real one loads `playwright-core` only when it is used and launches the Chrome at `CHROME_PATH` or `CHROME_BIN`, else a usual install path. Nothing is downloaded. `UiPorts` is that browser, the `Spawner` that runs `ui.dev_server`, the `pages` driver of a browser session and an optional vision `judge` that production leaves out, and `createRunCommand` and `createResumeCommand` take it as `ui`. Tests pass fakes, so `npm test` starts no browser and no server.
 
-`startDevServer` in `src/verify/dev-server.ts` is the server half of the mockup check: the port check, the start with a `processes` row, the wait for `ui.url` and the stop.
+`startDevServer` in `src/verify/dev-server.ts` is the server half of the mockup check and of the explorer: the port check, the start with a `processes` row, the wait for `ui.url` and the stop.
 
 ## Browser session
 
-`openBrowserSession({ deps, spawner, driver, log, runId, stepId, url, dir })` in `src/ports/browser-session.ts` starts headless Chrome through the `Spawner`, gives it a `processes` row so `factory kill` stops it, and returns `navigate`, `snapshot`, `click`, `type` and `close`. No command calls it yet.
+`openBrowserSession({ deps, spawner, driver, log, runId, stepId, url, dir })` in `src/ports/browser-session.ts` starts headless Chrome through the `Spawner`, gives it a `processes` row so `factory kill` stops it, and returns `navigate`, `snapshot`, `click`, `type` and `close`. The [explorer](/reference/review#the-explorer) uses it.
 
 ```mermaid
 flowchart TD

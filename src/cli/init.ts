@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { stringify } from 'yaml';
 
 import { findRepoFile, loadGlobalConfig, readRepoFiles } from '../config/load.js';
-import { MODEL_ROLES, renderModelsSectionYaml } from '../config/models.js';
+import { REQUIRED_MODEL_ROLES, renderModelsSectionYaml } from '../config/models.js';
 import { normaliseOrigin } from '../config/origin.js';
 import {
   STARTER_RISK_TIERS,
@@ -97,7 +97,7 @@ export const initCommand: CommandDef = {
       toWrite.push({ file: configPath, text: renderStarterGlobalYaml() });
     } else {
       skipped.push(configPath);
-      if (MODEL_ROLES.some((role) => !globalModels?.[role])) {
+      if (REQUIRED_MODEL_ROLES.some((role) => !globalModels?.[role])) {
         modelsSection = renderModelsSectionYaml();
         notes.push(`Add this models section to ${configPath}:`, modelsSection);
       }

@@ -7,6 +7,7 @@ import { createApproveCommand } from '../../src/cli/approve.js';
 import { createPlanCommand, type PlanCommandOptions } from '../../src/cli/plan.js';
 import { createRunCommand } from '../../src/cli/run.js';
 import type { GateRunner } from '../../src/gates/gate.js';
+import { createFakeBrowserDriver } from '../../src/ports/browser-session.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createPosixProcessTable } from '../../src/ports/process-table.js';
 import { createFakeSpawner, createPosixSpawner } from '../../src/ports/spawner.js';
@@ -49,6 +50,7 @@ const plan = (paths: string[], check: string, goal: string): WorkerScenario => (
 const CHORE_PLAN = plan(['package.json', 'package-lock.json'], `test: "${EXISTING_TEST}"`, 'Bump eslint.');
 const UI_PLAN = plan(['src/App.css'], 'manual: "compared with the mockup"', 'Match the mockup.');
 const APPROVE: WorkerScenario = { final: { json: { verdict: 'approve', criteria: [{ ac: 1, status: 'met' }], findings: [] } }, costUsd: 0 };
+const EXPLORE: WorkerScenario = { final: { json: { actions: [], verdicts: [{ ac: 1, verdict: 'seen', note: '' }] } }, costUsd: 0 };
 
 const boxes: Array<ReturnType<typeof m3Box>> = [];
 afterEach(() => {
@@ -107,6 +109,7 @@ async function arrange(task: Task) {
           steps.push(request.stepId);
           if (request.stepId === 'plan') return play(task.plan).start(request);
           if (request.stepId === 'review-1') return play(APPROVE).start(request);
+          if (request.stepId === 'explore-1') return play(EXPLORE).start(request);
           // The sample's lockfile is too long for the fake worker's command line, so the edit is made here.
           task.edit?.(request.stepId, request.cwd);
           return play({ costUsd: 0 }).start(request);
@@ -123,7 +126,7 @@ async function arrange(task: Task) {
       codeHost: host,
       installRun: () => Promise.resolve({ exitCode: 0 }),
       gateRun,
-      ui: { spawner, browser },
+      ui: { spawner, browser, pages: createFakeBrowserDriver() },
     }),
   });
   boxes.push(box);
@@ -248,7 +251,7 @@ describe('the todo-v2 UI task with its mockup', () => {
     const ran = await task.drive('--mockup', MOCKUP);
 
     expect(ran.exitCode).toBe(0);
-    expect(task.steps).toEqual(['plan', 'build', 'verify-fix-1', 'review-1']);
+    expect(task.steps).toEqual(['plan', 'build', 'verify-fix-1', 'review-1', 'explore-1']);
     const { regions: expected } = JSON.parse(task.privateFile('todo-v2/expected-region.json')) as { regions: string[] };
     const { regions } = JSON.parse(task.runFile('verify/regions-verify-1.json')) as { regions: Array<{ region: string; ok: boolean }> };
     const failed = regions.filter(({ ok }) => !ok).map(({ region }) => region);

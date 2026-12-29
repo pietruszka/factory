@@ -175,6 +175,7 @@ const PURPOSES: Record<StepKind, (id: StepId) => string> = {
   'review-fix': ({ round }) => `Fix review findings ${round}`,
   review: () => 'Review the diff',
   filter: () => 'Filter the review findings',
+  explore: () => 'Check the criteria in the running app',
 };
 
 // shortcut: purpose phrases are fixed in the UI, remove them when a writer stores steps.purpose

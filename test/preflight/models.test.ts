@@ -88,6 +88,15 @@ describe('checkModelsPreflight', () => {
     },
   );
 
+  test('an explorer model may be left out, and a set one is checked like the others', () => {
+    const explorer = { cli: 'cursor-agent', model: 'claude-opus-5-5-high-fast', family: 'gpt' };
+
+    expect(checkModelsPreflight(makeConfig(), makeCatalog())).toEqual([]);
+    expect(checkModelsPreflight(makeConfig({ explorer }), makeCatalog()).map(({ code, role }) => [code, role])).toEqual(
+      ['family_label_mismatch', 'high_fast_model', 'model_not_accepted_by_cli'].map((code) => [code, 'explorer']),
+    );
+  });
+
   test('rejects a model containing -high-fast', () => {
     const result = checkModelsPreflight(
       makeConfig({

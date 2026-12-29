@@ -123,9 +123,11 @@ A file that holds only a `models:` section, as `factory dev-init` writes it, is 
 | `gates.test_one` | string or `null` | none | Optional, needed by flow E. Runs one test. It must contain `{file}` and `{name}`. The file is relative to `gates_cwd`. Both are shell-quoted, and the name is regex-escaped, because test runners read it as a pattern (a ` > ` between a `describe` title and a test name also matches a space): quotes around a placeholder, or a backslash before it, are `config_invalid`. `factory init` does not write it; the sample sets `npx vitest run {file} -t {name}`. It is a drift check. |
 | `protected_globs`, `forbidden_globs`, `pr_labels` | list of strings | `[]` | `protected_globs` entries are worktree-relative globs. `forbidden_globs` and `pr_labels` are plain non-empty strings. |
 | `snapshot_ignore` | list of strings | `**/node_modules/**`, then any repo entries that are not already that glob | |
-| `role_write_globs.<role>` | list of strings | `{}` | Roles are `planner`, `builder`, `reviewer`, `filter`, `visionJudge`. Entries are worktree-relative globs. |
+| `role_write_globs.<role>` | list of strings | `{}` | Roles are `planner`, `builder`, `reviewer`, `filter`, `visionJudge`, `explorer`. Entries are worktree-relative globs. |
 | `risk_tiers.<tier>` | list of strings | `{}` | Entries are worktree-relative globs. |
 | `ui.dev_server`, `ui.url`, `ui.port`, `ui.viewports` | string, http(s) URL, integer 1..65535, list of `{ name, width, height }` | none | `ui` is optional. When set, all four keys are required. |
+| `ui.paths` | list of strings | none | Optional. Worktree-relative globs. A run that changes a matching file gets the [explorer](/reference/review#the-explorer); a run with a mockup gets it anyway. |
+| `explorer.rounds`, `explorer.minutes`, `explorer.usd` | integer >= 1, number > 0, number > 0 | 10, 5, 0.5 | Optional, each on its own. The explorer's limits for one run. Like `ui.paths` and `models.explorer`, they are not defaulted in the merged config, so a config without them keeps its hash. |
 | `figcraft.command` | path or name of `figcraft-cli` | `figcraft-cli` | `figcraft` is optional. Used by [`factory refine`](/reference/cli#mockup-fac-257). |
 | `worktree.mode` | `linked` or `standalone` | `linked` | Optional. How the run's worktree is made; see [Worktrees](/reference/worktrees). |
 | `gates_cwd` | relative path, no `..` | `.` | |

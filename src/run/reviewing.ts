@@ -20,6 +20,7 @@ import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { saveEvidence } from './evidence.js';
+import { runExploring } from './exploring.js';
 import { stopStage } from './stage-stop.js';
 import { runFixLoop } from './fix-loop.js';
 import { runOpeningPr, type OpenedPullRequest } from './opening-pr.js';
@@ -283,8 +284,8 @@ export function storeReview(
  * Runs the reviewer on the diff, read-only, in `reviewing`: `review-1`, then the next `review-<n>` after each
  * return to the builder. A verdict that disagrees with itself is treated as changes requested. Changes requested go
  * back to the builder as `review-fix-<n>` (`runFixLoop`); the gates and both verifiers run again after each
- * fix, in this phase. A refusal past the limit leaves the run `needs_human` and throws `review_failed`. A consistent
- * approve moves the run to `opening_pr`, commits, pushes `factory/<ticket>-<run-id>` (the whole run id), opens one draft pull request and
+ * fix, in this phase. A refusal past the limit leaves the run `needs_human` and throws `review_failed`. After a consistent
+ * approve the explorer checks the criteria in the running app (`runExploring`), then the run moves to `opening_pr`, commits, pushes `factory/<ticket>-<run-id>` (the whole run id), opens one draft pull request and
  * returns it with the run `passed`.
  */
 export async function runReviewing(run: Run, input: RunReviewingInput): Promise<OpenedPullRequest> {
@@ -394,6 +395,15 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     check: async (round) => (round === 1 ? undefined : await recheck(round - 1)) ?? oneReview(round),
     prompt: (round) => round.prompt,
     stopFailed,
+  });
+  await runExploring(run, {
+    config: input.config,
+    model: input.config.models.explorer?.model ?? input.reviewerModel,
+    runtime: input.runtime,
+    ui: input.ui,
+    criteria: shown,
+    writeScope,
+    budget,
   });
   run.transition('opening_pr');
   return runOpeningPr(run, {

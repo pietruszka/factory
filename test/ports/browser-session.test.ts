@@ -275,7 +275,7 @@ describe('a browser session', () => {
       deps,
       ui: { dev_server: 'npm run dev', url: URL_HOME, port: 5173, viewports: [] },
       cwd: makeTempHome(),
-      ports: { spawner, browser: createFakeUiBrowser() },
+      ports: { spawner, browser: createFakeUiBrowser(), pages: createFakeBrowserDriver() },
     });
     const session = await openBrowserSession({
       ...shared,

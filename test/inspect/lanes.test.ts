@@ -227,18 +227,24 @@ describe('inspector lanes', () => {
     ]);
   });
 
-  test('a review event reads as reviewer', async () => {
+  test('a review event and the explorer read as reviewer', async () => {
     const sb = home();
     const { log } = openLog(sb);
     passed(log, 'run-review', 'FE-215');
     log.appendEvent({ run_id: 'run-review', type: 'review', started_at: '2026-03-01T10:01:00.000Z', payload: REVIEW });
+    log.appendEvent({ run_id: 'run-review', type: 'explorer', started_at: '2026-03-01T10:02:00.000Z', payload: { verdicts: [] } });
+    runningStep(log, 'run-review', 'explore-1', 'explorer');
     log.close();
 
     const detail = await httpGet(await start(createFakeProcessTable()), '/api/runs/run-review');
     const run = (detail.body as { run: { lanes: unknown } }).run;
 
     expect(detail.status).toBe(200);
-    expect(run.lanes).toEqual([{ source: 'event', id: 1, lane: 'reviewer' }]);
+    expect(run.lanes).toEqual([
+      { source: 'event', id: 1, lane: 'reviewer' },
+      { source: 'event', id: 2, lane: 'reviewer' },
+      { source: 'step', step: 'explore-1', attempt: 1, lane: 'reviewer' },
+    ]);
   });
 
   test('loop events map by kind, and an unknown kind has no lane', async () => {

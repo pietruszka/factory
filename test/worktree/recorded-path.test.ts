@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { createFakeBrowserDriver } from '../../src/ports/browser-session.js';
 import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createFakeUiBrowser } from '../../src/ports/ui-browser.js';
 import { loadConfig } from '../../src/config/load.js';
@@ -142,7 +143,7 @@ describe('commands use the recorded worktree path', () => {
         return Promise.resolve({ exitCode: 1 });
       },
       gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
-      ui: { spawner: createFakeSpawner(), browser: createFakeUiBrowser() },
+      ui: { spawner: createFakeSpawner(), browser: createFakeUiBrowser(), pages: createFakeBrowserDriver() },
     }).catch((error: unknown) => error);
     expect(cwd).toBe(builtPath);
     expect(cwd).not.toContain('/FE-123/run-1');

@@ -680,6 +680,17 @@ test('a null context window draws no line, and 50000 of 200000 does', async () =
   expect(await see('run-detail.timeline.bar.review-1-1.tip')).toBe(`review-1 ${MARK} 1m 0sReview the diff50,000 / 200,000 ctx`);
 });
 
+test('the explorer has a bar with its model on the reviewer line', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-explore', ticket: 'FE-406' });
+  log.upsertStep({ run_id: 'run-explore', step: 'explore-1', role: 'explorer', model: 'model-a', status: 'done', started_at: '2026-12-01T00:01:00.000Z', ended_at: '2026-12-01T00:03:00.000Z' });
+  log.close();
+  await show('/runs/run-explore', await start(createFakeProcessTable()));
+
+  expect(await see('run-detail.timeline.bar.explore-1-1.model')).toBe('model-a');
+});
+
 test('a failed step is the only bar with state failed', async () => {
   const sb = home();
   const log = openLog(sb);
