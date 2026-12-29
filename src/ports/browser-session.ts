@@ -75,15 +75,15 @@ interface OpenBrowserSessionOptions {
 const sessionError = (code: string, message: string, next: string): FactoryError =>
   new FactoryError({ code, message, where: 'ui', next, exitCode: 1 });
 
-/** The first line only: the rest of a Playwright message repeats the call, typed text included. */
-const reasonOf = (error: Error): string => error.message.split('\n')[0] ?? '';
-
 /** Origin and path only: the query of a login redirect can carry its code. */
 const shown = (url: string): string => {
   if (!URL.canParse(url)) return 'an address that is not a URL';
   const { origin, pathname, protocol } = new URL(url);
   return origin === 'null' ? protocol : `${origin}${pathname}`;
 };
+
+/** The first line only: the rest of a Playwright message repeats the call, typed text included. */
+const reasonOf = (error: Error): string => (error.message.split('\n')[0] ?? '').replace(/https?:\/\/[^\s"')]+/g, shown);
 
 /** Chrome's own error page, which a server that does not answer leaves behind. */
 const isErrorPage = (url: string): boolean => url.startsWith('chrome-error:');
@@ -211,7 +211,7 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
     navigate: async (target) => {
       const next = URL.canParse(target, url) ? new URL(target, url).href : target;
       if (!allows(next)) throw refused(next);
-      await act(`Opening ${next}`, () => page.goto(next));
+      await act(`Opening ${shown(next)}`, () => page.goto(next));
     },
     snapshot: async () => {
       await settle();
