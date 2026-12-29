@@ -7,7 +7,7 @@ import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 
 function evidenceNext(ticket: string): string {
-  return `The build finished but evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then run factory resume ${ticket}.`;
+  return `evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then run factory resume ${ticket}.`;
 }
 
 /** Writes `evidence/diff.patch` from the worktree. A failure stops the run `needs_human` as `evidence_diff_failed`. */
@@ -31,7 +31,7 @@ export function saveEvidence(run: Run, writeScope: WriteScopeOptions): void {
     stop(run, 'needs_human', { next });
     throw new FactoryError({
       code: 'evidence_diff_failed',
-      message: `The build of ${run.ticket} finished but its diff could not be saved: ${cause}`,
+      message: `The diff of ${run.ticket} could not be saved: ${cause}`,
       where: 'evidence/diff.patch',
       next,
       nextCommand: `factory status ${run.ticket}`,

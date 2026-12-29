@@ -514,7 +514,7 @@ A command stopped by a signal prints no envelope and exits 130 (`SIGINT`, Ctrl-C
 | `review_breach` | 3 | A review step stopped as `breach`; role `reviewer` may change nothing | `factory status <ticket>` |
 | `review_fix_stopped` | 1 | A review fix step stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |
 | `review_fix_breach` | 3 | A review fix step stopped as `breach` | `factory status <ticket>` |
-| `evidence_diff_failed` | 1 | The build step ended clean but `evidence/diff.patch` could not be saved (git could not diff the worktree, or the file could not be written); the run is `needs_human` and the worktree is kept | `factory status <ticket>` |
+| `evidence_diff_failed` | 1 | `evidence/diff.patch` could not be saved after the build or a fix step, or right before a review (git could not diff the worktree, or the file could not be written); the run is `needs_human` and the worktree is kept | `factory status <ticket>` |
 | `not_awaiting_mockup_approval` | 2 | `resume --approve` on a flow C run that is not `awaiting_mockup_approval`, or `resume --changes` on one that never paused; nothing was changed | `factory status <ticket>` |
 | `refine_not_resumable` | 2 | A plain `resume` on a flow C run; nothing was started | `factory resume <ticket> --approve` or `--changes`, or `factory abandon <ticket>` when it never paused |
 | `not_awaiting_approval` | 2 | `approve` or `revise` on a run that is not `awaiting_approval`; nothing was written | `factory status <ticket>` |

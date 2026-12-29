@@ -108,8 +108,10 @@ function timedOutBuild(plan = PLAN_BODY): RunStateFixture {
   return state;
 }
 
-/** A flow A run stopped as budget in `left`, with the plan, approval and worktree a resume needs. */
-function budgetStop(left: 'gating' | 'verifying' | 'reviewing' | 'opening_pr'): RunStateFixture {
+const diffPath = (state: RunStateFixture): string => join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch');
+
+/** A flow A run stopped in `left`, with the plan, approval and worktree a resume needs, and an old saved diff. */
+function stoppedIn(left: 'gating' | 'verifying' | 'reviewing' | 'opening_pr', stop: 'budget' | 'killed'): RunStateFixture {
   const state = runStateFixture({ run: { cap_usd_effective: 5 } });
   pointEnvAt(state);
   appendFileSync(join(state.fx.sb.home, 'config.yaml'), `\n${renderModelsSectionYaml()}\n`);
@@ -123,7 +125,7 @@ function budgetStop(left: 'gating' | 'verifying' | 'reviewing' | 'opening_pr'): 
   injectApproval(state);
   createWorktree(state.fx.options());
   mkdirSync(join(state.runFolder, 'runs', 'run-1', 'evidence'), { recursive: true });
-  writeFileSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'diff.patch'), 'diff\n');
+  writeFileSync(diffPath(state), 'diff\n');
   const now = state.fx.deps.toIso(state.fx.deps.now());
   const seed = (step: string, attempt: number, status: 'done' | 'failed'): void => {
     state.fx.log.upsertStep({
@@ -161,7 +163,19 @@ function budgetStop(left: 'gating' | 'verifying' | 'reviewing' | 'opening_pr'): 
     });
   }
   state.arrange(left);
-  transition(state.context, 'run-1', 'budget');
+  transition(state.context, 'run-1', stop);
+  return state;
+}
+
+const budgetStop = (left: Parameters<typeof stoppedIn>[0]): RunStateFixture => stoppedIn(left, 'budget');
+
+/** What `factory kill` leaves when it stops the first fix step of `left` after that step changed `src/app.ts`. */
+function killedFix(left: 'gating' | 'verifying'): RunStateFixture {
+  const state = stoppedIn(left, 'killed');
+  const [step, kind] = left === 'gating' ? (['fix-1', 'fix'] as const) : (['verify-fix-1', 'verify_fail'] as const);
+  state.fx.log.appendEvent({ run_id: 'run-1', type: 'loop', payload: { kind } });
+  state.fx.log.upsertStep({ run_id: 'run-1', step, attempt: 1, role: 'builder', model: 'gpt-5.3-codex-high', status: 'failed', exit_reason: 'killed' });
+  touchApp(state);
   return state;
 }
 
@@ -171,20 +185,23 @@ function touchApp(state: RunStateFixture): void {
   writeFileSync(join(state.worktree, 'src', 'app.ts'), 'export const app = 9;\n');
 }
 
-function routingRuntime(state: RunStateFixture, scenario: string): { runtime: WorkerRuntime; requests: StepRequest[] } {
+function routingRuntime(state: RunStateFixture, scenario: string): { runtime: WorkerRuntime; requests: StepRequest[]; reviewed: string[] } {
   const worker = state.scenarioRuntime(scenario);
   const reviewer = state.scenarioRuntime('review-approve');
   const requests: StepRequest[] = [];
+  const reviewed: string[] = [];
   const runtime: WorkerRuntime = {
     id: worker.runtime.id,
     capabilities: () => worker.runtime.capabilities(),
     detectVersion: () => worker.runtime.detectVersion(),
     start: (request) => {
       requests.push(request);
-      return (REVIEW_STEPS.includes(request.stepId) ? reviewer : worker).runtime.start(request);
+      if (!REVIEW_STEPS.includes(request.stepId)) return worker.runtime.start(request);
+      reviewed.push(readFileSync(diffPath(state), 'utf8'));
+      return reviewer.runtime.start(request);
     },
   };
-  return { runtime, requests };
+  return { runtime, requests, reviewed };
 }
 
 function playedRuntime(state: RunStateFixture, plays: Readonly<Record<string, string>>): { runtime: WorkerRuntime; requests: StepRequest[] } {
@@ -209,8 +226,8 @@ async function resume(
   args: string[] = [],
   plays?: Readonly<Record<string, string>>,
   gateExit = 0,
-): Promise<{ result: CliRun; requests: StepRequest[]; installs: string[]; gates: string[]; methods: string[] }> {
-  const { runtime, requests } = plays === undefined ? routingRuntime(state, scenario) : playedRuntime(state, plays);
+): Promise<{ result: CliRun; requests: StepRequest[]; installs: string[]; gates: string[]; methods: string[]; reviewed: string[] }> {
+  const { runtime, requests, reviewed } = plays === undefined ? routingRuntime(state, scenario) : { ...playedRuntime(state, plays), reviewed: [] };
   const installs: string[] = [];
   const gates: string[] = [];
   const codeHost = createRecordingCodeHost({});
@@ -239,7 +256,7 @@ async function resume(
     cwd: state.fx.repo.path,
     commands: { resume: command },
   });
-  return { result, requests, installs, gates, methods: codeHost.calls.map((call) => call.method) };
+  return { result, requests, installs, gates, methods: codeHost.calls.map((call) => call.method), reviewed };
 }
 
 describe('factory resume continues the real pipeline', () => {
@@ -338,6 +355,32 @@ describe('factory resume continues the real pipeline', () => {
     );
     expect(envelope.next_command).toBe('factory status FE-123');
     expect(state.status()).toBe('needs_human');
+  });
+});
+
+describe('factory resume after a kill during a fix step', () => {
+  test.each(['gating', 'verifying'] as const)('a fix killed in %s is in the diff that review-1 reads', async (left) => {
+    const state = killedFix(left);
+
+    const { result, requests, reviewed } = await resume(state, 'build-edit');
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(requests.map((request) => request.stepId)).toEqual(['review-1']);
+    expect(reviewed).toEqual([expect.stringContaining('+export const app = 9;')]);
+  });
+
+  test('a diff that cannot be saved before the review stops needs_human and starts no reviewer', async () => {
+    const state = killedFix('gating');
+    rmSync(diffPath(state));
+    mkdirSync(diffPath(state));
+
+    const { result, requests, methods } = await resume(state, 'build-edit');
+
+    expect(result.exitCode, result.stderr).toBe(1);
+    expect(parseEnvelope(result).errors[0]?.code).toBe('evidence_diff_failed');
+    expect(state.status()).toBe('needs_human');
+    expect(requests).toEqual([]);
+    expect(methods).toEqual([]);
   });
 });
 

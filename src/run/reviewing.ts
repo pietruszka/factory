@@ -19,6 +19,7 @@ import { stop, type Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
+import { saveEvidence } from './evidence.js';
 import { stopStage } from './stage-stop.js';
 import { runFixLoop } from './fix-loop.js';
 import { runOpeningPr, type OpenedPullRequest } from './opening-pr.js';
@@ -337,6 +338,8 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     const reviewEvents = run.context.reader.query("SELECT id FROM events WHERE run_id = ? AND type = 'review'", run.runId).length;
     // A done attempt is not a verdict until record() writes the review event. The cap can stop the run between the two.
     const rerun = isStepDone(run.context, run.runId, stepId) && reviewEvents < doneReviews(round) ? [stepId] : undefined;
+    // Here and not only after each fix: a kill or a crash ends a fix step before its diff is saved.
+    saveEvidence(run, writeScope);
     const outcome = await runSteps({
       run,
       runtime: readingRuntime(input.runtime, stored),
