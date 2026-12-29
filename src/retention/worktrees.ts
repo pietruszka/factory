@@ -2,8 +2,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import { normaliseOrigin } from '../config/origin.js';
+import { openRunHistory } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload } from '../event-log/payloads.js';
+import { readPresentPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
@@ -43,9 +44,7 @@ function abandonedAt(reader: EventLogReadOnly, runId: string): string | undefine
 
 /** The number of the run's latest `draft_pr` event, when it has a valid one. */
 function pullRequestNumber(reader: EventLogReadOnly, runId: string): number | undefined {
-  const row = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'draft_pr' ORDER BY id DESC LIMIT 1", runId)[0];
-  if (row === undefined || !jsonText.safeParse(row.payload_json).success) return undefined;
-  return readPayload(row, 'draft_pr').number;
+  return readPresentPayload(openRunHistory(reader, runId).latestDraftPr(), 'draft_pr')?.number;
 }
 
 type Verdict = { due: true } | { due: false; skip?: { reason: string; next: string } };

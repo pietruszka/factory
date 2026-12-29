@@ -352,8 +352,9 @@ describe('factory run', () => {
     expect(countOf(state, 'ticket_check')).toBe(0);
   });
 
-  test('factory run on a passed run names the draft PR', async () => {
+  test('factory run on a passed run names the latest draft PR', async () => {
     const state = arrange('passed');
+    state.fx.log.appendEvent({ run_id: 'run-1', type: 'draft_pr', payload: { number: 16 } });
     state.fx.log.appendEvent({ run_id: 'run-1', type: 'draft_pr', payload: { number: 17, url: DRAFT_URL } });
 
     const { result, requests } = await runFe123(state);

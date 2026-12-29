@@ -8,11 +8,11 @@ import type { Config } from '../config/schema.js';
 import { openBudget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
 import { prependUpgradeWarnings, type EventLog, type EventLogReadOnly } from '../event-log/open.js';
-import { readPayload } from '../event-log/payloads.js';
+import { openRunHistory } from '../event-log/history.js';
+import { readPresentPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import type { TicketKey } from '../platform/ticket-key.js';
-import { jsonText } from '../platform/json.js';
 import { MANIFEST_GLOBS } from '../plan/contract.js';
 import { preflight } from '../preflight/preflight.js';
 import type { ModelCatalogLoader } from '../preflight/models.js';
@@ -211,9 +211,9 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
 
 /** The draft PR of a passed run, in the words of the refusal. The number and url come from the stored `draft_pr` row. */
 function draftPrText(reader: EventLogReadOnly, runId: string): string {
-  const row = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'draft_pr' ORDER BY id DESC LIMIT 1", runId)[0];
-  if (row === undefined || !jsonText.safeParse(row.payload_json).success) return 'There is no stored draft PR.';
-  const { number, url } = readPayload(row, 'draft_pr');
+  const draft = readPresentPayload(openRunHistory(reader, runId).latestDraftPr(), 'draft_pr');
+  if (draft === undefined) return 'There is no stored draft PR.';
+  const { number, url } = draft;
   return `Draft PR #${number}${url === undefined ? '' : ` ${url}`}.`;
 }
 

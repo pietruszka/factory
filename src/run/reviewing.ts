@@ -1,8 +1,7 @@
-import { z } from 'zod';
-
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
+import { openRunHistory } from '../event-log/history.js';
 import type { CheckRowInput } from '../event-log/schema.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, internal } from '../platform/errors.js';
@@ -226,11 +225,8 @@ export function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]):
 }
 
 function attemptOf(run: Run, stepId: string): number {
-  const raw = run.context.reader.query('SELECT MAX(attempt) AS n FROM steps WHERE run_id = ? AND step = ?', run.runId, stepId)[0]?.n;
-  const asNumber = z.number().safeParse(raw);
-  const asBig = z.bigint().safeParse(raw);
-  const n = asNumber.success ? asNumber.data : asBig.success ? Number(asBig.data) : Number.NaN;
-  if (!Number.isInteger(n) || n < 1) {
+  const attempt = openRunHistory(run.context.reader, run.runId).latestAttempt(stepId)?.attempt;
+  if (attempt === undefined) {
     throw internal({
       code: 'internal_error',
       message: `The review step ${stepId} for ${run.ticket} has no attempt.`,
@@ -238,7 +234,7 @@ function attemptOf(run: Run, stepId: string): number {
       next: `Check the run with \`factory status ${run.ticket}\`.`,
     });
   }
-  return n;
+  return attempt;
 }
 
 /** The verdict as a `review` event, with a check row per criterion. */
