@@ -136,6 +136,8 @@ interface RefineSetup {
   description?: string;
   /** Replies of the mockup steps, one per step in order. */
   drawings?: readonly unknown[];
+  /** Runs after the sample is unpacked, before the command. */
+  arrange?: () => void;
   argv?: readonly string[];
 }
 
@@ -143,7 +145,7 @@ const FAKE_FIGCRAFT = join(import.meta.dirname, '..', 'support', 'fake-figcraft-
 
 async function refine(
   scenario: WorkerScenario,
-  { acceptanceCriteria = 'It works well.', description = 'Example `src/todos.ts`.', drawings = [], argv = [] }: RefineSetup = {},
+  { acceptanceCriteria = 'It works well.', description = 'Example `src/todos.ts`.', drawings = [], arrange, argv = [] }: RefineSetup = {},
 ) {
   const factoryHome = realpathSync.native(mkdtempSync(join(tmpdir(), 'factory-refine-l3-')));
   createdHomes.push(factoryHome);
@@ -154,6 +156,7 @@ async function refine(
   expect(unpacked.exitCode, unpacked.stderr).toBe(0);
   const tempDir = join(factoryHome, 'scratch');
   mkdirSync(tempDir);
+  arrange?.();
 
   const requests: StepRequest[] = [];
   const deps: FakeDeps = createFakeDeps();
@@ -577,6 +580,17 @@ describe('factory refine at L3 (FAC-255)', () => {
 
     expect(result.exitCode).toBe(3);
     expect(query('SELECT status FROM runs')).toEqual([{ status: 'breach' }]);
+  });
+
+  test('a run folder that cannot be created leaves a refused run and calls no model', async () => {
+    const arrange = () => mkdirSync(join(runFolderPath(process.env, 'todo-app', 'FE-123'), '.git'), { recursive: true });
+    const { result, requests } = await refine({ final: { json: GRILL } }, { arrange });
+
+    expect(result.exitCode).toBe(2);
+    expect(parseEnvelope(result)).toMatchObject({ errors: [{ code: 'run_folder_invalid' }] });
+    expect(requests).toEqual([]);
+    expect(query('SELECT status FROM runs')).toEqual([{ status: 'refused' }]);
+    expect(payloads('run_stop')).toEqual([{ next: 'Move the checkout out of the run folder, then run the command again.' }]);
   });
 
   test('a ticket that is ready to plan is refused and starts no run', async () => {

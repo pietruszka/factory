@@ -146,6 +146,22 @@ With the optional `budget` argument, `runSteps` also records usage, enforces the
 
 `startRun(context, runInput)` inserts the run in `preflight` through the `runs_one_active` index. While another run of the same repo and ticket is not `passed`, `approved`, `refused`, `breach` or `abandoned`, the insert is refused as `run_already_active` (exit 2); its next action names `factory status`, then `factory resume <ticket>` after building, or `factory abandon <ticket>` then `factory plan <ticket>` before building. No second run row is written.
 
+## Starting a run
+
+`openRunIntake` in `src/run/run-intake.ts` is how `factory plan`, `factory refine` and `factory review` start a run. Each command reads its ticket, decides the route and passes it in.
+
+```mermaid
+flowchart LR
+  P["planTicket in run/enter.ts"] --> I["openRunIntake: startRun, route event"]
+  R["refine in run/refine.ts"] --> I
+  V["intake in run/review-intake.ts"] --> I
+  I --> S["prepare: preflight, run folder, ticket.json, the command's own steps, worktree"]
+  S --> O["open run"]
+  S -->|"a step fails"| X["refused, run_stop"]
+```
+
+A start step that fails ends the run as `refused`, so the ticket's slot is free and the same command can run again without `factory abandon`. The original error is shown and its next action is saved in `run_stop`; an error without one gets `Run factory ... again.` A run that preflight already stopped keeps that status, for example `config_drift`, and gets no second stop. A failure after the start phases (`preflight`, `routing` and, on flow C, `context`) is not a failed start.
+
 ## Continue and resume
 
 `runSteps` skips a step whose latest attempt is `done`; a step whose latest attempt is not done gets a new attempt. `rerun` lists step ids that are started again even though they are done, and `StepSpec.resumeSessionId` passes the CLI session an earlier attempt stored to the first new attempt of a step. `phaseToResume` returns the phase a stopped run left. [`factory resume`](/reference/resume) uses all three.
