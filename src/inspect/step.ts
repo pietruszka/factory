@@ -8,6 +8,7 @@ import { runHistoryOfRows } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { isPhase } from '../event-log/schema.js';
+import { changesCode, parseStepName, stepName } from '../event-log/step-id.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { acCheckText, splitPlanFrontMatter, validatePlan, type AcCheck } from '../plan/contract.js';
 import { openRunFolder } from '../run-folder/folder.js';
@@ -151,8 +152,6 @@ interface StepFiles {
 }
 
 const EMPTY_OUTPUTS: StepOutputs = { state: null, run_status: null, exit_reason: null, next_command: null, pending: [] };
-const BUILDER = /^(build|fix-[1-9]\d*|verify-fix-[1-9]\d*|review-fix-[1-9]\d*)$/;
-const REVIEW = /^review-[1-9]\d*$/;
 
 interface StepPage {
   schema_version: 1;
@@ -300,10 +299,11 @@ interface LogEvent {
 
 function pendingOf(step: string): string[] {
   if (step === 'plan') return ['ACs', 'Plan hash', 'Approval'];
-  if (REVIEW.test(step)) return ['Verdict', 'Findings'];
-  if (step === 'filter-1') return ['Findings'];
-  if (step === 'write_tests') return ['Tests'];
-  if (BUILDER.test(step)) return ['DIFF', 'SUMMARY'];
+  const kind = parseStepName(step)?.kind;
+  if (kind === 'review') return ['Verdict', 'Findings'];
+  if (kind === 'filter') return ['Findings'];
+  if (kind === 'write_tests') return ['Tests'];
+  if (changesCode(step)) return ['DIFF', 'SUMMARY'];
   return ['Output'];
 }
 
@@ -469,7 +469,7 @@ function builderOutputs(input: {
   attempt: number;
   patch: string | undefined;
 }): BuilderOutputs | null {
-  if (!BUILDER.test(input.step)) return null;
+  if (!changesCode(input.step)) return null;
   const mine = attemptsOf(input.reader, input.runId).find((row) => row.step === input.step && row.attempt === input.attempt);
   if (mine === undefined || mine.status !== 'done') return null;
   const events = eventsOf(input.reader, input.runId);
@@ -510,7 +510,7 @@ function outputsOf(reader: EventLogReadOnly, runId: string, step: string, attemp
       pending: [],
     };
   }
-  if (mine.status === 'done' && BUILDER.test(step) && emptyScope(events, step, attempt)) {
+  if (mine.status === 'done' && changesCode(step) && emptyScope(events, step, attempt)) {
     return { ...EMPTY_OUTPUTS, state: 'no_changes' };
   }
   return EMPTY_OUTPUTS;
@@ -607,7 +607,10 @@ function matchReview(parsed: readonly ParsedReview[], step: string, attempt: num
   const loose = parsed.filter((row) => row.step === step && row.attempt === null).at(-1);
   if (loose !== undefined) return loose;
   if (parsed.some((row) => row.step === step)) return undefined;
-  const slots = ['review-1', 'review-2', 'review-3'].filter((slot) => !parsed.some((row) => row.step === slot));
+  const slots = [1, 2, 3].flatMap((round) => {
+    const slot = stepName('review', round);
+    return parsed.some((row) => row.step === slot) ? [] : [slot];
+  });
   const index = slots.indexOf(step);
   if (index < 0) return undefined;
   return parsed.filter((row) => row.step === null)[index];
@@ -635,9 +638,9 @@ function criteriaOf(reader: EventLogReadOnly, eventId: number): ReviewCriterionJ
 }
 
 function fixOf(reader: EventLogReadOnly, runId: string, step: string): FixStep {
-  const round = /^review-([1-9]\d*)$/.exec(step);
-  if (round === null || round[1] === undefined) return { fix_step: null, fix_attempt: null };
-  const fixStep = `review-fix-${round[1]}`;
+  const id = parseStepName(step);
+  if (id?.kind !== 'review') return { fix_step: null, fix_attempt: null };
+  const fixStep = stepName('review-fix', id.round);
   const attempt = numberCell(reader.query(
     'SELECT MAX(attempt) AS n FROM steps WHERE run_id = ? AND step = ?',
     runId,
@@ -822,7 +825,7 @@ export function readStep(options: {
           markdown: planMarkdown,
         })
         : null,
-      review_outputs: REVIEW.test(step) ? reviewOutputs({ reader, runId, step, attempt: attemptNumber }) : null,
+      review_outputs: parseStepName(step)?.kind === 'review' ? reviewOutputs({ reader, runId, step, attempt: attemptNumber }) : null,
       filter_outputs: step === 'filter-1' ? filterOutputs(reader, runId) : null,
       builder_outputs: builderOutputs({ reader, runId, step, attempt: attemptNumber, patch }),
       test_outputs: testOutputs(reader, runId, step, attemptNumber, outputs.state),

@@ -5,6 +5,7 @@ import type { Config } from '../config/schema.js';
 import { openBudget } from '../cost/budget.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
 import { isPhase } from '../event-log/schema.js';
+import { stepName } from '../event-log/step-id.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import type { JsonValue } from '../platform/json.js';
 import { copyReferences, type Reference } from '../refine/references.js';
@@ -44,7 +45,7 @@ async function runGrill(run: Run, input: RefinePassInput, folder: RunScopedFolde
   const { bindings, revision } = input;
   const phase = revision === undefined ? 'grilling' : 'changes_requested';
   const number = 1 + reader.query("SELECT 1 FROM events WHERE run_id = ? AND type = 'mockup_pause'", run.runId).length;
-  const stepId = number === 1 ? 'grill' : `grill-v${number}`;
+  const stepId = stepName('grill', number);
   const files = [folder.decisions.path, folder.refinedAcs.path, folder.questions.path];
   const prompt = grillPrompt(input.packPath, revision === undefined ? undefined : { files, feedback: revision.feedback });
   const stored: Grill[] = [];

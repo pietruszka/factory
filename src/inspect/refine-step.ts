@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload, type EventPayload } from '../event-log/payloads.js';
+import { parseStepName, type StepKind } from '../event-log/step-id.js';
 import { readGrill, type Grill } from '../refine/grill.js';
 import { promptStem } from '../run-folder/prompts.js';
 import { readText } from './read-text.js';
@@ -11,9 +12,6 @@ import { pngSize } from './screenshots.js';
 import { textCell, wholeNumber } from './sql-cells.js';
 
 /** Read side of the flow C step pages: `grill`, `grill-v<N>`, `mockup-v<N>` and `mockup-v<N>-fix<K>`. */
-
-const GRILL = /^grill(?:-v([1-9]\d*))?$/;
-const MOCKUP = /^mockup-v([1-9]\d*)(?:-fix([1-9]\d*))?$/;
 
 // The words of the saved prompts, from `step-runner.ts`, `mockup-approval.ts`, `refine.ts` and `mockup.ts`.
 const RETRY = '\n\nYour previous reply could not be parsed: ';
@@ -83,13 +81,13 @@ interface Row {
   fix: number;
 }
 
-/** The attempts of the steps `pattern` names, in the order they started. */
-function rowsOf({ reader, runId }: Options, pattern: RegExp): Row[] {
+/** The attempts of the steps of one kind, in the order they started. */
+function rowsOf({ reader, runId }: Options, kind: StepKind): Row[] {
   return reader.query('SELECT step, attempt, status, exit_reason, started_at, ended_at FROM steps WHERE run_id = ?', runId).flatMap((row): Row[] => {
     const step = textCell(row.step) ?? '';
-    const match = pattern.exec(step);
+    const id = parseStepName(step);
     const attempt = wholeNumber(row.attempt);
-    if (match === null || attempt === null) return [];
+    if (id?.kind !== kind || attempt === null) return [];
     return [{
       step,
       attempt,
@@ -97,8 +95,8 @@ function rowsOf({ reader, runId }: Options, pattern: RegExp): Row[] {
       exit_reason: textCell(row.exit_reason),
       started_at: textCell(row.started_at) ?? '',
       ended_at: textCell(row.ended_at) ?? '',
-      version: Number(match[1] ?? 1),
-      fix: Number(match[2] ?? 0),
+      version: id.round,
+      fix: id.redraw,
     }];
   }).sort((a, b) => a.started_at.localeCompare(b.started_at) || a.version - b.version || a.fix - b.fix || a.attempt - b.attempt);
 }
@@ -113,7 +111,7 @@ const cited = (list: Grill['answers'][number]['citations']): string[] => list.ma
 /** The attempt whose reply `grill.json` holds. A cap can stop the run after a clean grill, and then it wrote no file. */
 function storedGrill(options: Options, grills: readonly Row[]): Row | undefined {
   const pauses = options.reader.query("SELECT 1 FROM events WHERE run_id = ? AND type = 'mockup_pause'", options.runId).length;
-  const drawings = rowsOf(options, MOCKUP);
+  const drawings = rowsOf(options, 'mockup');
   return grills.filter((row) => row.status === 'done'
     && (row.version <= pauses || drawings.some((drawing) => drawing.started_at >= row.ended_at))).at(-1);
 }
@@ -121,8 +119,8 @@ function storedGrill(options: Options, grills: readonly Row[]): Row | undefined 
 /** Null for a step that is not a grill. */
 export function grillOutputs(options: Options): GrillOutputs | null {
   const { step, attempt } = options;
-  if (!GRILL.test(step)) return null;
-  const grills = rowsOf(options, GRILL);
+  if (parseStepName(step)?.kind !== 'grill') return null;
+  const grills = rowsOf(options, 'grill');
   const isThis = (row: Row): boolean => row.step === step && row.attempt === attempt;
   const stored = storedGrill(options, grills);
   const attempts = grills.filter((row) => row.step === step && row.attempt <= attempt).map((row) => {
@@ -194,14 +192,14 @@ function exportOf({ reader, runId }: Options, version: number): EventPayload<'mo
 /** Null for a step that is not a mockup drawing. */
 export function mockupOutputs(options: Options): MockupOutputs | null {
   const { runId, step, attempt } = options;
-  const match = MOCKUP.exec(step);
-  if (match === null) return null;
-  const version = Number(match[1]);
-  const rows = rowsOf(options, MOCKUP).filter((row) => row.version === version);
+  const id = parseStepName(step);
+  if (id?.kind !== 'mockup') return null;
+  const version = id.round;
+  const rows = rowsOf(options, 'mockup').filter((row) => row.version === version);
   const done = rows.filter((row) => row.status === 'done');
   const isThis = (row: Row): boolean => row.step === step && row.attempt === attempt;
   const next = rows.slice(rows.findIndex(isThis) + 1).find((row) => row.step !== step);
-  const sentBackTo = next !== undefined && next.fix === Number(match[2] ?? 0) + 1 ? next.step : null;
+  const sentBackTo = next !== undefined && next.fix === id.redraw + 1 ? next.step : null;
   const none: MockupOutputs = { gap: 'not_exported', sent_back_to: null, version_name: null, pngs: [], answering: null, drawings: [] };
   const last = done.at(-1);
   const exported = exportOf(options, version);

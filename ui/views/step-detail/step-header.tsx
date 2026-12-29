@@ -1,3 +1,4 @@
+import { parseStepName, stepName } from '../../../src/event-log/step-id';
 import { Breadcrumb, MetaItem, PageHeader } from '../../components/page-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
@@ -9,7 +10,8 @@ import { loopChip, roleChip, stack } from './step-detail.css';
 import type { StepTab } from './use-step-tab';
 
 function fixStep(step: string): boolean {
-  return step.startsWith('fix-') || step.startsWith('review-fix-') || step.startsWith('verify-fix-');
+  const kind = parseStepName(step)?.kind;
+  return kind === 'fix' || kind === 'review-fix' || kind === 'verify-fix';
 }
 
 function attemptLabel(row: DetailStep): string {
@@ -29,9 +31,10 @@ export function StepCrumb({ run, step }: { run: DetailRun; step: string }) {
 
 /** What the attempts of a flow C step are, and why there is more than one. */
 function attemptsAbout({ step, attempt }: DetailStep, { grill_outputs: grill, mockup_outputs: mockup }: StepFiles): string | undefined {
-  if (mockup !== null) {
-    const [drawing = step, fix = '1'] = step.split('-fix');
-    return `attempts of ${step} only \u00b7 a fix drawing is its own step (${drawing} \u2192 ${drawing}-fix${fix})`;
+  const id = parseStepName(step);
+  if (mockup !== null && id !== undefined) {
+    const drawing = stepName('mockup', id.round);
+    return `attempts of ${step} only \u00b7 a fix drawing is its own step (${drawing} \u2192 ${stepName('mockup', id.round, id.redraw || 1)})`;
   }
   if (grill === null) return undefined;
   const sentBack = grill.sent_back ? ` \u00b7 attempt ${attempt - 1} was sent back once${byCitationCheck(grill) ? ' by the citation check' : ''}` : '';

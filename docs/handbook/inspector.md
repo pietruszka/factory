@@ -50,6 +50,8 @@ The Event log and step page times are in your browser's time zone, and the log's
 
 A `factory review` run also has a Review tab, between Gates & verifiers and Event log. It shows `review.md` rendered or raw, with a button that copies it. Its `filter-1` step page lists each finding with `keep`, `low_confidence` or `drop` and the reason. Nothing on either page posts to the pull request.
 
+Each step shows a short line about what it does, such as `Write the reproduction test` for `write_repro`. A `write_repro` step page lists the files it changed, like a build step. A name factory does not know is shown as it is.
+
 In a flow C run, the `grill` step page shows what the planner answered from the repo with the cited lines, the defaults it chose, the open questions and the criteria. It also says whether the citation check sent the reply back. After a change request, `grill.json` holds the newer reply, so the older `grill` page says which step replaced it.
 
 A mockup step page shows what the version was asked to change, the overlap check, and the first PNGs it exported. Its Mockups tab (`?tab=mockups`) shows every PNG of that version, and a click opens one full size. A drawing with overlapping layers was sent back, so its page names the fix step that drew the version again.
