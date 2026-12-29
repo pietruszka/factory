@@ -12,8 +12,8 @@ import { cleanupRunStateTest, injectApproval, runStateFixture } from '../support
 
 afterEach(cleanupRunStateTest);
 
-/** A flow A run in `opening_pr` with these `explorer` events, oldest first. Gives the body of the draft it opens. */
-async function draftBody(...explorer: EventPayload<'explorer'>[]): Promise<string> {
+/** A flow A run in `opening_pr` whose review approved, with these `explorer` events and later reviews, oldest first. Gives the body of the draft it opens. */
+async function draftBody(...events: Array<EventPayload<'explorer'> | 'review'>): Promise<string> {
   const state = runStateFixture();
   readyForPr(state);
   createWorktree(state.fx.options());
@@ -24,14 +24,16 @@ async function draftBody(...explorer: EventPayload<'explorer'>[]): Promise<strin
   writeFileSync(join(folder, 'ticket.json'), JSON.stringify({ ticket, hash: { algorithm: 'sha256', digest: '0'.repeat(64) } }));
   injectApproval(state);
   writeFileSync(join(folder, 'evidence', 'diff.patch'), '');
-  state.context.log.appendEvent({ run_id: 'run-1', type: 'review', payload: { verdict: 'approve', outcome: 'approve', problems: [] } });
-  for (const payload of explorer) state.context.log.appendEvent({ run_id: 'run-1', type: 'explorer', payload });
+  for (const event of ['review' as const, ...events]) {
+    if (event === 'review') state.context.log.appendEvent({ run_id: 'run-1', type: 'review', payload: { verdict: 'approve', outcome: 'approve', problems: [] } });
+    else state.context.log.appendEvent({ run_id: 'run-1', type: 'explorer', payload: event });
+  }
   state.arrange('opening_pr');
   const codeHost = createRecordingCodeHost({});
   codeHost.allow('push');
   codeHost.allow('openDraftPr');
   const { config } = loadConfig({ env: state.fx.sb.env, repoPath: state.fx.repo.path });
-  const checks = [1, 2, 3].map((ac) => ({ ac, manual: `criterion ${ac}` }));
+  const checks = ['criterion 1', 'shows a | b\nand c', 'criterion 3'].map((manual, index) => ({ ac: index + 1, manual }));
 
   await runOpeningPr(state.run, { config, checkout: state.fx.repo.path, codeHost, checks });
 
@@ -55,6 +57,8 @@ describe('the explorer in the draft pull request', () => {
 
     expect(body).toContain('| ac | check | verifier | review | explorer |');
     expect(cells(body)).toEqual(['seen: `the item is listed`', 'broken: `the count stays 0`', 'not checkable']);
+    // Without the escape GitHub drops the last cell, and the review's verdict takes its place.
+    expect(body).toMatch(/^\| 2 \| .*shows a \\\| b and c \| missing \| missing \| broken: `the count stays 0` \|$/m);
     expect(body).toMatch(/^# FE-123\n\n> \[!WARNING\]\n> The explorer saw ac-2 broken in the running app\. The run did not stop for it\.\n\n/);
     expect(body).toContain('- `runs/run-1/explore/steps.json`\n- `runs/run-1/explore/trace.zip`\n- `runs/run-1/explore/video.webm`\n');
   });
@@ -77,8 +81,15 @@ describe('the explorer in the draft pull request', () => {
   test('says that there is no result for a run without one', async () => {
     const body = await draftBody();
 
-    expect(cells(body)).toEqual(['not run', 'not run', 'not run']);
+    expect(cells(body)).toEqual(['no result', 'no result', 'no result']);
     expect(body).toContain('## Explorer\n\nThis run has no explorer result.\n');
+  });
+
+  test('shows nothing of a check from before the last review', async () => {
+    const body = await draftBody({ verdicts }, 'review');
+
+    expect(cells(body)).toEqual(['no result', 'no result', 'no result']);
+    expect(body).not.toContain('WARNING');
   });
 
   test('keeps a note from the model inside its cell and as plain code', async () => {

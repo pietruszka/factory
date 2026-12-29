@@ -128,10 +128,10 @@ function screenshotLines(reader: EventLogReadOnly, runId: string): string[] {
   ];
 }
 
-/** The latest check only: a later skip replaces the verdicts of an earlier one. */
+/** The latest check only: a later skip replaces the verdicts of an earlier one, and one from before the last review was of other code. */
 function latestExplorer(reader: EventLogReadOnly, runId: string): EventPayload<'explorer'> | undefined {
-  const row = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'explorer' ORDER BY id DESC LIMIT 1", runId)[0];
-  return row === undefined ? undefined : readPayload(row, 'explorer');
+  const row = reader.query("SELECT type, payload_json FROM events WHERE run_id = ? AND type IN ('explorer', 'review') ORDER BY id DESC LIMIT 1", runId)[0];
+  return row?.type !== 'explorer' ? undefined : readPayload(row, 'explorer');
 }
 
 /**
@@ -139,7 +139,7 @@ function latestExplorer(reader: EventLogReadOnly, runId: string): EventPayload<'
  * links and images in it. A backtick would end the span and a `|` the table cell, so both are replaced.
  */
 function explorerCell(explorer: EventPayload<'explorer'> | undefined, ac: number): string {
-  if (explorer === undefined) return 'not run';
+  if (explorer === undefined) return 'no result';
   if (explorer.skipped !== undefined) return 'skipped';
   const found = explorer.verdicts.find((verdict) => verdict.ac === ac);
   if (found === undefined) return 'missing';
@@ -170,7 +170,8 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
     rows.filter((row) => row.gate === gate && row.item === item).at(-1);
   const explorer = latestExplorer(reader, runId);
   const criteria = checks.map(
-    (check) => `| ${check.ac} | ${acCheckText(check)} | ${cellOf(latest('ac_check', `ac-${check.ac}`))} | ${cellOf(latest('review', `ac-${check.ac}`))} | ${explorerCell(explorer, check.ac)} |`,
+    // A bare `|` or a newline would move the verdicts to another column.
+    (check) => `| ${check.ac} | ${acCheckText(check).replace(/\s+/g, ' ').replaceAll('|', '\\|')} | ${cellOf(latest('ac_check', `ac-${check.ac}`))} | ${cellOf(latest('review', `ac-${check.ac}`))} | ${explorerCell(explorer, check.ac)} |`,
   );
   const gates = GATE_ORDER.flatMap((name) => {
     const row = rows.filter((candidate) => candidate.gate === name && candidate.item === `gates.${name}`).at(-1);

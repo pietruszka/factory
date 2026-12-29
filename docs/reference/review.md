@@ -80,9 +80,9 @@ The model is `models.explorer`, or the reviewer's when that is not set. The whol
 
 The title is `<ticket>: <summary>`. The body has the first paragraph of the plan, the acceptance criteria with the verifier and review result, the gates and the review. A run with a mockup also has `## UI screenshots`: the paths of the mockup and of the last screenshot in the run folder, and the mockup check's result. The images stay on your machine, so they do not show on GitHub.
 
-The [explorer](#the-explorer) shows in three places, all from the latest `explorer` event:
+The [explorer](#the-explorer) shows in three places, all from the latest `explorer` event, when no review came after it:
 
-- **The `explorer` column** of the criteria table: the verdict and its note, `skipped` when the check did not run, or `not run` when the run has no `explorer` event. The note is model text, so it is put in a code span, with a backtick shown as `'` and a `|` as `¦`.
+- **The `explorer` column** of the criteria table: the verdict and its note, `skipped` when the check did not run, or `no result` when there is no such event, for example after `--from opening_pr`. The verdicts of a check that did not finish are only in `steps.json`. The note is model text, so it is put in a code span, with a backtick shown as `'` and a `|` as `¦`.
 - **A GitHub warning** under the title that names each `broken` criterion. The draft still opens.
 - **`## Explorer`**: the paths of `steps.json`, the trace and the video in the run folder (only the files that were written), or the reason for a skip. Nothing is uploaded.
 
