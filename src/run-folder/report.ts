@@ -12,7 +12,7 @@ import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
-import { stoppedMs } from '../run-state/stopped-ms.js';
+import { runDuration } from '../run-state/run-duration.js';
 import { writeSecureFile } from './files.js';
 import { openRunFolder, PLAN_APPROVED_FILE } from './folder.js';
 import { runFolderInvalid } from './path.js';
@@ -233,33 +233,14 @@ function routeRule(log: EventLogReadOnly, runId: string): string {
   return row === undefined ? 'not recorded' : readPayload(row, 'route').rule;
 }
 
-function formatDuration(startedAt: string | undefined, endedAt: string | undefined, pausedMs = 0): string {
-  if (startedAt === undefined || endedAt === undefined) {
-    return 'not finished (no end time recorded)';
-  }
-  const ms = Date.parse(endedAt) - Date.parse(startedAt) - pausedMs;
-  if (!Number.isFinite(ms) || ms < 0) {
-    return 'unknown (the start and end times do not form a duration)';
-  }
-  const seconds = Math.round(ms / 1000);
-  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60];
-  return h > 0 ? `${h}h ${m}m ${s}s` : m > 0 ? `${m}m ${s}s` : `${s}s`;
-}
-
 /** `passed` needs the report first, so a run still in a phase ends at its last event; its `ended_at` is empty or from an earlier stop. */
 function activeDuration(log: EventLogReadOnly, runId: string, run: Row): string {
   const startedAt = asText(run.started_at);
   const inPhase = ALL_PHASES.some((phase) => phase === run.status);
   const last = inPhase ? log.query('SELECT started_at FROM events WHERE run_id = ? ORDER BY id DESC LIMIT 1', runId)[0] : undefined;
   const endedAt = asText(last?.started_at ?? run.ended_at);
-  const endMs = endedAt === undefined ? NaN : Date.parse(endedAt);
-  const paused = Number.isFinite(endMs)
-    ? stoppedMs(
-        log.query('SELECT started_at, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id', runId, 'run_status'),
-        endMs,
-      )
-    : 0;
-  return formatDuration(startedAt, endedAt, paused);
+  const statusRows = log.query('SELECT started_at, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id', runId, 'run_status');
+  return runDuration(startedAt ?? null, endedAt ?? null, statusRows);
 }
 
 function artifactLines(folder: string, flow: string): string[] {

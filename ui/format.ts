@@ -1,4 +1,5 @@
 import { isLive, RUN_STATUSES, type RunStatus } from '../src/event-log/schema';
+import { durationWords } from '../src/platform/duration';
 import { parseStepName, type StepId, type StepKind } from '../src/event-log/step-id';
 
 export const DASH = '\u2013';
@@ -100,19 +101,11 @@ export function attemptsOf<T extends { step: string; attempt: number }>(steps: r
   return steps.filter((item) => item.step === step).sort((left, right) => left.attempt - right.attempt);
 }
 
-function words(ms: number): string {
-  const seconds = Math.round(ms / 1000);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const rest = seconds % 60;
-  return hours > 0 ? `${hours}h ${minutes}m ${rest}s` : minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
-}
-
 export function span(startedAt: string | null, endedAt: string | null): string {
   if (startedAt === null || endedAt === null) return DASH;
   const ms = Date.parse(endedAt) - Date.parse(startedAt);
   if (!Number.isFinite(ms) || ms < 0) return DASH;
-  return words(ms);
+  return durationWords(ms);
 }
 
 export function offsetInRun(runStart: string | null, stepStart: string | null): string {

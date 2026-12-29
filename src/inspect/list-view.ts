@@ -3,7 +3,6 @@ import type { SQLOutputValue } from 'node:sqlite';
 import { z } from 'zod';
 
 import { fixLoopCap } from '../config/load.js';
-import { formatUsdCents } from '../cost/format.js';
 import { currentStepOf, runHistoryOfRows } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload, readTolerantPayload } from '../event-log/payloads.js';
@@ -11,8 +10,9 @@ import { isPhase, RUN_STATUSES, type RunStatus } from '../event-log/schema.js';
 import { isJsonRecord, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
-import { stoppedMs } from '../run-state/stopped-ms.js';
+import { runDuration } from '../run-state/run-duration.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
+import { costText } from './cost-text.js';
 import { countFixLoops } from './fix-loops.js';
 import { laneOf, type Lane } from './lanes.js';
 import { refinementLine } from './refinement.js';
@@ -85,39 +85,6 @@ function asNumber(value: SQLOutputValue | undefined): number | null {
 function asStatus(value: SQLOutputValue | undefined): RunStatus | null {
   const parsed = z.enum(RUN_STATUSES).safeParse(textCell(value));
   return parsed.success ? parsed.data : null;
-}
-
-function costText(totals: RunCostTotals | undefined): string {
-  if (totals === undefined || totals.priced === 0) return DASH;
-  const label = totals.reported === totals.priced ? 'reported' : totals.reported === 0 ? 'est.' : 'reported + est.';
-  const figure = `${formatUsdCents(totals.usd)} ${label}`;
-  return totals.unpriced > 0 ? `≥ ${figure}` : figure;
-}
-
-/** Same words as the private formatter in `src/run-folder/report.ts`. */
-function formatDuration(startedAt: string | null, endedAt: string | null, pausedMs = 0): string {
-  if (startedAt === null || endedAt === null) return 'not finished (no end time recorded)';
-  const ms = Date.parse(endedAt) - Date.parse(startedAt) - pausedMs;
-  if (!Number.isFinite(ms) || ms < 0) return 'unknown (the start and end times do not form a duration)';
-  const seconds = Math.round(ms / 1000);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const rest = seconds % 60;
-  return hours > 0 ? `${hours}h ${minutes}m ${rest}s` : minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
-}
-
-function durationOf(
-  status: RunStatus | null,
-  startedAt: string | null,
-  endedAt: string | null,
-  nowIso: string,
-  statusRows: readonly SqlRow[],
-): string {
-  if (startedAt !== null && !Number.isFinite(Date.parse(startedAt))) return formatDuration(startedAt, endedAt ?? nowIso);
-  const end = status !== null && isPhase(status) ? nowIso : endedAt;
-  const endMs = end === null ? NaN : Date.parse(end);
-  const paused = Number.isFinite(endMs) ? stoppedMs(statusRows, endMs) : 0;
-  return formatDuration(startedAt, end, paused);
 }
 
 function tokenText(row: SqlRow | undefined): string {
@@ -307,11 +274,9 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
       status,
       summary: snapshot?.ticket.summary ?? null,
       cost: costText(costs.get(runId)),
-      duration: durationOf(
-        status,
+      duration: runDuration(
         textCell(row.started_at),
-        textCell(row.ended_at),
-        nowIso,
+        status !== null && isPhase(status) ? nowIso : textCell(row.ended_at),
         eventRows.filter((event) => textCell(event.type) === 'run_status'),
       ),
       tokens: tokenText(tokens.get(runId)),

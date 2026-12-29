@@ -178,6 +178,32 @@ describe('inspect read model', () => {
     ]);
   });
 
+  test('the run list and the run page show the same duration and cost', async () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log, { runId: 'run-stop', ticket: 'FE-605', status: 'passed', startedAt: '2026-03-01T10:00:00.000Z' });
+    log.updateRunStatus('run-stop', 'passed', '2026-03-01T11:00:00.000Z');
+    addStatus(log, 'run-stop', 'timeout', '2026-03-01T10:10:00.000Z');
+    addStatus(log, 'run-stop', 'building', '2026-03-01T10:40:00.000Z');
+    addUsage(log, 'run-stop', '2026-03-01T10:41:00.000Z', { usd: 1, source: 'reported' });
+    addUsage(log, 'run-stop', '2026-03-01T10:42:00.000Z', { usd: 0.25, source: 'estimated' });
+    log.appendEvent({ run_id: 'run-stop', type: 'usage', started_at: '2026-03-01T10:43:00.000Z' });
+    addRun(log, { runId: 'run-bad', ticket: 'FE-606', status: 'passed', startedAt: '2026-03-01T10:00:00.000Z' });
+    log.close();
+    openRaw(sb.dbPath).prepare("UPDATE runs SET started_at = 'not a time' WHERE run_id = 'run-bad'").run();
+
+    const port = await start(createFakeProcessTable());
+    const list = (await httpGet(port, '/api/list')).body as { runs: { run_id: string }[] };
+
+    for (const [runId, shown] of [
+      ['run-stop', { duration: '30m 0s', cost: '≥ $1.25 reported + est.' }],
+      ['run-bad', { duration: 'not finished (no end time recorded)', cost: EN_DASH }],
+    ] as const) {
+      expect(list.runs.find((run) => run.run_id === runId)).toMatchObject(shown);
+      expect((await httpGet(port, `/api/runs/${runId}`)).body).toMatchObject({ run: shown });
+    }
+  });
+
   test('a stored reported zero is $0.00 reported', async () => {
     const sb = home();
     const { log } = openLog(sb);
