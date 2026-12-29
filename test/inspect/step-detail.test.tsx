@@ -1717,6 +1717,19 @@ test('a verify-fix and a review-fix list only that attempt\'s files', async () =
   expect(screen.queryByTestId('step-detail.outputs.file.src/a.ts')).toBeNull();
 });
 
+test('a write_repro step lists its files and has a purpose text', async () => {
+  const port = await openCase({
+    step: 'write_repro',
+    stepStatus: 'done',
+    endedAt: '2026-12-01T11:20:00.000Z',
+    files: DIFF_FILE,
+    events: [scopeEvent('write_repro', '2026-12-01T11:19:00.000Z', [{ path: 'test/repro.test.ts', kind: 'added' }])],
+  });
+  await show(`/runs/${RUN}/steps/write_repro/1`, port);
+  expect(await see('step-detail.outputs.file.test/repro.test.ts')).toBe('test/repro.test.ts');
+  expect(document.body.textContent).toContain('write_repro \u00b7 Write the reproduction test');
+});
+
 test('a done write_tests step does not use the builder card', async () => {
   const port = await openCase({
     step: 'write_tests',

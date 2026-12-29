@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { openBudget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
+import { stepName } from '../event-log/step-id.js';
 import { FactoryError } from '../platform/errors.js';
 import type { JsonValue } from '../platform/json.js';
 import { connectFigcraft, type FigcraftClient } from '../ports/figcraft.js';
@@ -123,7 +124,7 @@ export async function runMockup(run: Run, input: MockupInput): Promise<MockupRes
   };
   let overlaps: string[] = [];
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
-    const stepId = attempt === 1 ? `mockup-v${number}` : `mockup-v${number}-fix${attempt - 1}`;
+    const stepId = stepName('mockup', number, attempt - 1);
     const extra = [input.extra, ...(overlaps.length === 0 ? [] : [`Your last drawing had overlapping layers. Fix them:\n${overlaps.join('\n')}`])]
       .filter((part) => part !== undefined)
       .join('\n');

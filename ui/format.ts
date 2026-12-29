@@ -1,4 +1,5 @@
 import { RUN_STATUSES, type RunStatus } from '../src/event-log/schema';
+import { parseStepName, type StepId, type StepKind } from '../src/event-log/step-id';
 
 export const DASH = '\u2013';
 
@@ -168,17 +169,25 @@ export function editorUri(editor: 'vscode' | 'cursor', root: string, path: strin
   }
 }
 
+const PURPOSES: Record<StepKind, (id: StepId) => string> = {
+  plan: () => 'Write the plan',
+  grill: ({ round }) => (round === 1 ? 'Grill the ticket' : `Grill the ticket again for version ${round}`),
+  mockup: ({ round, redraw }) => (redraw === 0 ? `Draw mockup version ${round}` : `Fix overlaps ${redraw} in mockup version ${round}`),
+  write_tests: () => 'Write the frozen tests',
+  write_repro: () => 'Write the reproduction test',
+  build: () => 'Implement the plan',
+  fix: ({ round }) => `Fix gate failure ${round}`,
+  'verify-fix': ({ round }) => `Fix verifier failure ${round}`,
+  'review-fix': ({ round }) => `Fix review findings ${round}`,
+  review: () => 'Review the diff',
+  filter: () => 'Filter the review findings',
+};
+
 // shortcut: purpose phrases are fixed in the UI, remove them when a writer stores steps.purpose
 export function purposeOf(step: string, stored: string | null): string {
   if (stored !== null) return stored;
-  if (step === 'plan') return 'Write the plan';
-  if (step === 'write_tests') return 'Write the frozen tests';
-  if (step === 'build') return 'Implement the plan';
-  if (step.startsWith('review-fix-')) return `Fix review findings ${step.slice('review-fix-'.length)}`;
-  if (step.startsWith('verify-fix-')) return `Fix verifier failure ${step.slice('verify-fix-'.length)}`;
-  if (step.startsWith('review-')) return 'Review the diff';
-  if (step.startsWith('fix-')) return `Fix gate failure ${step.slice('fix-'.length)}`;
-  return step;
+  const id = parseStepName(step);
+  return id === undefined ? step : PURPOSES[id.kind](id);
 }
 
 /** The viewer's zone. Tests spy this so a fixture instant stays a fixed clock. */

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { parseStepName, stepName } from '../../../src/event-log/step-id';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import type { StepFiles } from '../../hooks/use-run-step';
 import { decisionCount } from './filter-outputs';
@@ -24,8 +25,9 @@ function filterReason({ gap, findings }: Filter, run: DetailRun): ReactNode {
 }
 
 function grillReason(run: DetailRun, { step }: DetailStep): string {
-  const revision = step === 'grill' ? '' : ' after a change request';
-  const drawing = step === 'grill' ? 'mockup-v1' : step.replace('grill', 'mockup');
+  const round = parseStepName(step)?.round ?? 1;
+  const revision = round === 1 ? '' : ' after a change request';
+  const drawing = stepName('mockup', round);
   const drew = run.steps.some((row) => row.step === drawing) ? ' The run then drew the mockup.' : '';
   return `Flow C grilling${revision}. The planner read the ticket and the code, answered what the repo shows, and listed the open questions.${drew}`;
 }

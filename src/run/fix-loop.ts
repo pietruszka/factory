@@ -1,6 +1,7 @@
 import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import { fixLoopLimit } from '../cost/caps.js';
+import { stepName, type StepKind } from '../event-log/step-id.js';
 import type { LoopKind } from '../run-state/loops.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import type { Run } from '../session/run.js';
@@ -20,7 +21,7 @@ interface FixLoopInput<Failure> {
   phase: 'gating' | 'verifying' | 'reviewing';
   kind: Exclude<LoopKind, 'revision'>;
   /** The step id without its number: `verify-fix` gives `verify-fix-1`. */
-  step: 'fix' | 'verify-fix' | 'review-fix';
+  step: Extract<StepKind, 'fix' | 'verify-fix' | 'review-fix'>;
   /** One check of the work, counted from 1 in this call. Undefined when it passes. */
   check: (round: number) => Promise<Failure | undefined>;
   prompt: (failure: Failure) => string;
@@ -42,7 +43,7 @@ export async function runFixLoop<Failure>(run: Run, input: FixLoopInput<Failure>
     const decision = run.enterLoop(input.kind, limit);
     if (!decision.allowed) return input.stopFailed(failure);
     const step: StepSpec = {
-      stepId: `${input.step}-${decision.count}`,
+      stepId: stepName(input.step, decision.count),
       role: 'builder',
       model: input.model,
       prompt: input.prompt(failure),

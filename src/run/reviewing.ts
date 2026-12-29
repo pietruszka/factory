@@ -3,6 +3,7 @@ import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import { openRunHistory } from '../event-log/history.js';
 import type { CheckRowInput } from '../event-log/schema.js';
+import { parseStepName, stepName } from '../event-log/step-id.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, internal } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.js';
@@ -54,7 +55,6 @@ interface ReviewRound {
 
 const FAILED_NEXT = 'The run is needs_human. The draft PR is not built yet.';
 const FIX_LINE = 'Fix the review findings. Change only allowed paths. Do not edit a frozen test.';
-const REVIEW_STEP = /^review-[1-9]\d*$/;
 
 const reviewSchema = (evidence: JsonRecord): JsonRecord => ({
   type: 'object',
@@ -218,7 +218,7 @@ export function readingRuntime(runtime: WorkerRuntime, stored: ReviewVerdict[]):
     detectVersion: () => runtime.detectVersion(),
     start: (request) => {
       const running = runtime.start(request);
-      if (!REVIEW_STEP.test(request.stepId)) return running;
+      if (parseStepName(request.stepId)?.kind !== 'review') return running;
       return { events: running.events, result: running.result.then((result) => judgeReply(result, stored)), kill: () => running.kill() };
     },
   };
@@ -319,12 +319,12 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
 
   /** Done review steps up to this round. A later review step is not counted. */
   function doneReviews(round: number): number {
-    return Array.from({ length: round }, (_, index) => `review-${index + 1}`).filter((id) => isStepDone(run.context, run.runId, id)).length;
+    return Array.from({ length: round }, (_, index) => stepName('review', index + 1)).filter((id) => isStepDone(run.context, run.runId, id)).length;
   }
 
   /** One review step. Undefined for a consistent approve; otherwise the round that sends the work back. */
   async function oneReview(round: number): Promise<ReviewRound | undefined> {
-    const stepId = `review-${round}`;
+    const stepId = stepName('review', round);
     const stored: ReviewVerdict[] = [];
     const step: StepSpec = {
       stepId,
