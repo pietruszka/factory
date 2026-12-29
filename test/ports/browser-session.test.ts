@@ -1,11 +1,12 @@
 import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { killRun } from '../../src/kill/kill-run.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
 import { createFakeBrowserDriver, NO_VIDEO, openBrowserSession } from '../../src/ports/browser-session.js';
+import type { SavedSession } from '../../src/ports/saved-session.js';
 import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createFakeUiBrowser } from '../../src/ports/ui-browser.js';
 import { startDevServer } from '../../src/verify/dev-server.js';
@@ -23,14 +24,16 @@ const URL_HOME = 'http://127.0.0.1:5173/';
 const OUTSIDE = 'https://example.invalid/';
 const REFUSED = { code: 'ui_navigation_refused' };
 
-function launch(options: Parameters<typeof createFakeBrowserDriver>[0] = {}) {
+function launch(options: Parameters<typeof createFakeBrowserDriver>[0] = {}, session?: SavedSession) {
   const spawner = createFakeSpawner({ open: true });
   const driver = createFakeBrowserDriver(options);
   const deps = createFakeDeps();
   const ended: number[] = [];
   const rows: string[] = [];
   const dir = join(makeTempHome(), 'evidence');
+  const env = { HOME: makeTempHome() };
   const opening = openBrowserSession({
+    env,
     deps,
     spawner,
     driver,
@@ -42,8 +45,9 @@ function launch(options: Parameters<typeof createFakeBrowserDriver>[0] = {}) {
     stepId: 'explore-1',
     url: URL_HOME,
     dir,
+    session,
   });
-  return { opening, spawner, driver, deps, ended, rows, dir };
+  return { opening, env, spawner, driver, deps, ended, rows, dir };
 }
 
 async function open(options: Parameters<typeof createFakeBrowserDriver>[0] = {}) {
@@ -67,6 +71,20 @@ describe('a browser session', () => {
     expect(rows).toHaveLength(1);
     expect(driver.actions).toEqual([`goto ${URL_HOME}`, 'click e2', 'type e2 milk']);
     await session.close();
+  });
+
+  test('a saved login is given to Chrome, whose profile is a 0700 folder of the run that close removes', async () => {
+    const login: SavedSession = { cookies: [], origins: [{ origin: 'http://127.0.0.1:5173', localStorage: [{ name: 'token', value: 'example' }] }] };
+    const { opening, env, driver } = launch({}, login);
+    const session = await opening;
+    const folder = join(env.HOME, '.cache', 'factory', 'chrome', 'run-1');
+
+    expect(driver.sessions).toEqual([login]);
+    expect(dirname(driver.userDataDirs[0] ?? '')).toBe(folder);
+    for (const path of [folder, driver.userDataDirs[0] ?? '']) expect(statSync(path).mode & 0o777).toBe(0o700);
+    await session.close();
+
+    expect(existsSync(folder)).toBe(false);
   });
 
   test('a ref that is not a snapshot ref is refused before it reaches the page', async () => {
@@ -269,7 +287,7 @@ describe('a browser session', () => {
     state.arrange('verifying');
     const spawner = createFakeSpawner({ open: true });
     const deps = createFakeDeps();
-    const shared = { log: state.fx.log, runId: 'run-1', stepId: 'explore-1' };
+    const shared = { env: state.fx.sb.env, log: state.fx.log, runId: 'run-1', stepId: 'explore-1' };
     const server = await startDevServer({
       ...shared,
       deps,

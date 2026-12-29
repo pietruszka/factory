@@ -89,6 +89,18 @@ describe('factory kill FE-123', () => {
   }, 20_000);
 });
 
+test('factory kill on a run that waits for a login says it stays needs_human, then names factory resume', async () => {
+  const state = setup();
+  state.arrange('needs_human');
+  state.fx.log.appendProcess({ run_id: 'run-1', step: 'explore-1', pid: 999_999_999, command: 'example-server', start_time: 'gone' });
+
+  const envelope = parseEnvelope(await kill(state, ['FE-123', '--json']));
+
+  expect(envelope).toMatchObject({ ok: true, next_command: 'factory resume FE-123' });
+  expect(envelope.message).toContain('stays needs_human');
+  expect(envelope.message).not.toContain('Killed');
+});
+
 describe('factory kill refusals', () => {
   test('a missing ticket is refused with exit 2 and a message about the ticket', async () => {
     const state = setup();

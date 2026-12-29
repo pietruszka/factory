@@ -14,6 +14,8 @@ export interface SpawnRequest {
   env?: Readonly<Record<string, string>>;
   /** Called with each stdout or stderr chunk as it arrives. The buffer still joins the same strings. */
   onChunk?: (stream: 'stdout' | 'stderr', text: string) => void;
+  /** The child outlives this command and its output is dropped. A signal that stops this command still stops it too. */
+  background?: boolean;
 }
 
 interface SpawnedProcess {
@@ -327,20 +329,22 @@ export function createPosixSpawner(options: {
   return {
     spawn: (request) =>
       new Promise((resolve, reject) => {
+        const pipe = request.background === true ? 'ignore' : 'pipe';
         const child = spawn(request.command, [...request.args], {
           cwd: request.cwd,
           env: { ...process.env, ...request.env },
           detached: true,
-          stdio: ['ignore', 'pipe', 'pipe'],
+          stdio: ['ignore', pipe, pipe],
         });
         trackGroup(child);
+        if (request.background === true) child.unref();
         const chunks: Chunks = { stdout: [], stderr: [] };
         // The step runner fans conversation and screenshots into this one callback.
-        child.stdout.setEncoding('utf8').on('data', (text: string) => {
+        child.stdout?.setEncoding('utf8').on('data', (text: string) => {
           chunks.stdout.push(text);
           request.onChunk?.('stdout', text);
         });
-        child.stderr.setEncoding('utf8').on('data', (text: string) => {
+        child.stderr?.setEncoding('utf8').on('data', (text: string) => {
           chunks.stderr.push(text);
           request.onChunk?.('stderr', text);
         });

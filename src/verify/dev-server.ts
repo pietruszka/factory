@@ -18,6 +18,8 @@ interface DevServerOptions {
   /** The folder `ui.dev_server` runs in. */
   cwd: string;
   ports: UiPorts;
+  /** Leaves the server running when this command exits. */
+  background?: boolean;
 }
 
 const failed = (message: string): FactoryError =>
@@ -29,14 +31,14 @@ const failed = (message: string): FactoryError =>
  * when this throws, the server is already stopped.
  */
 export async function startDevServer(options: DevServerOptions): Promise<{ stop(): Promise<void> }> {
-  const { deps, log, runId, stepId, ui, cwd, ports } = options;
+  const { deps, log, runId, stepId, ui, cwd, ports, background } = options;
   const { spawner, browser } = ports;
   if (await browser.portTaken(ui.port)) {
     throw failed(`Port ${ui.port} (ui.port) is already taken, so the dev server was not started.`);
   }
   const args = ['-c', ui.dev_server];
   const command = ['sh', ...args].join(' ');
-  const child = await spawner.spawn({ command: 'sh', args, cwd, env: { PORT: String(ui.port), PWD: cwd } });
+  const child = await spawner.spawn({ command: 'sh', args, cwd, env: { PORT: String(ui.port), PWD: cwd }, background });
   let exitCode: number | null | undefined;
   void child.exit.then((exit) => {
     exitCode = exit.code;

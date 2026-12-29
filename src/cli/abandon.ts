@@ -4,7 +4,7 @@ import { createSystemDeps, type Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
-import type { KillRunResult } from '../kill/kill-run.js';
+import { profileLeftLine, type KillRunResult } from '../kill/kill-run.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
 import { createPosixSpawner } from '../ports/spawner.js';
 import { openRunFolder } from '../run-folder/folder.js';
@@ -36,6 +36,7 @@ export interface AbandonedOpenRun {
   runId: string;
   previousStatus: string;
   processes: KillRunResult['processes'];
+  profileLeft: KillRunResult['profileLeft'];
   worktree: string | undefined;
   runFolder: string;
   upgradeWarnings: readonly string[];
@@ -67,6 +68,7 @@ export async function abandonOpenRun(options: AbandonOpenOptions): Promise<Aband
         runId,
         previousStatus: result.previousStatus,
         processes: result.processes,
+        profileLeft: result.profileLeft,
         worktree: openRecordedWorktree({ env, deps, log, reader }, runId)?.path,
         runFolder: openRunFolder(env, { repo, ticket }).path,
         upgradeWarnings: log.upgradeWarnings,
@@ -112,6 +114,7 @@ export const abandonCommand: CommandDef = {
           ? `No worktree was recorded for ${ticket} (run ${abandoned.runId}).`
           : `The worktree was kept at ${abandoned.worktree}.`,
         `Run folder: ${abandoned.runFolder}`,
+        ...profileLeftLine(abandoned.profileLeft),
       ].join('\n')),
       data: {
         run_id: abandoned.runId,

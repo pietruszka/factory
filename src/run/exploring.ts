@@ -293,7 +293,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     async function attempt(): Promise<StepExitReason> {
       const before = ended();
       if (before !== undefined) return before;
-      const at = { deps, log, runId, stepId: STEP };
+      const at = { env, deps, log, runId, stepId: STEP };
       const server = await startDevServer({ ...at, ui, cwd: join(request.cwd, config.gates_cwd), ports: input.ui });
       try {
         if (ended() === 'killed') return 'killed';

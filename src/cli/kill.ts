@@ -1,5 +1,5 @@
 import { prependUpgradeWarnings } from '../event-log/open.js';
-import { killRun } from '../kill/kill-run.js';
+import { killRun, profileLeftLine } from '../kill/kill-run.js';
 import { createSystemDeps } from '../platform/deps.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import { createPosixProcessTable } from '../ports/process-table.js';
@@ -45,11 +45,14 @@ export const killCommand: CommandDef = {
         const runFolder = openRunFolder(env, { repo, ticket }).path;
         return {
           message: prependUpgradeWarnings(log.upgradeWarnings, [
-            `Killed ${ticket} (run ${runId}); it was ${result.previousStatus}. Stopped ${result.processes.length} recorded process(es).`,
+            result.previousStatus === 'needs_human'
+              ? `Stopped ${result.processes.length} recorded process(es) of ${ticket} (run ${runId}). The run was waiting for you and stays needs_human.`
+              : `Killed ${ticket} (run ${runId}); it was ${result.previousStatus}. Stopped ${result.processes.length} recorded process(es).`,
             worktree === undefined
               ? `No worktree was recorded for ${ticket} (run ${runId}).`
               : `The worktree was kept at ${worktree}.`,
             `Run folder: ${runFolder}`,
+            ...profileLeftLine(result.profileLeft),
           ].join('\n')),
           data: { run_id: runId, ticket, repo, worktree, run_folder: runFolder, processes: result.processes },
           nextCommand:
