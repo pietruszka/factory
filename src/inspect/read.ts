@@ -4,7 +4,7 @@ import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
 
-import { formatUsd } from '../cost/format.js';
+import { formatUsdCents } from '../cost/format.js';
 import { fixLoopCap } from '../config/load.js';
 import { RepoFileSchema } from '../config/schema.js';
 import { readYamlConfig } from '../config/yaml.js';
@@ -226,7 +226,7 @@ function isPhase(status: string): boolean {
 function costText(totals: RunCostTotals | undefined): string {
   if (totals === undefined || totals.priced === 0) return NO_COST;
   const label = totals.reported === totals.priced ? 'reported' : totals.reported === 0 ? 'est.' : 'reported + est.';
-  const figure = `${formatUsd(totals.usd)} ${label}`;
+  const figure = `${formatUsdCents(totals.usd)} ${label}`;
   return totals.unpriced > 0 ? `≥ ${figure}` : figure;
 }
 
@@ -293,10 +293,10 @@ function usageOf(rows: readonly SqlRow[]): UsageJson {
   }
   const estimatedCount = priced - reportedCount;
   const label = priced === 0 ? null : reportedCount === priced ? 'reported' : reportedCount === 0 ? 'est.' : 'reported + est.';
-  const figure = label === null ? NO_COST : `${formatUsd(usd)} ${label}`;
+  const figure = label === null ? NO_COST : `${formatUsdCents(usd)} ${label}`;
   return {
     cost: label === null ? NO_COST : unpriced > 0 ? `≥ ${figure}` : figure,
-    detail: reportedCount > 0 && estimatedCount > 0 ? `${formatUsd(reportedUsd)} reported + ${formatUsd(estimatedUsd)} est.` : null,
+    detail: reportedCount > 0 && estimatedCount > 0 ? `${formatUsdCents(reportedUsd)} reported + ${formatUsdCents(estimatedUsd)} est.` : null,
     reported_usd: reportedUsd,
     estimated_usd: estimatedUsd,
     input_tokens: tokens.input_tokens,
@@ -482,8 +482,8 @@ function eventCost(row: SqlRow): string {
   const usd = finiteNumber(row.cost_usd);
   if (usd === null) return NO_COST;
   const source = nullableCell(row.usage_source);
-  if (source === 'reported') return `${formatUsd(usd)} reported`;
-  if (source === 'estimated') return `${formatUsd(usd)} est.`;
+  if (source === 'reported') return `${formatUsdCents(usd)} reported`;
+  if (source === 'estimated') return `${formatUsdCents(usd)} est.`;
   return NO_COST;
 }
 

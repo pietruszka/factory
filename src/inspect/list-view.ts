@@ -3,7 +3,7 @@ import type { SQLOutputValue } from 'node:sqlite';
 import { z } from 'zod';
 
 import { fixLoopCap } from '../config/load.js';
-import { formatUsd } from '../cost/format.js';
+import { formatUsdCents } from '../cost/format.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { RUN_STATUSES, type RunStatus } from '../event-log/schema.js';
@@ -97,7 +97,7 @@ function isPhase(status: RunStatus): boolean {
 function costText(totals: RunCostTotals | undefined): string {
   if (totals === undefined || totals.priced === 0) return DASH;
   const label = totals.reported === totals.priced ? 'reported' : totals.reported === 0 ? 'est.' : 'reported + est.';
-  const figure = `${formatUsd(totals.usd)} ${label}`;
+  const figure = `${formatUsdCents(totals.usd)} ${label}`;
   return totals.unpriced > 0 ? `≥ ${figure}` : figure;
 }
 
