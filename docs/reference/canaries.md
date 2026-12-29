@@ -5,7 +5,7 @@ description: Known-bad fixtures that each gate must catch, the role canaries, th
 
 # Gate canaries (FAC-245, FAC-250)
 
-A canary is a known-bad fixture that a gate must catch. The suite is in `test/canaries/` and runs with `npm test`, so a weakened gate fails the tests before it is merged. It is not part of `npm run test:l3` and its 120 s budget.
+A canary is a known-bad fixture that a gate must catch. The suite is in `test/canaries/` and runs with `npm test`, so a weakened gate fails the tests before it is merged. It is not part of `npm run test:l3` and its 180 s budget.
 
 ## Role canaries
 

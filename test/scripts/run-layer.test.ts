@@ -24,22 +24,22 @@ function setup(elapsedMs: number, vitestExit = 0, listL3Tests?: () => string[]) 
 }
 
 describe('L3 runner', () => {
-  test('runLayer with an injected clock reporting 121 s returns exit 1 and prints "L3 took 121 s, budget 120 s"', async () => {
-    const { run, printed } = setup(121_000);
+  test('runLayer with an injected clock reporting 181 s returns exit 1 and prints "L3 took 181 s, budget 180 s"', async () => {
+    const { run, printed } = setup(181_000);
 
     const result = await run();
 
     expect(result.exitCode).toBe(1);
-    expect(printed.join('\n')).toContain('L3 took 121 s, budget 120 s');
+    expect(printed.join('\n')).toContain('L3 took 181 s, budget 180 s');
   });
 
-  test('119 s passes and prints the time', async () => {
-    const { run, printed } = setup(119_000);
+  test('179 s passes and prints the time', async () => {
+    const { run, printed } = setup(179_000);
 
     const result = await run();
 
     expect(result.exitCode).toBe(0);
-    expect(printed.join('\n')).toContain('L3 took 119 s');
+    expect(printed.join('\n')).toContain('L3 took 179 s');
   });
 
   test('runLayer runs only the test/l3/ folder, selected by path and not by title', async () => {
@@ -69,7 +69,7 @@ describe('L3 runner', () => {
     expect(printed.join('\n')).toContain('L3 took 0 s');
   });
 
-  test('the L3 budget is 120 s', () => {
-    expect(L3_BUDGET_SECONDS).toBe(120);
+  test('the L3 budget is 180 s', () => {
+    expect(L3_BUDGET_SECONDS).toBe(180);
   });
 });

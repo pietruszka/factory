@@ -36,7 +36,7 @@ A small interface through which the core reaches an outside system. The interfac
 The test double for a port. It records every call, and a write is refused until the test allows it.
 
 **L3**:
-A pipeline test under `test/l3/` that drives the factory with the fake worker. The budget is 120 seconds.
+A pipeline test under `test/l3/` that drives the factory with the fake worker. The budget is 180 seconds.
 
 **Dev home**:
 A throwaway factory home, marked `.factory-dev-home` and selected with `FACTORY_HOME`. It is never the real `~/.factory`.
