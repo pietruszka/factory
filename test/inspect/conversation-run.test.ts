@@ -13,6 +13,7 @@ import { runCapture } from '../support/cli-harness.js';
 import { eventLogSandbox, runInput, track, type EventLogSandbox } from '../support/event-log.js';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
 import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
+import { waitFor } from '../support/worker-runtime.js';
 
 const START = '2026-03-01T12:00:00.000Z';
 
@@ -80,11 +81,6 @@ function openSse(port: number, path: string): Promise<{ text: () => string; dest
   });
 }
 
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setImmediate(resolve));
-  await new Promise((resolve) => setImmediate(resolve));
-}
-
 function addRun(log: EventLog, runId: string): void {
   log.insertRun(runInput({
     run_id: runId,
@@ -123,8 +119,8 @@ describe('conversation inspect per run', () => {
     expect(JSON.stringify(response.body)).not.toContain('only-second');
 
     const stream = await openSse(port, '/api/runs/run_0001/steps/build/1/conversation/stream');
-    await settle();
-    expect(stream.text()).toContain('only-first');
+    // The frames cross a real socket, so a fixed wait can be too short on a slow machine.
+    await waitFor(() => stream.text().includes('only-first'));
     expect(stream.text()).not.toContain('only-second');
     stream.destroy();
   });
