@@ -11,20 +11,24 @@ export interface LoopDecision {
 
 const EVENT_TYPE = 'loop';
 
-/**
- * Counts a fix, verify-fail, revision or review loop. The first `limit` of a kind are allowed and recorded as
- * events. The next is refused: it is not recorded, and the run moves to `needs_human`.
- */
-export function enterLoop(context: RunStateContext, runId: string, kind: LoopKind, limit: number): LoopDecision {
-  const entered = Number(
-    context.reader.query(
+/** How many loops of this kind the run has entered. */
+export function loopsEntered({ reader }: Pick<RunStateContext, 'reader'>, runId: string, kind: LoopKind): number {
+  return Number(
+    reader.query(
       "SELECT COUNT(*) AS n FROM events WHERE run_id = ? AND type = ? AND json_extract(payload_json, '$.kind') = ?",
       runId,
       EVENT_TYPE,
       kind,
     )[0]?.n ?? 0,
   );
-  const count = entered + 1;
+}
+
+/**
+ * Counts a fix, verify-fail, revision or review loop. The first `limit` of a kind are allowed and recorded as
+ * events. The next is refused: it is not recorded, and the run moves to `needs_human`.
+ */
+export function enterLoop(context: RunStateContext, runId: string, kind: LoopKind, limit: number): LoopDecision {
+  const count = loopsEntered(context, runId, kind) + 1;
   if (count > limit) {
     transition(context, runId, 'needs_human');
     return { allowed: false, count };

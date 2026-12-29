@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { transition } from '../../src/run-state/transition.js';
 import { parseEnvelope } from '../support/cli-harness.js';
-import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { cleanupRunStateTest, putFile, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 import {
   capOf,
   pointEnvAt,
@@ -40,62 +40,25 @@ function setup(opts: Parameters<typeof runStateFixture>[0] = {}): RunStateFixtur
   return state;
 }
 
-const stepRows = (state: RunStateFixture, step: string) =>
-  state.rows('SELECT attempt, status FROM steps WHERE run_id = ? AND step = ? ORDER BY attempt', 'run-1', step);
-
 describe('factory resume FE-123', () => {
-  test('factory resume FE-123 continues a stopped run in its existing cache worktree and does not start a step that already has a done checkpoint', async () => {
+  test('factory resume FE-123 --from verify enters verifying and does not run the build or the gates', async () => {
     const state = setup();
-    stoppedRun(state, {
-      left: 'building',
-      stop: 'killed',
-      steps: [
-        { step: 'prepare', status: 'done' },
-        { step: 'implement', status: 'failed' },
-      ],
-    });
-    const worker = state.scenarioRuntime('session-id');
+    stoppedRun(state, { left: 'gating', stop: 'killed', steps: [{ step: 'build', status: 'done' }] });
+    putFile(state.worktree, 'src/app.ts', 'export const app = 2;\n');
+    const worker = state.scenarioRuntime('build-edit');
+    const gates: string[] = [];
 
-    const run = await resumeCli(state, ['FE-123'], worker);
+    const run = await resumeCli(state, ['FE-123', '--from', 'verify'], worker, {
+      gateRun: (command) => {
+        gates.push(command);
+        return Promise.resolve({ exitCode: 0, output: '', timedOut: false });
+      },
+    });
 
     expect(run.exitCode, run.stderr).toBe(0);
-    expect(startedSteps(worker)[0]).toBe('implement');
-    expect(startedSteps(worker)).not.toContain('prepare');
-    expect(worker.requests[0]?.cwd).toBe(state.worktree);
-    expect(stepRows(state, 'prepare')).toEqual([{ attempt: 1, status: 'done' }]);
-    expect(stepRows(state, 'implement')).toEqual([
-      { attempt: 1, status: 'failed' },
-      { attempt: 2, status: 'done' },
-    ]);
-    // The worktree was reused, not created again.
-    expect(eventsOf(state.fx.reader, 'run-1', 'worktree_created')).toHaveLength(1);
-    expect(state.status()).toBe('reviewing');
-  });
-
-  test('factory resume FE-123 --from verify re-runs verify and later steps and keeps earlier done checkpoints', async () => {
-    const state = setup();
-    stoppedRun(state, {
-      left: 'verifying',
-      stop: 'killed',
-      steps: [
-        { step: 'prepare', status: 'done' },
-        { step: 'implement', status: 'done' },
-        { step: 'verify', status: 'done' },
-      ],
-    });
-    const worker = state.scenarioRuntime('session-id');
-
-    const run = await resumeCli(state, ['FE-123', '--from', 'verify'], worker);
-
-    expect(run.exitCode, run.stderr).toBe(0);
-    expect(startedSteps(worker)).toEqual(['verify', 'review']);
-    expect(worker.requests[0]).toMatchObject({ stepId: 'verify', attempt: 2, cwd: state.worktree });
-    expect(stepRows(state, 'prepare')).toEqual([{ attempt: 1, status: 'done' }]);
-    expect(stepRows(state, 'implement')).toEqual([{ attempt: 1, status: 'done' }]);
-    expect(stepRows(state, 'verify')).toEqual([
-      { attempt: 1, status: 'done' },
-      { attempt: 2, status: 'done' },
-    ]);
+    expect(gates).toEqual([]);
+    expect(startedSteps(worker)).toEqual([]);
+    expect(state.status()).toBe('passed');
   });
 
   test('an unknown --from step is refused with exit 2 and nothing is started', async () => {
@@ -109,32 +72,6 @@ describe('factory resume FE-123', () => {
     expect(parseEnvelope(run).errors[0]?.message).toContain('no-such-step');
     expect(worker.requests).toEqual([]);
     expect(state.status()).toBe('killed');
-  });
-});
-
-describe('factory resume next_command', () => {
-  test('a resume that does not pass sets next_command', async () => {
-    const passed = setup();
-    stoppedRun(passed, {
-      left: 'building',
-      stop: 'killed',
-      steps: [
-        { step: 'prepare', status: 'done' },
-        { step: 'implement', status: 'failed' },
-      ],
-    });
-
-    const done = await resumeCli(passed, ['FE-123', '--json'], passed.scenarioRuntime('session-id'));
-
-    expect(done.exitCode, done.stderr).toBe(0);
-    expect(parseEnvelope(done).next_command).toBe('factory resume FE-123');
-
-    const stopped = setup({ run: { cap_usd_effective: 5 } });
-    stoppedRun(stopped, { left: 'building', stop: 'killed', steps: [{ step: 'prepare', status: 'done' }] });
-
-    const failed = await resumeCli(stopped, ['FE-123', '--json'], stopped.scenarioRuntime('fail'));
-
-    expect(parseEnvelope(failed).next_command).toBe('factory resume FE-123');
   });
 });
 
@@ -256,14 +193,14 @@ describe('factory resume of a run that never planned', () => {
 describe('factory resume --cap', () => {
   test('factory resume FE-123 --cap +$2 raises cap_usd_effective by 2 and does not raise it when --cap is omitted', async () => {
     const state = setup({ run: { cap_usd_effective: 5 } });
-    stoppedRun(state, { left: 'building', stop: 'killed', steps: [{ step: 'prepare', status: 'done' }] });
+    stoppedRun(state, { left: 'building', stop: 'killed' });
 
     // Without --cap the cap stays as it was; this attempt fails, so the run stops and can be resumed again.
     await resumeCli(state, ['FE-123'], state.scenarioRuntime('fail'));
     expect(capOf(state)).toBe(5);
     expect(state.status()).toBe('needs_human');
 
-    const run = await resumeCli(state, ['FE-123', '--cap', '+$2'], state.scenarioRuntime('session-id'));
+    const run = await resumeCli(state, ['FE-123', '--cap', '+$2'], state.scenarioRuntime('build-edit'));
 
     expect(run.exitCode, run.stderr).toBe(0);
     expect(capOf(state)).toBe(7);
@@ -305,6 +242,20 @@ describe('factory resume --cap', () => {
     expect(worker.requests).toEqual([]);
     expect(capOf(state)).toBe(5);
     expect(state.status()).toBe('budget');
+  });
+
+  test('the hint after a refused --cap +$3 on a $5 cap with $10 spent names an amount that is accepted', async () => {
+    const state = setup({ run: { cap_usd_effective: 5 } });
+    stoppedRun(state, { left: 'building', stop: 'budget' });
+    seedCost(state, 'build', 1, 10);
+    const short = await resumeCli(state, ['FE-123', '--cap', '+$3', '--json'], state.scenarioRuntime('build-edit'));
+    const hint = /--cap '([^']*)'/.exec(parseEnvelope(short).errors[0]?.next ?? '')?.[1] ?? '';
+    expect(hint).toBe('+$6');
+
+    const run = await resumeCli(state, ['FE-123', '--cap', hint], state.scenarioRuntime('session-edit'));
+
+    expect(run.stderr).not.toContain('dollar cap');
+    expect(capOf(state)).toBe(11);
   });
 
   test('when the dollar cap is already reached and --cap is omitted, resume refuses and names the amount spent', async () => {

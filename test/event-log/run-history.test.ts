@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { resumeRun } from '../../src/resume/resume-run.js';
 import { openRunFolder } from '../../src/run-folder/folder.js';
 import { writeReport } from '../../src/run-folder/report.js';
 import { recoveryOf } from '../../src/run-state/pre-approval-next.js';
@@ -10,7 +9,6 @@ import { draftOf } from '../../src/cost/exit-report.js';
 import { listRuns } from '../../src/status/list-runs.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
 import { openRaw } from '../support/event-log.js';
-import { resumeOptions, statusTrail, stoppedRun } from '../support/resume.js';
 import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 import { cleanupStatusTest, HOUR, statusCli, statusFixture } from '../support/status.js';
 
@@ -50,17 +48,6 @@ test('after two stops with the same status, factory status and the report show t
 
   expect(JSON.parse(status.stdout)).toMatchObject({ data: { rows: [{ next: 'the second stop' }] } });
   expect(nextAction(readFileSync(report, 'utf8'))).toBe('the second stop');
-});
-
-test('a stopped run whose last status event is not its stored status resumes at the first step that is not done', async () => {
-  const state = runStateFixture();
-  stoppedRun(state, { left: 'verifying', stop: 'killed', steps: [] });
-  state.arrange('interrupted');
-
-  await resumeRun(state.run, resumeOptions(state, state.scenarioRuntime('session-id')));
-
-  const trail = statusTrail(state);
-  expect(trail[trail.indexOf('killed') + 1]).toBe('building');
 });
 
 /** What each reader answers for a run in `timeout` with one event that has this payload text. */

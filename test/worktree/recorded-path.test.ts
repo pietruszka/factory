@@ -64,12 +64,14 @@ describe('commands use the recorded worktree path', () => {
     const state = setup();
     const path = legacyPath(state);
     leaveBuilding(state, path);
-    writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), '# Plan\n');
+    writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), PLAN);
+    writeSecureFile(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'), PACK);
     injectApproval(state);
-    const worker = state.scenarioRuntime('session-id');
+    const worker = state.scenarioRuntime('build-edit');
 
     const resumed = await resumeCli(state, ['FE-123', '--json'], worker);
-    expect(resumed.exitCode, resumed.stderr).toBe(0);
+    // There is no ticket.json, so the run stops at the pull request, after every step ran in the old path.
+    expect(resumed.exitCode, resumed.stderr).toBe(1);
     expect(worker.requests[0]?.cwd).toBe(path);
     expect(textOf(resumed)).not.toContain('/FE-123/run-1');
 

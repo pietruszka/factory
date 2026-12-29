@@ -124,7 +124,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
         code: 'plan_invalid',
         message: outcome.error,
         where: 'plan.md',
-        next: `Read the error, then run \`factory revise ${ticket} --changes "..."\` again.`,
+        next: `Read the error, run \`factory resume ${ticket}\`, then \`factory revise ${ticket} --changes "..."\` again.`,
         nextCommand: `factory status ${ticket}`,
         exitCode: EXIT_CODES.needsAttention,
       });

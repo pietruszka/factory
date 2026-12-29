@@ -1,41 +1,38 @@
-// The child process of the crash test. It calls `resumeRun`, the library entry that `factory resume` uses,
-// with a scripted fake worker, under the HOME and FACTORY_HOME the test gives it. It starts no model CLI.
-// Started by test/resume/crash.test.ts through `node --import tsx`. Prints the outcome as one JSON line.
-import { openBudget } from '../../src/cost/budget.js';
-import { openEventLog, openEventLogReadOnly } from '../../src/event-log/open.js';
+// The child process of the crash tests. It runs the `factory resume` command with a scripted fake worker, under the
+// HOME and FACTORY_HOME the test gives it. It starts no model CLI. Started through `node --import tsx`.
+// Prints the command's data as one JSON line.
+import { join } from 'node:path';
+
+import { openEventLog } from '../../src/event-log/open.js';
 import { createPosixProcessTable } from '../../src/ports/process-table.js';
 import { createPosixSpawner } from '../../src/ports/spawner.js';
-import { resumeRun } from '../../src/resume/resume-run.js';
-import { sessionOf } from '../../src/session/session.js';
 import { createFakeDeps } from './fake-deps.js';
 import { createFakeWorkerRuntime, loadScenario } from './fake-worker.js';
-import { RESUME_COST, RESUME_STAGES } from './resume-stages.js';
+import { fakeResumeCommand } from './resume-command.js';
 
-const { scenarioPath } = JSON.parse(process.argv[2] ?? '{}') as { scenarioPath: string };
+const { scenario, checkout } = JSON.parse(process.argv[2] ?? '{}') as { scenario: string; checkout: string };
 
 // Fixed clock at the time the test run was created, but real sleeping, because a stop waits on `deps.sleep`.
 const deps = {
   ...createFakeDeps({ start: Date.parse('2026-01-01T10:00:00.000Z') }),
   sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
 };
-const env = process.env;
 const processTable = createPosixProcessTable();
 const spawner = createPosixSpawner({ processTable, deps });
-const log = openEventLog({ env, deps });
-const reader = openEventLogReadOnly({ env });
-const runtime = createFakeWorkerRuntime({ scenario: loadScenario(scenarioPath), spawner, processTable, deps, eventLog: log });
-
-try {
-  const run = sessionOf({ env, deps, log, reader }).getRun('run-1');
-  const outcome = await resumeRun(run, {
-    runtime,
+const log = openEventLog({ env: process.env, deps });
+const playing = (name: string) =>
+  createFakeWorkerRuntime({
+    scenario: loadScenario(join(import.meta.dirname, '..', 'fixtures', 'worker-scenarios', `${name}.json`)),
     spawner,
     processTable,
-    stages: RESUME_STAGES,
-    budget: openBudget(run, RESUME_COST),
+    deps,
+    eventLog: log,
   });
-  process.stdout.write(`${JSON.stringify(outcome)}\n`);
+
+try {
+  const command = fakeResumeCommand({ deps, spawner, processTable, worker: playing(scenario), reviewer: playing('review-approve') });
+  const outcome = await command.run({ positionals: ['FE-123'], values: {}, cwd: checkout, packageVersion: '1.2.3', commands: {} });
+  process.stdout.write(`${JSON.stringify(outcome.data)}\n`);
 } finally {
   log.close();
-  reader.close();
 }

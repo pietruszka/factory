@@ -53,10 +53,8 @@ describe('the M1 exit scenarios', () => {
 
     expect(result.statusAfterCrash).toBe('building');
     expect(result.resumeExitCode).toBe(0);
-    expect(result.resumeStatus).toBe('reviewing');
-    expect(result.ran).toEqual(['implement', 'verify', 'review']);
-    expect(result.skipped).toEqual(['prepare']);
-    expect(result.implementAttempts).toEqual([1, 2]);
+    expect(result.resumeStatus).toBe('passed');
+    expect(result.steps).toEqual(['plan 1', 'build 1', 'build 2', 'review-1 1']);
     expect(result.crashedWorkerStopped).toBe(true);
   }, 90_000);
 

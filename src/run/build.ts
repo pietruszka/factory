@@ -14,6 +14,7 @@ import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt } from '../plan/builder-prompt.js';
 import { chorePaths, MANIFEST_GLOBS } from '../plan/contract.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import { openPlanApproval } from '../run-state/approval.js';
 import { openApprovedPlan, requirePack, type ApprovedPlan } from '../run-state/approved-plan.js';
 import type { RunStatus } from '../run-state/context.js';
 import { runPlan } from '../run-state/plan.js';
@@ -86,8 +87,6 @@ interface LoadedPlan {
   budget: Budget;
   worktree: string;
 }
-
-const EARLY_PHASES: readonly RunStatus[] = ['preflight', 'routing', 'planning'];
 
 /** The paths the write scope put back at the latest breach, so the message can name them. */
 function breachPaths(run: Run): string {
@@ -313,11 +312,44 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
   return runTail(run, input, loaded, scope, 'gating');
 }
 
+/** The result of a resume that ends in `awaiting_approval`. */
+function waiting(run: Run, message: string, questions: readonly string[]): Exclude<ContinueOutcome, OpenedPullRequest> {
+  const { repo, ticket, runId } = run;
+  return {
+    message,
+    data: {
+      run_id: runId,
+      ticket,
+      repo,
+      status: 'awaiting_approval',
+      run_folder: openRunFolder(run.context.env, { repo, ticket }).run(runId).path,
+      approvable: questions.length === 0,
+      open_questions: questions,
+    },
+  };
+}
+
+/** Ends a stopped revise: the plan from before it waits for approval again. Starts nothing, and names no command, because the person still wants a change. */
+function backToApproval(run: Run): ContinueOutcome {
+  const { ticket, runId } = run;
+  run.transition('awaiting_approval');
+  const { questions } = openApprovedPlan(run);
+  const go = questions.length > 0
+    ? `It is not approvable.\n${questions.join('\n')}`
+    : openPlanApproval(run).isCurrent()
+      ? `That plan is still approved, so factory run ${ticket} builds it as it is.`
+      : `Or approve the plan as it is with factory approve ${ticket}.`;
+  return waiting(
+    run,
+    `Planning of ${ticket} (run ${runId}) had stopped. The saved plan.md is awaiting_approval again and nothing was built. Run factory revise ${ticket} --changes "..." to change it. ${go}`,
+    questions,
+  );
+}
+
 /** Re-runs the planner when a planning stop left no run-folder `plan.md`. */
 async function replan(run: Run, input: ContinueRunInput): Promise<ContinueOutcome> {
   const { env } = run.context;
-  const { repo, ticket, runId, flow } = run;
-  const folder = openRunFolder(env, { repo, ticket }).run(runId);
+  const { ticket, runId, flow } = run;
   const pack = requirePack(run);
   const bindings = plannerBindings({
     env,
@@ -353,20 +385,11 @@ async function replan(run: Run, input: ContinueRunInput): Promise<ContinueOutcom
     stopStage(run, outcome.status, { code: 'plan', name: 'plan', where: 'plan' });
   }
   const questions = outcome.questions ?? [];
-  const result: ContinueOutcome = {
-    message: `Planned ${ticket} (run ${runId}); it is awaiting_approval${
-      questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`
-    }`,
-    data: {
-      run_id: runId,
-      ticket,
-      repo,
-      status: 'awaiting_approval',
-      run_folder: folder.path,
-      approvable: questions.length === 0,
-      open_questions: questions,
-    },
-  };
+  const result = waiting(
+    run,
+    `Planned ${ticket} (run ${runId}); it is awaiting_approval${questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`}`,
+    questions,
+  );
   if (outcome.nextCommand !== undefined) return { ...result, nextCommand: outcome.nextCommand };
   return result;
 }
@@ -374,18 +397,15 @@ async function replan(run: Run, input: ContinueRunInput): Promise<ContinueOutcom
 /**
  * Continues a run that `resumeRun` already put back in the phase it left.
  * `opening_pr` calls `runOpeningPr` on its own: `runReviewing` would move the run back to `reviewing`.
- * A planning stop with no run-folder `plan.md` re-enters `runPlan` and does not build.
+ * A planning stop does not build: with no run-folder `plan.md` it re-enters `runPlan`, else it waits for approval again.
  */
 export async function continueRun(run: Run, input: ContinueRunInput): Promise<ContinueOutcome> {
   const { phase } = input;
-  if (phase === 'planning' && !existsSync(openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId).plan.path)) {
-    return replan(run, input);
+  if (phase === 'planning') {
+    const planned = existsSync(openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId).plan.path);
+    return planned ? backToApproval(run) : replan(run, input);
   }
-  if (phase === 'reproducing') return runBuild(run, input);
-  if (phase === 'building' || phase === 'awaiting_approval' || EARLY_PHASES.includes(phase)) {
-    if (EARLY_PHASES.includes(phase)) advanceRunTo(run, 'awaiting_approval');
-    return runBuild(run, input);
-  }
+  if (phase === 'reproducing' || phase === 'building' || phase === 'awaiting_approval') return runBuild(run, input);
   const loaded = loadApproved(run, input);
   const scope = scopeWith(run, loaded, openFrozenTests(run).paths());
   advanceRunTo(run, phase);

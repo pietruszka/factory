@@ -94,7 +94,7 @@ flowchart TD
 
 The cap clock pauses in `awaiting_approval`. A timeout next names `--minutes +15` and says dollars do not extend minutes.
 
-- **Budget:** the amount spent and the cap. After building, resuming needs an explicit cap, for example `factory resume FE-123 --cap '+$2'`. A planning `budget` stop names `factory abandon FE-123`, then `factory plan FE-123` (`factory plan FE-123 --replace` does both).
+- **Budget:** the amount spent and the cap. After building, resuming needs an explicit cap, for example `factory resume FE-123 --cap '+$2'`. The amount in the message is always enough for what the run spent. A planning `budget` stop names `factory abandon FE-123`, then `factory plan FE-123` (`factory plan FE-123 --replace` does both).
 - **Timeout:** the elapsed minutes, for example `30 min`, that dollars do not extend minutes, and that resuming needs an explicit wall-clock raise, for example `factory resume FE-123 --minutes +15`. A planning `timeout` with no `plan.md` keeps that same `--minutes +15` line; resume then re-runs the planner.
 - **cost_missing:** the step and the fields that were missing. After building, fix the usage or `rate_table` and resume. During planning, fix that, then abandon and plan again.
 

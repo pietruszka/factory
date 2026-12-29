@@ -175,7 +175,8 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
 /**
  * Commits the worktree, pushes `factory/<ticket>-<run-id>` (the whole run id) to the work repo's origin and opens one draft pull request, then
  * records `draft_pr`, writes the report and moves the run to `passed`. A failed commit, a missing origin, a failed
- * push or a failed open moves the run to `needs_human` and throws; nothing later than the failure is attempted. A run
+ * push or a failed open moves the run to `needs_human` and throws; nothing later than the failure is attempted, and a
+ * resume does the steps again: a commit, a push or a pull request that is already there is kept. A run
  * that was killed throws `run_killed` before the commit, the push and the open.
  */
 export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<OpenedPullRequest> {
@@ -185,25 +186,28 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
   const planPath = openRunFolder(env, { repo, ticket }).run(runId).plan.path;
   const branch = draftBranch(ticket, runId);
 
-  function stop(code: string, message: string, where: string): never {
-    stopRun(run, 'needs_human', { next: message, worktreePath: tree.path });
+  function stop(code: string, message: string, where: string, next = `${message} Fix the cause, then run factory resume ${ticket}.`): never {
+    stopRun(run, 'needs_human', { next, worktreePath: tree.path });
     throw new FactoryError({
       code,
       message,
       where,
-      next: message,
+      next,
       nextCommand: `factory status ${ticket}`,
       exitCode: EXIT_CODES.needsAttention,
     });
   }
 
   const snapshot = readTicketSnapshot({ env, repo, ticket, runId });
+  // The ticket is not read again on a resume, so these two do not name one.
   if (snapshot === undefined) {
-    stop('pr_commit_failed', `Run ${runId} has no ticket.json, so nothing was committed and branch ${branch} was not pushed.`, 'ticket.json');
+    const message = `Run ${runId} has no ticket.json, so nothing was committed and branch ${branch} was not pushed.`;
+    stop('pr_commit_failed', message, 'ticket.json', message);
   }
   const summary = snapshot.ticket.summary.trim();
   if (summary === '') {
-    stop('pr_commit_failed', `Ticket ${ticket} has an empty summary, so nothing was committed and branch ${branch} was not pushed.`, 'commit');
+    const message = `Ticket ${ticket} has an empty summary, so nothing was committed and branch ${branch} was not pushed.`;
+    stop('pr_commit_failed', message, 'commit', message);
   }
 
   const type = run.flow === 'E' ? 'fix' : run.flow === 'H' ? 'chore' : undefined;

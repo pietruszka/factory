@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 
 import type { Config } from '../config/schema.js';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
+import { readPresentPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { createWorktree, type CreatedWorktree, type WorktreeMode } from './create.js';
@@ -37,7 +38,10 @@ export interface Worktree {
   head(ticket: string): string;
   /** The origin URL. Undefined when git fails or the value is empty. */
   originUrl(): string | undefined;
-  /** git add -A, then git commit -m message. Does not transition the run. */
+  /**
+   * git add -A, then git commit -m message. Does not transition the run. With nothing left to commit it is ok when
+   * the worktree already has a commit of its own.
+   */
   commitAll(message: string): { ok: true } | { ok: false; step: 'add' | 'commit'; stderr: string };
   remove(input: { repoPath: string }): void;
 }
@@ -96,6 +100,11 @@ function bind(ctx: WorktreeCtx, ids: BoundIds, path: string): Worktree {
     commitAll(message) {
       const added = runGit(env, path, ['add', '-A'], { profile: 'user' });
       if (!added.ok) return { ok: false, step: 'add', stderr: added.stderr };
+      const clean = runGit(env, path, ['diff', '--cached', '--quiet'], { profile: 'user' }).ok;
+      const made = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'worktree_created' ORDER BY id DESC LIMIT 1", runId)[0];
+      // Not `runs.base_commit`: a resume moves that to HEAD.
+      const base = readPresentPayload(made, 'worktree_created')?.base_commit;
+      if (clean && base !== undefined && runGit(env, path, ['rev-parse', 'HEAD'], { profile: 'user' }).stdout !== base) return { ok: true };
       const committed = runGit(env, path, ['commit', '-m', message], { profile: 'user' });
       if (!committed.ok) return { ok: false, step: 'commit', stderr: committed.stderr };
       return { ok: true };

@@ -17,7 +17,7 @@ factory resume FE-123 --minutes +15
 
 ## Which run
 
-The repo comes from the current folder, the same way as [`factory kill`](/reference/kill). The run is the one run of that repo and ticket that is not `passed`, `approved`, `refused`, `breach` or `abandoned`. After building, that includes `killed`, `interrupted`, `budget`, `timeout`, `needs_human` and `cost_missing`. A planning `timeout` with no `plan.md` is resumed with `--minutes +15` and re-runs the planner. Any other stop that has not reached building is advertised as `factory abandon <ticket>`, then `factory plan <ticket>` (`factory plan <ticket> --replace` does both). A stop that left `preflight` or `routing` is refused as `plan_not_started`, the same as a run still sitting in those phases. A `passed`, `approved`, `refused`, `breach` or `abandoned` run is refused as `run_not_resumable` (exit 2). No run at all is `run_not_found`.
+The repo comes from the current folder, the same way as [`factory kill`](/reference/kill). The run is the one run of that repo and ticket that is not `passed`, `approved`, `refused`, `breach` or `abandoned`. After building, that includes `killed`, `interrupted`, `budget`, `timeout`, `needs_human` and `cost_missing`. A planning `timeout` with no `plan.md` is resumed with `--minutes +15` and re-runs the planner. A `factory revise` that stopped is resumed without a flag and waits for approval again. Any other stop that has not reached building is advertised as `factory abandon <ticket>`, then `factory plan <ticket>` (`factory plan <ticket> --replace` does both). A stop that left `preflight` or `routing` is refused as `plan_not_started`, the same as a run still sitting in those phases. A `passed`, `approved`, `refused`, `breach` or `abandoned` run is refused as `run_not_resumable` (exit 2). No run at all is `run_not_found`.
 
 ## What it does
 
@@ -26,31 +26,29 @@ All checks come first. Nothing is stopped, written or started when one of them r
 1. **Leftover processes.** Process rows of the run that are still open get `Spawner.termTree`, then `Spawner.killTree` (the same walk as `factory kill`, including a process group whose recorded pid has already exited). `stopRunProcesses` ends those rows. This is how a crashed orchestrator's worker is stopped; you do not need to run `factory kill` first. `killTree` stays SIGKILL, and resume code never calls `process.kill`.
 2. **Back to the phase the run left.** A stopped run goes back, through `transition`, to the phase it left, never to a later one. A run that was left in a phase stays in it. A later phase is entered only by finishing the steps before it.
 3. **New base.** `runs.base_commit` is set to the current `HEAD` of the worktree recorded on this run's `worktree_created` event. That path lives under the cache root (D-39). A run started before the per-run folder still resumes from the `<repo>/<ticket>` path already on its event. Commits you made in the worktree become the new base, and the next step starts with that commit as `HEAD`. No second worktree is created. A run with no recorded worktree, or a recorded folder that is gone, is refused as `worktree_missing`. The worktree is never removed.
-4. **Plan hash.** `openPlanApproval(run).assertCurrent()` runs on every resume, including one that already reached `building`. A missing approval is `approval_missing`. A `plan.md` that no longer matches the approval is `plan_changed_since_approval`. Nothing is stopped or written. The progress section is outside the hash. A planning stop whose run folder has no `plan.md` skips this check: there is no plan to approve yet.
-5. **The real pipeline.** The command re-enters at the phase the run left. A planning stop with no `plan.md` calls `runPlan` again with the protected globs saved in the run's context pack, not the current config ([Protected globs](/reference/plan-contract#protected-globs)), and, on a clean plan, stops at `awaiting_approval`. `reproducing`, `building` and `awaiting_approval` call `runBuild`: a bug that is already confirmed is not reproduced again, a recorded successful install is not run again, a done `write_tests` step is not run again, and the `build` step resumes the stored CLI session when the runtime can. `gating`, `verifying` and `reviewing` continue from that phase through to the draft pull request. A `review-1`, `review-2` or `review-3` whose latest attempt is `done`, but which has fewer `review` events than done review steps up to that id, is started again. A done review that already has its event is not started again. A run already in `opening_pr` calls `runOpeningPr` directly. A clean resume returns the same opened-pull-request result as `factory run` and exits 0. A step that does not finish stops the run again. A `build` step that stops `needs_human` names the step, the model and the agent text. `next_command` stays `factory status <ticket>`. Flow A reaches `passed` only when an approving `review` event and a `draft_pr` event exist.
+4. **Plan hash.** `openPlanApproval(run).assertCurrent()` runs on every resume, including one that already reached `building`. A missing approval is `approval_missing`. A `plan.md` that no longer matches the approval is `plan_changed_since_approval`. Nothing is stopped or written. The progress section is outside the hash. A planning stop whose run folder has no `plan.md` skips this check: there is no plan to approve yet. So does a stopped revise, because nothing is built.
+5. **The real pipeline.** The command re-enters at the phase the run left. A planning stop with no `plan.md` calls `runPlan` again with the protected globs saved in the run's context pack, not the current config ([Protected globs](/reference/plan-contract#protected-globs)), and, on a clean plan, stops at `awaiting_approval`. A planning stop that has a `plan.md` was a `factory revise` that did not finish. The run goes back to `awaiting_approval` and stops: no worker starts, `--from` is ignored, and neither `--minutes` nor `--cap` is needed. `plan.md` is the plan from before the revise, and an approval it had still counts. `reproducing`, `building` and `awaiting_approval` call `runBuild`: a bug that is already confirmed is not reproduced again, a recorded successful install is not run again, a done `write_tests` step is not run again, and the `build` step resumes the stored CLI session when the runtime can. `gating`, `verifying` and `reviewing` continue from that phase through to the draft pull request. The rounds go on from the fixes the run already had: after `verify-fix-1` or `review-fix-1` the gates and the verifiers run on that fix first, and the next review is `review-2`. A review step that is already `done` runs again, because its verdict is not kept for a resume. A run already in `opening_pr` calls `runOpeningPr` directly. That is safe to repeat: with nothing left to commit it keeps the commit the run already made, the push of the same commit changes nothing, and a pull request that is already open for the branch is used. A clean resume returns the same opened-pull-request result as `factory run` and exits 0. A step that does not finish stops the run again. A `build` step that stops `needs_human` names the step, the model and the agent text. `next_command` stays `factory status <ticket>`. Flow A reaches `passed` only when an approving `review` event and a `draft_pr` event exist.
 
 ```mermaid
 flowchart TD
   R["factory resume"] --> Pre["resumeRun"]
   Pre --> Ph{"phase left"}
   Ph -->|planning, no plan.md| Plan["runPlan"]
-  Plan --> Wait["awaiting_approval"]
+  Ph -->|planning, plan.md kept| Wait["awaiting_approval"]
+  Plan --> Wait
   Ph -->|reproducing or building| B["runBuild"]
   Ph -->|gating or verifying| GV["runGating or runVerifying"]
-  Ph -->|reviewing| Rv["runReviewing"]
+  Ph -->|reviewing| Fx{"earlier review-fix"}
   Ph -->|opening_pr| O["runOpeningPr"]
   B --> GV
-  GV --> Rv
-  Rv --> Q{"verdict event missing"}
-  Q -->|yes| Re["rerun review-N"]
-  Q -->|no| O
-  Re --> O
-  O --> P{"approving review and draft_pr"}
-  P -->|yes| Pass["passed"]
-  P -->|no| Ref["passed_refused"]
+  GV --> Rv["review-N"]
+  Fx -->|yes| Re["recheckAfterFix"]
+  Fx -->|no| Rv
+  Re --> Rv
+  Rv --> O
 ```
 
-The diagram shows resume re-entering the real pipeline. A planning stop with no `plan.md` runs `runPlan` and waits for approval. A done review step with no stored verdict is started again. A run already in `opening_pr` calls `runOpeningPr` directly, because `runReviewing` would move it back to `reviewing`. Flow A reaches `passed` only when an approving `review` event and a `draft_pr` event exist.
+The diagram shows resume re-entering the real pipeline. A planning stop with no `plan.md` runs `runPlan` and waits for approval; one that has a `plan.md` waits for approval at once. A review fix from before the stop is checked before the next review. A run already in `opening_pr` calls `runOpeningPr` directly, because `runReviewing` would move it back to `reviewing`. Flow A reaches `passed` only when an approving `review` event and a `draft_pr` event exist.
 
 A `resumed` event carries `from`, `step`, `base_commit`, `cap_usd_effective`, `processes`, and `minutes_added`, in that order. `minutes_added` is the whole minutes just granted, or `null` when `--minutes` was omitted. The event is written only after the plan hash check passes.
 
@@ -64,7 +62,7 @@ A run only goes forward: `--from` for a step in a phase the run already left is 
 
 `--cap` is a plus sign and a dollar amount above zero, for example `+$2` or `+$0.50`. Use single quotes, `--cap '+$2'`, because `$` is special in a shell. Any other form (`2`, `$2`, `-$2`, `+$x`, `+2`) is refused as `cap_invalid`.
 
-The amount is added to `runs.cap_usd_effective`, or becomes the cap when the run had none. `--cap` does not add minutes. Nothing raises the cap on its own. When the summed cost is already at or over the cap and `--cap` is missing (or too small), resume refuses as `cap_reached`, names the amount spent, and does not change the cap. See [Caps and cost](/reference/caps).
+The amount is added to `runs.cap_usd_effective`, or becomes the cap when the run had none. `--cap` does not add minutes. Nothing raises the cap on its own. When the summed cost is already at or over the cap and `--cap` is missing (or too small), resume refuses as `cap_reached`, names the amount spent, and does not change the cap. The refusal and the stop itself name an amount that is enough: the overspend rounded up plus $1, and at least `+$2`. See [Caps and cost](/reference/caps).
 
 ## `--minutes +N`
 
@@ -72,7 +70,7 @@ The amount is added to `runs.cap_usd_effective`, or becomes the cap when the run
 
 Wall-clock for the cap is `deps.now()` minus `runs.started_at`, minus every interval from a `run_status` event whose `to` is not a phase until the next `run_status` event whose `to` is a phase, minus every interval spent in `awaiting_approval` or `awaiting_mockup_approval`. `started_at` is not reset. A run that never stopped and never waited is still timed from `started_at`. `--cap` does not add minutes.
 
-A `timeout` resume without `--minutes` is refused as `minutes_required` and changes nothing. `--cap` does not satisfy it. A grant that would still leave the active time at or over the new cap is refused as `minutes_reached` and changes nothing; its next action names a larger `--minutes +N`.
+A `timeout` resume without `--minutes` is refused as `minutes_required` and changes nothing, except after a stopped revise. `--cap` does not satisfy it. A grant that would still leave the active time at or over the new cap is refused as `minutes_reached` and changes nothing; its next action names a larger `--minutes +N`.
 
 ## CLI session reuse
 
@@ -80,13 +78,13 @@ When an earlier attempt of a step stored a `cli_session_id`, the new attempt sta
 
 ## Crash recovery
 
-After the factory process is killed with `kill -9` while a worker runs, the run is still in its phase, the worker may still be alive, and its process row is still open. `markStaleRuns` only marks such a run `interrupted` and signals nothing, so `factory resume` does the cleanup itself (step 1), then redoes at most the step that was in progress; finished steps are not repeated. The crash test starts `resumeRun` as a child process under a temp home with a fake worker blocked on a latch, kills that child only, and resumes.
+After the factory process is killed with `kill -9` while a worker runs, the run is still in its phase, the worker may still be alive, and its process row is still open. `markStaleRuns` only marks such a run `interrupted` and signals nothing, so `factory resume` does the cleanup itself (step 1), then redoes at most the step that was in progress; finished steps are not repeated. The crash test starts `factory resume` as a child process under a temp home with a fake worker blocked on a latch, kills that child only, and resumes.
 
 Leftover cleanup is `stopRunProcesses`, the same walk as `factory kill`. It ends the stopped process rows. A descendant reparented during the SIGTERM grace is SIGKILL'd with the rest of the recorded pid's process group. A descendant that left the group with `setsid` is not. See [`factory kill`](/reference/kill).
 
 ## Plan progress
 
-Resume writes a progress section into the run folder's `plan.md` (current step, done steps, last result). It is outside the approval hash. A planning retry with no `plan.md` skips that write, so resume does not invent a progress-only plan. See [Run folder](/reference/run-folder#plan-progress).
+Resume writes a progress section into the run folder's `plan.md` (current step, done steps, last result). It is outside the approval hash. A planning retry with no `plan.md` skips that write, so resume does not invent a progress-only plan. A stopped revise skips it too. See [Run folder](/reference/run-folder#plan-progress).
 
 ## Errors
 
@@ -101,13 +99,14 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `not_awaiting_mockup_approval` | 2 | `--approve` or `--changes` on a flow C run that is not waiting |
 | `changes_missing` | 2 | `--changes` with no text and, on flow C, no open comment |
 | `figcraft_failed`, `figcraft_unavailable` | 1 | FigCraft could not be started or refused a call |
-| `plan_not_started` | 2 | The run is still in `preflight`, `routing` or `planning`, or it stopped after leaving `preflight` or `routing`. Nothing was started. Abandon it, then plan again |
+| `plan_not_started` | 2 | The run is still in `preflight` or `routing`, or in `planning` with no `plan.md`, or it stopped after leaving `preflight` or `routing`. Nothing was started. Abandon it, then plan again |
+| `phase_unknown` | 2 | The event log does not say which phase the stop left. Nothing was started. Abandon it, then plan again |
 | `step_unknown` | 2 | `--from` names an unknown step |
 | `from_behind` | 2 | `--from` names a step in a phase the run already left |
 | `cap_invalid` | 2 | `--cap` is not a plus sign and a dollar amount |
 | `cap_reached` | 2 | The spend already reaches the dollar cap |
 | `minutes_invalid` | 2 | `--minutes` is not a plus sign and a whole number of minutes above zero |
-| `minutes_required` | 2 | The run is `timeout` and `--minutes` is missing |
+| `minutes_required` | 2 | The run is `timeout` and `--minutes` is missing. A stopped revise does not need it |
 | `minutes_reached` | 2 | `--minutes` still leaves the active time at or over the new wall-clock cap |
 | `worktree_missing` | 2 | The run's worktree is gone |
 | `approval_missing` | 2 | The run is `awaiting_approval`, has no `approvals` row and no readable `plan.approved` |

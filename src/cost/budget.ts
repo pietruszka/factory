@@ -76,10 +76,10 @@ export interface Budget {
   raise(input: { usd?: number; minutes?: number }): number | undefined;
 }
 
-function budgetNext(ticket: string, spentUsd: number, capUsd: number, abandon: boolean): string {
+function budgetNext(ticket: string, spentUsd: number, capUsd: number, abandon: boolean, flag: string): string {
   const head = `The run spent ${formatUsd(spentUsd)} and reached its ${formatUsd(capUsd)} cap. The worktree is kept.`;
   if (abandon) return `${head} ${abandonThenPlan(ticket).next}`;
-  return `${head} To continue, raise the cap explicitly: factory resume ${ticket} --cap '+$2'.`;
+  return `${head} To continue, raise the cap explicitly: factory resume ${ticket} ${flag}.`;
 }
 
 function timeoutNext(ticket: string, elapsedMs: number, capMinutes: number, abandon: boolean): string {
@@ -98,6 +98,12 @@ export function spentUsdOf(reader: RunStateContext['reader'], runId: string): nu
   return Number(
     reader.query('SELECT SUM(cost_usd) AS total FROM events WHERE run_id = ? AND cost_usd IS NOT NULL', runId)[0]?.total ?? 0,
   );
+}
+
+/** A `--cap` flag that a resume accepts: it lifts the stored cap above what the run spent, by at least $2. */
+export function capFlag(reader: RunStateContext['reader'], runId: string): string {
+  const cap = jsonNumber.safeParse(reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', runId)[0]?.cap);
+  return `--cap '+$${Math.max(2, Math.ceil(spentUsdOf(reader, runId) - (cap.data ?? 0)) + 1)}'`;
 }
 
 const runNotFound = (runId: string): FactoryError =>
@@ -155,7 +161,7 @@ export function checkCaps({ deps, reader, env, runId, minutes }: CheckCapsOption
   const capUsd = parsedCap.success ? parsedCap.data : undefined;
   const recovery = stopRecovery(env, reader, runId, ticket, String(run.repo));
   if (capUsd !== undefined && spentUsd >= capUsd) {
-    return { kind: 'budget', spentUsd, capUsd, elapsedMs, next: budgetNext(ticket, spentUsd, capUsd, recovery.abandon) };
+    return { kind: 'budget', spentUsd, capUsd, elapsedMs, next: budgetNext(ticket, spentUsd, capUsd, recovery.abandon, capFlag(reader, runId)) };
   }
   if (elapsedMs >= capMinutes * MINUTE_MS) {
     const abandon = fac101PlanningTimeout(recovery.status, recovery.left, recovery.missingPlan) ? false : recovery.abandon;
@@ -253,7 +259,7 @@ export function openBudget(run: Run, cost: CostOptions): Budget {
           code: 'cap_reached',
           message: `Run ${runId} has spent ${formatUsd(spent)} and its dollar cap is ${formatUsd(raised)}${usd === undefined ? '' : ` after adding ${formatUsd(usd)}`}, so it would stop at once. Nothing was started.`,
           where: 'cap_usd_effective',
-          next: `Raise the cap explicitly, for example: factory resume ${ticket} --cap '+$${Math.ceil(spent - raised) + 1}'.`,
+          next: `Raise the cap explicitly, for example: factory resume ${ticket} ${capFlag(reader, runId)}.`,
         });
       }
       if (minutes !== undefined) {

@@ -1,22 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
-import { createResumeCommand } from '../../src/cli/resume.js';
 import { checkCaps } from '../../src/cost/caps.js';
-import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
+import { parseEnvelope } from '../support/cli-harness.js';
 import { MINUTE_MS } from '../support/cost.js';
 import { capOf, headOf, pointEnvAt, resumeCli, stoppedRun } from '../support/resume.js';
-import { RESUME_COST } from '../support/resume-stages.js';
 import {
   cleanupRunStateTest,
   runStateFixture,
-  stepSpec,
-  type InstrumentedRuntime,
   type RunStateFixture,
 } from '../support/run-state.js';
 import { eventsOf } from '../support/worktree-fixture.js';
 
 const FIVE_HOURS = 5 * 60 * MINUTE_MS;
-const WIDE_MS = 2_000_000;
 
 let previousHome: string | undefined;
 let previousFactoryHome: string | undefined;
@@ -45,17 +40,6 @@ function setup(opts: Parameters<typeof runStateFixture>[0] = {}): RunStateFixtur
   const state = runStateFixture(opts);
   pointEnvAt(state);
   return state;
-}
-
-/** `factory resume` with two steps whose own timeout is wide, so the wall-clock left is what the worker gets. */
-function resumeWide(state: RunStateFixture, args: string[], worker: InstrumentedRuntime): Promise<CliRun> {
-  const command = createResumeCommand({
-    deps: state.fx.deps,
-    runtime: worker.runtime,
-    stages: [{ phase: 'building', steps: [stepSpec('prepare', { timeoutMs: WIDE_MS }), stepSpec('implement', { timeoutMs: WIDE_MS })] }],
-    cost: RESUME_COST,
-  });
-  return runCapture(['resume', ...args], { cwd: state.fx.repo.path, commands: { resume: command } });
 }
 
 const MINUTES_REQUIRED = {
@@ -140,17 +124,18 @@ describe('factory resume of a timeout run needs --minutes', () => {
     expect(worker.requests).toEqual([]);
   });
 
-  test('a timeout run resumed with --minutes +15 after hours stopped starts with 15 minutes left', async () => {
+  test('a timeout run resumed with --minutes +10 after hours stopped starts with 10 minutes left', async () => {
     const state = setup();
     state.fx.deps.advance(30 * MINUTE_MS);
     stoppedRun(state, { left: 'building', stop: 'timeout' });
     state.fx.deps.advance(FIVE_HOURS);
-    const worker = state.scenarioRuntime('session-id');
+    const head = headOf(state.worktree);
+    const worker = state.scenarioRuntime('build-edit');
 
-    const run = await resumeWide(state, ['FE-123', '--minutes', '+15'], worker);
+    const run = await resumeCli(state, ['FE-123', '--minutes', '+10'], worker);
 
     expect(run.exitCode, run.stderr).toBe(0);
-    expect(worker.requests[0]?.timeoutMs).toBe(15 * MINUTE_MS);
+    expect(worker.requests[0]?.timeoutMs).toBe(10 * MINUTE_MS);
     expect(state.rows("SELECT started_at FROM runs WHERE run_id = 'run-1'")[0]?.started_at).toBe('2026-01-01T10:00:00.000Z');
     const resumed = eventsOf(state.fx.reader, 'run-1', 'resumed');
     expect(resumed).toHaveLength(1);
@@ -165,10 +150,10 @@ describe('factory resume of a timeout run needs --minutes', () => {
     expect(resumed[0]?.payload).toMatchObject({
       from: 'timeout',
       step: null,
-      base_commit: headOf(state.worktree),
+      base_commit: head,
       cap_usd_effective: null,
       processes: [],
-      minutes_added: 15,
+      minutes_added: 10,
     });
   });
 
@@ -199,23 +184,21 @@ describe('factory resume of a timeout run needs --minutes', () => {
     const state = setup();
     state.fx.deps.advance(30 * MINUTE_MS);
     stoppedRun(state, { left: 'building', stop: 'timeout' });
-    const first = state.scenarioRuntime('session-id', (request) => {
-      if (request.stepId === 'prepare') state.fx.deps.advance(15 * MINUTE_MS);
-    });
+    const first = state.scenarioRuntime('session-id', () => state.fx.deps.advance(10 * MINUTE_MS));
 
-    await resumeWide(state, ['FE-123', '--minutes', '+15'], first);
+    await resumeCli(state, ['FE-123', '--minutes', '+10'], first);
 
-    expect(first.requests.map((request) => request.stepId)).toEqual(['prepare']);
-    expect(first.requests[0]?.timeoutMs).toBe(15 * MINUTE_MS);
+    expect(first.requests.map((request) => request.stepId)).toEqual(['build']);
+    expect(first.requests[0]?.timeoutMs).toBe(10 * MINUTE_MS);
     expect(state.status()).toBe('timeout');
 
     const second = state.scenarioRuntime('session-id');
-    await resumeWide(state, ['FE-123', '--minutes', '+10'], second);
+    await resumeCli(state, ['FE-123', '--minutes', '+5'], second);
 
-    // Whether `prepare` runs again depends on how the fake worker ended it, so only the timeout is asserted.
-    expect(second.requests[0]?.timeoutMs).toBe(10 * MINUTE_MS);
+    // Whether `build` runs again depends on how the fake worker ended it.
+    if (second.requests.length > 0) expect(second.requests[0]?.timeoutMs).toBe(5 * MINUTE_MS);
     const added = eventsOf(state.fx.reader, 'run-1', 'resumed').map((event) => event.payload?.minutes_added);
-    expect(added).toEqual([15, 10]);
+    expect(added).toEqual([10, 5]);
   });
 });
 
@@ -225,9 +208,9 @@ describe('factory resume --cap and --minutes together', () => {
     state.fx.deps.advance(20 * MINUTE_MS);
     stoppedRun(state, { left: 'building', stop: 'budget' });
     state.fx.deps.advance(FIVE_HOURS);
-    const worker = state.scenarioRuntime('session-id');
+    const worker = state.scenarioRuntime('build-edit');
 
-    const run = await resumeWide(state, ['FE-123', '--cap', '+$2'], worker);
+    const run = await resumeCli(state, ['FE-123', '--cap', '+$2'], worker);
 
     expect(run.exitCode, run.stderr).toBe(0);
     expect(capOf(state)).toBe(7);

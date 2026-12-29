@@ -2,7 +2,7 @@ import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import { fixLoopLimit } from '../cost/caps.js';
 import { stepName, type StepKind } from '../event-log/step-id.js';
-import type { LoopKind } from '../run-state/loops.js';
+import { loopsEntered, type LoopKind } from '../run-state/loops.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import type { Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -22,7 +22,7 @@ interface FixLoopInput<Failure> {
   kind: Exclude<LoopKind, 'revision'>;
   /** The step id without its number: `verify-fix` gives `verify-fix-1`. */
   step: Extract<StepKind, 'fix' | 'verify-fix' | 'review-fix'>;
-  /** One check of the work, counted from 1 in this call. Undefined when it passes. */
+  /** One check of the work. Round 1 comes before any fix, round 2 after the first. Undefined when it passes. */
   check: (round: number) => Promise<Failure | undefined>;
   prompt: (failure: Failure) => string;
   /** Ends the stage when the limit is used. The run is already `needs_human`. */
@@ -31,13 +31,14 @@ interface FixLoopInput<Failure> {
 
 /**
  * Checks the work and sends each failure back to the builder, until the check passes or the run has used
- * `caps.<flow>.fix_loops` fixes of this kind. Fixes from before a resume count. Each fix saves the diff again at once,
+ * `caps.<flow>.fix_loops` fixes of this kind. Fixes from before a resume count, and so do their
+ * rounds: a resume after a fix checks that fix like any other. Each fix saves the diff again at once,
  * so a run that stops after it still shows the current diff.
  */
 export async function runFixLoop<Failure>(run: Run, input: FixLoopInput<Failure>): Promise<void> {
   const { worktree, writeScope, phase } = input;
   const limit = fixLoopLimit(input.config.caps, run.flow);
-  for (let round = 1; ; round += 1) {
+  for (let round = 1 + loopsEntered(run.context, run.runId, input.kind); ; round += 1) {
     const failure = await input.check(round);
     if (failure === undefined) return;
     const decision = run.enterLoop(input.kind, limit);

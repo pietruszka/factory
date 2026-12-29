@@ -329,13 +329,13 @@ factory resume FE-123 --cap '+$2'
 factory resume FE-123 --minutes +15
 ```
 
-`resume` finds the repo from the current folder the same way `kill` does, then takes the one run of that repo and ticket that is not `passed`, `approved`, `refused`, `breach` or `abandoned`. It rechecks the plan hash, then continues that run through the real pipeline at the phase it left: build, gates, verifiers, review and the draft pull request. A planning `timeout` with no run-folder `plan.md` skips that hash check and re-runs the planner; a clean retry stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. It does not run stub stages and it does not write a fake passed result. A done review step with no stored verdict runs again, and a flow A run is not `passed` without an approving `review` event and a `draft_pr` event. A run that was `killed` or stopped for another reason goes back to the phase it left. `--from` may name a later phase. A clean resume exits 0 with the opened-pull-request message and `next_command` null. A `build` step that stops `needs_human` exits 1, names the step, the model and the agent text, and keeps `next_command` as `factory status <ticket>`.
+`resume` finds the repo from the current folder the same way `kill` does, then takes the one run of that repo and ticket that is not `passed`, `approved`, `refused`, `breach` or `abandoned`. It rechecks the plan hash, then continues that run through the real pipeline at the phase it left: build, gates, verifiers, review and the draft pull request. A planning `timeout` with no run-folder `plan.md` skips that hash check and re-runs the planner; a clean retry stops at `awaiting_approval` with `next_command` `factory approve <ticket>`. A `factory revise` that stopped goes back to `awaiting_approval` with the plan from before it, builds nothing and has `next_command` null. A review fix from before the stop is checked again, a done review step runs again, and a flow A run is not `passed` without an approving `review` event and a `draft_pr` event. A run that was `killed` or stopped for another reason goes back to the phase it left. `--from` may name a later phase. A clean resume exits 0 with the opened-pull-request message and `next_command` null. A `build` step that stops `needs_human` exits 1, names the step, the model and the agent text, and keeps `next_command` as `factory status <ticket>`.
 
 | Flag | Meaning |
 | --- | --- |
 | `--from <step>` | Enter at this step or phase. `write_tests` and `build` are step ids (`build` reruns only that step). `building` reruns `write_tests` and `build`. `gate`, `verify`, `review` and the phase names `reproducing`, `gating`, `verifying`, `reviewing` and `opening_pr` enter that phase. A fix or review step id is `step_unknown`. A phase the run already left is `from_behind`. |
 | `--cap +$N` | Add N dollars (`+$2`, `+$0.50`) to the run's dollar cap. Use single quotes, `--cap '+$2'`, because `$` is special in a shell. Nothing raises the cap automatically. |
-| `--minutes +N` | Add N whole minutes above zero (`+15`) to the wall-clock allowance. `--cap +$N` does not add minutes. Dollars do not extend minutes. A `timeout` resume needs this flag. |
+| `--minutes +N` | Add N whole minutes above zero (`+15`) to the wall-clock allowance. `--cap +$N` does not add minutes. Dollars do not extend minutes. A `timeout` resume needs this flag, except after a stopped revise. |
 | `--approve` | The same as `factory approve <ticket>`, with the same message and `data`. `--client <name>` goes with it and with nothing else. |
 | `--changes "<text>"` | The same as `factory revise <ticket> --changes "<text>"`. The text follows the ticket, `factory resume <ticket> --changes "<text>"`; `--changes=<text>` is refused. |
 | `--note <text>` | The text of `--changes`, as a flag. It goes with `--changes` only. |
@@ -458,7 +458,7 @@ A command stopped by a signal prints no envelope and exits 130 (`SIGINT`, Ctrl-C
 | `route_questions` | 1 | `plan` found empty acceptance criteria on a flow H, F or G ticket; the message holds three questions | answer them on the ticket, then plan again |
 | `route_deployed_only` | 1 | `plan` found a bug that needs a deployed app or other repositories; no worktree was made | `factory plan <ticket> --replace --evidence <file>`, or handle the bug by hand and `factory abandon <ticket>` |
 | `base_unreadable` | 2 | git could not read the reproduction test file of a flow E plan at the base commit, during `plan`, `run`, `revise` or `approve` | check that the base commit is still in the repo, then run the command again |
-| `plan_invalid` | 1 | `plan.md` failed the plan contract twice; the message names the key, path or criterion. `factory approve` and the build of `factory run` refuse an invalid plan with the same code and exit 2 | read the error, then run `factory plan <ticket>` (or `factory revise <ticket>`) again |
+| `plan_invalid` | 1 | `plan.md` failed the plan contract twice; the message names the key, path or criterion. `factory approve` and the build of `factory run` refuse an invalid plan with the same code and exit 2 | read the error, then run `factory plan <ticket>` again; after a revise, `factory resume <ticket>`, then `factory revise <ticket>` again |
 | `plan_stopped` | 1 | The plan step stopped before approval. A tool refusal on the captured output adds `The agent refused` to the message | `factory status <ticket>` |
 | `plan_breach` | 3 | The plan step stopped as `breach` | `factory status <ticket>` |
 | `repo_config_missing` | 2 | No repo config matches the checkout (see [Factory config](/reference/factory-config)) | run `factory init` |
@@ -472,7 +472,8 @@ A command stopped by a signal prints no envelope and exits 130 (`SIGINT`, Ctrl-C
 | `reason_required` | 2 | `outcome` other than `accepted` got no `--reason`, or a blank one; nothing was written | pass `--reason` with one of the listed reasons |
 | `run_not_ended` | 2 | `outcome` on a run that is still in a phase; nothing was written | wait until the run has left its phase, then run `factory outcome` again |
 | `run_not_resumable` | 2 | `resume` on a run that is `passed`, `approved`, `refused`, `breach` or `abandoned`; nothing was started | start a new run for the ticket |
-| `plan_not_started` | 2 | `resume` on a run still in `preflight`, `routing` or `planning`, or on a stop that left `preflight` or `routing`; nothing was started | `factory abandon <ticket>`, then `factory plan <ticket>` |
+| `phase_unknown` | 2 | `resume` on a stop whose phase the event log does not name; nothing was started | `factory abandon <ticket>`, then `factory plan <ticket>` |
+| `plan_not_started` | 2 | `resume` on a run still in `preflight` or `routing`, or in `planning` with no `plan.md`, or on a stop that left `preflight` or `routing`; nothing was started | `factory abandon <ticket>`, then `factory plan <ticket>` |
 | `step_unknown` | 2 | `resume --from` names a step the pipeline does not have | pass one of the listed steps |
 | `from_behind` | 2 | `resume --from` names a step in a phase the run already left | pass a step of the current or a later phase |
 | `cap_invalid` | 2 | `resume --cap` is not a plus sign and a dollar amount above zero | pass `--cap '+$2'` |
@@ -490,11 +491,11 @@ A command stopped by a signal prints no envelope and exits 130 (`SIGINT`, Ctrl-C
 | `mockup_missing`, `mockup_type`, `mockup_unreadable`, `mockup_too_large` | 2 | The `--mockup` file is not there, is not a PNG, is damaged or unreadable, or is over 10 MiB | pass another file |
 | `evidence_not_bug` | 2 | `--evidence` on a ticket that is not flow E | label the ticket as `bug`, or plan without the flag |
 | `ticket_snapshot_missing` | 2 | `run` found no readable `ticket.json` | `factory plan <ticket>` |
-| `pr_commit_failed` | 1 | The commit was not made. Nothing was pushed. | `factory status <ticket>` |
+| `pr_commit_failed` | 1 | The commit was not made. Nothing was pushed. A resume does not fail here for a commit this run already made. | `factory status <ticket>` |
 | `pr_remote_missing` | 1 | The commit was made. The work repo has no origin. Nothing was pushed. | `factory status <ticket>` |
 | `pr_remote_invalid` | 1 | The commit was made. The origin is not a code-host URL. Nothing was pushed. | `factory status <ticket>` |
-| `pr_push_failed` | 1 | The push failed. The message includes the host error and the branch. No draft pull request. | `factory status <ticket>` |
-| `pr_open_failed` | 1 | The push succeeded and the open failed, or the pull request body could not be built. The message says so and names the branch. No `draft_pr` row. | `factory status <ticket>` |
+| `pr_push_failed` | 1 | The push failed. The message includes the host error and the branch. No draft pull request. The commit is kept, and `factory resume <ticket>` pushes it. | `factory status <ticket>` |
+| `pr_open_failed` | 1 | The push succeeded and the open failed, or the pull request body could not be built. The message says so and names the branch. No `draft_pr` row. `factory resume <ticket>` tries again. | `factory status <ticket>` |
 | `test_one_missing` | 1 | A flow E run needs `gates.test_one` and the repo config does not set it; the run is `needs_human` | `factory status <ticket>` |
 | `cannot_reproduce` | 1 | No attempt gave a failing reproduction test; the report lists the attempts | `factory status <ticket>`; then add the steps, data and expected result to the ticket and run `factory plan <ticket> --replace` |
 | `repro_stopped` | 1 | The `write_repro` step or its test run stopped as `budget`, `timeout` or another stop; the worktree is kept | `factory status <ticket>` |

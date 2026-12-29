@@ -179,6 +179,15 @@ function killedFix(left: 'gating' | 'verifying'): RunStateFixture {
   return state;
 }
 
+function storedReview(state: RunStateFixture, verdict: 'approve' | 'changes_requested'): void {
+  state.fx.log.appendEvent({
+    run_id: 'run-1',
+    type: 'review',
+    status: verdict === 'approve' ? 'ok' : 'failed',
+    payload: { verdict, outcome: verdict, problems: [] },
+  });
+}
+
 /** An allowed-path edit so verifiers see a change and the draft PR has something to commit. */
 function touchApp(state: RunStateFixture): void {
   mkdirSync(join(state.worktree, 'src'), { recursive: true });
@@ -226,12 +235,13 @@ async function resume(
   args: string[] = [],
   plays?: Readonly<Record<string, string>>,
   gateExit = 0,
+  push = true,
 ): Promise<{ result: CliRun; requests: StepRequest[]; installs: string[]; gates: string[]; methods: string[]; reviewed: string[] }> {
   const { runtime, requests, reviewed } = plays === undefined ? routingRuntime(state, scenario) : { ...playedRuntime(state, plays), reviewed: [] };
   const installs: string[] = [];
   const gates: string[] = [];
   const codeHost = createRecordingCodeHost({});
-  codeHost.allow('push');
+  if (push) codeHost.allow('push');
   codeHost.allow('openDraftPr');
   writeFileSync(join(state.fx.sb.tmp, '.gitconfig'), '[user]\n\tname = example-dev\n\temail = dev@example.test\n');
   if (!gitSucceeds(state.fx.repo.path, 'remote', 'get-url', 'origin')) {
@@ -473,6 +483,56 @@ describe('factory resume after a budget stop', () => {
     ]);
     expect(state.status()).toBe('passed');
     expect(state.rows("SELECT id FROM events WHERE type = 'draft_pr'")).toHaveLength(1);
+  });
+
+  test('a review fix stopped on budget after a saved review is checked and reviewed again', async () => {
+    const state = budgetStop('reviewing');
+    touchApp(state);
+    storedReview(state, 'changes_requested');
+    state.fx.log.appendEvent({ run_id: 'run-1', type: 'loop', payload: { kind: 'review' } });
+    state.fx.log.upsertStep({ run_id: 'run-1', step: 'review-fix-1', attempt: 1, role: 'builder', model: 'gpt-5.3-codex-high', status: 'done' });
+
+    const { result, requests, gates } = await resume(state, 'fix-ok', ['--cap', '+$2']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(gates).toEqual(['npm run lint', 'npm run typecheck', 'npm test']);
+    expect(requests.map((request) => request.stepId)).toEqual(['review-2']);
+    expect(state.status()).toBe('passed');
+  });
+
+  test('a review whose event is saved and has no fix yet runs again', async () => {
+    const state = budgetStop('reviewing');
+    touchApp(state);
+    storedReview(state, 'changes_requested');
+
+    const { result, requests } = await resume(state, 'fix-ok', ['--cap', '+$2']);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(requests.map((request) => request.stepId)).toEqual(['review-1']);
+  });
+
+  test('a commit whose push failed is pushed on resume and opens one draft PR', async () => {
+    const state = budgetStop('opening_pr');
+    touchApp(state);
+    const failed = await resume(state, 'build-edit', ['--cap', '+$2'], undefined, 0, false);
+    expect(parseEnvelope(failed.result).errors[0]).toMatchObject({ code: 'pr_push_failed', next: expect.stringContaining('factory resume FE-123') });
+    const committed = git(state.worktree, 'rev-parse', 'HEAD');
+
+    const { result, methods } = await resume(state, 'build-edit');
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(git(state.worktree, 'rev-parse', 'HEAD')).toBe(committed);
+    expect(methods).toEqual(['push', 'openDraftPr']);
+    expect(state.rows("SELECT id FROM events WHERE type = 'draft_pr'")).toHaveLength(1);
+  });
+
+  test('a run stopped in opening_pr with nothing changed still fails to commit', async () => {
+    const state = budgetStop('opening_pr');
+
+    const { result, methods } = await resume(state, 'build-edit', ['--cap', '+$2']);
+
+    expect(parseEnvelope(result).errors[0]?.code).toBe('pr_commit_failed');
+    expect(methods).toEqual([]);
   });
 
   test('a run stopped in opening_pr opens the draft PR and does not start review-1', async () => {
