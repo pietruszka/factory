@@ -1,5 +1,5 @@
 import { formatUsdCents } from '../../../src/cost/format';
-import type { RunStatus } from '../../../src/event-log/schema';
+import { isLive, type RunStatus } from '../../../src/event-log/schema';
 import type { ListBody } from '../../hooks/use-run-list';
 import type { ServerInfo } from '../../hooks/use-server';
 
@@ -14,7 +14,6 @@ export const LANE_LABEL = {
   reviewer: 'review',
 } as const;
 
-const LIVE = new Set<RunStatus>(['preflight', 'routing', 'planning', 'building', 'gating', 'verifying', 'reviewing', 'opening_pr', 'reproducing', 'drafting', 'context', 'grilling', 'mockup', 'changes_requested']);
 const STOPPED = new Set<RunStatus>(['budget', 'timeout', 'cost_missing', 'cannot_reproduce', 'config_drift', 'killed', 'interrupted', 'breach']);
 
 export const STATUS_CHIPS = [
@@ -62,7 +61,7 @@ export function statusLine(run: ListRun): string | null {
   if (run.status === 'budget' && run.cap_usd_effective !== null) return `cap ${formatUsdCents(run.cap_usd_effective)} reached`;
   if (run.refinement_line !== null) return run.refinement_line;
   if (run.reason !== null) return run.reason;
-  if (run.status !== null && LIVE.has(run.status) && run.step !== null) {
+  if (isLive(run.status) && run.step !== null) {
     const attempt = run.attempt === null ? '' : ` #${run.attempt}`;
     return run.stale ? `${run.step}${attempt}` : `${run.step}${attempt} \u00b7 live`;
   }
@@ -102,7 +101,7 @@ export function footerLeft(data: ListBody, server: ServerInfo | undefined, shown
 
 export function matchesStatus(runStatus: RunStatus | null, filter: string): boolean {
   if (filter === 'all') return true;
-  if (filter === 'active') return runStatus !== null && LIVE.has(runStatus);
+  if (filter === 'active') return isLive(runStatus);
   if (filter === 'approval') return runStatus === 'awaiting_approval' || runStatus === 'awaiting_mockup_approval';
   if (filter === 'stopped') return runStatus !== null && STOPPED.has(runStatus);
   return runStatus === filter;

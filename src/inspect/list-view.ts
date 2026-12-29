@@ -7,12 +7,11 @@ import { formatUsdCents } from '../cost/format.js';
 import { currentStepOf, runHistoryOfRows } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload, readTolerantPayload } from '../event-log/payloads.js';
-import { RUN_STATUSES, type RunStatus } from '../event-log/schema.js';
+import { isPhase, RUN_STATUSES, type RunStatus } from '../event-log/schema.js';
 import { isJsonRecord, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { stoppedMs } from '../run-state/stopped-ms.js';
-import { ALL_PHASES } from '../run-state/transition.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
 import { countFixLoops } from './fix-loops.js';
 import { laneOf, type Lane } from './lanes.js';
@@ -86,13 +85,6 @@ function asNumber(value: SQLOutputValue | undefined): number | null {
 function asStatus(value: SQLOutputValue | undefined): RunStatus | null {
   const parsed = z.enum(RUN_STATUSES).safeParse(textCell(value));
   return parsed.success ? parsed.data : null;
-}
-
-function isPhase(status: RunStatus): boolean {
-  for (const phase of ALL_PHASES) {
-    if (phase === status) return true;
-  }
-  return false;
 }
 
 function costText(totals: RunCostTotals | undefined): string {
