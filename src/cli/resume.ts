@@ -84,7 +84,7 @@ function flowOfLatest(env: NodeJS.ProcessEnv, repo: string, ticket: string): str
 }
 
 /**
- * `factory resume <ticket> [--from <step>] [--cap +$N] [--minutes +N]`: a thin wrapper around `resumeRun`.
+ * `factory resume <ticket> [--from <step>] [--skip-explorer] [--cap +$N] [--minutes +N]`: a thin wrapper around `resumeRun`.
  * `--cap` adds dollars and `--minutes` adds wall-clock minutes; a `timeout` run needs `--minutes`
  * (`minutes_required`) and a raise that still leaves it at the cap is `minutes_reached`. `--approve` and
  * `--changes` are aliases of `factory approve` and `factory revise`, except on a flow C run, where they answer the mockup pause.
@@ -94,6 +94,7 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
     description: 'Continue a stopped run of a ticket from its checkpoint.',
     options: {
       from: { type: 'string' },
+      'skip-explorer': { type: 'boolean' },
       cap: { type: 'string' },
       minutes: { type: 'string' },
       approve: { type: 'boolean' },
@@ -123,6 +124,10 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
       // A flow C revision may raise its caps, because a stopped one has no other way to go on.
       if (alias && (values.from !== undefined || (raises && !(flowC && changes)))) {
         throw clash('factory resume does not combine --approve or --changes with --from, --cap or --minutes.');
+      }
+      const skipExplorer = values['skip-explorer'] === true;
+      if (skipExplorer && (alias || values.from === 'explore')) {
+        throw clash('factory resume does not combine --skip-explorer with --approve, --changes or --from explore.');
       }
       if (values.approve === true && changes) throw clash('factory resume takes only one of --approve and --changes.');
       if (client !== undefined && values.approve !== true) throw clash('factory resume accepts --client only with --approve.');
@@ -195,6 +200,7 @@ export function createResumeCommand(options: ResumeCommandOptions = {}): Command
                 ui: options.ui ?? createUiPorts(env, deps),
                 phase: ready.phase,
                 rerun: ready.rerun,
+                skipExplorer,
               }),
           });
           const commandResult = {

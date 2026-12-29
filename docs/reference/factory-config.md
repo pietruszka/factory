@@ -127,7 +127,7 @@ A file that holds only a `models:` section, as `factory dev-init` writes it, is 
 | `risk_tiers.<tier>` | list of strings | `{}` | Entries are worktree-relative globs. |
 | `ui.dev_server`, `ui.url`, `ui.port`, `ui.viewports` | string, http(s) URL, integer 1..65535, list of `{ name, width, height }` | none | `ui` is optional. When set, all four keys are required. |
 | `ui.paths` | list of strings | none | Optional. Worktree-relative globs. A run that changes a matching file gets the [explorer](/reference/review#the-explorer); a run with a mockup gets it anyway. |
-| `explorer.rounds`, `explorer.minutes`, `explorer.usd` | integer >= 1, number > 0, number > 0 | 15, 10, 1.5 | Optional, each on its own. The explorer's limits for one run. Like `ui.paths` and `models.explorer`, they are not defaulted in the merged config, so a config without them keeps its hash. |
+| `explorer.rounds`, `explorer.minutes`, `explorer.usd` | integer >= 1, number > 0, number > 0 | 15, 10, 1.5 | Optional, each on its own. The explorer's limits for one run; a resume starts them afresh. Like `ui.paths` and `models.explorer`, they are not defaulted in the merged config, so a config without them keeps its hash. |
 | `figcraft.command` | path or name of `figcraft-cli` | `figcraft-cli` | `figcraft` is optional. Used by [`factory refine`](/reference/cli#mockup-fac-257). |
 | `worktree.mode` | `linked` or `standalone` | `linked` | Optional. How the run's worktree is made; see [Worktrees](/reference/worktrees). |
 | `gates_cwd` | relative path, no `..` | `.` | |

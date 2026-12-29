@@ -11,6 +11,7 @@ description: What factory resume does - the checkpoint rules, --from, --cap, the
 cd path/to/example-frontend
 factory resume FE-123
 factory resume FE-123 --from verify
+factory resume FE-123 --skip-explorer
 factory resume FE-123 --cap '+$2'
 factory resume FE-123 --minutes +15
 ```
@@ -27,7 +28,7 @@ All checks come first. Nothing is stopped, written or started when one of them r
 2. **Back to the phase the run left.** A stopped run goes back, through `transition`, to the phase it left, never to a later one. A run that was left in a phase stays in it. A later phase is entered only by finishing the steps before it.
 3. **New base.** `runs.base_commit` is set to the current `HEAD` of the worktree recorded on this run's `worktree_created` event. That path lives under the cache root (D-39). A run started before the per-run folder still resumes from the `<repo>/<ticket>` path already on its event. Commits you made in the worktree become the new base, and the next step starts with that commit as `HEAD`. No second worktree is created. A run with no recorded worktree, or a recorded folder that is gone, is refused as `worktree_missing`. The worktree is never removed.
 4. **Plan hash.** `openPlanApproval(run).assertCurrent()` runs on every resume, including one that already reached `building`. A missing approval is `approval_missing`. A `plan.md` that no longer matches the approval is `plan_changed_since_approval`. Nothing is stopped or written. The progress section is outside the hash. A planning stop whose run folder has no `plan.md` skips this check: there is no plan to approve yet. So does a stopped revise, because nothing is built.
-5. **The real pipeline.** The command re-enters at the phase the run left. A planning stop with no `plan.md` calls `runPlan` again with the protected globs saved in the run's context pack, not the current config ([Protected globs](/reference/plan-contract#protected-globs)), and, on a clean plan, stops at `awaiting_approval`. A planning stop that has a `plan.md` was a `factory revise` that did not finish. The run goes back to `awaiting_approval` and stops: no worker starts, `--from` is ignored, and neither `--minutes` nor `--cap` is needed. `plan.md` is the plan from before the revise, and an approval it had still counts. `reproducing`, `building` and `awaiting_approval` call `runBuild`: a bug that is already confirmed is not reproduced again, a recorded successful install is not run again, a done `write_tests` step is not run again, and the `build` step resumes the stored CLI session when the runtime can. `gating`, `verifying` and `reviewing` continue from that phase through to the draft pull request. The rounds go on from the fixes the run already had: after `verify-fix-1` or `review-fix-1` the gates and the verifiers run on that fix first, and the next review is `review-2`. A review step that is already `done` runs again, because its verdict is not kept for a resume. So a run that stopped in the [explorer](/reference/review#the-explorer) repeats the review, and then checks every criterion again. A run already in `opening_pr` calls `runOpeningPr` directly. That is safe to repeat: with nothing left to commit it keeps the commit the run already made, the push of the same commit changes nothing, and a pull request that is already open for the branch is used. A clean resume returns the same opened-pull-request result as `factory run` and exits 0. A step that does not finish stops the run again. A `build` step that stops `needs_human` names the step, the model and the agent text. `next_command` stays `factory status <ticket>`. Flow A reaches `passed` only when an approving `review` event and a `draft_pr` event exist.
+5. **The real pipeline.** The command re-enters at the phase the run left. A planning stop with no `plan.md` calls `runPlan` again with the protected globs saved in the run's context pack, not the current config ([Protected globs](/reference/plan-contract#protected-globs)), and, on a clean plan, stops at `awaiting_approval`. A planning stop that has a `plan.md` was a `factory revise` that did not finish. The run goes back to `awaiting_approval` and stops: no worker starts, `--from` is ignored, and neither `--minutes` nor `--cap` is needed. `plan.md` is the plan from before the revise, and an approval it had still counts. `reproducing`, `building` and `awaiting_approval` call `runBuild`: a bug that is already confirmed is not reproduced again, a recorded successful install is not run again, a done `write_tests` step is not run again, and the `build` step resumes the stored CLI session when the runtime can. `gating`, `verifying` and `reviewing` continue from that phase through to the draft pull request. The rounds go on from the fixes the run already had: after `verify-fix-1` or `review-fix-1` the gates and the verifiers run on that fix first, and the next review is `review-2`. A review step that is already `done` runs again, because its verdict is not kept for a resume. The one exception is a run whose last review approved and whose explorer had started after it: it [goes on in the explorer](#a-stop-in-the-explorer). A run already in `opening_pr` calls `runOpeningPr` directly. That is safe to repeat: with nothing left to commit it keeps the commit the run already made, the push of the same commit changes nothing, and a pull request that is already open for the branch is used. A clean resume returns the same opened-pull-request result as `factory run` and exits 0. A step that does not finish stops the run again. A `build` step that stops `needs_human` names the step, the model and the agent text. `next_command` stays `factory status <ticket>`. Flow A reaches `passed` only when an approving `review` event and a `draft_pr` event exist.
 
 ```mermaid
 flowchart TD
@@ -38,7 +39,9 @@ flowchart TD
   Plan --> Wait
   Ph -->|reproducing or building| B["runBuild"]
   Ph -->|gating or verifying| GV["runGating or runVerifying"]
-  Ph -->|reviewing| Fx{"earlier review-fix"}
+  Ph -->|reviewing| Ap{"explorerStarted"}
+  Ap -->|yes| Ex
+  Ap -->|no| Fx{"earlier review-fix"}
   Ph -->|opening_pr| O["runOpeningPr"]
   B --> GV
   GV --> Rv["review-N"]
@@ -49,15 +52,23 @@ flowchart TD
   Ex --> O
 ```
 
-The diagram shows resume re-entering the real pipeline. A planning stop with no `plan.md` runs `runPlan` and waits for approval; one that has a `plan.md` waits for approval at once. A review fix from before the stop is checked before the next review. A run already in `opening_pr` calls `runOpeningPr` directly, because `runReviewing` would move it back to `reviewing`. Flow A reaches `passed` only when an approving `review` event and a `draft_pr` event exist.
+The diagram shows resume re-entering the real pipeline. A planning stop with no `plan.md` runs `runPlan` and waits for approval; one that has a `plan.md` waits for approval at once. A run whose explorer had started on the approved change skips the review. A review fix from before the stop is checked before the next review. A run already in `opening_pr` calls `runOpeningPr` directly, because `runReviewing` would move it back to `reviewing`. Flow A reaches `passed` only when an approving `review` event and a `draft_pr` event exist.
 
 A `resumed` event carries `from`, `step`, `base_commit`, `cap_usd_effective`, `processes`, and `minutes_added`, in that order. `minutes_added` is the whole minutes just granted, or `null` when `--minutes` was omitted. The event is written only after the plan hash check passes.
 
 ## `--from <step>`
 
-`--from` selects the phase the real pipeline enters. A step id is checked before a short name. `write_tests` enters `building` and runs `write_tests` and `build` again. `build` enters `building` and runs only `build` again. The phase `building` runs both. A `write_tests` that runs again this way replaces the saved hashes of its test files, so the new files are the frozen ones ([Write scope](/reference/write-scope#frozen-acceptance-tests)). A resume without it never does, and the reproduction test of flow E keeps its hash. Flow H has no `write_tests` step, so all three run only `build`. `gate` or `gating`, `verify` or `verifying`, `review` or `reviewing`, and `opening_pr` enter that phase. `plan` names `planning`, which is behind a run that already left it, so it is `from_behind`. A fix or review step id, such as `fix-1` or `review-1`, is `step_unknown`. The refusal names the steps `write_tests` and `build`, and the phases `reproducing`, `building`, `gating`, `verifying`, `reviewing` and `opening_pr`.
+`--from` selects the phase the real pipeline enters. A step id is checked before a short name. `write_tests` enters `building` and runs `write_tests` and `build` again. `build` enters `building` and runs only `build` again. The phase `building` runs both. A `write_tests` that runs again this way replaces the saved hashes of its test files, so the new files are the frozen ones ([Write scope](/reference/write-scope#frozen-acceptance-tests)). A resume without it never does, and the reproduction test of flow E keeps its hash. Flow H has no `write_tests` step, so all three run only `build`. `explore` enters `reviewing` at the [explorer](#a-stop-in-the-explorer). `gate` or `gating`, `verify` or `verifying`, `review` or `reviewing`, and `opening_pr` enter that phase. `plan` names `planning`, which is behind a run that already left it, so it is `from_behind`. A fix or review step id, such as `fix-1` or `review-1`, is `step_unknown`. The refusal names the steps `write_tests`, `build` and `explore`, and the phases `reproducing`, `building`, `gating`, `verifying`, `reviewing` and `opening_pr`.
 
 A run only goes forward: `--from` for a step in a phase the run already left is refused as `from_behind`. No backward move was added to `transition`, so to repeat an earlier phase, start from a run that stopped in or before it.
+
+## A stop in the explorer
+
+A stop in the [explorer](/reference/review#the-explorer) does not repeat the review. The resume reads the saved verdicts from `runs/<runId>/explore/steps.json` and goes on with the criteria that have none. When that file is missing or damaged, every criterion is checked again. The explorer gets its rounds, minutes and dollars afresh on each resume, because a few failed starts would otherwise end every criterion as `limit reached`. The run's own caps still hold.
+
+- **`--from review`** or `--from reviewing` reviews again, then checks every criterion again. Use it when you changed the worktree after the stop: a plain resume does not review your edit.
+- **`--from explore`** drops the saved verdicts and checks every criterion again, without a review. When the last review did not approve, it is refused as `review_not_approved`.
+- **`--skip-explorer`** starts no dev server, browser or model for the explorer. Saved verdicts stay, each open criterion gets `not checkable` with the note `skipped by --skip-explorer`, and the draft pull request opens. On a run that stopped earlier, the build, gates and review run as usual. The flag counts for this resume only. It does not combine with `--from explore`, `--approve` or `--changes`.
 
 ## `--cap +$N`
 
@@ -103,6 +114,7 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `plan_not_started` | 2 | The run is still in `preflight` or `routing`, or in `planning` with no `plan.md`, or it stopped after leaving `preflight` or `routing`. Nothing was started. Abandon it, then plan again |
 | `phase_unknown` | 2 | The event log does not say which phase the stop left. Nothing was started. Abandon it, then plan again |
 | `step_unknown` | 2 | `--from` names an unknown step |
+| `review_not_approved` | 2 | `--from explore`, and the last review did not approve the change |
 | `from_behind` | 2 | `--from` names a step in a phase the run already left |
 | `cap_invalid` | 2 | `--cap` is not a plus sign and a dollar amount |
 | `cap_reached` | 2 | The spend already reaches the dollar cap |

@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 
 import { z } from 'zod';
 
@@ -6,12 +7,13 @@ import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import { normaliseUsage, sumUsage } from '../cost/usage.js';
 import { openRunHistory } from '../event-log/history.js';
-import { EXPLORER_VERDICTS, type EventPayload } from '../event-log/payloads.js';
+import { EXPLORER_VERDICTS, readPayload, type EventPayload } from '../event-log/payloads.js';
 import { stepName } from '../event-log/step-id.js';
 import { FactoryError } from '../platform/errors.js';
-import { openBrowserSession, type BrowserSession } from '../ports/browser-session.js';
+import { NO_VIDEO, openBrowserSession, type BrowserSession } from '../ports/browser-session.js';
 import type { UiPorts } from '../ports/ui-browser.js';
-import { collectSecretValues, redactText } from '../redaction/redact.js';
+import { collectSecretValues, redactText, redactValue } from '../redaction/redact.js';
+import { replaceSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import { promptStem, savePrompt } from '../run-folder/prompts.js';
@@ -38,11 +40,17 @@ interface RunExploringInput {
   criteria: ReadonlyArray<{ ac: number; text: string }>;
   writeScope: WriteScopeOptions;
   budget: Budget;
+  /** The explorer had already started on the approved diff (`explorerStarted`), so what it saved counts. */
+  resumed?: boolean;
+  /** `factory resume --skip-explorer`: starts nothing. */
+  skip?: boolean;
 }
 
 const STEP = stepName('explore');
 /** First guesses, to tune after real runs. */
 const LIMITS = { rounds: 15, minutes: 10, usd: 1.5 };
+const LIMIT_REACHED = { verdict: 'not seen', note: 'limit reached' } as const;
+const SKIPPED = { verdict: 'not checkable', note: 'skipped by --skip-explorer' } as const;
 const MINUTE_MS = 60_000;
 const SNAPSHOT_CHARS = 20_000;
 const LINE_CHARS = 300;
@@ -57,10 +65,19 @@ const actionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('type'), ref: z.string(), text: z.string() }),
   z.strictObject({ action: z.literal('navigate'), url: z.string() }),
 ]);
+const verdictSchema = z.strictObject({ ac: z.int(), verdict: z.enum(EXPLORER_VERDICTS), note: z.string() });
 const replySchema = z.strictObject({
   actions: z.array(actionSchema).max(10),
-  verdicts: z.array(z.strictObject({ ac: z.int(), verdict: z.enum(EXPLORER_VERDICTS), note: z.string() })),
+  verdicts: z.array(verdictSchema),
 });
+/** `explore/steps.json`. Round 0 opens the start page, and round n is what the reply to `...-round-<n>.md` asked for. */
+const progressSchema = z.strictObject({
+  actions: z.array(z.strictObject({ attempt: z.int(), round: z.int(), action: z.string(), result: z.string() })),
+  verdicts: z.array(verdictSchema),
+  /** The trace and video of every attempt, relative to `runs/<runId>/`. */
+  recordings: z.array(z.string()),
+});
+type Progress = z.infer<typeof progressSchema>;
 type Action = z.infer<typeof actionSchema>;
 type Reply = z.infer<typeof replySchema>;
 
@@ -93,6 +110,32 @@ function skipReason(run: Run, { config, writeScope }: RunExploringInput): string
   return 'The run has no mockup and no changed file matches ui.paths.';
 }
 
+/** What an earlier command saved. A missing or damaged file is no progress. */
+function readProgress(path: string): Progress {
+  try {
+    return progressSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
+  } catch {
+    return { actions: [], verdicts: [], recordings: [] };
+  }
+}
+
+export function lastReviewApproved(run: Run): boolean {
+  const review = openRunHistory(run.context.reader, run.runId).latestReview();
+  return review !== undefined && readPayload(review, 'review').outcome === 'approve';
+}
+
+const latestExplorer = (run: Run) =>
+  run.context.reader.query("SELECT id, attempt FROM events WHERE run_id = ? AND type = 'explorer' ORDER BY id DESC LIMIT 1", run.runId)[0];
+
+/** Whether the last review approved and the explorer started, or was skipped, after it. */
+export function explorerStarted(run: Run): boolean {
+  if (!lastReviewApproved(run)) return false;
+  const { reader } = run.context;
+  if (Number(latestExplorer(run)?.id ?? 0) > Number(openRunHistory(reader, run.runId).latestReview()?.id)) return true;
+  // The clock can be set back, the order of the rows cannot.
+  return reader.query('SELECT step FROM steps WHERE run_id = ? ORDER BY rowid DESC LIMIT 1', run.runId)[0]?.step === STEP;
+}
+
 function readReply(result: StepResult, open: readonly number[]): ReplyRead<Reply> {
   if (result.exitReason === 'malformed') return { ok: false, parseError: result.parseError ?? 'it was not valid JSON' };
   const parsed = replySchema.safeParse(replyValue(result));
@@ -107,16 +150,21 @@ function readReply(result: StepResult, open: readonly number[]): ReplyRead<Reply
 /**
  * The runtime as one `explore-1` step: each attempt starts the dev server and Chrome, asks the model for the next
  * actions round by round, and stops both before its result resolves. Verdicts, rounds, minutes and dollars are kept from
- * one attempt to the next. A reached limit ends the step `ok`. A failure of the explorer itself is `malformed`, which
+ * one attempt to the next, and saved in `explore/steps.json` after each round. A reached limit ends the step `ok`. A failure of the explorer itself is `malformed`, which
  * the step runner retries once.
  */
 function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typeof LIMITS) {
   const { config, criteria, runtime } = input;
   const { deps, log, env } = run.context;
   const { repo, ticket, runId } = run;
-  const verdicts = new Map<number, Verdict>();
+  const folder = openRunFolder(env, { repo, ticket }).run(runId);
+  const { dir, steps } = folder.explore;
+  const saved: Progress = input.resumed ? readProgress(steps) : { actions: [], verdicts: [], recordings: [] };
+  const { actions: done, recordings } = saved;
+  const verdicts = new Map<number, Verdict>(saved.verdicts.map((verdict) => [verdict.ac, verdict]));
   const calls: StepResult[] = [];
-  const done: string[] = [];
+  let attemptNumber = 0;
+  let firstCall = 0;
   let ownEnd: number | undefined;
   let problem: string | undefined;
   let badReply: string | undefined;
@@ -126,6 +174,14 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   const line = (text: string): string => redactText(text, secrets).replace(/[\s\0]+/g, ' ').trim().slice(0, LINE_CHARS);
 
   const open = () => criteria.filter(({ ac }) => !verdicts.has(ac));
+
+  function save(): void {
+    const progress: Progress = { actions: done, verdicts: [...verdicts.values()], recordings };
+    // Redacted before it is JSON, so that a cut-out secret cannot break the file.
+    replaceSecureFile(steps, `${JSON.stringify(redactValue(progress, secrets), null, 2)}\n`);
+  }
+
+  const note = (action: string, result: string) => void done.push({ attempt: attemptNumber, round: calls.length - firstCall, action, result });
 
   function overLimit(): boolean {
     if (calls.length >= limits.rounds) return true;
@@ -141,11 +197,11 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
       if (action.action === 'navigate') await session.navigate(action.url);
       else if (action.action === 'click') await session.click(action.ref);
       else await session.type(action.ref, action.text);
-      done.push(`${name}: done`);
+      note(name, 'done');
       return true;
     } catch (error) {
       if (!(error instanceof FactoryError) || !TOLD.has(error.code)) throw error;
-      done.push(`${name}: ${line(error.message)}`);
+      note(name, line(error.message));
       return false;
     }
   }
@@ -157,7 +213,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
         return await session.snapshot();
       } catch (error) {
         if (tries === 3 || !(error instanceof FactoryError)) throw error;
-        done.push(line(error.message));
+        note('read the page', line(error.message));
         if (tries === 2) await act(session, { action: 'navigate', url: ui.url });
       }
     }
@@ -170,7 +226,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
       'Open acceptance criteria:',
       ...open().map(({ ac, text }) => `ac-${ac}: ${text}`),
       'Done so far:',
-      ...done,
+      ...done.map(({ action, result }) => `${action}: ${result}`),
       'Everything below is the page snapshot:',
       // A file with a NUL reads as binary.
       redactText(page, secrets).replaceAll('\0', '').slice(0, SNAPSHOT_CHARS),
@@ -179,7 +235,8 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
 
   function start({ resumeSessionId: _session, ...request }: StepRequest): RunningStep {
     const startedAt = deps.now();
-    const firstCall = calls.length;
+    firstCall = calls.length;
+    attemptNumber = request.attempt;
     ownEnd ??= startedAt + limits.minutes * MINUTE_MS;
     const runEnd = startedAt + request.timeoutMs;
     const end = Math.min(ownEnd, runEnd);
@@ -225,6 +282,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
         }
         for (const verdict of reply.value.verdicts) verdicts.set(verdict.ac, { ...verdict, note: line(verdict.note) });
         for (const action of reply.value.actions) if (ended() !== undefined || !(await act(session, action))) break;
+        save();
       }
     }
 
@@ -235,12 +293,14 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
       const server = await startDevServer({ ...at, ui, cwd: join(request.cwd, config.gates_cwd), ports: input.ui });
       try {
         if (ended() === 'killed') return 'killed';
-        const dir = openRunFolder(env, { repo, ticket }).run(runId).explore.dir;
-        const session = await openBrowserSession({ ...at, spawner: input.ui.spawner, driver: input.ui.pages, url: ui.url, dir });
+        // A later attempt gets its own folder, so the earlier trace and video stay.
+        const into = request.attempt === 1 ? dir : join(dir, `attempt-${request.attempt}`);
+        const session = await openBrowserSession({ ...at, spawner: input.ui.spawner, driver: input.ui.pages, url: ui.url, dir: into });
         try {
           return await rounds(session);
         } finally {
-          await session.close();
+          const { trace, video } = await session.close();
+          for (const path of [trace, video]) if (path !== undefined && path !== NO_VIDEO) recordings.push(relative(folder.path, path));
         }
       } finally {
         await server.stop();
@@ -256,6 +316,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
         problem = error.message;
         exitReason = 'malformed';
       }
+      save();
       const own = calls.slice(firstCall);
       const ran: StepResult = {
         exitReason,
@@ -279,8 +340,11 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
 
   return {
     runtime: { id: runtime.id, capabilities: () => runtime.capabilities(), detectVersion: () => runtime.detectVersion(), start } satisfies WorkerRuntime,
+    save,
+    finished: () => open().length === 0,
     problem: () => problem,
-    verdicts: (): Verdict[] => criteria.map(({ ac }) => verdicts.get(ac) ?? { ac, verdict: 'not seen', note: 'limit reached' }),
+    verdicts: (missing: Omit<Verdict, 'ac'>): Verdict[] => criteria.map(({ ac }) => verdicts.get(ac) ?? { ac, ...missing }),
+    evidence: () => [relative(folder.path, steps), ...recordings],
   };
 }
 
@@ -288,12 +352,17 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
  * Checks each acceptance criterion in the running app, read-only, as step `explore-1` in `reviewing`, once the review
  * approved. The verdicts are advisory: they are stored as one `explorer` event with a check row per criterion and never
  * stop the run. A run without a UI change is skipped with the reason in that event. An explorer that fails twice leaves
- * the run `needs_human` and throws `explore_stopped`. Only runs of flows A, E and H get here.
+ * the run `needs_human` and throws `explore_stopped`. With `resumed` it goes on from the saved verdicts, with fresh limits,
+ * and stores no second event when this check already has one. Only runs of flows A, E and H get here.
  */
 export async function runExploring(run: Run, input: RunExploringInput): Promise<void> {
   const { log, reader } = run.context;
   const { runId, ticket } = run;
   const { ui } = input.config;
+  const latestAttempt = () => openRunHistory(reader, runId).latestAttempt(STEP)?.attempt;
+  // A crash came between the event and `opening_pr`.
+  const stored = input.resumed ? latestExplorer(run) : undefined;
+  if (stored !== undefined && (stored.attempt ?? undefined) === latestAttempt()) return;
   const skipped = skipReason(run, input);
   if (ui === undefined || skipped !== undefined) {
     log.appendEvent({ run_id: runId, type: 'explorer', payload: { verdicts: [], skipped } });
@@ -301,31 +370,34 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
   }
   const limits = { ...LIMITS, ...input.config.explorer };
   const explorer = explorerRuntime(run, input, ui, limits);
-  const outcome = await runSteps({
-    run,
-    runtime: explorer.runtime,
-    phase: 'reviewing',
-    cwd: requireWorktree(run.context, runId, ticket).path,
-    writeScope: input.writeScope,
-    budget: input.budget,
-    // Just over the explorer's own minutes, so a shorter timeout always means the run's cap.
-    steps: [{ stepId: STEP, role: 'explorer', model: input.model, prompt: PROMPT, ownPrompts: true, readOnly: true, timeoutMs: limits.minutes * MINUTE_MS + 1 }],
-    // The verdicts live only in this call, so a done step runs again.
-    rerun: [STEP],
-  });
-  if (outcome.status !== 'reviewing') {
-    const problem = outcome.status === 'needs_human' ? explorer.problem() : undefined;
-    const next = `${problem ?? ''} Fix the cause, then run factory resume ${ticket}.`;
-    stopStage(run, outcome.status, {
-      code: 'explore',
-      name: STEP,
-      where: STEP,
-      ...(problem !== undefined && { detail: ` ${problem}`, next: { next, nextCommand: `factory resume ${ticket}` } }),
+  // At once, so that a crash in the first round does not bring back the verdicts of an earlier review.
+  explorer.save();
+  if (!input.skip && !explorer.finished()) {
+    const outcome = await runSteps({
+      run,
+      runtime: explorer.runtime,
+      phase: 'reviewing',
+      cwd: requireWorktree(run.context, runId, ticket).path,
+      writeScope: input.writeScope,
+      budget: input.budget,
+      // Just over the explorer's own minutes, so a shorter timeout always means the run's cap.
+      steps: [{ stepId: STEP, role: 'explorer', model: input.model, prompt: PROMPT, ownPrompts: true, readOnly: true, timeoutMs: limits.minutes * MINUTE_MS + 1 }],
+      // A done step runs again while a criterion is open: a cap can stop the run right after it.
+      rerun: [STEP],
     });
+    if (outcome.status !== 'reviewing') {
+      const problem = outcome.status === 'needs_human' ? explorer.problem() : undefined;
+      const next = `${problem ?? ''} Fix the cause, then run factory resume ${ticket}. To open the draft PR without the open checks, run factory resume ${ticket} --skip-explorer.`;
+      stopStage(run, outcome.status, {
+        code: 'explore',
+        name: STEP,
+        where: STEP,
+        ...(problem !== undefined && { detail: ` ${problem}`, next: { next, nextCommand: `factory resume ${ticket}` } }),
+      });
+    }
   }
-  const verdicts = explorer.verdicts();
-  const attempt = openRunHistory(reader, runId).latestAttempt(STEP)?.attempt;
-  const { id } = log.appendEvent({ run_id: runId, type: 'explorer', step: STEP, attempt, status: 'ok', payload: { verdicts } });
+  const verdicts = explorer.verdicts(input.skip ? SKIPPED : LIMIT_REACHED);
+  const { id } = log.appendEvent({ run_id: runId, type: 'explorer', step: STEP, attempt: latestAttempt(), status: 'ok', payload: { verdicts, evidence: explorer.evidence() } });
   log.appendCheckRows(
     id,
     verdicts.map(({ ac, verdict, note }) => ({ gate: 'explorer', item: `ac-${ac}`, ok: verdict === 'seen', note: note === '' ? verdict : `${verdict}: ${note}` })),

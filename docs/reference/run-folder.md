@@ -53,8 +53,10 @@ runs/<repo>/<ticket>/
     verify/
       ui-<step>.png
     explore/
+      steps.json
       trace.zip
       video.webm
+      attempt-<n>/
 ```
 
 `createRunFolder` creates the ticket folder and `verify/`. `openRunFolder(env, { repo, ticket }).run(runId)` returns the per-run handle. `.create()` makes `runs/<runId>/` with `context/` and `evidence/gates/`. `runId` is a slug. A leftover ticket-root `plan.md`, `plan.approved`, `ticket.json`, `context/`, `evidence/`, `review.md`, `report.md` or `frozen-tests.json` is ignored.
@@ -72,7 +74,8 @@ The writers add these files:
 | `writeEvidenceDiff({ env, repo, ticket, runId, diff })` | `runs/<runId>/evidence/diff.patch` |
 | `runReproducing` (`src/run/reproducing.ts`) | `runs/<runId>/evidence/repro/attempt-<n>.txt`: the command, the exit code, the result, and the last 8000 characters of the redacted output |
 | `greenRun` (`src/run/reproducing.ts`) | `runs/<runId>/evidence/repro/verify-<n>.txt`: the same, for the reproduction test on the changed code |
-| `openBrowserSession` (`src/ports/browser-session.ts`), for the [explorer](/reference/review#the-explorer) | `runs/<runId>/explore/trace.zip`, and `video.webm` when Playwright's ffmpeg is installed. The folder is mode 0700 and the files 0600. A second attempt overwrites them |
+| `openBrowserSession` (`src/ports/browser-session.ts`), for the [explorer](/reference/review#the-explorer) | `runs/<runId>/explore/trace.zip`, and `video.webm` when Playwright's ffmpeg is installed. The folder is mode 0700 and the files 0600. A later attempt writes them to `explore/attempt-<n>/`, so the earlier ones stay |
+| `runExploring` (`src/run/exploring.ts`) | `runs/<runId>/explore/steps.json`, redacted, mode 0600: `{ actions: [{ attempt, round, action, result }], verdicts: [{ ac, verdict, note }], recordings }`. Round 0 opens the start page. It is replaced as a whole after every round, so a crash loses at most one round, and [`factory resume`](/reference/resume#a-stop-in-the-explorer) goes on from its verdicts. A new check after another review, or with `--from explore`, starts it empty |
 | `writeReport({ env, log, runId, worktreePath })` | `runs/<runId>/report.md` |
 | `intakeTicket({ env, repo, ticket, runId, source, evidence })` | `runs/<runId>/ticket.json`, and with evidence the redacted copy `runs/<runId>/evidence/input/<name>` |
 | `writeContextPack({ env, repo, ticket, runId, fetched, ... })` | `runs/<runId>/context/pack.json` |

@@ -138,9 +138,10 @@ export interface RunScopedFolder {
   readonly mockup: {
     readonly path: string;
   };
-  /** The explorer's evidence: the browser trace and video. */
+  /** The explorer's evidence: the browser trace and video, and the actions and verdicts that a resume goes on from. */
   readonly explore: {
     readonly dir: string;
+    readonly steps: string;
   };
   /** The mockup verifier's evidence: the UI screenshots. */
   readonly verify: {
@@ -294,7 +295,7 @@ function openScoped(ticketPath: string, runId: string): RunScopedFolder {
     evidenceInput: { dir: join(path, 'evidence', 'input') },
     mockup: { path: join(path, 'context', 'mockup.png') },
     verify: { dir: join(path, 'verify') },
-    explore: { dir: join(path, 'explore') },
+    explore: { dir: join(path, 'explore'), steps: join(path, 'explore', 'steps.json') },
   };
 }
 

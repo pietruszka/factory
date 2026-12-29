@@ -9,10 +9,10 @@ import { createFakeBrowserDriver, type BrowserDriver } from '../../src/ports/bro
 import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createFakeUiBrowser } from '../../src/ports/ui-browser.js';
 import { runExploring } from '../../src/run/exploring.js';
-import type { StepRequest, StepResult, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { requireWorktree } from '../../src/worktree/handle.js';
 import { MINUTE_MS } from '../support/cost.js';
+import { click, scriptedModel, seen, type ModelReply } from '../support/explorer.js';
 import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 import { git } from '../support/work-repo.js';
 import { scopeConfig } from '../support/write-scope.js';
@@ -23,37 +23,15 @@ const HOME = 'http://127.0.0.1:5173/';
 const UI = { dev_server: 'npm run dev', url: HOME, port: 5173, viewports: [], paths: ['src/**'] };
 const CRITERIA = [{ ac: 1, text: 'Adding an item lists it' }, { ac: 2, text: 'The count goes up' }];
 
-/** One reply of the model: its JSON, or what happens during the call and how it ends. */
-type Reply = object | ((state: RunStateFixture) => Partial<StepResult>);
-const seen = (...acs: number[]) => ({ actions: [], verdicts: acs.map((ac) => ({ ac, verdict: 'seen', note: '' })) });
-const click = (ref: string) => ({ actions: [{ action: 'click', ref }], verdicts: [] });
-
 /** A run whose review approved a change of `src/app.ts`, and an explorer whose model gives `replies` in order. */
-function arrange(options: { replies?: Reply[]; config?: Partial<Config>; pages?: BrowserDriver; takenPorts?: number[]; minutes?: number; capUsd?: number } = {}) {
+function arrange(options: { replies?: ModelReply[]; config?: Partial<Config>; pages?: BrowserDriver; takenPorts?: number[]; minutes?: number; capUsd?: number; skip?: boolean } = {}) {
   const state = runStateFixture({ run: options.capUsd === undefined ? {} : { cap_usd_effective: options.capUsd } });
   createWorktree(state.fx.options());
   writeFileSync(join(state.worktree, 'src', 'app.ts'), 'export const app = 2;\n');
   state.arrange('reviewing');
   const tempDir = join(state.fx.sb.tmp, 'scratch');
   mkdirSync(tempDir);
-  const requests: StepRequest[] = [];
-  const promptFiles: string[] = [];
-  const replies = [...(options.replies ?? [])];
-  const runtime: WorkerRuntime = {
-    id: 'fake-worker',
-    capabilities: () => ({ resume: true, readOnly: true, structuredOutput: true }),
-    detectVersion: () => Promise.resolve('0'),
-    start: (request) => {
-      requests.push(request);
-      if (request.prompt.includes('\0')) throw new TypeError('a spawn refuses an argument with a NUL');
-      promptFiles.push(/ at (.+\.md)\. It is outside the worktree\./.exec(request.prompt)?.[1] ?? 'no prompt file named');
-      const reply = replies.shift();
-      if (reply === undefined) throw new Error('the model was called once more than scripted');
-      const base: StepResult = { exitReason: 'ok', rawText: '', durationMs: 0, processes: [], usage: { inputTokens: 1000, outputTokens: 10 } };
-      const result = typeof reply === 'function' ? { ...base, ...reply(state) } : { ...base, parsed: reply };
-      return { events: (async function* () {})(), result: Promise.resolve(result), kill: () => Promise.resolve() };
-    },
-  };
+  const { runtime, requests, promptFiles } = scriptedModel(state, options.replies ?? []);
   const spawner = createFakeSpawner({ open: true });
   const { config } = loadConfig({ env: state.fx.sb.env, repoPath: state.fx.repo.path });
   const rate = { inputPer1M: 100, outputPer1M: 0, cacheReadPer1M: null, cacheWritePer1M: null };
@@ -67,6 +45,7 @@ function arrange(options: { replies?: Reply[]; config?: Partial<Config>; pages?:
       criteria: CRITERIA,
       writeScope: { config: scopeConfig(), tempDir },
       budget: openBudget(state.run, { rateTable, minutes: options.minutes ?? 30, expectedUsage: ['tokens'] }),
+      skip: options.skip,
     });
   const payloads = (type: string): unknown[] =>
     state.rows('SELECT payload_json FROM events WHERE type = ? ORDER BY id', type).map((row) => JSON.parse(String(row.payload_json)));
@@ -79,6 +58,8 @@ function arrange(options: { replies?: Reply[]; config?: Partial<Config>; pages?:
     spawner,
     explore,
     payloads,
+    /** The verdicts of each `explorer` event. */
+    verdicts: () => payloads('explorer').map((payload) => (payload as { verdicts: unknown }).verdicts),
     rows: () => state.rows("SELECT item, ok, note FROM check_rows WHERE gate = 'explorer' ORDER BY id"),
     attempts: () => state.rows("SELECT attempt, exit_reason FROM steps WHERE step = 'explore-1' ORDER BY attempt"),
     /** Processes that nobody stopped: a pid without a kill, or an open row. */
@@ -121,7 +102,10 @@ describe('the explorer', () => {
     expect(box.promptFiles.map((path) => statSync(path).mode & 0o777)).toEqual([0o600, 0o600, 0o600]);
     expect(box.requests[0]).toMatchObject({ stepId: 'explore-1', role: 'explorer', model: 'example-model', readOnly: true, cwd: box.state.worktree });
     expect(box.payloads('explorer')).toEqual([
-      { verdicts: [{ ac: 1, verdict: 'seen', note: 'milk is listed' }, { ac: 2, verdict: 'broken', note: 'stays at 0' }] },
+      {
+        verdicts: [{ ac: 1, verdict: 'seen', note: 'milk is listed' }, { ac: 2, verdict: 'broken', note: 'stays at 0' }],
+        evidence: ['explore/steps.json', 'explore/trace.zip', 'explore/video.webm'],
+      },
     ]);
     expect(box.rows()).toEqual([
       { item: 'ac-1', ok: 1, note: 'seen: milk is listed' },
@@ -130,7 +114,7 @@ describe('the explorer', () => {
     expect(box.state.status()).toBe('reviewing');
     expect(box.leftOver()).toEqual([]);
     const dir = join(box.state.runFolder, 'runs', 'run-1', 'explore');
-    expect([dir, ...readdirSync(dir).sort().map((file) => join(dir, file))].map((path) => (statSync(path).mode & 0o777).toString(8))).toEqual(['700', '600', '600']);
+    expect([dir, ...readdirSync(dir).sort().map((file) => join(dir, file))].map((path) => (statSync(path).mode & 0o777).toString(8))).toEqual(['700', '600', '600', '600']);
     // Three calls of 1000 tokens at $100 per million, as one usage event.
     expect(box.state.rows('SELECT step, attempt, input_tokens, cost_usd FROM events WHERE cost_usd IS NOT NULL')).toEqual([
       { step: 'explore-1', attempt: 1, input_tokens: 3000, cost_usd: expect.closeTo(0.3, 6) },
@@ -201,7 +185,7 @@ describe('the explorer', () => {
     await box.explore();
 
     expect(box.requests).toHaveLength(2);
-    expect(box.payloads('explorer')).toEqual([{ verdicts: [{ ac: 1, verdict: 'seen', note: '' }, { ac: 2, ...LIMIT }] }]);
+    expect(box.verdicts()).toEqual([[{ ac: 1, verdict: 'seen', note: '' }, { ac: 2, ...LIMIT }]]);
     expect(box.attempts()).toEqual([{ attempt: 1, exit_reason: 'ok' }]);
     expect(box.leftOver()).toEqual([]);
   });
@@ -278,7 +262,7 @@ describe('the explorer', () => {
 
     await box.explore();
 
-    expect(box.payloads('explorer')).toEqual([{ verdicts: [1, 2].map((ac) => ({ ac, verdict: 'seen', note: '' })) }]);
+    expect(box.verdicts()).toEqual([[1, 2].map((ac) => ({ ac, verdict: 'seen', note: '' }))]);
   });
 
   test.each([
@@ -327,10 +311,10 @@ describe('the explorer', () => {
     ['a taken port', { takenPorts: [5173] }, 'Port 5173 (ui.port) is already taken, so the dev server was not started.'],
     ['a browser that does not start', { pages: createFakeBrowserDriver({ failConnect: true }) }, 'The browser did not start: no DevTools port'],
     ['a reply that cannot be read', { replies: [{}, {}] }, "The model's reply could not be used: it does not match the reply format."],
-  ])('%s twice stops the run needs_human, and the next action names factory resume', async (_name, options, problem) => {
+  ])('%s twice stops the run needs_human, and the next action names factory resume and --skip-explorer', async (_name, options, problem) => {
     const box = arrange(options);
 
-    const next = `${problem} Fix the cause, then run factory resume FE-123.`;
+    const next = `${problem} Fix the cause, then run factory resume FE-123. To open the draft PR without the open checks, run factory resume FE-123 --skip-explorer.`;
     await expect(box.explore()).rejects.toMatchObject({
       code: 'explore_stopped',
       message: `The explore-1 step for FE-123 stopped as needs_human. ${problem}`,
@@ -390,8 +374,8 @@ describe('the explorer', () => {
   test.each([
     ['no ui block', undefined, 'The repo config has no ui block.'],
     ['no matching path and no mockup', { ...UI, paths: ['web/**'] }, 'The run has no mockup and no changed file matches ui.paths.'],
-  ])('a run with %s is skipped, and the reason is stored', async (_name, ui, skipped) => {
-    const box = arrange({ config: { ui } });
+  ])('a run with %s is skipped, and the reason is stored, also with --skip-explorer', async (name, ui, skipped) => {
+    const box = arrange({ config: { ui }, skip: name === 'no ui block' });
 
     await box.explore();
 
