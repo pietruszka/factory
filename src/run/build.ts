@@ -11,13 +11,13 @@ import { readPayload } from '../event-log/payloads.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError } from '../platform/errors.js';
 import type { CodeHost } from '../ports/code-host.js';
-import { builderPrompt, testsPrompt } from '../plan/builder-prompt.js';
-import { chorePaths, MANIFEST_GLOBS, testFile } from '../plan/contract.js';
+import { builderPrompt } from '../plan/builder-prompt.js';
+import { chorePaths, MANIFEST_GLOBS } from '../plan/contract.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { openApprovedPlan, requirePack, type ApprovedPlan } from '../run-state/approved-plan.js';
 import type { RunStatus } from '../run-state/context.js';
 import { runPlan } from '../run-state/plan.js';
-import { isStepDone, runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
+import { runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { advanceRunTo, stop, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
 import { type CommandRunner } from '../worktree/install.js';
@@ -176,46 +176,6 @@ function scopeWith(run: Run, loaded: LoadedPlan, frozenPaths: readonly string[])
   };
 }
 
-/**
- * A done `write_tests` is skipped by `runFrozenTests`, which also does not take `rerun`.
- * shortcut: an existing frozen-tests.json is reused after this rerun, so its hashes stay as they were; refresh the record when a rerun must refreeze.
- */
-async function rerunWriteTests(run: Run, input: RunBuildInput, loaded: LoadedPlan): Promise<void> {
-  if (!input.rerun?.includes('write_tests') || !isStepDone(run.context, run.runId, 'write_tests')) return;
-  const repro = openFrozenTests(run).reproPath();
-  const tests = loaded.plan.checks.flatMap((check) => {
-    const path = testFile(check);
-    return check.test !== undefined && path !== undefined && path !== repro ? [{ ac: check.ac, ref: check.test, path }] : [];
-  });
-  if (tests.length === 0) return;
-  const paths = [...new Set(tests.map((item) => item.path))];
-  const { writeScope } = loaded.bindings;
-  const outcome = await runSteps({
-    run,
-    runtime: loaded.bindings.runtime,
-    phase: 'building',
-    cwd: loaded.worktree,
-    writeScope: {
-      ...writeScope,
-      config: { ...writeScope.config, role_write_globs: { ...writeScope.config.role_write_globs, builder: paths } },
-    },
-    budget: loaded.budget,
-    rerun: input.rerun,
-    steps: [
-      {
-        stepId: 'write_tests',
-        role: 'builder',
-        model: loaded.model,
-        prompt: testsPrompt({ planPath: loaded.plan.path, packPath: loaded.plan.pack.path, tests }),
-        readOnly: false,
-      },
-    ],
-  });
-  if (outcome.status !== 'building') {
-    stopStage(run, outcome.status, { code: 'tests', name: 'write_tests', where: 'write_tests' });
-  }
-}
-
 /** Gates, verifiers, review, or the pull request, from the phase the resume enters. */
 async function runTail(
   run: Run,
@@ -306,7 +266,6 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     });
     if (stopped !== undefined) buildStopped(run, stopped, 'write_repro');
   }
-  await rerunWriteTests(run, input, loaded);
   const frozen = await runFrozenTests(run, {
     cwd: loaded.worktree,
     model: loaded.model,
@@ -316,6 +275,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     runtime: loaded.bindings.runtime,
     writeScope: loaded.bindings.writeScope,
     budget: loaded.budget,
+    rerun: input.rerun,
   });
   const scope = scopeWith(run, loaded, openFrozenTests(run).paths());
   const session = loaded.bindings.runtime.capabilities().resume ? latestBuilderSession(reader, run.runId) : undefined;

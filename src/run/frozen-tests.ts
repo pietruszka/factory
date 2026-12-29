@@ -38,6 +38,8 @@ interface RunFrozenTestsInput {
   runtime: WorkerRuntime;
   writeScope: WriteScopeOptions;
   budget: Budget;
+  /** Step ids the person asked to run again. With `write_tests` in it, the files are written and frozen again. */
+  rerun?: readonly string[] | undefined;
 }
 
 const MISSING_NEXT =
@@ -89,7 +91,7 @@ function stopMissing(run: Run, labels: readonly string[]): never {
 /**
  * Runs `write_tests` when the plan has a `test` check, then freezes those files in `frozen-tests.json`. A reproduction
  * test that is already frozen is left out: `write_repro` wrote that file. Flow H writes and freezes nothing: its mapped
- * tests are already in the repo.
+ * tests are already in the repo. A done `write_tests` runs again, and replaces the saved hashes, only when `rerun` names it.
  */
 export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Promise<FrozenTestsResult> {
   if (run.flow === 'H') return { paths: [], skipped: [] };
@@ -98,6 +100,8 @@ export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Prom
   const groups = groupTests(input.acChecks).filter((group) => group.path !== repro);
   if (groups.length === 0) return { paths: frozen.paths(), skipped: [] };
 
+  // Before the step, so a rerun that stops halfway is frozen by the resume that finishes it.
+  if (input.rerun?.includes('write_tests')) frozen.thaw();
   const config: WriteScopeConfig = {
     ...input.writeScope.config,
     role_write_globs: { ...input.writeScope.config.role_write_globs, builder: groups.map((group) => group.path) },
@@ -109,6 +113,7 @@ export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Prom
     cwd: input.cwd,
     writeScope: { ...input.writeScope, config },
     budget: input.budget,
+    rerun: input.rerun,
     steps: [
       {
         stepId: 'write_tests',
