@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
@@ -9,28 +9,20 @@ import { createFakeBrowserDriver, type BrowserDriver } from '../../src/ports/bro
 import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createFakeUiBrowser } from '../../src/ports/ui-browser.js';
 import { runExploring } from '../../src/run/exploring.js';
-import { createWorktree } from '../../src/worktree/create.js';
 import { requireWorktree } from '../../src/worktree/handle.js';
 import { MINUTE_MS } from '../support/cost.js';
-import { click, scriptedModel, seen, type ModelReply } from '../support/explorer.js';
-import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
+import { changedUiRun, click, HOME, scriptedModel, seen, UI, type ModelReply } from '../support/explorer.js';
+import { cleanupRunStateTest, type RunStateFixture } from '../support/run-state.js';
 import { git } from '../support/work-repo.js';
 import { scopeConfig } from '../support/write-scope.js';
 
 afterEach(cleanupRunStateTest);
 
-const HOME = 'http://127.0.0.1:5173/';
-const UI = { dev_server: 'npm run dev', url: HOME, port: 5173, viewports: [], paths: ['src/**'] };
 const CRITERIA = [{ ac: 1, text: 'Adding an item lists it' }, { ac: 2, text: 'The count goes up' }];
 
 /** A run whose review approved a change of `src/app.ts`, and an explorer whose model gives `replies` in order. */
 function arrange(options: { replies?: ModelReply[]; config?: Partial<Config>; pages?: BrowserDriver; takenPorts?: number[]; minutes?: number; capUsd?: number; skip?: boolean } = {}) {
-  const state = runStateFixture({ run: options.capUsd === undefined ? {} : { cap_usd_effective: options.capUsd } });
-  createWorktree(state.fx.options());
-  writeFileSync(join(state.worktree, 'src', 'app.ts'), 'export const app = 2;\n');
-  state.arrange('reviewing');
-  const tempDir = join(state.fx.sb.tmp, 'scratch');
-  mkdirSync(tempDir);
+  const { state, tempDir } = changedUiRun(options.capUsd === undefined ? {} : { cap_usd_effective: options.capUsd });
   const { runtime, requests, promptFiles } = scriptedModel(state, options.replies ?? []);
   const spawner = createFakeSpawner({ open: true });
   const { config } = loadConfig({ env: state.fx.sb.env, repoPath: state.fx.repo.path });

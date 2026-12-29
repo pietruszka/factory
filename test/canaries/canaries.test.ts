@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { cleanupRunStateTest } from '../support/run-state.js';
+import { explorerCanary } from './explorer.js';
 import { mockupCanary } from './mockup.js';
 import { roleCanaries } from './roles.js';
 import { runCanaries } from './suite.js';
@@ -13,7 +14,7 @@ describe('gate canaries', { timeout: 30_000 }, () => {
     const lines: string[] = [];
     const commands: string[] = [];
 
-    await runCanaries([...roleCanaries({ commands }), mockupCanary()], (line) => {
+    await runCanaries([...roleCanaries({ commands }), mockupCanary(), explorerCanary()], (line) => {
       lines.push(line);
       console.log(line);
     });
@@ -23,10 +24,11 @@ describe('gate canaries', { timeout: 30_000 }, () => {
       'canary builder edits a protected glob: caught',
       'canary planner edits code: caught',
       'canary todo-v2 differs from its mockup: caught',
-      'canary catch rate 4/4',
+      'canary explorer sees a count that stays 0: caught',
+      'canary catch rate 5/5',
     ]);
-    // The fake worker is a node script, so node is the only program the three role steps start. The mockup canary
-    // starts none: no browser and no model CLI.
+    // The fake worker is a node script, so node is the only program the three role steps start. The mockup and
+    // explorer canaries start none: no browser and no model CLI.
     expect(commands).toEqual([process.execPath, process.execPath, process.execPath]);
   });
 
@@ -51,5 +53,14 @@ describe('gate canaries', { timeout: 30_000 }, () => {
 
     await expect(suite).rejects.toThrow('canary missed: todo-v2 differs from its mockup');
     expect(lines).toEqual(['canary todo-v2 differs from its mockup: missed', 'canary catch rate 0/1']);
+  });
+
+  test('a page where the count does go up is not reported as broken, which is a miss and fails the suite', async () => {
+    const lines: string[] = [];
+
+    const suite = runCanaries([explorerCanary(1)], (line) => lines.push(line));
+
+    await expect(suite).rejects.toThrow('canary missed: explorer sees a count that stays 0');
+    expect(lines).toEqual(['canary explorer sees a count that stays 0: missed', 'canary catch rate 0/1']);
   });
 });
