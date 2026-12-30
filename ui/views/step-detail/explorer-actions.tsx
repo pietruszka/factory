@@ -4,6 +4,7 @@ import { SectionHeader } from '../../components/section-header';
 import { attemptsOf, localClock, videoClock } from '../../format';
 import type { ExplorerAttempt, ExplorerBody } from '../../hooks/use-explorer';
 import type { DetailRun } from '../../hooks/use-run-detail';
+import { StepsJson } from './explorer-files';
 import { actionName, actionResult, actionRow, attemptGroups, emptyBox, explorePlain, groupHead, groupTitle, note, playingLabel, roundBlock, roundName, timeChip } from './step-detail.css';
 import { leadIn, type Player } from './use-player';
 
@@ -45,7 +46,7 @@ export function ExplorerActions({ run, explorer, player }: { run: DetailRun; exp
   const steps = attemptsOf(run.steps, 'explore-1');
   return (
     <section className={explorePlain}>
-      <SectionHeader title="Actions" variant="step"><p className={note}>{'explore/steps.json \u00b7 by attempt and round'}</p></SectionHeader>
+      <SectionHeader title="Actions" variant="step"><p className={note}><StepsJson />{' \u00b7 by attempt and round'}</p></SectionHeader>
       {progress === 'missing' || progress === 'invalid' ? (
         <EmptyPanel
           title={progress === 'missing' ? 'explore/steps.json is missing' : 'explore/steps.json is damaged'}

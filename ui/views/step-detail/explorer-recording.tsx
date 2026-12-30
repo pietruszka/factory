@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 
+import { EditorLink } from '../../components/editor-link';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { DASH, videoClock } from '../../format';
@@ -80,7 +81,7 @@ export function ExplorerRecording({ explorer, player }: { explorer: ExplorerBody
   const partial = state === 'login' && attempts.at(-1) === shown ? 'partial, up to the login page' : 'local file, read-only';
   return (
     <section className={explorePlain}>
-      <SectionHeader title="Recording" variant="step"><p className={note}>{video === null ? 'local files, read-only' : `${video.path} \u00b7 attempt ${attempt} \u00b7 ${partial}`}</p></SectionHeader>
+      <SectionHeader title="Recording" variant="step"><p className={note}>{video === null ? 'local files, read-only' : <><EditorLink root="run" path={video.path}>{video.path}</EditorLink>{` \u00b7 attempt ${attempt} \u00b7 ${partial}`}</>}</p></SectionHeader>
       <Panel className={recordingCard}>
         {attempts.length < 2 ? null : (
           <div className={attemptRow}>

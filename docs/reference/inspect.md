@@ -54,19 +54,19 @@ A file name on the page is a link that the browser hands to VS Code or Cursor on
 flowchart LR
   readRun["readRun run_folder, worktree"] --> runDetail["useRunDetail"]
   settings["inspectorSettings editor"] --> useServer["useServer"]
-  runDetail --> provider["EditorProvider in RunDetail and StepDetail"]
+  runDetail --> provider["EditorProvider in RunDetail, StepDetail and ExplorerStep"]
   useServer --> provider
   provider --> link["EditorLink"]
   link --> uri["editorUri in ui/format.ts"]
   uri --> editor["vscode://file or cursor://file"]
 ```
 
-The two route screens put the run and the editor in `EditorProvider`. Each `EditorLink` below them asks `editorUri` for `vscode://file/<path>:<line>`, with every path segment encoded. `inspector.editor: cursor` changes the scheme. See [Factory config](/reference/factory-config).
+The route screens put the run and the editor in `EditorProvider`. Each `EditorLink` below them asks `editorUri` for `vscode://file/<path>:<line>`, with every path segment encoded. `inspector.editor: cursor` changes the scheme. See [Factory config](/reference/factory-config).
 
 | Kind | Resolved under | Where |
 | --- | --- | --- |
-| Run artifact | `run_folder.path`, after `runs/<runId>/` is taken off the front | prompt path, `plan.md`, `evidence/diff.patch`, `frozen-tests.json`, the open screenshot, `review.md`, gate logs, `decisions.md`, `refined-acs.md`, the mockup Files list |
-| Source file | `worktree.path` | changed files, frozen tests, review and filter findings, tests in the AC-to-test map, Refinement citations |
+| Run artifact | `run_folder.path`, after `runs/<runId>/` is taken off the front | prompt path, `plan.md`, `evidence/diff.patch`, `frozen-tests.json`, the open screenshot, `review.md`, gate logs, `decisions.md`, `refined-acs.md`, the mockup Files list, `explore/steps.json`, the traces and videos of the explorer, a run file named in the command of a process |
+| Source file | `worktree.path` | changed files, frozen tests, review and filter findings, tests in the AC-to-test map, Refinement citations, files named in a criterion on the `explore-1` page |
 
 The text stays plain, with no link, in these cases:
 
@@ -113,7 +113,7 @@ A missing `factory.db` still answers `{"schema_version":1,"runs":[],"active":{"c
 
 `worktree` and `app_run` sit on the run, after `lanes`. `schema_version` stays `1`. A missing run is still `{ "schema_version": 1, "run": null }` with no new keys. `worktree` is the latest `worktree_created` for the run, parsed with `readPayload`: `path`, `mode` (`linked` or `standalone`), `removed` and `exists`. A missing event or a rejected payload is `worktree: null`. `removed` is true when a later `worktree_removed` names the same folder (`resolveComparablePath`, the same rule as `recordedWorktree`). `exists` is `existsSync(path)` only. A later create after a remove uses the latest create. The path is the stored value; the inspector does not invent one from `runs.repo` or the ticket, and it does not rewrite the path to `~`. `app_run` is `{ "command", "url" }` from `<home>/repos/<runs.repo>.yaml` only. `runs.repo` must be a slug. The reader does not call `loadConfig` or `readRepoFiles`, and it does not run git. A missing file, an unreadable file, invalid yaml, a failed `RepoFileSchema` parse, or no `ui` block is `app_run: null`, and the run page still answers. `command` is `ui.dev_server`. `url` is `ui.url` when it matches `/^https?:\/\/\S+$/`, otherwise null. Global `<home>/config.yaml` `ui` is ignored.
 
-`run_folder` sits after `worktree`. It is `{ "path", "files" }`. `path` is the absolute `<home>/runs/<repo>/<ticket>/runs/<runId>`, where a flow F ticket folder is `pr-<n>`. `files` is sorted and relative to `path`. It lists the regular files that exist among `plan.md`, `review.md`, `decisions.md`, `refined-acs.md`, `frozen-tests.json`, `mockup.figcraft`, `evidence/diff.patch`, and everything under `prompts/`, `conversations/`, `evidence/gates/`, `evidence/screenshots/` and `mockup/`. A symlink that resolves outside the run folder is left out. `run_folder` is null when the folder has no valid name, does not exist, or is a symlink out of the ticket folder. Reading it creates nothing.
+`run_folder` sits after `worktree`. It is `{ "path", "files" }`. `path` is the absolute `<home>/runs/<repo>/<ticket>/runs/<runId>`, where a flow F ticket folder is `pr-<n>`. `files` is sorted and relative to `path`. It lists the regular files that exist among `plan.md`, `review.md`, `decisions.md`, `refined-acs.md`, `frozen-tests.json`, `mockup.figcraft`, `evidence/diff.patch`, and everything under `prompts/`, `conversations/`, `evidence/gates/`, `evidence/screenshots/`, `mockup/` and `explore/`. A symlink that resolves outside the run folder is left out. `run_folder` is null when the folder has no valid name, does not exist, or is a symlink out of the ticket folder. Reading it creates nothing.
 
 ```mermaid
 flowchart LR

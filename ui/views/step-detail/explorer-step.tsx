@@ -1,7 +1,7 @@
 import { useParams } from 'react-router';
 
 import { isPhase } from '../../../src/event-log/schema';
-import { EditorProvider } from '../../components/editor-link';
+import { EditorLink, EditorProvider } from '../../components/editor-link';
 import { EmptyPanel, QueryGate } from '../../components/empty-state';
 import { TabBar, TabButton } from '../../components/tab-bar';
 import { useConversation } from '../../hooks/use-conversation';
@@ -82,7 +82,7 @@ export function ExplorerStep() {
               <div className={exploreMain}>
                 {explorer === null ? null : <WhyExplored explorer={explorer} />}
                 {explorer === null ? null : <ExplorerBanner run={run} explorer={explorer} />}
-                <div className={exploreTabs}><TabBar active={tab} trailing={unstarted ? null : <span className={tabMeta}>{`runs/${run.run_id}/${tab === 'overview' ? 'explore/steps.json' : 'prompts/'}`}</span>}>
+                <div className={exploreTabs}><TabBar active={tab} trailing={unstarted ? null : <span className={tabMeta}>{tab === 'overview' ? <EditorLink root="run" path="explore/steps.json">{`runs/${run.run_id}/explore/steps.json`}</EditorLink> : `runs/${run.run_id}/prompts/`}</span>}>
                   <TabButton on={tab === 'overview'} testId="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</TabButton>
                   <TabButton on={tab === 'conversation'} testId="step-detail.tabs.prompts" onClick={() => setTab('conversation')}>
                     Round prompts

@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { EditorLink } from '../../components/editor-link';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
@@ -7,16 +9,21 @@ import { emptyBox, exploreAbout, exploreFile, exploreFileName, exploreFiles, exp
 
 const NO_VIDEO = 'no video (ffmpeg not installed)';
 
+/** The name of the saved actions, verdicts and recordings, which opens the file. */
+export function StepsJson() {
+  return <EditorLink root="run" path="explore/steps.json">explore/steps.json</EditorLink>;
+}
+
 /** Why this attempt has no video to play, or undefined when it has one. `broken` is a file the browser cannot play. */
-function videoGap({ status, no_video, video }: ExplorerAttempt, broken: boolean): { name: string; about: string } | undefined {
+function videoGap({ status, no_video, video }: ExplorerAttempt, broken: boolean): { name: string; about: ReactNode } | undefined {
   if (no_video === 'ffmpeg not installed') return { name: NO_VIDEO, about: 'Playwright video needs ffmpeg \u00b7 the trace is still recorded' };
   if (status === 'running') return { name: 'video not ready', about: 'The video is available when the attempt ends' };
   if (video === null) return { name: 'video unavailable', about: 'No video was saved for this attempt' };
   if (video.bytes === null) return { name: 'video unavailable', about: `${video.path} is no longer in the run folder` };
-  return broken ? { name: 'video unavailable', about: `The browser cannot play ${video.path}` } : undefined;
+  return broken ? { name: 'video unavailable', about: <>The browser cannot play <EditorLink root="run" path={video.path}>{video.path}</EditorLink></> } : undefined;
 }
 
-function GapRow({ name, about, dashed, testId }: { name: string; about: string; dashed?: boolean; testId: string }) {
+function GapRow({ name, about, dashed, testId }: { name: string; about: ReactNode; dashed?: boolean; testId: string }) {
   return (
     <li className={exploreFile} data-state={dashed === true ? 'open' : undefined} data-testid={testId}>
       <span className={exploreFileSize}>{name}</span>

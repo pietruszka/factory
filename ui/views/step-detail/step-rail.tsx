@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { EditorLink } from '../../components/editor-link';
 import { runSub as sub } from '../../components/kpi-tile.css';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import { DASH, localClock, offsetInRun, span, splitCost, viewerZone } from '../../format';
@@ -33,6 +34,15 @@ function tokenLabel(id: string): string {
   if (id === 'cache-read') return 'cache read';
   if (id === 'cache-write') return 'cache write';
   return id;
+}
+
+/** A command line. The first file of the run folder that it names, such as the prompt of a round, opens in the editor. */
+function Command({ text, folder }: { text: string; folder: DetailRun['run_folder'] }) {
+  const file = folder?.files.find((name) => text.includes(`${folder.path}/${name}`));
+  if (folder === null || file === undefined) return <>{text}</>;
+  const path = `${folder.path}/${file}`;
+  const at = text.indexOf(path);
+  return <>{text.slice(0, at)}<EditorLink root="run" path={file}>{path}</EditorLink>{text.slice(at + path.length)}</>;
 }
 
 /** `children` are the cards of the explorer, whose step runs one process per model call. The last one stands for them. */
@@ -111,7 +121,7 @@ export function StepRail({ run, row, step, children }: { run: DetailRun; row: De
             <KeyValueRow name="started">{localClock(item.started_at, viewerZone())}</KeyValueRow>
             <KeyValueRow name="ended">{localClock(item.ended_at, viewerZone())}</KeyValueRow>
           </div>
-          {item.command === null ? null : <p className={command}>{item.command}</p>}
+          {item.command === null ? null : <p className={command}><Command text={item.command} folder={run.run_folder} /></p>}
         </RailCard>
       ))}
     </aside>

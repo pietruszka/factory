@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { ExplorerBody } from '../../ui/hooks/use-explorer';
 import { click } from '../support/click';
+import { linkIn, RUN_FOLDER, RUN_URI, WORKTREE, WORKTREE_URI } from '../support/editor-link';
 import { runDetailBody } from '../support/inspect-fixtures';
 import { DEFAULT_SERVER, server } from '../support/msw';
 import { openAt } from '../support/render-routes';
@@ -76,7 +77,7 @@ const usage = runDetailBody().run.totals;
 const step = (name: string, number: number, status = 'done') => ({ step: name, attempt: number, role: 'explorer', model: 'example-model', purpose: null, exit_reason: status === 'failed' ? 'malformed' : 'ok', status, started_at: null, ended_at: null, usage });
 
 /** Serves one run whose explorer is `explorer()`, read again on each request. */
-function open(explorer: () => Partial<ExplorerBody> | null, { path = 'steps/explore-1', status = (): string => 'passed', marks = [] as object[], rows = () => explorer()?.attempts ?? FINISHED.attempts } = {}): void {
+function open(explorer: () => Partial<ExplorerBody> | null, { path = 'steps/explore-1', status = (): string => 'passed', marks = [] as object[], run = {} as object, rows = () => explorer()?.attempts ?? FINISHED.attempts } = {}): void {
   server.use(
     http.get('*/api/server', () => HttpResponse.json({ schema_version: 1, server: { ...DEFAULT_SERVER, poll_interval_ms: 20 } })),
     http.get('*/api/runs/:id/events', () => HttpResponse.json({ schema_version: 1, events: [] })),
@@ -94,7 +95,7 @@ function open(explorer: () => Partial<ExplorerBody> | null, { path = 'steps/expl
     http.get('*/api/runs/:id/steps/:step/:attempt', () => HttpResponse.json({ schema_version: 1, step: { prompt: 'p', diff: null, plan: [], review: [], gaps: [] } })),
     http.get('*/api/runs/:id', () => HttpResponse.json({
       schema_version: 1,
-      run: { ...runDetailBody().run, status: status(), marks, steps: [step('review-1', 1), ...rows().map((item) => step('explore-1', item.attempt, item.status))] },
+      run: { ...runDetailBody().run, status: status(), marks, steps: [step('review-1', 1), ...rows().map((item) => step('explore-1', item.attempt, item.status))], ...run },
     })),
   );
   openAt(`/runs/run-1/${path}`);
@@ -167,6 +168,28 @@ test('an action names the element it used, and an older file without it keeps th
   expect(text(`${E}.round.1-1`)).toBe('round 10:00click button "Delete $&"▶ playingdone0:00type "e5" into textboxdone0:01click e3done');
   clickAction('1-1', /click button "Delete/);
   expect(video().currentTime).toBe(0);
+});
+
+test('the names of local files open in the editor', async () => {
+  const command = `agent -p Read your instructions at ${RUN_FOLDER}/prompts/explore-1-round-2.md. It is outside the worktree.`;
+  const run = {
+    worktree: WORKTREE,
+    run_folder: { path: RUN_FOLDER, files: ['explore/steps.json', 'explore/trace.zip', 'explore/video.webm', 'prompts/explore-1-round-2.md'] },
+    processes: [{ pid: 7, step: 'explore-1', started_at: null, ended_at: null, command }],
+  };
+  const said = 'Touch: src/App.tsx src/todo.test.ts, see http://127.0.0.1:5173/src/main.ts and/or e.g. this.';
+  open(() => ({ criteria: [{ ...criterion(1, 'seen'), text: said }] }), { run });
+  await see(`${E}.recording.time`);
+
+  const steps = `${RUN_URI}/explore/steps.json`;
+  await waitFor(() => expect(linkIn(`${E}.file.steps`)).toBe(steps));
+  expect([linkIn(`${E}.file.trace-1`), linkIn(`${E}.file.video-1`)]).toEqual([`${RUN_URI}/explore/trace.zip`, `${RUN_URI}/explore/video.webm`]);
+  expect(screen.getAllByRole('link', { name: /explore\/steps\.json$/ }).map((link) => link.getAttribute('href'))).toEqual([steps, steps, steps]);
+  expect(screen.getAllByRole('link', { name: 'explore/video.webm' })).toHaveLength(2);
+  expect(screen.getByRole('link', { name: `${RUN_FOLDER}/prompts/explore-1-round-2.md` }).parentElement?.textContent).toBe(command);
+  const card = within(screen.getByTestId(`${E}.criterion.1`));
+  expect(card.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([`${WORKTREE_URI}/src/App.tsx`, `${WORKTREE_URI}/src/todo.test.ts`]);
+  expect(text(`${E}.criterion.1`)).toContain(said);
 });
 
 test('a reached limit is named, and a real "not seen" stays apart from a criterion that was never checked', async () => {
