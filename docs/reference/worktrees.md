@@ -45,9 +45,9 @@ After `createWorktree` and again after `removeWorktree`, the work-repo checkout 
 
 ## Concurrency (ADR-007)
 
-A review run (flow F) changes nothing, so it neither counts toward the limit nor is held by it.
+A refinement (flow C) and a review (flow F) change no file of the repo, so they neither count toward the limit nor are held by it. A run in `awaiting_approval` does not count either: it has written nothing yet, and `factory run` checks again before it builds.
 
-An active run is a row in `runs` whose status is not `passed`, `approved`, `refused`, `breach` or `abandoned`. The run passed as `runId` is not counted.
+Any other active run is a row in `runs` whose status is not `passed`, `approved`, `refused`, `breach` or `abandoned`. The run passed as `runId` is not counted.
 
 - A third active run is refused as `worktree_busy`. There is no queue.
 - A second active run is allowed only when its `allowed_paths` globs cannot overlap those of the first. Overlap is refused as `worktree_overlap`.

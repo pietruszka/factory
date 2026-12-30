@@ -18,6 +18,10 @@ export interface AssertCanStartOptions {
 
 const NON_ACTIVE_SQL = NON_RESUMABLE_RUN_STATUSES.map((status) => `'${status}'`).join(', ');
 
+/** Flows that change no file of the repo: a refinement draws a mockup in its run folder, and a review only reads. */
+const READ_ONLY_FLOWS = ['C', 'F'];
+const READ_ONLY_SQL = READ_ONLY_FLOWS.map((flow) => `'${flow}'`).join(', ');
+
 interface ActiveRun {
   runId: string;
   /** From the run's latest `worktree_created` event; undefined when it has none or none were set. */
@@ -31,7 +35,7 @@ function activeRuns(reader: EventLogReadOnly, runId: string): ActiveRun[] {
               WHERE e.run_id = r.run_id AND e.type = 'worktree_created'
               ORDER BY e.id DESC LIMIT 1) AS payload_json
        FROM runs r
-      WHERE r.status NOT IN (${NON_ACTIVE_SQL}) AND r.run_id <> ? AND r.flow <> 'F'
+      WHERE r.status NOT IN (${NON_ACTIVE_SQL}) AND r.run_id <> ? AND r.flow NOT IN (${READ_ONLY_SQL}) AND r.status <> 'awaiting_approval'
       ORDER BY r.started_at, r.run_id`,
     runId,
   );
@@ -45,10 +49,12 @@ function activeRuns(reader: EventLogReadOnly, runId: string): ActiveRun[] {
 /**
  * Refuses a third active run as `worktree_busy`, and a second one whose allowed paths may overlap
  * the first as `worktree_overlap`. There is no queue (P-5, NFR-21). Reads the event log only.
- * A review (flow F) changes nothing, so it neither takes a slot nor waits for one.
+ * A refinement (flow C) and a review (flow F) neither take a slot nor wait for one. A run that waits for the approval
+ * of its plan takes none either: it has written nothing yet, and its build comes through here again.
  */
 export function assertCanStart(options: AssertCanStartOptions): void {
-  if (options.runId !== undefined && options.reader.query('SELECT flow FROM runs WHERE run_id = ?', options.runId)[0]?.flow === 'F') return;
+  const flow = options.runId === undefined ? undefined : options.reader.query('SELECT flow FROM runs WHERE run_id = ?', options.runId)[0]?.flow;
+  if (READ_ONLY_FLOWS.includes(String(flow))) return;
   const active = activeRuns(options.reader, options.runId ?? '');
 
   if (active.length >= MAX_ACTIVE_RUNS) {
