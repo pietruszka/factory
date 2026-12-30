@@ -145,6 +145,8 @@ flowchart LR
 
 Any live phase in Flows A, C, E, F, or H can also stop on `budget`, `timeout`, `cost_missing`, `breach`, `config_drift`, `killed`, or `interrupted` (`STOP_STATUSES` in `src/event-log/schema.ts`). See [Caps and cost](/reference/caps) and [Run state](/reference/run-state).
 
+The same phases and steps are plain data in `src/event-log/flow-definition.ts`. The inspector reads them, see `flow_state` in [Inspector](/reference/inspect).
+
 ---
 
 ## Flows planned for later

@@ -452,6 +452,8 @@ describe('inspect read model', () => {
         summary: null,
         pr: null,
         fix_loops: { count: 0, cap: 2 },
+        // Its steps have tests of their own in flow-state.test.ts.
+        flow_state: expect.objectContaining({ current: null, stop: null, route: null }),
         // passed is not a phase and ended_at is null, so the clock is not a duration.
         duration: 'not finished (no end time recorded)',
         approval_wait: null,
