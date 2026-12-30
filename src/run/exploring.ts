@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 import { z } from 'zod';
@@ -7,10 +6,10 @@ import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import { normaliseUsage, sumUsage } from '../cost/usage.js';
 import { openRunHistory } from '../event-log/history.js';
-import { EXPLORER_VERDICTS, readPayload, type EventPayload } from '../event-log/payloads.js';
+import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import { stepName } from '../event-log/step-id.js';
 import { FactoryError } from '../platform/errors.js';
-import { NO_VIDEO, openBrowserSession, type BrowserSession } from '../ports/browser-session.js';
+import { NO_VIDEO, openBrowserSession, shown, type BrowserSession } from '../ports/browser-session.js';
 import { openLoginWindow } from '../ports/login-window.js';
 import { readSavedSession } from '../ports/saved-session.js';
 import type { UiPorts } from '../ports/ui-browser.js';
@@ -29,6 +28,7 @@ import { matchesAnyGlob } from '../write-scope/glob.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import type { ReplyRead } from './checked-step.js';
+import { NO_FFMPEG, readExploreProgress, verdictSchema, VIDEO_NOT_SAVED, type ExploreCheck, type ExploreProgress, type ExploreRecording } from './explore-progress.js';
 import { replyValue } from './reviewing.js';
 import { stopStage } from './stage-stop.js';
 
@@ -71,20 +71,11 @@ const actionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('type'), ref: z.string(), text: z.string() }),
   z.strictObject({ action: z.literal('navigate'), url: z.string() }),
 ]);
-const verdictSchema = z.strictObject({ ac: z.int(), verdict: z.enum(EXPLORER_VERDICTS), note: z.string() });
 const replySchema = z.strictObject({
   actions: z.array(actionSchema).max(10),
   verdicts: z.array(verdictSchema),
   login: z.boolean().optional(),
 });
-/** `explore/steps.json`. Round 0 opens the start page, and round n is what the reply to `...-round-<n>.md` asked for. */
-const progressSchema = z.strictObject({
-  actions: z.array(z.strictObject({ attempt: z.int(), round: z.int(), action: z.string(), result: z.string() })),
-  verdicts: z.array(verdictSchema),
-  /** The trace and video of every attempt, relative to `runs/<runId>/`. */
-  recordings: z.array(z.string()),
-});
-type Progress = z.infer<typeof progressSchema>;
 type Action = z.infer<typeof actionSchema>;
 type Reply = z.infer<typeof replySchema>;
 
@@ -115,15 +106,6 @@ function skipReason(run: Run, { config, writeScope }: RunExploringInput): string
   });
   if (changed.some((path) => matchesAnyGlob(path, ui.paths ?? []))) return undefined;
   return 'The run has no mockup and no changed file matches ui.paths.';
-}
-
-/** What an earlier command saved. A missing or damaged file is no progress. */
-function readProgress(path: string): Progress {
-  try {
-    return progressSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
-  } catch {
-    return { actions: [], verdicts: [], recordings: [] };
-  }
 }
 
 export function lastReviewApproved(run: Run): boolean {
@@ -202,13 +184,18 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   const { repo, ticket, runId } = run;
   const folder = openRunFolder(env, { repo, ticket }).run(runId);
   const { dir, steps } = folder.explore;
-  const saved: Progress = input.resumed ? readProgress(steps) : { actions: [], verdicts: [], recordings: [] };
+  const fresh = (): ExploreCheck => ({ limits, model_calls: 0, duration_ms: 0, cost_usd: 0, limit_hit: null, login_url: null });
+  // A missing or damaged file is no progress.
+  const saved: ExploreProgress = (input.resumed ? readExploreProgress(steps) : undefined) ?? { actions: [], verdicts: [], recordings: [], check: fresh() };
   const { actions: done, recordings } = saved;
+  let { check } = saved;
   const verdicts = new Map<number, Verdict>(saved.verdicts.map((verdict) => [verdict.ac, verdict]));
   const calls: StepResult[] = [];
   let attemptNumber = 0;
   let firstCall = 0;
-  let ownEnd: number | undefined;
+  let checkStart: number | undefined;
+  let recording: ExploreRecording | undefined;
+  let videoStart: number | null = null;
   let problem: string | undefined;
   let badReply: string | undefined;
   let loginUrl: string | undefined;
@@ -220,32 +207,49 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   const open = () => criteria.filter(({ ac }) => !verdicts.has(ac));
 
   function save(): void {
-    const progress: Progress = { actions: done, verdicts: [...verdicts.values()], recordings };
+    // Until an attempt starts, the usage is that of the command before.
+    if (checkStart !== undefined) check = { ...check, model_calls: calls.length, duration_ms: deps.now() - checkStart, cost_usd: calls.length === 0 ? 0 : (spent() ?? null) };
+    const progress: ExploreProgress = { actions: done, verdicts: [...verdicts.values()], recordings, check };
     // Redacted before it is JSON, so that a cut-out secret cannot break the file.
     replaceSecureFile(steps, `${JSON.stringify(redactValue(progress, secrets), null, 2)}\n`);
   }
 
-  const note = (action: string, result: string) => void done.push({ attempt: attemptNumber, round: calls.length - firstCall, action, result });
+  const note = (action: string, result: string, startedAt: number) =>
+    void done.push({ attempt: attemptNumber, round: calls.length - firstCall, action, result, at_ms: videoStart === null ? null : Math.max(0, Math.round(startedAt - videoStart)) });
 
-  function overLimit(): boolean {
-    if (calls.length >= limits.rounds) return true;
-    const spent = normaliseUsage({ result: sumUsage(calls), model: input.model, rateTable: config.rate_table, expectedUsage: [] });
+  function spent(): number | undefined {
+    const usage = normaliseUsage({ result: sumUsage(calls), model: input.model, rateTable: config.rate_table, expectedUsage: [] });
+    return usage.kind === 'priced' ? usage.costUsd : undefined;
+  }
+
+  function overLimit(): 'rounds' | 'usd' | undefined {
+    if (calls.length >= limits.rounds) return 'rounds';
     // shortcut: calls that report nothing priceable are held by rounds and minutes only; upgrade when a CLI reports neither.
-    return spent.kind === 'priced' && spent.costUsd >= limits.usd;
+    return (spent() ?? 0) >= limits.usd ? 'usd' : undefined;
+  }
+
+  /** The entry of the current attempt. An attempt that failed before Chrome opened gets one for its failure. */
+  function record(fields: Partial<ExploreRecording>): void {
+    if (recording === undefined) {
+      recording = { attempt: attemptNumber, video: null, trace: null, video_started_at: null, no_video: null, failure: null };
+      recordings.push(recording);
+    }
+    Object.assign(recording, fields);
   }
 
   /** False when it failed in a way the model is told about. */
   async function act(session: BrowserSession, action: Action): Promise<boolean> {
     const name = line(action.action === 'navigate' ? `navigate ${action.url}` : action.action === 'click' ? `click ${action.ref}` : `type "${action.text}" into ${action.ref}`);
+    const startedAt = deps.now();
     try {
       if (action.action === 'navigate') await session.navigate(action.url);
       else if (action.action === 'click') await session.click(action.ref);
       else await session.type(action.ref, action.text);
-      note(name, 'done');
+      note(name, 'done', startedAt);
       return true;
     } catch (error) {
       if (!(error instanceof FactoryError) || !TOLD.has(error.code)) throw error;
-      note(name, line(error.message));
+      note(name, line(error.message), startedAt);
       return false;
     }
   }
@@ -253,11 +257,12 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   /** The page now. A page that cannot be read is tried again, then left for the start page. */
   async function snapshot(session: BrowserSession): Promise<string> {
     for (let tries = 1; ; tries += 1) {
+      const startedAt = deps.now();
       try {
         return await session.snapshot();
       } catch (error) {
         if (tries === 3 || !(error instanceof FactoryError)) throw error;
-        note('read the page', line(error.message));
+        note('read the page', line(error.message), startedAt);
         if (tries === 2) await act(session, { action: 'navigate', url: ui.url });
       }
     }
@@ -282,7 +287,11 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     firstCall = calls.length;
     attemptNumber = request.attempt;
     loginUrl = undefined;
-    ownEnd ??= startedAt + limits.minutes * MINUTE_MS;
+    recording = undefined;
+    videoStart = null;
+    if (checkStart === undefined) check = fresh();
+    checkStart ??= startedAt;
+    const ownEnd = checkStart + limits.minutes * MINUTE_MS;
     const runEnd = startedAt + request.timeoutMs;
     const end = Math.min(ownEnd, runEnd);
     /** The run's own cap wins, so that the step runner stops the run. */
@@ -290,12 +299,21 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     let stopped = false;
     let running: RunningStep | undefined;
 
+    const limitHit = (limit: ExploreCheck['limit_hit']): 'ok' => {
+      check = { ...check, limit_hit: limit };
+      return 'ok';
+    };
+
     /** Why the step ends now. Undefined while there is something left to do. A failure that used all the minutes before any model call is no limit. */
     function ended(): StepExitReason | undefined {
       if (stopped || run.status() === 'killed') return 'killed';
       if (open().length === 0) return 'ok';
-      if (deps.now() >= end) return late === 'ok' && calls.length === 0 && problem !== undefined ? 'malformed' : late;
-      return overLimit() ? 'ok' : undefined;
+      if (deps.now() >= end) {
+        if (late === 'timeout') return late;
+        return calls.length === 0 && problem !== undefined ? 'malformed' : limitHit('minutes');
+      }
+      const limit = overLimit();
+      return limit === undefined ? undefined : limitHit(limit);
     }
 
     async function rounds(session: BrowserSession): Promise<StepExitReason> {
@@ -314,7 +332,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
         const result = await running.result;
         calls.push(result);
         badReply = undefined;
-        if (result.exitReason === 'timeout') return late;
+        if (result.exitReason === 'timeout') return late === 'ok' ? limitHit('minutes') : late;
         if (result.exitReason !== 'ok' && result.exitReason !== 'malformed') {
           problem = `The model call failed: ${line(result.rawText)}`;
           return result.exitReason;
@@ -330,7 +348,8 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
           // The page can be blank after a refused redirect to another origin.
           const here = session.url();
           loginUrl = new URL(here).origin === new URL(ui.url).origin ? here : ui.url;
-          note('ask for a login', 'the run stopped for a person');
+          check = { ...check, login_url: shown(loginUrl) };
+          note('ask for a login', 'the run stopped for a person', deps.now());
           return 'ok';
         }
         for (const action of reply.value.actions) if (ended() !== undefined || !(await act(session, action))) break;
@@ -348,11 +367,19 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
         // A later attempt gets its own folder, so the earlier trace and video stay.
         const into = request.attempt === 1 ? dir : join(dir, `attempt-${request.attempt}`);
         const session = await openBrowserSession({ ...at, spawner: input.ui.spawner, driver: input.ui.pages, url: ui.url, dir: into, session: readSavedSession(env, repo) });
+        videoStart = session.videoStartedAt;
+        record({ video_started_at: videoStart === null ? null : deps.toIso(videoStart), no_video: videoStart === null ? NO_FFMPEG : null });
+        save();
         try {
           return await rounds(session);
         } finally {
           const { trace, video } = await session.close();
-          for (const path of [trace, video]) if (path !== undefined && path !== NO_VIDEO) recordings.push(relative(folder.path, path));
+          record({ trace: trace === undefined ? null : relative(folder.path, trace) });
+          if (video !== NO_VIDEO) record({ video: relative(folder.path, video) });
+          else if (videoStart !== null) {
+            record({ video_started_at: null, no_video: VIDEO_NOT_SAVED });
+            for (const action of done) if (action.attempt === attemptNumber) action.at_ms = null;
+          }
         }
       } finally {
         await server.stop();
@@ -368,6 +395,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
         problem = error.message;
         exitReason = 'malformed';
       }
+      if (!['ok', 'killed', 'timeout'].includes(exitReason)) record({ failure: line(problem ?? 'The explorer failed.') });
       save();
       const own = calls.slice(firstCall);
       const ran: StepResult = {
@@ -398,7 +426,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     /** The page to log in on, once the model said that the open criteria need it. */
     loginUrl: () => loginUrl,
     verdicts: (missing: Omit<Verdict, 'ac'>): Verdict[] => criteria.map(({ ac }) => verdicts.get(ac) ?? { ac, ...missing }),
-    evidence: () => [relative(folder.path, steps), ...recordings],
+    evidence: () => [relative(folder.path, steps), ...recordings.flatMap(({ trace, video }) => [trace, video].filter((path) => path !== null))],
   };
 }
 

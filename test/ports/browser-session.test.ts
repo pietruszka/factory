@@ -120,6 +120,18 @@ describe('a browser session', () => {
     expect(existsSync(join(dir, 'video.webm'))).toBe(false);
   });
 
+  test('says when the recorded page started, by the clock of the run, and null when nothing is recorded', async () => {
+    const recorded = await open();
+    const start = recorded.deps.now();
+    recorded.deps.advance(3000);
+    expect(recorded.session.videoStartedAt).toBe(start);
+    await recorded.session.close();
+
+    const { session } = await open({ ffmpeg: false });
+    expect(session.videoStartedAt).toBeNull();
+    await session.close();
+  });
+
   test('an ffmpeg that leaves no file also reports no video', async () => {
     const { session } = await open({ writesVideo: false });
 

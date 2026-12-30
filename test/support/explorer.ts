@@ -2,6 +2,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RunInput } from '../../src/event-log/open.js';
+import type { BrowserDriver, PageDriver } from '../../src/ports/browser-session.js';
+import { readExploreProgress } from '../../src/run/explore-progress.js';
 import type { StepRequest, StepResult } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { runStateFixture, type InstrumentedRuntime, type RunStateFixture } from './run-state.js';
@@ -18,6 +20,24 @@ export function changedUiRun(run: Partial<RunInput> = {}): { state: RunStateFixt
   const tempDir = join(state.fx.sb.tmp, 'scratch');
   mkdirSync(tempDir);
   return { state, tempDir };
+}
+
+/** `driver` with every opened page changed by `change`, which can also move the clock after the recording started. */
+export function withPage(driver: BrowserDriver, change: (page: PageDriver) => Partial<PageDriver>): BrowserDriver {
+  return {
+    ...driver,
+    connect: async (options) => {
+      const page = await driver.connect(options);
+      return { ...page, ...change(page) };
+    },
+  };
+}
+
+/** What `explore/steps.json` of the run holds, read the way the resume reads it. */
+export function savedProgress(state: RunStateFixture) {
+  const progress = readExploreProgress(join(state.runFolder, 'runs', 'run-1', 'explore', 'steps.json'));
+  if (progress === undefined) throw new Error('steps.json is missing or damaged');
+  return progress;
 }
 
 /** One reply of the explorer's model: its JSON, or what happens during the call and how it ends. */

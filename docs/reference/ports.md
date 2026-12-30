@@ -123,7 +123,7 @@ The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` 
 
 ## Browser session
 
-`openBrowserSession({ env, deps, spawner, driver, log, runId, stepId, url, dir, session? })` in `src/ports/browser-session.ts` starts headless Chrome through the `Spawner`, gives it a `processes` row so `factory kill` stops it, and returns `url`, `navigate`, `snapshot`, `click`, `type` and `close`. The [explorer](/reference/review#the-explorer) uses it.
+`openBrowserSession({ env, deps, spawner, driver, log, runId, stepId, url, dir, session? })` in `src/ports/browser-session.ts` starts headless Chrome through the `Spawner`, gives it a `processes` row so `factory kill` stops it, and returns `url`, `videoStartedAt`, `navigate`, `snapshot`, `click`, `type` and `close`. The [explorer](/reference/review#the-explorer) uses it.
 
 ```mermaid
 flowchart TD
@@ -141,6 +141,7 @@ The diagram is the life of one session: the origin rule and the cleanup are in t
 - A new tab is closed and its URL is opened in the one page, so a POST body and `window.opener` are lost. A tab that ends on another origin is refused like a link. Dialogs (`alert`, `confirm`, `beforeunload`) are accepted.
 - A page that does not load is `ui_action_failed`.
 - `close` writes `trace.zip`, and `video.webm` when there is one, mode 0600, then stops Chrome and removes the profile. A Chrome that is dead, or does not write them within 15 s, does not stop the cleanup. A Chrome that cannot be attached to within 45 s is stopped too.
+- `videoStartedAt` is the time by `Deps` at which the video begins, or null when nothing is recorded. A video begins at the first painted frame, so the driver paints the blank page once before the start page loads.
 - The trace has screenshots and no DOM snapshots, because those store `Cookie` headers in the file.
 - The profile is a folder under `<cacheRoot>/chrome/<runId>/`, so that [`stopRunProcesses`](/reference/kill#chrome-profiles) finds one that a crash left.
 - `session` is a saved login to start with. Chrome starts without it when it refuses it.

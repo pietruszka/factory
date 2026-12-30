@@ -11,7 +11,7 @@ import { createFakeUiBrowser } from '../../src/ports/ui-browser.js';
 import { runExploring } from '../../src/run/exploring.js';
 import { requireWorktree } from '../../src/worktree/handle.js';
 import { MINUTE_MS } from '../support/cost.js';
-import { changedUiRun, click, HOME, scriptedModel, seen, UI, type ModelReply } from '../support/explorer.js';
+import { changedUiRun, click, HOME, savedProgress, scriptedModel, seen, UI, withPage, type ModelReply } from '../support/explorer.js';
 import { cleanupRunStateTest, type RunStateFixture } from '../support/run-state.js';
 import { git } from '../support/work-repo.js';
 import { scopeConfig } from '../support/write-scope.js';
@@ -207,6 +207,133 @@ describe('the explorer', () => {
 
     expect(box.state.status()).toBe('budget');
     expect(box.payloads('run_stop')).toMatchObject([{ next: expect.stringContaining('factory resume FE-123 --cap') }]);
+  });
+
+  const slowCall = (state: RunStateFixture) => {
+    state.fx.deps.advance(MINUTE_MS);
+    return { parsed: click('e1') };
+  };
+  const cutCall = (state: RunStateFixture) => ({ ...slowCall(state), exitReason: 'timeout' as const });
+  test.each<[string, 'rounds' | 'minutes' | 'usd' | null, Partial<Config['explorer']>, ModelReply[]]>([
+    ['the rounds', 'rounds', { rounds: 1 }, [click('e1')]],
+    ['the dollars', 'usd', { usd: 0.1 }, [click('e1')]],
+    ['the minutes', 'minutes', { minutes: 1 }, [slowCall]],
+    ['the minutes, which cut the call', 'minutes', { minutes: 1 }, [cutCall]],
+    ['no limit, also when the last call used up the rounds', null, { rounds: 1 }, [seen(1, 2)]],
+  ])('saves the limits that were used and that the check stopped at %s', async (_name, limit, explorer, replies) => {
+    const box = arrange({ config: { explorer }, replies });
+
+    await box.explore();
+
+    expect(savedProgress(box.state).check).toMatchObject({ limit_hit: limit, limits: { rounds: 15, minutes: 10, usd: 1.5, ...explorer }, model_calls: 1 });
+  });
+
+  test('every action is saved with the time from the start of the video to its start, also when it failed', async () => {
+    const fake = createFakeBrowserDriver({ links: { e9: `${HOME}dead` }, down: [`${HOME}dead`] });
+    const slowStart: BrowserDriver = {
+      ...fake,
+      connect: (options) => {
+        // The dev server and Chrome took 5 s, which is not part of the video.
+        box.state.fx.deps.advance(5000);
+        return fake.connect(options);
+      },
+    };
+    const pages = withPage(slowStart, (page) => {
+      const { deps } = box.state.fx;
+      deps.advance(3000);
+      return {
+        click: async (ref: string) => {
+          deps.advance(250.6);
+          await page.click(ref);
+        },
+      };
+    });
+    const box = arrange({
+      pages,
+      replies: [
+        (state) => {
+          state.fx.deps.advance(5000);
+          return { parsed: { actions: [{ action: 'click', ref: 'e1' }, { action: 'click', ref: 'e9' }], verdicts: [] } };
+        },
+        seen(1, 2),
+      ],
+    });
+
+    await box.explore();
+
+    const { actions, recordings, check } = savedProgress(box.state);
+    expect(actions.map(({ round, action, at_ms }) => [round, action, at_ms])).toEqual([
+      [0, `navigate ${HOME}`, 3000],
+      [1, 'click e1', 8000],
+      [1, 'click e9', 8251],
+      [1, 'read the page', 8501],
+      [1, 'read the page', 8501],
+      [1, `navigate ${HOME}`, 8501],
+    ]);
+    expect(actions[2]?.result).toContain('the page did not load');
+    expect(recordings).toEqual([{ attempt: 1, video: 'explore/video.webm', trace: 'explore/trace.zip', video_started_at: '2026-01-01T10:00:05.000Z', no_video: null, failure: null }]);
+    expect(check).toMatchObject({ model_calls: 2, duration_ms: expect.closeTo(13_501.2, 3), cost_usd: expect.closeTo(0.2, 6), limit_hit: null });
+  });
+
+  test('a second attempt has its own recording and counts from its own video, and the first keeps its failure', async () => {
+    const pages = withPage(createFakeBrowserDriver(), () => {
+      box.state.fx.deps.advance(2000);
+      return {};
+    });
+    const box = arrange({ pages, replies: [{}, click('e1'), seen(1, 2)] });
+
+    await box.explore();
+
+    const { actions, recordings } = savedProgress(box.state);
+    expect(actions.map(({ attempt, round, at_ms }) => [attempt, round, at_ms])).toEqual([[1, 0, 2000], [2, 0, 2000], [2, 1, 2000]]);
+    expect(recordings).toMatchObject([
+      { attempt: 1, video: 'explore/video.webm', trace: 'explore/trace.zip', video_started_at: '2026-01-01T10:00:00.000Z', failure: expect.stringContaining('does not match the reply format') },
+      { attempt: 2, video: 'explore/attempt-2/video.webm', trace: 'explore/attempt-2/trace.zip', video_started_at: '2026-01-01T10:00:02.000Z', failure: null },
+    ]);
+  });
+
+  test.each([
+    ['ffmpeg not installed', { ffmpeg: false }],
+    ['video not saved', { writesVideo: false }],
+  ])('"%s" is saved as the reason, and no action has a time in a video', async (reason, options) => {
+    const box = arrange({ pages: createFakeBrowserDriver(options), replies: [seen(1, 2)] });
+
+    await box.explore();
+
+    const { actions, recordings } = savedProgress(box.state);
+    expect(actions.map(({ at_ms }) => at_ms)).toEqual([null]);
+    expect(recordings).toEqual([{ attempt: 1, video: null, trace: 'explore/trace.zip', video_started_at: null, no_video: reason, failure: null }]);
+  });
+
+  test('the attempt is on disk while its first call runs, and a cost that nobody reported is null', async () => {
+    let during: ReturnType<typeof savedProgress> | undefined;
+    const box = arrange({
+      replies: [
+        (state) => {
+          during = savedProgress(state);
+          return { parsed: seen(1, 2), usage: undefined };
+        },
+      ],
+    });
+
+    await expect(box.explore()).rejects.toMatchObject({ code: 'explore_stopped' });
+
+    expect(during).toMatchObject({ recordings: [{ attempt: 1, video: null, video_started_at: '2026-01-01T10:00:00.000Z', no_video: null }], check: { model_calls: 0, cost_usd: 0 } });
+    expect(savedProgress(box.state).check).toMatchObject({ model_calls: 1, cost_usd: null });
+  });
+
+  test('an attempt that failed before the browser opened is saved with its redacted reason', async () => {
+    const secret = 'zq9SECRETvalue0123456789';
+    const box = arrange({
+      pages: { ...createFakeBrowserDriver(), connect: () => Promise.reject(new Error(`refused ${'x'.repeat(230)}${secret}`)) },
+    });
+    box.state.fx.sb.env.MY_API_TOKEN = secret;
+
+    await expect(box.explore()).rejects.toMatchObject({ code: 'explore_stopped' });
+
+    const { recordings } = savedProgress(box.state);
+    expect(recordings).toEqual([1, 2].map((attempt) => ({ attempt, video: null, trace: null, video_started_at: null, no_video: null, failure: expect.stringContaining('The browser did not start: refused') })));
+    expect(JSON.stringify(recordings)).not.toContain('zq9');
   });
 
   test('a NUL in typed text, a note or the page does not stop the step', async () => {
