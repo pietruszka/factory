@@ -139,10 +139,6 @@ flowchart LR
 
 With the optional `budget` argument, `runSteps` also records usage, enforces the dollar and wall-clock caps and ends a step as `cost_missing` when usage is missing. See [Caps and cost](/reference/caps).
 
-## Stale runs
-
-`markStaleRuns({ ...context, processTable })` looks at the `processes` rows that have no `ended_at`, for runs in a phase. A row is dead when `ProcessTable.stillMatches(pid, startTime)` is false: the pid is gone, or it is now another process. Dead rows are ended. A run with no live row left is moved to `interrupted` (resumable, worktree kept). No pid is signalled. A run with a live row is left as it is, and a run that is already `interrupted` is not touched again. The function returns the ids it moved.
-
 ## One active run
 
 `startRun(context, runInput)` inserts the run in `preflight` through the `runs_one_active` index. While another run of the same repo and ticket is not `passed`, `approved`, `refused`, `breach` or `abandoned`, the insert is refused as `run_already_active` (exit 2); its next action names `factory status`, then `factory resume <ticket>` after building, or `factory abandon <ticket>` then `factory plan <ticket>` before building. No second run row is written.
@@ -181,7 +177,7 @@ The `preflight` library in [Preflight](/reference/preflight) checks a run in `pr
 
 ## Retention
 
-`factory clean` reads `runs.ended_at` when the status is `breach` or `refused` and never changes a run's status; it does not call `transition`, `markStaleRuns` or `killRun`. See [factory clean](/reference/clean).
+`factory clean` reads `runs.ended_at` when the status is `breach` or `refused` and never changes a run's status; it does not call `transition` or `killRun`. See [factory clean](/reference/clean).
 
 ## Deferred
 

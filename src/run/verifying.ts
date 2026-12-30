@@ -17,6 +17,7 @@ import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import type { ApprovedPlan } from '../run-state/approved-plan.js';
 import type { RunStateContext } from '../run-state/context.js';
+import { isCancelled } from '../run-state/transition.js';
 import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { LOCKFILES, lockfileCheck, type LockfileChange } from '../verify/lockfile.js';
@@ -213,8 +214,8 @@ async function checkMockup({ run, options }: VerifyShared, stepId: string): Prom
   if (mockup === undefined) return undefined;
   const stopped = (where: string, message: string): FactoryError => {
     const next = `${message} Fix it, then factory resume ${ticket}.`;
-    // A `factory kill` during the capture has already ended the run.
-    if (run.status() !== 'killed') stop(run, 'needs_human', { next, worktreePath: worktree });
+    // A `factory kill` or `factory abandon` during the capture has already ended the run.
+    if (!isCancelled(run.status())) stop(run, 'needs_human', { next, worktreePath: worktree });
     return new FactoryError({
       code: 'verify_failed',
       message: `The UI of ${ticket} was not captured: ${message}`,

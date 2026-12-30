@@ -6,7 +6,6 @@ import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import type { Config } from '../config/schema.js';
 import { openBudget, type Budget } from '../cost/budget.js';
 import type { CostOptions } from '../cost/types.js';
-import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError } from '../platform/errors.js';
@@ -21,7 +20,7 @@ import { runPlan } from '../run-state/plan.js';
 import { runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { advanceRunTo, stop, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
-import { type CommandRunner } from '../worktree/install.js';
+import { alreadyInstalled, type CommandRunner } from '../worktree/install.js';
 import { assertCanStart } from '../worktree/start.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
@@ -125,20 +124,6 @@ function stopNoRootCause(run: Run, problem: string): never {
     nextCommand: `factory status ${run.ticket}`,
     exitCode: EXIT_CODES.needsAttention,
   });
-}
-
-/** A successful install is already recorded, so `installWorktree` would refuse a second one. */
-function alreadyInstalled(reader: EventLogReadOnly, runId: string, path: string): boolean {
-  return (
-    reader.query(
-      `SELECT 1 AS ok FROM events
-        WHERE run_id = ? AND type = 'worktree_install' AND status = 'ok'
-          AND json_extract(payload_json, '$.path') = ?
-        LIMIT 1`,
-      runId,
-      path,
-    ).length > 0
-  );
 }
 
 function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {

@@ -36,7 +36,8 @@ function isDirectory(path: string): boolean {
   }
 }
 
-function alreadyInstalled(reader: EventLogReadOnly, runId: string, path: string): boolean {
+/** Whether the run already has a successful install in this worktree. */
+export function alreadyInstalled(reader: EventLogReadOnly, runId: string, path: string): boolean {
   return (
     reader.query(
       `SELECT 1 FROM events

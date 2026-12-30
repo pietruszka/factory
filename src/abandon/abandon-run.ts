@@ -9,13 +9,14 @@ export interface AbandonRunOptions extends KillRunOptions {
 }
 
 /**
- * Stops the process trees of an open run the way `kill` does, then moves it to `abandoned`, writes one
- * `abandoned` event and one outcomes row, and keeps the worktree. Every status `findOpenRun` returns is
+ * Moves an open run to `abandoned`, stops its process trees the way `kill` does, writes one `abandoned` event and one
+ * outcomes row, and keeps the worktree. The status comes first, so the command that works on the run sees it. Every status `findOpenRun` returns is
  * allowed, including stops that are not a phase.
  */
 export async function abandonRun(options: AbandonRunOptions): Promise<KillRunResult> {
   const { run, reason, note, spawner, processTable, graceMs } = options;
   const previousStatus = run.status();
+  run.transition('abandoned');
   const { processes, profileLeft } = await stopRunProcesses({
     ...run.context,
     runId: run.runId,
@@ -23,7 +24,6 @@ export async function abandonRun(options: AbandonRunOptions): Promise<KillRunRes
     processTable,
     graceMs,
   });
-  run.transition('abandoned');
   run.context.log.appendEvent({ run_id: run.runId, type: 'abandoned', status: 'abandoned', payload: { processes } });
   const outcome: OutcomeInput = { run_id: run.runId, outcome: 'abandoned', reason };
   if (note !== undefined) outcome.note = note;

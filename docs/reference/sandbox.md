@@ -159,7 +159,7 @@ FACTORY_HOME=/tmp/example-factory-home factory dev-init --sample todo-v0
 
 `loadConfig({ env, repoPath: <sample path> })` then matches that file by path ([Factory config](/reference/factory-config)).
 
-The command starts no agent. It does not call preflight, `markStaleRuns`, `killRun`, `resumeRun` or `factory clean`, and it writes nothing under `sandbox/baseline-reports`.
+The command starts no agent. It does not call preflight, `killRun`, `resumeRun` or `factory clean`, and it writes nothing under `sandbox/baseline-reports`.
 
 | Code | When |
 | --- | --- |

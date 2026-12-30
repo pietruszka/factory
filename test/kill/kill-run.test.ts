@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
+import { abandonRun } from '../../src/abandon/abandon-run.js';
 import { runRecorded } from '../../src/gates/gate.js';
 import { killRun } from '../../src/kill/kill-run.js';
 import { createFakeProcessTable, createPosixProcessTable } from '../../src/ports/process-table.js';
@@ -135,6 +136,48 @@ describe('killRun while another command works on the run', () => {
     await expect(running).resolves.toMatchObject({ status: 'killed', ran: ['first'] });
     expect(state.status()).toBe('killed');
     expect(state.rows('SELECT step, status, exit_reason FROM steps')).toEqual([{ step: 'first', status: 'failed', exit_reason: 'killed' }]);
+  });
+});
+
+describe('abandonRun while another command works on the run', () => {
+  test('a worker that dies from the abandon ends that command as run_killed and the next step is not started', async () => {
+    const state = runStateFixture();
+    createWorktree(state.fx.options());
+    state.arrange('building');
+    const processTable = createPosixProcessTable();
+    const spawner = createPosixSpawner({ processTable, deps: state.fx.deps });
+    const worker = state.scenarioRuntime('hang');
+    const steps = [stepSpec('first'), stepSpec('second')];
+    const running = expect(runSteps({ run: state.run, runtime: worker.runtime, phase: 'building', cwd: state.worktree, steps })).rejects.toMatchObject({
+      code: 'run_killed',
+      message: 'Run run-1 of FE-123 was abandoned, so nothing more was started.',
+    });
+    await childRecorded(state);
+
+    await withClock(abandonRun({ run: state.run, spawner, processTable, graceMs: GRACE_MS, reason: 'superseded' }), state.fx.deps);
+
+    await running;
+    expect(worker.requests).toHaveLength(1);
+    expect(state.status()).toBe('abandoned');
+    expect(state.rows('SELECT step, status, exit_reason FROM steps')).toEqual([{ step: 'first', status: 'failed', exit_reason: 'killed' }]);
+  });
+
+  test('a gate does not start on an abandoned run', async () => {
+    const state = runStateFixture();
+    state.arrange('gating');
+    transition(state.context, 'run-1', 'abandoned');
+    const gate = { context: state.context, runId: 'run-1', step: 'gates.test', run: () => Promise.reject(new Error('the gate started')) };
+
+    await expect(runRecorded(gate, 'npm test', { cwd: state.fx.repo.path, timeoutMs: 1000 })).rejects.toMatchObject({ code: 'run_killed' });
+  });
+
+  test('a status write that lost the race to the abandon is refused and the run stays abandoned', () => {
+    const state = runStateFixture();
+    state.arrange('abandoned');
+
+    expect(() => state.fx.log.updateRunStatus('run-1', 'needs_human', undefined, true)).toThrow('was abandoned');
+
+    expect(state.status()).toBe('abandoned');
   });
 });
 

@@ -10,6 +10,7 @@ import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
 import { transition } from '../../src/run-state/transition.js';
+import { plantReport, writePlantedReport } from '../support/junit-report.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
 import { capOf, pointEnvAt } from '../support/resume.js';
 import { cleanupRunStateTest, injectApproval, runStateFixture, type RunStateFixture } from '../support/run-state.js';
@@ -256,7 +257,8 @@ async function resume(
       installs.push('install');
       return Promise.resolve({ exitCode: 0 });
     },
-    gateRun: (commandText) => {
+    gateRun: (commandText, { cwd }) => {
+      writePlantedReport(cwd);
       gates.push(commandText);
       return Promise.resolve({ exitCode: gateExit, output: '', timedOut: false });
     },
@@ -315,8 +317,7 @@ describe('factory resume continues the real pipeline', () => {
     const excludePath = exclude.startsWith('/') ? exclude : join(state.worktree, exclude);
     mkdirSync(dirname(excludePath), { recursive: true });
     appendFileSync(excludePath, 'reports/\n');
-    mkdirSync(join(state.worktree, 'reports'), { recursive: true });
-    writeFileSync(join(state.worktree, 'reports', 'junit.xml'), '<testcase name="adds a todo" file="test/todos.test.ts"/>');
+    plantReport(state.worktree, '<testcase name="adds a todo" file="test/todos.test.ts"/>');
 
     const { result, requests } = await resume(state, 'build-edit');
 

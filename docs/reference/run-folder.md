@@ -41,6 +41,7 @@ runs/<repo>/<ticket>/
     mockup/
     frozen-tests.json
     write-scope.json
+    owner.json
     context/
       pack.json
     evidence/
@@ -76,6 +77,7 @@ The writers add these files:
 | `greenRun` (`src/run/reproducing.ts`) | `runs/<runId>/evidence/repro/verify-<n>.txt`: the same, for the reproduction test on the changed code |
 | `openBrowserSession` (`src/ports/browser-session.ts`), for the [explorer](/reference/review#the-explorer) | `runs/<runId>/explore/trace.zip`, and `video.webm` when Playwright's ffmpeg is installed. The folder is mode 0700 and the files 0600. A later attempt writes them to `explore/attempt-<n>/`, so the earlier ones stay |
 | `runExploring` (`src/run/exploring.ts`) | `runs/<runId>/explore/steps.json`, redacted, mode 0600: `{ actions, verdicts, recordings, check }`, see [below](#explore-steps-json). Round 0 opens the start page. It is replaced as a whole after every round, so a crash loses at most one round, and [`factory resume`](/reference/resume#a-stop-in-the-explorer) goes on from its verdicts. A new check after another review, or with `--from explore`, starts it empty |
+| `claimRun(run, processTable?)` (`src/run-state/claim.ts`) | `runs/<runId>/owner.json`, mode 0600: `{ pid, start_time }` |
 | `writeReport({ env, log, runId, worktreePath })` | `runs/<runId>/report.md` |
 | `intakeTicket({ env, repo, ticket, runId, source, evidence })` | `runs/<runId>/ticket.json`, and with evidence the redacted copy `runs/<runId>/evidence/input/<name>` |
 | `writeContextPack({ env, repo, ticket, runId, fetched, ... })` | `runs/<runId>/context/pack.json` |
@@ -148,6 +150,8 @@ The worktree path must be absolute and strictly inside the cache root, symlinks 
 | --- | --- |
 | A, E, H | `plan.md`, `plan.approved`, `evidence/diff.patch`, `report.md` |
 | F | `review.md`, `report.md` |
+
+`owner.json` names the factory process that works on the run, or the last one that did ([factory resume](/reference/resume#what-it-does)). It is not listed in the report.
 
 `write-scope.json` is there only while a step runs, or after a crash until the next resume ([Write scope](/reference/write-scope#a-step-that-never-ended)). It is not listed in the report.
 

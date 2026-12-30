@@ -15,6 +15,7 @@ import { connectFigcraft, type FigcraftClient } from '../ports/figcraft.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
 import { openRunFolder } from '../run-folder/folder.js';
+import { claimRun } from '../run-state/claim.js';
 import { phaseToResume } from '../run-state/transition.js';
 import { stop, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -142,6 +143,7 @@ export async function changeMockup(run: Run, input: ChangeMockupInput) {
     ...(threads.length === 0 ? [] : [`Comments on the mockup, as JSON: ${JSON.stringify(threads)}`]),
   ].join('\n');
 
+  await claimRun(run, input.processTable);
   const stopped = await stopRunProcesses({ ...context, runId, spawner: input.spawner, processTable: input.processTable });
   stopOnInterruptedBreach(run, { left, worktree });
   run.transition(left, { resume: true });

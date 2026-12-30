@@ -7,6 +7,7 @@ import type { Config } from '../../src/config/schema.js';
 import { openBudget, type Budget } from '../../src/cost/budget.js';
 import type { GateRunner } from '../../src/gates/gate.js';
 import { openGateSuite, type ConfiguredGate } from '../../src/gates/suite.js';
+import { plantReport, writePlantedReport } from '../support/junit-report.js';
 import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 
 afterEach(async () => {
@@ -54,6 +55,7 @@ function stubBudget(remaining: () => number): Budget {
 function recordingRunner(seen: Seen[], failOn?: string): GateRunner {
   return (command, options) => {
     seen.push({ command, cwd: options.cwd, timeoutMs: options.timeoutMs });
+    writePlantedReport(options.cwd);
     if (failOn !== undefined && command === failOn) {
       return Promise.resolve({ exitCode: 1, output: `${command} failed\n`, timedOut: false });
     }
@@ -183,8 +185,7 @@ test('a missing test report is required only when a check names a test', () => {
 test('latest test rows are every check row on the latest test-gate event, or undefined when none ran', async () => {
   const state = runStateFixture();
   markDevHome(state);
-  mkdirSync(join(state.worktree, 'reports'), { recursive: true });
-  writeFileSync(join(state.worktree, 'reports', 'junit.xml'), XML);
+  plantReport(state.worktree, XML);
   writeFileSync(
     repoYaml(state),
     [

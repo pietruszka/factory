@@ -90,5 +90,3 @@ export interface AdapterRuntimeOptions {
   /** When given, every spawned process is also written as a `processes` row. */
   eventLog?: Pick<EventLogWriters, 'appendProcess' | 'endProcess'>;
 }
-
-export type WorkerRuntimeRegistry = ReadonlyMap<RuntimeId, WorkerRuntime>;

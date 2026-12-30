@@ -11,6 +11,7 @@ import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { runFrozenTests } from '../../src/run/frozen-tests.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
+import { plantReport, writePlantedReport } from '../support/junit-report.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
 import { catalogSpy, probe } from '../support/preflight.js';
 import { pointEnvAt } from '../support/resume.js';
@@ -180,7 +181,10 @@ async function run(
     probe: probe(),
     loadCatalog: catalogSpy().loadCatalog,
     installRun: () => Promise.resolve({ exitCode: 0 }),
-    gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
+    gateRun: (_command, { cwd }) => {
+      writePlantedReport(cwd);
+      return Promise.resolve({ exitCode: 0, output: '', timedOut: false });
+    },
     cost: COST,
   });
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
@@ -231,11 +235,7 @@ function enableReport(
   const excludePath = exclude.startsWith('/') ? exclude : join(state.worktree, exclude);
   mkdirSync(dirname(excludePath), { recursive: true });
   appendFileSync(excludePath, 'reports/\n');
-  mkdirSync(join(state.worktree, 'reports'), { recursive: true });
-  writeFileSync(
-    join(state.worktree, 'reports', 'junit.xml'),
-    `<testsuites>${cases}</testsuites>`,
-  );
+  plantReport(state.worktree, `<testsuites>${cases}</testsuites>`);
 }
 
 /** The options of a direct `runFrozenTests` call on `state`, with nothing protected and nothing overridden. */

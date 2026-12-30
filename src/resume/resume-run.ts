@@ -16,6 +16,7 @@ import { lastReviewApproved } from '../run/exploring.js';
 import { stopOnInterruptedBreach } from '../run/interrupted-step.js';
 import type { RunStatus } from '../run-state/context.js';
 import { openPlanApproval } from '../run-state/approval.js';
+import { claimRun } from '../run-state/claim.js';
 import { abandonThenPlan, pauseNext } from '../run-state/pre-approval-next.js';
 import { refusalSuffix } from '../run-state/step-runner.js';
 import { phasesOf, phaseToResume } from '../run-state/transition.js';
@@ -208,6 +209,8 @@ export async function resumeRun(run: Run, input: ResumeRunOptions): Promise<Cont
   const resumedStep = stoppedRevise ? null : (named?.stepId ?? null);
   const tree = requireWorktree(context, runId, ticket);
   const head = tree.head(ticket);
+
+  await claimRun(run, processTable);
 
   // Everything is checked. Read the login first, because stopping the window removes its profile.
   const login = input.login && (await readLoginWindow({ env: context.env, deps: context.deps, runId, ...input.login }));

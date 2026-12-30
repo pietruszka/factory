@@ -192,8 +192,8 @@ describe('the sample is a Vite + React + TypeScript app with a pinned lockfile',
 
 /** Entries in the factory checkout that would mean an unpacked sample: any `.git`, `node_modules` or report folder. */
 function unpackedSampleLeftovers(): string[] {
-  // Top-level folders that are the factory's own (its git data, its dependencies, build and docs output).
-  const skipTop = new Set(['.git', 'node_modules', 'dist']);
+  // Top-level folders that are the factory's own (its git data, its dependencies, build output) and other worktrees.
+  const skipTop = new Set(['.git', 'node_modules', 'dist', '.claude']);
   const banned = new Set(['.git', 'node_modules', 'baseline-reports']);
   const found: string[] = [];
   const walk = (dir: string, rel: string): void => {

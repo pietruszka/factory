@@ -94,7 +94,7 @@ factory abandon FE-123 --reason scope --note "wrong ticket"
 
 `abandon` finds the repo the same way `kill` does. A repo config whose name is not a slug is refused as `repo_name_invalid` before the event log is opened. It then takes the one run of that repo and ticket that is not `passed`, `approved`, `refused`, `breach` or `abandoned`. That includes a stop that is not a phase, such as `timeout`, `killed`, `needs_human`, `budget`, `cost_missing`, `interrupted`, `config_drift` or `cannot_reproduce`.
 
-It stops the recorded process trees the same way `kill` does, moves the run to `abandoned` through `transition`, writes one `abandoned` event and one outcomes row, and keeps the worktree. `--reason` is `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. Omitted, it is `superseded`. `--note` is optional and redacted. `report.md` is not rewritten. On success `next_command` is `factory run <ticket>`, and the text names the ticket, the previous status, that the worktree was kept, and the run folder.
+It moves the run to `abandoned` through `transition`, stops the recorded process trees the same way `kill` does, writes one `abandoned` event and one outcomes row, and keeps the worktree. `--reason` is `style`, `tests`, `behaviour`, `scope`, `incomplete` or `superseded`. Omitted, it is `superseded`. `--note` is optional and redacted. `report.md` is not rewritten. On success `next_command` is `factory run <ticket>`, and the text names the ticket, the previous status, that the worktree was kept, and the run folder.
 
 A second `factory abandon` of that ticket, or a ticket with no open run, exits 2 as `run_not_found` and writes nothing. An unknown `--reason` is `reason_invalid` (exit 2) before anything is signalled or written.
 
@@ -476,6 +476,7 @@ A command stopped by a signal prints no envelope and exits 130 (`SIGINT`, Ctrl-C
 | `reason_required` | 2 | `outcome` other than `accepted` got no `--reason`, or a blank one; nothing was written | pass `--reason` with one of the listed reasons |
 | `run_not_ended` | 2 | `outcome` on a run that is still in a phase; nothing was written | wait until the run has left its phase, then run `factory outcome` again |
 | `run_not_resumable` | 2 | `resume` on a run that is `passed`, `approved`, `refused`, `breach` or `abandoned`; nothing was started | start a new run for the ticket |
+| `run_in_use` | 2 | `resume`, `run` or `revise` on a run that another live factory command works on; nothing was started | wait until it ends, or `factory kill <ticket>`, then run it again |
 | `phase_unknown` | 2 | `resume` on a stop whose phase the event log does not name; nothing was started | `factory abandon <ticket>`, then `factory plan <ticket>` |
 | `plan_not_started` | 2 | `resume` on a run still in `preflight` or `routing`, or in `planning` with no `plan.md`, or on a stop that left `preflight` or `routing`; nothing was started | `factory abandon <ticket>`, then `factory plan <ticket>` |
 | `step_unknown` | 2 | `resume --from` names a step the pipeline does not have | pass one of the listed steps |
