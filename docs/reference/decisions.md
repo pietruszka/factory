@@ -9,7 +9,7 @@ Every `D-`, `P-`, `NFR-` and `ADR-` number cited under `docs/`, `src/` or `AGENT
 
 | Number | Cited as | Pages |
 | --- | --- | --- |
-| ADR-007 | At most two runs may be active at once. A second is allowed only when its paths cannot overlap the first. There is no queue. A run that changes no file, or waits for the approval of its plan, does not count (FAC-275). | [Architecture](/architecture), [End-to-end flow](/flow) |
+| ADR-007 | At most two runs may build at once. A second one of the same repo is allowed only when its paths cannot overlap the first. There is no queue. A run that plans, waits for a person, has stopped or changes no file does not count (FAC-275). | [Architecture](/architecture), [End-to-end flow](/flow) |
 | ADR-010 | The inspector binds `127.0.0.1` only. SSE and websockets are later. | [factory inspect](/reference/inspect) |
 | ADR-014 | The 7-day worktree wait and the 30-day artifact wait were removed. `factory clean` is manual worktree cleanup. | [Architecture](/architecture), [End-to-end flow](/flow) |
 | D-6 | Headless image input on Cursor agent is still open. | [Architecture](/architecture), [End-to-end flow](/flow) |

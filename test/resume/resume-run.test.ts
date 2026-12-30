@@ -70,6 +70,37 @@ describe('resuming a stopped run', () => {
   });
 });
 
+describe('resuming beside another building run', () => {
+  test.each(['building', 'verifying'] as const)('a run that left %s is refused while its files are in use, and nothing changes', async (left) => {
+    const state = setup();
+    stoppedRun(state, { left, stop: 'killed' });
+    state.fx.addBuilding('run-2', 'FE-2', ['src/list/**']);
+    const events = state.rows('SELECT id FROM events').length;
+    const worker = state.scenarioRuntime('build-edit');
+
+    const run = await resumeCli(state, ['FE-123', '--json'], worker);
+
+    expect(run.exitCode, run.stderr).toBe(2);
+    expect(parseEnvelope(run).errors[0]).toMatchObject({ code: 'worktree_overlap', where: 'run-2' });
+    expect(worker.requests).toEqual([]);
+    expect(state.status()).toBe('killed');
+    expect(state.rows('SELECT id FROM events')).toHaveLength(events);
+  });
+
+  test('it goes on beside a run that holds other files, and holds the files of its plan again', async () => {
+    const state = setup();
+    stoppedRun(state, { left: 'building', stop: 'killed' });
+    state.fx.addBuilding('run-2', 'FE-2', ['docs/**']);
+
+    const run = await resumeCli(state, ['FE-123'], state.scenarioRuntime('build-edit'));
+
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(eventsOf(state.fx.reader, 'run-1', 'paths_claimed').map(({ payload }) => payload)).toEqual([
+      { allowed_paths: ['src/**', 'operator.txt', 'ready.txt', 'latch.txt'] },
+    ]);
+  });
+});
+
 describe('a run that another factory command works on', () => {
   /** Records `pid` as the factory command that works on the run. The test runner's parent stands in for a live one. */
   async function claimedBy(state: RunStateFixture, pid: number, startTime?: string): Promise<void> {

@@ -26,6 +26,8 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     mode: z.enum(WORKTREE_MODES),
     allowed_paths: z.array(z.string()).optional(),
   }),
+  /** The files a run may change from here on, saved as its build starts or resumes. The latest one counts. */
+  paths_claimed: z.strictObject({ allowed_paths: z.array(z.string()) }),
   worktree_removed: z.strictObject({
     path: text,
     mode: z.enum(WORKTREE_MODES),

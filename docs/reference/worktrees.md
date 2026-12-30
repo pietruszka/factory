@@ -10,7 +10,8 @@ Each run builds in its own checkout of the work repo, made from a pinned commit.
 | Function | What it does |
 | --- | --- |
 | `worktreePath(env, repo, ticket, runId)` | Pure: returns `<worktrees root>/<repo>/<ticket>/<runId>`. Creates nothing. `openWorktree` and `createWorktree` call it. |
-| `assertCanStart({ reader, runId?, allowedPaths? })` | Refuses a third active run and overlapping allowed paths. Reads the event log only. |
+| `assertCanStart({ reader, runId, allowedPaths? })` | Refuses a third building run and allowed paths that overlap those of a building run of the same repo. Reads the event log only. |
+| `claimPaths(run, allowedPaths, phase, options?)` | The same check, the `paths_claimed` event and the move to `phase`, in one transaction. |
 | `createWorktree({ env, deps, log, reader, runId, repo, ticket, repoPath, baseCommit, allowedPaths?, mode?, path? })` | Creates the worktree and appends `worktree_created`. This is the only place that builds the path. |
 | `recordedWorktree(reader, runId)` | The path on the run's latest `worktree_created`, or none when a later `worktree_removed` names that same path. |
 | `requireRecordedWorktree(reader, runId, ticket)` | That path, or `worktree_missing`. Does not invent a folder. |
@@ -25,7 +26,7 @@ Each run builds in its own checkout of the work repo, made from a pinned commit.
 
 - `repo`, `ticket` and `runId` are slugs, the same rule as the [run folder](/reference/run-folder): `^[A-Za-z0-9._-]+$`, not `.` or `..`. A slash or `..` is refused as `worktree_invalid`.
 - A path at or inside `<HOME>/Documents`, `<HOME>/Desktop` or `<HOME>/Downloads` is refused as `protected_folder`. This covers the computed path and a `path` the caller passes.
-- `createWorktree` checks, in this order: slugs, protected folder, `.git` in `repoPath`, the base commit, that the destination does not exist, then the concurrency rules and the config. An existing destination is never overwritten or deleted so a new run can take it.
+- `createWorktree` checks, in this order: slugs, protected folder, `.git` in `repoPath`, the base commit, that the destination does not exist, then the config. An existing destination is never overwritten or deleted so a new run can take it.
 - On any failure after the destination is touched, it is deleted again.
 
 ## Modes
@@ -45,15 +46,32 @@ After `createWorktree` and again after `removeWorktree`, the work-repo checkout 
 
 ## Concurrency (ADR-007)
 
-A refinement (flow C) and a review (flow F) change no file of the repo, so they neither count toward the limit nor are held by it. A run in `awaiting_approval` does not count either: it has written nothing yet, and `factory run` checks again before it builds.
+A run holds files only while it can change them: in `reproducing`, `building`, `gating`, `verifying`, `reviewing` and `opening_pr`. A run in one of those phases is a building run. Planning changes no file, so `factory plan` is never refused because of another run.
 
-Any other active run is a row in `runs` whose status is not `passed`, `approved`, `refused`, `breach` or `abandoned`. The run passed as `runId` is not counted.
+```mermaid
+stateDiagram-v2
+  state "planning, awaiting_approval" as Free
+  state "reproducing to opening_pr" as Holds
+  state "needs_human, budget, timeout, killed" as Stopped
+  [*] --> Free
+  Free --> Holds: factory run, claimPaths
+  Holds --> Stopped: stop
+  Stopped --> Holds: factory resume, claimPaths
+  Holds --> [*]: passed
+```
 
-- A third active run is refused as `worktree_busy`. There is no queue.
-- A second active run is allowed only when its `allowed_paths` globs cannot overlap those of the first. Overlap is refused as `worktree_overlap`.
-- The `allowed_paths` of an active run come from its latest `worktree_created` event. A missing or empty list means every path, so it overlaps everything.
+Only `reproducing` to `opening_pr` holds files. Both ways in go through `claimPaths` in `src/worktree/start.ts`.
+
+- At most two runs build at once, over all repos. A third is refused as `worktree_busy`. There is no queue.
+- Two building runs of the same repo must have `allowed_paths` globs that cannot overlap. Overlap is refused as `worktree_overlap`, and the refusal names the other run. Runs of different repos are not compared.
+- `claimPaths` checks both rules, appends `paths_claimed` with the `allowed_paths` of the approved plan and changes the status, in one database transaction. Two commands cannot both pass.
+- `factory run` also checks before the install, and `factory resume` before it stops or writes anything, so an ordinary refusal comes first and changes nothing.
+- A stopped run holds nothing. Another ticket may use its files, and its resume is refused while that ticket builds. When the other ticket has finished, the resume goes on from its own base commit, so the two pull requests can conflict.
+- A run whose factory process died is still in its phase. It holds its files until it is resumed, killed or abandoned.
+- The paths of a building run come from its latest `paths_claimed` event. A missing or empty list means every path of its repo.
+- A refinement (flow C) and a review (flow F) change no file of the repo, so they neither count nor are checked.
 - The overlap rule is conservative. Only the literal prefix of a glob counts: the whole path segments before the first segment with `*`, `?`, `[` or `{`. Two globs overlap unless those prefixes differ at some segment. `src/a/**` and `src/b/**` are disjoint, and so are `src/a/**` and `src/ab/**`. `src/**` and `src/a/**` overlap, and so do `src/a*/x` and `src/a/**`. A glob that starts with a wildcard (`**/*.ts`, `*.md`) overlaps everything.
-- The `runs_one_active` index excludes `passed`, `approved`, `refused`, `breach` and `abandoned`.
+- The `runs_one_active` index is a separate rule, one open run per ticket. It excludes `passed`, `approved`, `refused`, `breach` and `abandoned`.
 
 ## Install (NFR-46)
 
@@ -68,6 +86,7 @@ Any other active run is a row in `runs` whose status is not `passed`, `approved`
 | Event | Payload |
 | --- | --- |
 | `worktree_created` | `path`, `base_commit` (the full id), `mode`, `allowed_paths` (`[]` when none were given) |
+| `paths_claimed` | `allowed_paths`: what the run holds from this build or resume on |
 | `worktree_install` | `path`, `exit_code`; `status` `ok` or `failed`; `started_at` and `ended_at` |
 | `worktree_removed` | `path`, `mode` |
 
@@ -84,8 +103,8 @@ Each is a `FactoryError` with `where` and `next`, exit code 2.
 | `protected_folder` | A worktree path inside `<HOME>/Documents`, `<HOME>/Desktop` or `<HOME>/Downloads`. |
 | `worktree_create_failed` | git failed to create the worktree or clone. The destination is deleted. |
 | `worktree_remove_failed` | git failed to remove the worktree, or the folder is not a clone of `repoPath`. |
-| `worktree_busy` | Two other runs are already active. |
-| `worktree_overlap` | The allowed paths may overlap an active run's. |
+| `worktree_busy` | Two other runs are already building. |
+| `worktree_overlap` | The allowed paths may overlap those of a building run of the same repo. |
 | `worktree_already_installed` | The install already succeeded in this worktree for this run. |
 | `worktree_install_failed` | The install command exited with a non-zero code. |
 

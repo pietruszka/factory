@@ -21,7 +21,7 @@ The **sandbox** is the to-do sample that `factory dev-init --sample` unpacks und
 
 ## Can I run two tickets at once?
 
-One ticket has one open run. `passed`, `approved`, `refused`, `breach` and `abandoned` are what free that slot. Two runs of different tickets can be active together when the paths they may touch do not overlap. A third active run is refused as `worktree_busy`. There is no queue. A refinement, a review and a run that waits for the approval of its plan do not count here, so they block no other ticket. The same ticket in two different repos is allowed, because the slot is per repo and ticket.
+One ticket has one open run. `passed`, `approved`, `refused`, `breach` and `abandoned` are what free that slot. Two runs of different tickets can build at the same time when they are in different repos, or when the paths in their plans do not overlap. Overlap is refused as `worktree_overlap`, and a third building run as `worktree_busy`. There is no queue. Only a run that is building, from the start of the build to its draft pull request, holds files. You can plan any ticket at any time, and a run that waits for you or has stopped blocks no other ticket. If another ticket builds on the files of a stopped run, `factory resume` is refused until that ticket has finished. The same ticket in two different repos is allowed, because the slot is per repo and ticket.
 
 ## Does factory touch my checkout?
 

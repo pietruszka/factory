@@ -21,7 +21,7 @@ import { runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step
 import { advanceRunTo, stop, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
 import { alreadyInstalled, type CommandRunner } from '../worktree/install.js';
-import { assertCanStart } from '../worktree/start.js';
+import { assertCanStart, claimPaths } from '../worktree/start.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { latestBuilderSession } from './builder-session.js';
 import { stopStage } from './stage-stop.js';
@@ -215,6 +215,11 @@ async function runTail(
   });
 }
 
+/** The first building phase of an approved run. From here on it holds the files of its plan. */
+function leaveApproval(run: Run, plan: ApprovedPlan): void {
+  if (run.status() === 'awaiting_approval') claimPaths(run, plan.allowedPaths, run.flow === 'E' ? 'reproducing' : 'building');
+}
+
 /**
  * One builder step for an approved run in `awaiting_approval`: reads the plan, checks it can start, installs the
  * worktree once, runs the builder under write scope and writes `evidence/diff.patch`. The gates then run after
@@ -227,7 +232,7 @@ async function runTail(
  * A plan with a test check runs write_tests first and freezes those files for the build step. Flow H skips that.
  * A resume that already installed skips that call. The build step resumes the stored CLI session when the runtime can.
  * Every other exit throws. A failed install leaves the run in
- * `awaiting_approval`; `runSteps` is what moves it to `building`. A failure of the diff or of writing
+ * `awaiting_approval`; `leaveApproval` is what moves it on. A failure of the diff or of writing
  * `evidence/diff.patch` also stops the run `needs_human`.
  */
 export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPullRequest> {
@@ -238,7 +243,8 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
   if (!alreadyInstalled(reader, run.runId, loaded.worktree)) {
     await tree.install({ repoPath: input.checkout, run: input.installRun });
   }
-  if (loaded.plan.repro !== undefined && (run.status() === 'awaiting_approval' || run.status() === 'reproducing')) {
+  leaveApproval(run, loaded.plan);
+  if (loaded.plan.repro !== undefined && run.status() === 'reproducing') {
     const stopped = await runReproducing(run, {
       config: input.config,
       worktree: loaded.worktree,
@@ -400,6 +406,7 @@ export async function continueRun(run: Run, input: ContinueRunInput): Promise<Co
   const scope = scopeWith(run, loaded, openFrozenTests(run).paths());
   // `--from opening_pr` passes the explorer, which checks this otherwise.
   if (phase === 'opening_pr' && run.status() !== 'opening_pr') assertNothingUnseen(run, scope);
+  leaveApproval(run, loaded.plan);
   advanceRunTo(run, phase);
   if (phase === 'gating' || phase === 'verifying' || phase === 'reviewing' || phase === 'opening_pr') {
     return runTail(run, input, loaded, scope, phase);

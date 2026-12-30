@@ -6,6 +6,7 @@ import { createRunCommand } from '../../src/cli/run.js';
 import { DEV_HOME_MARKER } from '../../src/dev/home.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { createWorktree } from '../../src/worktree/create.js';
+import { assertCanStart } from '../../src/worktree/start.js';
 import { runCapture, parseEnvelope, type CliRun } from '../support/cli-harness.js';
 import { openRaw } from '../support/event-log.js';
 import { allGone, startWorkerInRun } from '../support/kill.js';
@@ -71,9 +72,7 @@ describe('factory abandon FE-123', () => {
     expect((await abandon(state, ['FE-123'])).exitCode, 'abandon').toBe(0);
     state.fx.addRun({ run_id: 'run-2', ticket: 'FE-124' });
 
-    const created = createWorktree(state.fx.options({ runId: 'run-2', ticket: 'FE-124', allowedPaths: ['src/**'] }));
-
-    expect(existsSync(created.path)).toBe(true);
+    expect(() => assertCanStart({ reader: state.fx.reader, runId: 'run-2', allowedPaths: ['src/**'] })).not.toThrow();
   });
 
   test('factory resume FE-123 on that abandoned run exits 2 as run_not_resumable', async () => {
