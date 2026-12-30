@@ -5,7 +5,7 @@ import { attemptsOf, localClock, videoClock } from '../../format';
 import type { ExplorerAttempt, ExplorerBody } from '../../hooks/use-explorer';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { actionName, actionResult, actionRow, attemptGroups, emptyBox, explorePlain, groupHead, groupTitle, note, playingLabel, roundBlock, roundName, timeChip } from './step-detail.css';
-import type { Player } from './use-player';
+import { leadIn, type Player } from './use-player';
 
 type Action = ExplorerBody['actions'][number];
 
@@ -19,12 +19,16 @@ function titleOf({ attempt, status, exit_reason }: ExplorerAttempt, { state, che
   return { tone: 'accent', title: `ATTEMPT ${attempt}${rounds}` };
 }
 
+/** The action with the element it used in place of the ref, when the explorer saved it. */
+const nameOf = ({ action, target }: Action): string => (target === undefined ? action : action.replace(/ (f\d+)?e\d+$/, () => ` ${target}`));
+
 function Row({ item, first, playing, onShow }: { item: Action; first: boolean; playing: boolean; onShow?: (seconds: number) => void }) {
+  const name = nameOf(item);
   const cells = (
     <>
       <span className={roundName}>{first ? `round ${item.round}` : ''}</span>
       {onShow === undefined || item.at_ms === null ? null : <span className={timeChip} data-state={playing ? 'playing' : undefined}>{videoClock(item.at_ms / 1000)}</span>}
-      <span className={actionName}>{item.action}</span>
+      <span className={actionName}>{name}</span>
       {playing && first ? <span className={playingLabel}>{'\u25b6 playing'}</span> : null}
       <span className={actionResult} data-variant={item.result === 'done' ? 'ok' : 'amber'}>{item.result}</span>
     </>
@@ -32,7 +36,7 @@ function Row({ item, first, playing, onShow }: { item: Action; first: boolean; p
   const at = item.at_ms;
   return onShow === undefined || at === null
     ? <div className={actionRow} data-look="plain">{cells}</div>
-    : <button type="button" className={actionRow} aria-current={playing || undefined} aria-label={`round ${item.round}, ${item.action}, ${item.result}, show the video at ${videoClock(at / 1000)}`} onClick={() => onShow(at / 1000)}>{cells}</button>;
+    : <button type="button" className={actionRow} aria-current={playing || undefined} aria-label={`round ${item.round}, ${name}, ${item.result}, show the video at ${videoClock(at / 1000)}`} onClick={() => onShow(leadIn(at))}>{cells}</button>;
 }
 
 export function ExplorerActions({ run, explorer, player }: { run: DetailRun; explorer: ExplorerBody; player: Player }) {

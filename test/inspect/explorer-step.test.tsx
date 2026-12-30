@@ -144,9 +144,9 @@ test('selecting an action seeks the paused video, and the round at the current t
   expect([play.mock.calls.length, playingRounds()]).toEqual([0, []]);
 
   clickAction('1-3', /click e3/);
-  expect(video().currentTime).toBe(64);
+  expect(video().currentTime).toBe(63.5);
   expect(playingRounds()).toEqual(['1-3']);
-  expect(text(`${E}.recording.now`)).toBe('round 3 · 1:04');
+  expect(text(`${E}.recording.now`)).toBe('round 3 · 1:03');
 
   video().currentTime = 20;
   fireEvent.timeUpdate(video());
@@ -159,6 +159,14 @@ test('selecting an action seeks the paused video, and the round at the current t
   expect(play).toHaveBeenCalledOnce();
   click(`${E}.recording.speed`);
   expect(video().playbackRate).toBe(1.5);
+});
+
+test('an action names the element it used, and an older file without it keeps the ref', async () => {
+  open(() => ({ actions: [action(1, 200, 'click e1', { target: 'button "Delete $&"' }), action(1, 900, 'type "e5" into f1e2', { target: 'textbox' }), action(1, 1000, 'click e3')] }));
+  await see(`${E}.recording.time`);
+  expect(text(`${E}.round.1-1`)).toBe('round 10:00click button "Delete $&"▶ playingdone0:00type "e5" into textboxdone0:01click e3done');
+  clickAction('1-1', /click button "Delete/);
+  expect(video().currentTime).toBe(0);
 });
 
 test('a reached limit is named, and a real "not seen" stays apart from a criterion that was never checked', async () => {
@@ -277,7 +285,7 @@ test('two failed attempts show the failure and both recordings, one at a time', 
   expect([video().getAttribute('src'), video().currentTime]).toEqual(['/api/runs/run-1/explorer/video/1', 0]);
 
   clickAction('2-1', /click e4/);
-  expect([video().getAttribute('src'), video().currentTime]).toEqual(['/api/runs/run-1/explorer/video/2', 9]);
+  expect([video().getAttribute('src'), video().currentTime]).toEqual(['/api/runs/run-1/explorer/video/2', 8.5]);
   expect(playingRounds()).toEqual(['2-1']);
 });
 

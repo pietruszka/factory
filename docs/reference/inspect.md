@@ -266,7 +266,7 @@ flowchart LR
 ```
 
 - Overview shows the state banner, the usage against the limits, the recording, the verdicts, the actions by attempt and round, and the recorded files. A verdict of the explorer and a criterion that Factory filled in are in separate groups.
-- The video plays inside the page and does not start by itself. Selecting an action opens the video of its attempt at that moment, and the round at the current time is marked `playing`. With more than one attempt there is a tab per attempt, and the last one is shown first.
+- The video plays inside the page and does not start by itself. Selecting an action opens the video of its attempt half a second before the action, and the round at the current time is marked `playing`. With more than one attempt there is a tab per attempt, and the last one is shown first.
 - A gap has its own line: `no video (ffmpeg not installed)`, a video that was removed, one the browser cannot play, one of an attempt that is still running, and a `steps.json` that is missing or damaged.
 - The second tab is Round prompts (`?tab=conversation`), one saved prompt per round. Every other step keeps Conversation.
 - `useExplorer` refetches in the states `running`, `login` and `outdated`, and while a run in a phase has no explorer yet. Each change of the state or of an attempt also reads the run again, so the whole page follows a resume. The page has no control that resumes, skips or changes the run. It shows the commands as text.

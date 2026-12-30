@@ -44,6 +44,7 @@ const explorerSchema = z.object({
       attempt: z.number(),
       round: z.number(),
       action: z.string(),
+      target: z.string().optional(),
       result: z.string(),
       at_ms: z.number().nullable(),
     })),

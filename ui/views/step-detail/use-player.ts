@@ -4,6 +4,9 @@ import type { ExplorerBody } from '../../hooks/use-explorer';
 
 const SPEEDS = [1, 1.5, 2, 0.5];
 
+/** The place in the video, in seconds, that shows an action happen: just before it starts. */
+export const leadIn = (atMs: number): number => Math.max(0, atMs / 1000 - 0.5);
+
 export type Player = ReturnType<typeof usePlayer>;
 
 /** The one video of the Recording card: which attempt it plays, where it is, and the round at that moment. */
@@ -25,7 +28,7 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
   const rounds = actions
     .filter((action) => action.attempt === attempt)
     .filter((action, index, own) => own.findIndex(({ round }) => round === action.round) === index)
-    .flatMap(({ round, at_ms }) => (at_ms === null ? [] : [{ round, seconds: at_ms / 1000 }]));
+    .flatMap(({ round, at_ms }) => (at_ms === null ? [] : [{ round, seconds: leadIn(at_ms) }]));
   const lengthOf = (number: number): number | null => {
     const seconds = lengths[number];
     return seconds === undefined || !Number.isFinite(seconds) ? null : seconds;
