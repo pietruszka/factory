@@ -6,6 +6,7 @@ import type { ExplorerBody } from '../../hooks/use-explorer';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { DASH, runTicket } from '../../format';
 import { usageOf } from './explorer-usage';
+import { SourceText } from './source-text';
 import { bannerCommand, bannerLine, bannerTitle, note, stateBanner } from './step-detail.css';
 
 const TRIGGERS = [
@@ -82,7 +83,7 @@ export function ExplorerBanner({ run, explorer }: { run: DetailRun; explorer: Ex
   return (
     <aside className={stateBanner} data-variant={banner.tone} data-testid="step-detail.explorer.banner">
       <p className={bannerTitle} data-testid="step-detail.explorer.banner.title">{banner.title}</p>
-      {[...banner.lines, ...(next === null ? [] : [next.text])].map((line) => <p key={line} className={bannerLine}>{line}</p>)}
+      {[...banner.lines, ...(next === null ? [] : [next.text])].map((line) => <p key={line} className={bannerLine}><SourceText text={line} /></p>)}
       {next?.commands !== true ? null : (
         <p className={note} data-testid="step-detail.explorer.banner.commands">
           <code className={bannerCommand}>{resume}</code>

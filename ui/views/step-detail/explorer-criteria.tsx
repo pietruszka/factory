@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 
-import { EditorLink } from '../../components/editor-link';
 import { EmptyPanel } from '../../components/empty-state';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { ExplorerBody } from '../../hooks/use-explorer';
 import { StepsJson } from './explorer-files';
+import { SourceText } from './source-text';
 import { acChip, criterionCard, criterionCards, criterionHead, criterionItem, criterionNote, criterionRaw, criterionText, emptyBox, emptyBoxTitle, explorePlain, groupHead, groupTitle, note, noteKey, openPill } from './step-detail.css';
 
 type Criterion = ExplorerBody['criteria'][number];
@@ -38,15 +38,6 @@ const GROUPS: Record<Exclude<ExplorerBody['state'], 'finished'>, Groups> = {
   failed: { own: 'SAVED BEFORE FAILURE', ownAbout: <>kept in <StepsJson /> for the resume</>, open: 'UNVERIFIED', openAbout: 'the explorer stopped before a verdict', tone: 'attention', pill: 'unverified', count: 'unverified', why: 'The explorer stopped before it gave a verdict for this criterion.' },
 };
 
-/** A source file such as `src/todo.ts`, with a folder and an extension. Not a part of an address. */
-const SOURCE_FILE = /(?<![\w/.:-])((?:[\w.@-]+\/)+[\w.@-]*\.[A-Za-z]\w*)/;
-
-/** The text of a criterion, whose source files open from the worktree of the run. */
-function CriterionText({ text }: { text: string }) {
-  // A split on one group puts the files at the odd places.
-  return text.split(SOURCE_FILE).map((part, index) => (index % 2 === 0 ? part : <EditorLink key={index} root="worktree" path={part}>{part}</EditorLink>));
-}
-
 function Card({ criterion: { ac, text, verdict, note: said, own }, open }: { criterion: Criterion; open?: Groups }) {
   const id = `step-detail.explorer.criterion.${ac}`;
   const why = said === '' || open?.why !== '' ? open?.why ?? said : said;
@@ -58,7 +49,7 @@ function Card({ criterion: { ac, text, verdict, note: said, own }, open }: { cri
           {open === undefined && verdict !== null
             ? <StatusBadge tone={VERDICTS[verdict]} size="log" dot={false} testId={`${id}.verdict`}>{verdict}</StatusBadge>
             : <span className={openPill} data-variant={open?.tone} data-testid={`${id}.verdict`}>{open === undefined ? 'no verdict' : open === GROUPS.skipped ? verdict ?? open.pill : open.pill}</span>}
-          <span className={criterionText}>{text === '' ? 'The text of this criterion is not in the run folder.' : <CriterionText text={text} />}</span>
+          <span className={criterionText}>{text === '' ? 'The text of this criterion is not in the run folder.' : <SourceText text={text} />}</span>
           {open === undefined || verdict === null || open === GROUPS.skipped ? null : <span className={criterionRaw} data-testid={`${id}.stored`}>{`${verdict}: ${said}`}</span>}
         </p>
         {why === '' ? null : <p className={criterionNote}><span className={noteKey}>NOTE</span><span data-testid={`${id}.note`}>{why}</span></p>}

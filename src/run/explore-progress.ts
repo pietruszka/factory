@@ -41,6 +41,8 @@ const progressSchema = z.strictObject({
   actions: z.array(z.strictObject({
     attempt: z.int(),
     round: z.int(),
+    /** What the model said that its round tries. Missing when it said nothing. */
+    title: z.string().optional(),
     action: z.string(),
     /** The element behind the ref in `action`, such as `button "Delete"`. Missing when the page did not name it. */
     target: z.string().optional(),

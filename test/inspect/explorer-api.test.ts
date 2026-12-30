@@ -183,6 +183,16 @@ describe('what the inspector reads about the explorer', () => {
     expect(box.page()).toMatchObject({ state: 'skipped', skipped: 'skipped by --skip-explorer', attempts: [], actions: [] });
   });
 
+  test('the title and the element of an action are redacted when they are read', async () => {
+    const box = arrange();
+    await box.explore({ replies: [click('e1'), seen(1, 2)] });
+    const file = join(box.folder, 'explore', 'steps.json');
+    const said = 'Open ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"action": "click e1"', `"action": "click e1", "title": "${said}", "target": "${said}"`));
+
+    expect(box.page().actions[1]).toMatchObject({ title: 'Open [REDACTED]', target: 'Open [REDACTED]' });
+  });
+
   test('a cap that stops the run after the last verdict leaves the check finished', async () => {
     const box = arrange();
     box.state.fx.log.updateRunCap('run-1', 0.15);
