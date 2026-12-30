@@ -4,7 +4,10 @@ import type { Budget } from '../cost/budget.js';
 import { NON_RESUMABLE_RUN_STATUSES } from '../event-log/schema.js';
 import { stopRunProcesses } from '../kill/kill-run.js';
 import { refused, type FactoryError } from '../platform/errors.js';
+import type { BrowserDriver } from '../ports/browser-session.js';
+import { readLoginWindow } from '../ports/login-window.js';
 import type { ProcessTable } from '../ports/process-table.js';
+import { saveSession } from '../ports/saved-session.js';
 import type { Spawner } from '../ports/spawner.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { writeProgress } from '../run-folder/progress.js';
@@ -29,6 +32,8 @@ export interface ResumeRunOptions {
   capIncrementUsd?: number;
   /** `--minutes +N`: whole minutes added to the wall-clock allowance. Absent means it is not raised. */
   minutesIncrement?: number;
+  /** Where a login window of the run may be open for the app at `url`. Absent: its login is not saved. */
+  login?: { driver: BrowserDriver; url: string };
   /** The pipeline, entered once everything is checked and the run is back in the phase it left. */
   continue: (ready: ResumeContinueReady) => Promise<ContinueOutcome>;
 }
@@ -98,7 +103,7 @@ function unknownFrom(from: string): FactoryError {
  * without `minutesIncrement` (`minutes_required`; `capIncrementUsd` does not count), and a `minutesIncrement`
  * that still leaves the active time at or over the wall-clock cap (`minutes_reached`).
  *
- * Then, in order: process rows still open for the run are stopped (`termTree`, then `killTree`) and ended; a step
+ * Then, in order: the login in an open login window is saved (`login`); process rows still open for the run are stopped (`termTree`, then `killTree`) and ended; a step
  * that a crash left unchecked is checked against its write scope, and a forbidden edit ends the run as `breach`; the
  * run goes back to the phase it left through `transition`; `runs.base_commit` becomes the worktree HEAD; the
  * cap is raised by `capIncrementUsd`; the wall-clock allowance by `minutesIncrement` (stored as `minutes_added`).
@@ -204,7 +209,10 @@ export async function resumeRun(run: Run, input: ResumeRunOptions): Promise<Cont
   const tree = requireWorktree(context, runId, ticket);
   const head = tree.head(ticket);
 
-  // Everything is checked. First stop what the crashed or killed attempt left running.
+  // Everything is checked. Read the login first, because stopping the window removes its profile.
+  const login = input.login && (await readLoginWindow({ env: context.env, deps: context.deps, runId, ...input.login }));
+  if (login !== undefined) saveSession(context.env, repo, login);
+  // Then stop what the crashed or killed attempt left running.
   const stopped = await stopRunProcesses({ ...context, runId, spawner, processTable });
   stopOnInterruptedBreach(run, { left, worktree: tree.path });
   run.transition(left, { resume: true });

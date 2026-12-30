@@ -56,6 +56,8 @@ export interface BrowserDriver {
 }
 
 export interface BrowserSession {
+  /** Where the page is now. */
+  url(): string;
   /** `url` may be relative to the URL the session was opened with. */
   navigate(url: string): Promise<void>;
   snapshot(): Promise<string>;
@@ -244,6 +246,7 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
   };
 
   return {
+    url: () => page.url(),
     navigate: async (target) => {
       const next = URL.canParse(target, url) ? new URL(target, url).href : target;
       if (!allows(next)) throw refused(next);

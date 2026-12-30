@@ -6,7 +6,7 @@ import { readPresentPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { createWorktree, type CreatedWorktree, type WorktreeMode } from './create.js';
-import { worktreeChangedPaths, worktreeDiff } from './diff.js';
+import { worktreeChangedPaths, worktreeDiff, worktreeTree } from './diff.js';
 import { runGit, worktreeOriginUrl } from './git.js';
 import { installWorktree, type CommandRunner } from './install.js';
 import { worktreePath } from './path.js';
@@ -34,6 +34,8 @@ export interface Worktree {
   install(input: { repoPath: string; run: CommandRunner }): Promise<void>;
   diff(input: { baseCommit: string; indexPath: string }): string;
   changedPaths(input: { baseCommit: string; indexPath: string }): string[];
+  /** The git tree that a commit of everything would have now. `changedPaths` takes it as `baseCommit`. */
+  tree(input: { indexPath: string }): string;
   /** rev-parse HEAD. Throws worktree_missing when the folder is gone. */
   head(ticket: string): string;
   /** The commit the worktree was created from. Not `runs.base_commit`: a resume moves that to HEAD. */
@@ -87,6 +89,9 @@ function bind(ctx: WorktreeCtx, ids: BoundIds, path: string): Worktree {
     },
     changedPaths(input) {
       return worktreeChangedPaths({ env, worktree: path, baseCommit: input.baseCommit, indexPath: input.indexPath });
+    },
+    tree(input) {
+      return worktreeTree({ env, worktree: path, indexPath: input.indexPath });
     },
     head(ticketForHead) {
       const head = existsSync(path) ? runGit(env, path, ['rev-parse', 'HEAD'], { profile: 'user' }) : undefined;

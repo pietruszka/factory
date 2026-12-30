@@ -63,11 +63,11 @@ export interface WriterContext {
   secrets: readonly string[];
 }
 
-/** What a command that still works on a run gets once `factory kill` has stopped that run. */
-export function runKilled(runId: string, ticket: string): FactoryError {
+/** What a command that still works on a run gets once `factory kill` or `factory abandon` has stopped that run. */
+export function runKilled(runId: string, ticket: string, did: 'killed' | 'abandoned' = 'killed'): FactoryError {
   return new FactoryError({
     code: 'run_killed',
-    message: `Run ${runId} of ${ticket} was killed, so nothing more was started.`,
+    message: `Run ${runId} of ${ticket} was ${did}, so nothing more was started.`,
     where: `runs.status (${runId})`,
     next: `Check the run with \`factory status ${ticket}\`.`,
     nextCommand: `factory status ${ticket}`,
@@ -402,9 +402,9 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
       }
       // After the insert: a kill sets the status and then reads the rows, so either it sees this row or this sees the kill.
       const run = db.prepare('SELECT status, ticket FROM runs WHERE run_id = ?').get(row.run_id);
-      if (run?.status === 'killed') {
+      if (run?.status === 'killed' || run?.status === 'abandoned') {
         db.prepare('UPDATE processes SET ended_at = ? WHERE id = ?').run(now(), id);
-        throw runKilled(row.run_id, String(run.ticket));
+        throw runKilled(row.run_id, String(run.ticket), run.status);
       }
       return { id };
     },

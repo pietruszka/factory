@@ -10,15 +10,17 @@ const windowProfile = (env: NodeJS.ProcessEnv, runId: string): string => join(ch
 /**
  * Opens a visible Chrome that outlives this command, for a person to log in. Nothing records it or limits where it
  * goes, and nobody is attached. `stopRunProcesses` stops it and removes its profile. It opens the origin and path of
- * `url` only: the rest would show in `ps` and can carry a code. Throws `ui_browser_failed` when it does not start.
+ * `url` only: the rest would show in `ps` and can carry a code. Gives what stops it. Throws `ui_browser_failed` when it
+ * does not start.
  */
-export async function openLoginWindow(options: ChromeOptions & { url: string }): Promise<void> {
+export async function openLoginWindow(options: ChromeOptions & { url: string }): Promise<() => Promise<void>> {
   const { env, driver, runId, url } = options;
   const userDataDir = windowProfile(env, runId);
   // The port file of an earlier window would pass for this one.
   removeChromeProfile(userDataDir);
   mkdirSync(userDataDir, { recursive: true, mode: 0o700 });
-  await launchChrome({ ...options, userDataDir, args: [shown(url)], background: true }, (exited) => driver.ready(userDataDir, exited));
+  const { cleanUp } = await launchChrome({ ...options, userDataDir, args: [shown(url)], background: true }, (exited) => driver.ready(userDataDir, exited));
+  return cleanUp;
 }
 
 /** The login in the open window of the run, for the app at `url`. Undefined when the window is gone or does not answer. */
