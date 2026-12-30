@@ -152,7 +152,7 @@ Commands that continue a run, or that exist only for developing the factory, are
 
 ## 4. Routing
 
-The router records the route and the rule that chose it. The Developer confirms the route by approving the plan. There is no separate confirmation step. See [Router](/reference/router).
+The router records the route and the rule that chose it. The Developer confirms the route by approving the plan. There is no separate confirmation step. See [Router](/reference/router) and [Flow diagrams](/reference/flows).
 
 | Flow | MVP | What it is |
 | --- | --- | --- |
@@ -161,7 +161,7 @@ The router records the route and the rule that chose it. The Developer confirms 
 | F | In | Review a teammate's PR. Read-only |
 | H | Limited | T0 chores only: a patch or minor dev-dependency bump, or a lint autofix. Existing tests are the spec |
 | B | Later | Large story split into parallel worktrees |
-| C | Later | Refinement, a grilling round, FigCraft mockups, and an approval wait. Grilling stays manual |
+| C | In | Refinement via `factory refine`: a grilling round, optional FigCraft mockups, and an approval wait before `factory plan` |
 | D | Later | API contract with a backend. Always T2 |
 | G | Later | Spike or prototype |
 
@@ -171,7 +171,7 @@ The router records the route and the rule that chose it. The Developer confirms 
 | T1 | Together with T0, the small stories flow A can accept |
 | T2 | Unknown tier, or work the MVP refuses. Unknown tier means T2 |
 
-A refusal is one line. The router refuses tier T2 and flows B, C, D, and G. A major version bump, a runtime dependency, or a new package is T2 and is refused.
+A refusal is one line. The router refuses tier T2 and flows B, D, and G (and accepts flow C for `factory refine`, which `factory plan` refuses to build until approved). A major version bump, a runtime dependency, or a new package is T2 and is refused.
 
 <a id="plan-and-approval"></a>
 
