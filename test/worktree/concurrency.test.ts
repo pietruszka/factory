@@ -72,6 +72,28 @@ describe('how many runs may be active', () => {
   });
 });
 
+describe('a run that waits for a person', () => {
+  test.each([['C', 'awaiting_mockup_approval'], ['A', 'awaiting_approval']] as const)('a flow %s run in %s blocks no other ticket', (flow, status) => {
+    const fx = worktreeFixture({ run: { flow, status } });
+    fx.recordCreated('run-1', []);
+    fx.addRun({ run_id: 'run-2', ticket: 'FE-2' });
+    fx.recordCreated('run-2', []);
+    fx.addRun({ run_id: 'run-3', ticket: 'FE-3', flow: 'C' });
+
+    expect(() => assertCanStart({ reader: fx.reader, runId: 'run-2' })).not.toThrow();
+    // A refinement changes no file of the repo, so it does not wait for the build of run-2 either.
+    expect(() => assertCanStart({ reader: fx.reader, runId: 'run-3' })).not.toThrow();
+  });
+
+  test('its build is still refused while another run works on the same paths', () => {
+    const fx = worktreeFixture({ run: { status: 'awaiting_approval' } });
+    fx.addRun({ run_id: 'run-2', ticket: 'FE-2', status: 'building' });
+    fx.recordCreated('run-2', []);
+
+    expectRefusal(() => assertCanStart({ reader: fx.reader, runId: 'run-1', allowedPaths: ['src/**'] }), ['worktree_overlap']);
+  });
+});
+
 describe('overlapping allowed paths', () => {
   test('a second active run whose allowed paths overlap the first is refused as worktree_overlap, exit code 2', () => {
     const fx = twoRuns(['src/**']);
