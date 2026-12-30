@@ -1,6 +1,6 @@
 ---
 title: factory kill
-description: What factory kill does - the polite stop, the escalation, recycled pids, the kept worktree, and what resume means for a killed run.
+description: What factory kill does - the polite stop, the escalation, a run that waits for a login, recycled pids, the kept worktree, and what resume means for a killed run.
 ---
 
 # factory kill
@@ -10,11 +10,11 @@ description: What factory kill does - the polite stop, the escalation, recycled 
 ## What `killRun` does
 
 1. Moves the run to `killed` with `transition`. This comes first, so the command that works on the run sees the kill before its worker or gate dies. See [What the running command does](#what-the-running-command-does).
-2. Reads the run's `processes` rows that have no `ended_at`: the worker of a step, a running gate or reproduction command, and the dev server of the mockup check.
+2. Reads the run's `processes` rows that have no `ended_at`: the worker of a step, a running gate or reproduction command, the dev server of the mockup check, and the dev server and Chrome of the explorer or of a login.
 3. Calls `Spawner.termTree(pid, startTime)` on each. This sends `SIGTERM`, children first, and only when [`ProcessTable.stillMatches`](/reference/ports#spawner-and-processtable) says the pid is still the recorded process.
 4. Waits up to the grace for those trees to exit. The grace is 10 seconds by default (the FR-31 estimate, not a minimum). It looks again every 50 ms with `Deps.sleep`, so a tree that is already gone ends the wait at once. The dead pid is not signalled again. Step 5 still runs for that row.
 5. Calls `Spawner.killTree(pid, startTime)` (`SIGKILL`) on every row whose `termTree` returned `killed`. A recorded pid that is still the same process is signalled children first, then the parent, and so is any other process still in that pid's process group. A recorded pid that is already gone stays null in the `killed` event's `kill` field. `killTree` still SIGKILLs processes whose process group is that pid, which reaps a descendant reparented during the polite stop.
-6. `stopRunProcesses` sets `ended_at` on those process rows. When `killRun` is about to append a `killed` event, it first sets every `steps` row of this run whose status is `running` to `failed`, `exit_reason` `killed`, and `ended_at` now. A `done`, `failed`, or `pending` row is left as it is. Then it appends the `killed` event whose payload lists each pid with the `termTree` and `killTree` results. The step update and the event are two writes, not one transaction.
+6. `stopRunProcesses` sets `ended_at` on those process rows, then removes the [Chrome profiles](#chrome-profiles) of the run. When `killRun` is about to append a `killed` event, it first sets every `steps` row of this run whose status is `running` to `failed`, `exit_reason` `killed`, and `ended_at` now. A `done`, `failed`, or `pending` row is left as it is. Then it appends the `killed` event whose payload lists each pid with the `termTree` and `killTree` results. The step update and the event are two writes, not one transaction.
 
 ```mermaid
 flowchart TD
@@ -24,12 +24,23 @@ flowchart TD
   Stop --> Term["Spawner.termTree"]
   Term --> Tree["Spawner.killTree"]
   Tree --> End["endProcess"]
-  End --> Ev["killed event"]
+  End --> Prof["removeChromeProfile"]
+  Prof --> Ev["killed event"]
 ```
 
-The diagram shows `killRun` taking the `Run` from the command, moving it to `killed`, reaping through `stopRunProcesses`, ending the process rows, then writing the event.
+The diagram shows `killRun` taking the `Run` from the command, moving it to `killed`, reaping through `stopRunProcesses`, ending the process rows, removing the Chrome profiles, then writing the event.
 
 `killRun` takes a `Run` and an optional `graceMs`, so tests use a short wait on a fake clock instead of 10 seconds. It never calls `process.kill`; the spawner does.
+
+## A run that waits for a login
+
+A `needs_human` run with open `processes` rows has left a dev server and a [login window](/reference/ports#login-window) running. No command leaves a run like that yet. `factory kill` stops both the same way and removes the profile. The run stays `needs_human`, no `killed` event is written, and `next_command` is `factory resume <ticket>`. A `needs_human` run without open rows is refused as `illegal_transition`, so a second kill is too.
+
+## Chrome profiles
+
+A Chrome profile holds cookies. Every one of a run is under `<cacheRoot>/chrome/<runId>/`, so `stopRunProcesses` finds them without a process row, also after a crash or a `kill -9`. `factory kill`, `factory abandon` and `factory resume` all call it. Only the folder of that run is removed, and a link in it is not followed.
+
+A folder that cannot be removed does not stop the command. `factory kill` and `factory abandon` then name it, and you delete it by hand. `factory resume` does not name it.
 
 ## What the running command does
 
@@ -42,7 +53,7 @@ The diagram shows `killRun` taking the `Run` from the command, moving it to `kil
 
 ## Ctrl-C
 
-`killChildrenOnSignal` in `src/cli/stop-signals.ts` handles `SIGINT`, `SIGTERM` and `SIGHUP` in the CLI entry. It sends `SIGKILL` to the process group of every worker, gate and dev server this command started, then exits with 130, 143 or 129. It does not change the run: the status stays a phase, as after a crash, and [`factory resume`](/reference/resume#crash-recovery) continues it.
+`killChildrenOnSignal` in `src/cli/stop-signals.ts` handles `SIGINT`, `SIGTERM` and `SIGHUP` in the CLI entry. It sends `SIGKILL` to the process group of every worker, gate, dev server and Chrome this command started, background ones too, then exits with 130, 143 or 129. It does not change the run: the status stays a phase, as after a crash, and [`factory resume`](/reference/resume#crash-recovery) continues it.
 
 ## Recycled pids
 
@@ -62,4 +73,4 @@ Nothing removes the worktree. After a kill, `runs.status` is `killed`, the workt
 
 ## Not covered
 
-A run that is stopped for another reason (for example `needs_human`) or final is refused with `illegal_transition` before anything is signalled. Stale runs are still only marked `interrupted` by `markStaleRuns`, without signals. A step that times out is still stopped by its own timeout, not through `factory kill`. A descendant that called `setsid` or `setpgid` and left the process group is not reaped. `install`, `git` and `gh` commands have no process row and are not signalled; the run stops when they return.
+A run that is stopped for another reason (for example `budget`, or `needs_human` without open process rows) or final is refused with `illegal_transition` before anything is signalled. Stale runs are still only marked `interrupted` by `markStaleRuns`, without signals. A step that times out is still stopped by its own timeout, not through `factory kill`. A descendant that called `setsid` or `setpgid` and left the process group is not reaped. `install`, `git` and `gh` commands have no process row and are not signalled; the run stops when they return.

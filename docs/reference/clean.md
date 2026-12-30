@@ -17,7 +17,7 @@ description: What factory clean removes and keeps - eligible worktrees after a m
 
 ### What stays
 
-Every run folder, including `runs/<runId>/`, leftover ticket-level files, `factory.db` and every event row. The work-repo checkout is never changed, apart from the git worktree metadata that `removeWorktree` clears.
+Every run folder, including `runs/<runId>/`, leftover ticket-level files, `factory.db` and every event row. The [saved login](/reference/ports#login-window) of a repo stays too. The worktree of a `needs_human` run that [waits for a login](/reference/kill#a-run-that-waits-for-a-login) stays under its dev server, also when its outcome was recorded as `abandoned`: clean skips it and names `factory kill`. The work-repo checkout is never changed, apart from the git worktree metadata that `removeWorktree` clears.
 
 ## Where eligibility comes from
 

@@ -82,6 +82,8 @@ Exit 1 is gh's generic failure, so an unknown pull request and some other failur
 
 `Spawner.spawn({ command, args, cwd?, env? })` starts the child detached, so it leads its own process group, and records `{ pid, command, startedAt, startTime }` in the process table. `command` in the record is the program and its arguments joined by spaces. `startedAt` comes from `Deps.now()`, and `startTime` from `ProcessTable.startTime(pid)`. `env` is added to the parent's environment for the child, and a key given there wins. The returned process has `pid`, `startTime`, `exit` and `output` (the captured stdout and stderr, once both pipes closed). The worker runtime uses these: see [Worker runtime](/reference/worker-runtime).
 
+With `background: true` the child outlives the command: its output is dropped, and it does not keep the command running. While the command still runs, [Ctrl-C](/reference/kill#ctrl-c) stops the child too.
+
 `Spawner.killTree(pid, startTime)` returns one of:
 
 | Result | When |
@@ -117,15 +119,15 @@ The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` 
 
 `src/ports/ui-browser.ts` holds what the mockup verifier needs: `portTaken(port)` connects to `127.0.0.1` and `::1`, `answers(url)` accepts any HTTP response, and `screenshot({ url, width, height, path })` writes a PNG of exactly that size. The real one loads `playwright-core` only when it is used and launches the Chrome at `CHROME_PATH` or `CHROME_BIN`, else a usual install path. Nothing is downloaded. `UiPorts` is that browser, the `Spawner` that runs `ui.dev_server`, the `pages` driver of a browser session and an optional vision `judge` that production leaves out, and `createRunCommand` and `createResumeCommand` take it as `ui`. Tests pass fakes, so `npm test` starts no browser and no server.
 
-`startDevServer` in `src/verify/dev-server.ts` is the server half of the mockup check and of the explorer: the port check, the start with a `processes` row, the wait for `ui.url` and the stop.
+`startDevServer` in `src/verify/dev-server.ts` is the server half of the mockup check and of the explorer: the port check, the start with a `processes` row, the wait for `ui.url` and the stop. `background` starts it as a background process.
 
 ## Browser session
 
-`openBrowserSession({ deps, spawner, driver, log, runId, stepId, url, dir })` in `src/ports/browser-session.ts` starts headless Chrome through the `Spawner`, gives it a `processes` row so `factory kill` stops it, and returns `navigate`, `snapshot`, `click`, `type` and `close`. The [explorer](/reference/review#the-explorer) uses it.
+`openBrowserSession({ env, deps, spawner, driver, log, runId, stepId, url, dir, session? })` in `src/ports/browser-session.ts` starts headless Chrome through the `Spawner`, gives it a `processes` row so `factory kill` stops it, and returns `navigate`, `snapshot`, `click`, `type` and `close`. The [explorer](/reference/review#the-explorer) uses it.
 
 ```mermaid
 flowchart TD
-  open["openBrowserSession"] --> spawn["Spawner: Chrome with a temp profile"]
+  open["openBrowserSession"] --> spawn["Spawner: Chrome with a profile of the run"]
   spawn --> connect["BrowserDriver.connect over CDP"]
   connect --> act["navigate, snapshot, click, type"]
   act --> close["close: trace.zip, video.webm, kill, remove profile"]
@@ -140,7 +142,19 @@ The diagram is the life of one session: the origin rule and the cleanup are in t
 - A page that does not load is `ui_action_failed`.
 - `close` writes `trace.zip`, and `video.webm` when there is one, mode 0600, then stops Chrome and removes the profile. A Chrome that is dead, or does not write them within 15 s, does not stop the cleanup. A Chrome that cannot be attached to within 45 s is stopped too.
 - The trace has screenshots and no DOM snapshots, because those store `Cookie` headers in the file.
+- The profile is a folder under `<cacheRoot>/chrome/<runId>/`, so that [`stopRunProcesses`](/reference/kill#chrome-profiles) finds one that a crash left.
+- `session` is a saved login to start with. Chrome starts without it when it refuses it.
 - Without Playwright's ffmpeg, `close` reports `no video`. It also does when an outdated ffmpeg left no file. Factory never downloads it: run `npx playwright-core install ffmpeg` once in the factory checkout ([preflight](/reference/preflight#warnings) warns).
+
+## Login window
+
+`src/ports/login-window.ts` lets a person log in to the app under test. No command opens it yet.
+
+- `openLoginWindow({ env, deps, spawner, driver, log, runId, stepId, url })` starts a visible Chrome as a background process with a `processes` row. Its profile is `<cacheRoot>/chrome/<runId>/login`, mode 0700. Nothing records it, no origin is blocked, and nobody is attached while the person logs in. It opens the origin and path of `url`, because a query would show in `ps`. A window that does not start, for example without a display, is `ui_browser_failed`.
+- `readLoginWindow({ env, deps, driver, runId, url })` attaches to that window from any later process, reads the login and lets go. It returns nothing when the window is gone. It keeps only the cookies that the host of `url` gets, session cookies included, and the localStorage of its origin. sessionStorage and IndexedDB are not read.
+- `saveSession` and `readSavedSession` in `src/ports/saved-session.ts` keep one login per repo in `<cacheRoot>/sessions/<repo>.json`, mode 0600 in a 0700 folder. A missing or damaged file is no login.
+
+Local programs of the same user can reach the debug port of the window while it is open.
 
 ## Secrets
 

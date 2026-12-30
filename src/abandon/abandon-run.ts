@@ -16,7 +16,7 @@ export interface AbandonRunOptions extends KillRunOptions {
 export async function abandonRun(options: AbandonRunOptions): Promise<KillRunResult> {
   const { run, reason, note, spawner, processTable, graceMs } = options;
   const previousStatus = run.status();
-  const { processes } = await stopRunProcesses({
+  const { processes, profileLeft } = await stopRunProcesses({
     ...run.context,
     runId: run.runId,
     spawner,
@@ -28,5 +28,5 @@ export async function abandonRun(options: AbandonRunOptions): Promise<KillRunRes
   const outcome: OutcomeInput = { run_id: run.runId, outcome: 'abandoned', reason };
   if (note !== undefined) outcome.note = note;
   run.context.log.appendOutcome(outcome);
-  return { runId: run.runId, previousStatus, processes };
+  return { runId: run.runId, previousStatus, processes, profileLeft };
 }

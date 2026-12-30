@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { chromeFolder, removeChromeProfile } from '../ports/chrome-profiles.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import type { Spawner } from '../ports/spawner.js';
 import { isoNow, type RunStateContext, type RunStatus } from '../run-state/context.js';
@@ -28,7 +29,13 @@ export interface KillRunResult {
   /** The status the run had before the kill. */
   previousStatus: RunStatus;
   processes: KilledProcess[];
+  /** See `StoppedProcesses`. */
+  profileLeft: string | undefined;
 }
+
+/** What `kill` and `abandon` say about a profile folder that is still there. */
+export const profileLeftLine = (path: string | undefined): string[] =>
+  path === undefined ? [] : [`Could not remove ${path}. It can hold login cookies, so delete it by hand.`];
 
 /** The FR-31 estimate for how long a worker gets to stop on its own. */
 const DEFAULT_GRACE_MS = 10_000;
@@ -83,12 +90,15 @@ export interface StoppedProcesses {
   /** The process rows that were open and are now ended. */
   rows: readonly OpenProcess[];
   processes: KilledProcess[];
+  /** The folder of the run's Chrome profiles, which can hold login cookies, when it could not be removed. */
+  profileLeft: string | undefined;
 }
 
 /**
  * Gives every open process row of a run a polite stop (`termTree`), then `killTree` to the trees that still
  * run after the grace. `killTree` also runs for a `killed` term whose pid has already exited, which reaps that
- * pid's process group. Ends each stopped process row. Does not change the run status.
+ * pid's process group. Ends each stopped process row, then removes the run's Chrome profiles. Does not change the run
+ * status.
  */
 export async function stopRunProcesses(options: StopProcessesOptions): Promise<StoppedProcesses> {
   const { runId, spawner, processTable, graceMs = DEFAULT_GRACE_MS, ...context } = options;
@@ -112,7 +122,15 @@ export async function stopRunProcesses(options: StopProcessesOptions): Promise<S
     kill: kill.get(row.id) ?? null,
   }));
   for (const row of rows) context.log.endProcess(row.id);
-  return { rows, processes };
+  const profiles = chromeFolder(context.env, runId);
+  let profileLeft: string | undefined;
+  try {
+    removeChromeProfile(profiles);
+  } catch {
+    // The run is stopped all the same, so its command goes on and the person is told.
+    profileLeft = profiles;
+  }
+  return { rows, processes, profileLeft };
 }
 
 /**
@@ -122,16 +140,18 @@ export async function stopRunProcesses(options: StopProcessesOptions): Promise<S
  * so does a `killed` term whose pid has already exited, which reaps its process group. `stopRunProcesses` ends the
  * process rows. Last a `killed` event is appended. The worktree is never touched. A run that is already `killed`
  * is not changed again: it only stops what is still alive.
- * A run that is neither in a phase nor `killed` is refused as `illegal_transition` before anything is signalled.
+ * A `needs_human` run with open process rows waits for a login: they are stopped and it stays `needs_human`.
+ * Any other run that is neither in a phase nor `killed` is refused as `illegal_transition` before anything is signalled.
  */
 export async function killRun(options: KillRunOptions): Promise<KillRunResult> {
   const { run, spawner, processTable, graceMs } = options;
   const context = run.context;
   const runId = run.runId;
   const previousStatus = run.status();
-  run.transition('killed');
-  const { rows, processes } = await stopRunProcesses({ ...context, runId, spawner, processTable, graceMs });
-  if (previousStatus !== 'killed' || rows.length > 0) {
+  const waiting = previousStatus === 'needs_human' && openProcesses(context, runId).length > 0;
+  if (!waiting) run.transition('killed');
+  const { rows, processes, profileLeft } = await stopRunProcesses({ ...context, runId, spawner, processTable, graceMs });
+  if (!waiting && (previousStatus !== 'killed' || rows.length > 0)) {
     const open = context.reader.query(
       `SELECT step, attempt FROM steps WHERE run_id = ? AND status = 'running'`,
       runId,
@@ -155,5 +175,5 @@ export async function killRun(options: KillRunOptions): Promise<KillRunResult> {
     // shortcut: the step update and the killed event are two writes; wrap them when the log exposes a transaction.
     context.log.appendEvent({ run_id: runId, type: 'killed', status: 'killed', payload: { processes } });
   }
-  return { runId, previousStatus, processes };
+  return { runId, previousStatus, processes, profileLeft };
 }

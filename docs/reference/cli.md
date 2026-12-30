@@ -80,6 +80,8 @@ factory kill FE-123
 
 It moves the run to `killed`, stops the recorded process trees (children first, a polite stop before SIGKILL), writes a `killed` event and keeps the worktree. On success the text names the ticket, that the worktree was kept, and the run folder path. `next_command` is `factory resume FE-123` when the run had reached building. A kill in `preflight`, `routing`, `planning` or `awaiting_approval`, or of a flow C run, names `factory abandon FE-123`. Details: [factory kill](/reference/kill); to continue a build-phase run, see [`factory resume`](#factory-resume-ticket).
 
+A `needs_human` run that waits for a login keeps its status: only its dev server and login window are stopped, and `next_command` is `factory resume FE-123`. See [a run that waits for a login](/reference/kill#a-run-that-waits-for-a-login).
+
 A second `factory kill FE-123` on a run that is already `killed`, with no live matching process, exits 0, signals nothing and keeps the worktree.
 
 ### `factory abandon <ticket>`
@@ -529,7 +531,7 @@ A command stopped by a signal prints no envelope and exits 130 (`SIGINT`, Ctrl-C
 | `changes_missing` | 2 | `revise` got no `--changes` text, or only blanks | pass `--changes "..."` |
 | `revision_limit` | 1 | `revise` on a run that already used its 2 revisions; the run is now `needs_human` | `factory status <ticket>` |
 | `run_killed` | 1 | the run was stopped by `factory kill` while this command worked on it; nothing more was started | `factory status <ticket>` |
-| `illegal_transition` | 2 | `kill` on a run that is stopped for another reason, or final; nothing was signalled | see [Run state](/reference/run-state) |
+| `illegal_transition` | 2 | `kill` on a run that is stopped for another reason and has nothing running, or final; nothing was signalled | see [Run state](/reference/run-state) |
 | `node_too_old` | 2 | Node.js older than 22.13 | install Node.js 22.13 or newer |
 | `git_missing` | 2 | `git --version` could not be run | install git 2.40 or newer |
 | `git_too_old` | 2 | git older than 2.40, or its version could not be read | update git to 2.40 or newer |

@@ -99,6 +99,19 @@ describe('worktree clean: a merge, an abandon, a breach or a refusal is eligible
     expect(existsSync(reopened.worktree)).toBe(true);
     expect(existsSync(abandonedLast.worktree)).toBe(false);
   });
+
+  test('an abandoned outcome on a run that waits for a login keeps the worktree under its dev server, until a kill stopped it', async () => {
+    const fx = retentionFixture();
+    const run = fx.seed({ runId: 'run-a', ticket: 'FE-201', status: 'needs_human', outcomes: [{ outcome: 'abandoned', agoMs: DAY }] });
+    const row = fx.log.appendProcess({ run_id: 'run-a', step: 'explore-1', pid: 1, command: 'dev server', start_time: 'then' });
+
+    const waiting = await fx.clean();
+    expect(waiting.worktrees_removed).toEqual([]);
+    expect(waiting.worktrees_skipped).toMatchObject([{ run_id: 'run-a', next: expect.stringContaining('factory kill FE-201') }]);
+
+    fx.log.endProcess(row.id);
+    expect((await fx.clean()).worktrees_removed).toEqual([{ run_id: 'run-a', path: run.worktree }]);
+  });
 });
 
 describe('worktree clean: every run is judged on its own', () => {

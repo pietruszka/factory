@@ -1,13 +1,14 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { BrowserContextOptions, Page } from 'playwright-core';
 
 import type { EventLog } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
+import { chromeFolder, removeChromeProfile } from './chrome-profiles.js';
+import type { SavedSession } from './saved-session.js';
 import type { Spawner } from './spawner.js';
 
 /** What a session reports instead of a video path when there is none. */
@@ -41,11 +42,17 @@ export interface BrowserDriver {
     userDataDir: string;
     /** Where to record. Absent: no video. */
     videoDir?: string;
+    /** The saved login to start with. One that Chrome refuses is left out. */
+    session?: SavedSession;
     /** Whether the page, or a frame in it, may navigate there. */
     allows: (url: string, inFrame: boolean) => boolean;
     /** Settles when Chrome exits. */
     exited: Promise<unknown>;
   }): Promise<PageDriver>;
+  /** Resolves once the Chrome on `userDataDir` can be attached to. */
+  ready(userDataDir: string, exited: Promise<unknown>): Promise<void>;
+  /** Every cookie of the running Chrome on `userDataDir`, and the storage of at least `origin`. Leaves Chrome open. */
+  readSession(userDataDir: string, origin: string): Promise<SavedSession>;
 }
 
 export interface BrowserSession {
@@ -58,7 +65,9 @@ export interface BrowserSession {
   close(): Promise<{ trace: string | undefined; video: string }>;
 }
 
-interface OpenBrowserSessionOptions {
+/** What every Chrome of a run needs. */
+export interface ChromeOptions {
+  env: NodeJS.ProcessEnv;
   deps: Deps;
   spawner: Spawner;
   driver: BrowserDriver;
@@ -66,17 +75,22 @@ interface OpenBrowserSessionOptions {
   runId: string;
   /** Names the process row of Chrome. */
   stepId: string;
+}
+
+interface OpenBrowserSessionOptions extends ChromeOptions {
   /** `ui.url`. Its origin is the only one a page may be on. */
   url: string;
   /** The folder for `trace.zip` and `video.webm`. */
   dir: string;
+  /** The saved login to start with. */
+  session?: SavedSession;
 }
 
 const sessionError = (code: string, message: string, next: string): FactoryError =>
   new FactoryError({ code, message, where: 'ui', next, exitCode: 1 });
 
 /** Origin and path only: the query of a login redirect can carry its code. */
-const shown = (url: string): string => {
+export const shown = (url: string): string => {
   if (!URL.canParse(url)) return 'an address that is not a URL';
   const { origin, pathname, protocol } = new URL(url);
   return origin === 'null' ? protocol : `${origin}${pathname}`;
@@ -89,7 +103,7 @@ const reasonOf = (error: Error): string => (error.message.split('\n')[0] ?? '').
 const isErrorPage = (url: string): boolean => url.startsWith('chrome-error:');
 
 /** `work`, unless it takes longer than `ms`. A late failure of `work` is dropped. */
-function within<T>(deps: Deps, ms: number, work: Promise<T>): Promise<T> {
+export function within<T>(deps: Deps, ms: number, work: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = deps.setTimer(() => reject(new Error(`Chrome did not answer within ${ms / 1000} s`)), ms);
     void work.then(resolve, reject).finally(() => deps.clearTimer(timer));
@@ -102,46 +116,37 @@ const asError = <T>(thrown: T): Error => (thrown instanceof Error ? thrown : new
 const REF = /^(f\d+)?e\d+$/;
 
 /**
- * Starts a headless Chrome through the spawner, with a process row so that `factory kill` stops it, and returns a
- * session that stays on the origin of `url`. The Chrome profile is a temp folder that `close` removes.
+ * Starts Chrome on `userDataDir` with a process row, so that `factory kill` stops it, and waits for `ready`. When this
+ * throws, Chrome is stopped and its folder removed, which `cleanUp` does later.
  */
-export async function openBrowserSession(options: OpenBrowserSessionOptions): Promise<BrowserSession> {
-  const { deps, spawner, driver, log, runId, stepId, url, dir } = options;
-  const origin = new URL(url).origin;
-  const allows = (target: string, inFrame = false): boolean =>
-    target === 'about:blank' ||
-    (inFrame && /^(about|data|blob):/.test(target)) ||
-    (URL.canParse(target) && new URL(target).origin === origin);
-  const refused = (target: string): FactoryError =>
-    sessionError('ui_navigation_refused', `Navigation to ${shown(target)} is outside ${origin} and was refused.`, 'Stay on the origin of ui.url');
-
-  const executable = driver.executable();
-  const records = driver.hasVideo();
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const trace = join(dir, 'trace.zip');
-  const video = join(dir, 'video.webm');
-  const userDataDir = mkdtempSync(join(tmpdir(), 'factory-chrome-'));
+export async function launchChrome<T>(
+  options: ChromeOptions & { userDataDir: string; args: readonly string[]; background?: boolean },
+  ready: (exited: Promise<unknown>) => Promise<T>,
+): Promise<{ value: T; cleanUp: () => Promise<void> }> {
+  const { deps, spawner, driver, log, runId, stepId, userDataDir, background } = options;
   let stopChrome = (): Promise<void> => Promise.resolve();
   const cleanUp = async (): Promise<void> => {
     try {
       await stopChrome();
     } finally {
-      rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3 });
+      removeChromeProfile(userDataDir);
+      try {
+        rmdirSync(dirname(userDataDir));
+      } catch {
+        // Another Chrome of the run is in it.
+      }
     }
   };
-
-  let page: PageDriver;
   try {
-    const args = ['--headless', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`,
-      '--no-first-run', '--no-default-browser-check',
-      // A page restored from that cache never fires `load`, so `goBack` after a refusal would wait its whole limit.
-      '--disable-features=BackForwardCache',
+    const executable = driver.executable();
+    const args = ['--remote-debugging-port=0', `--user-data-dir=${userDataDir}`, '--no-first-run', '--no-default-browser-check',
       // What chromium.launch would set: no calls home and no keychain prompt.
       '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', '--password-store=basic',
     ];
     // Chrome refuses to start its sandbox as root.
     if (process.getuid?.() === 0) args.push('--no-sandbox');
-    const child = await spawner.spawn({ command: executable, args: [...args, 'about:blank'] });
+    args.push(...options.args);
+    const child = await spawner.spawn({ command: executable, args, background });
     const kill = async (): Promise<void> => {
       await spawner.termTree(child.pid, child.startTime);
       await spawner.killTree(child.pid, child.startTime);
@@ -153,13 +158,44 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
       await kill();
       log.endProcess(row.id);
     };
-    const videoDir = records ? join(userDataDir, 'video') : undefined;
-    page = await within(deps, CONNECT_MS, driver.connect({ userDataDir, videoDir, allows, exited: child.exit }));
+    return { value: await within(deps, CONNECT_MS, ready(child.exit)), cleanUp };
   } catch (error) {
     await cleanUp();
     if (error instanceof FactoryError) throw error;
-    throw sessionError('ui_browser_failed', `The browser did not start: ${reasonOf(asError(error))}`, 'Check that Chrome starts headless');
+    throw sessionError('ui_browser_failed', `The browser did not start: ${reasonOf(asError(error))}`, 'Check that Chrome starts on this machine');
   }
+}
+
+/**
+ * Starts a headless Chrome and returns a session that stays on the origin of `url`. `close` removes the Chrome profile.
+ */
+export async function openBrowserSession(options: OpenBrowserSessionOptions): Promise<BrowserSession> {
+  const { env, deps, driver, runId, url, dir, session } = options;
+  const origin = new URL(url).origin;
+  const allows = (target: string, inFrame = false): boolean =>
+    target === 'about:blank' ||
+    (inFrame && /^(about|data|blob):/.test(target)) ||
+    (URL.canParse(target) && new URL(target).origin === origin);
+  const refused = (target: string): FactoryError =>
+    sessionError('ui_navigation_refused', `Navigation to ${shown(target)} is outside ${origin} and was refused.`, 'Stay on the origin of ui.url');
+
+  const records = driver.hasVideo();
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const trace = join(dir, 'trace.zip');
+  const video = join(dir, 'video.webm');
+  const profiles = chromeFolder(env, runId);
+  mkdirSync(profiles, { recursive: true, mode: 0o700 });
+  const userDataDir = mkdtempSync(join(profiles, 'session-'));
+  const videoDir = records ? join(userDataDir, 'video') : undefined;
+  const { value: page, cleanUp } = await launchChrome(
+    {
+      ...options,
+      userDataDir,
+      // A page restored from the back/forward cache never fires `load`, so `goBack` after a refusal would wait its whole limit.
+      args: ['--headless', '--disable-features=BackForwardCache', 'about:blank'],
+    },
+    (exited) => driver.connect({ userDataDir, videoDir, session, allows, exited }),
+  );
 
   /** Follows a new tab, leaves a page outside the origin, and reports what did not load or was refused. */
   const settle = async (): Promise<void> => {
@@ -243,6 +279,8 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
 interface FakeBrowserDriver extends BrowserDriver {
   readonly actions: readonly string[];
   readonly userDataDirs: readonly string[];
+  /** The saved login each `connect` got. */
+  readonly sessions: ReadonlyArray<SavedSession | undefined>;
   url(): string;
   /** Moves the page without an action, as a script of the page would. */
   moveTo(url: string): void;
@@ -254,8 +292,8 @@ interface FakeBrowserDriver extends BrowserDriver {
  * A BrowserDriver that starts nothing. `links` maps a ref to the URL a click opens, `redirects` a URL to the one its
  * server answers with (which the navigation block does not see), and `snapshots` a URL to its text. `popups` maps a
  * ref to the URL a click opens in a new tab, and `down` lists URLs that do not load. `ffmpeg: false` is a missing
- * ffmpeg, `writesVideo: false` an outdated one, `dead` a Chrome that fails `finish`, and `hangs` a call that never
- * settles.
+ * ffmpeg, `writesVideo: false` an outdated one, `dead` a Chrome that fails `finish`, `hangs` a call that never
+ * settles, and `login` what an open login window holds.
  */
 export function createFakeBrowserDriver(
   options: {
@@ -269,10 +307,12 @@ export function createFakeBrowserDriver(
     popups?: Record<string, string>;
     down?: readonly string[];
     hangs?: 'connect' | 'finish';
+    login?: SavedSession;
   } = {},
 ): FakeBrowserDriver {
   const actions: string[] = [];
   const userDataDirs: string[] = [];
+  const sessions: Array<SavedSession | undefined> = [];
   const history = ['about:blank'];
   const current = (): string => history.at(-1) ?? 'about:blank';
   let blocked: string | undefined;
@@ -296,13 +336,20 @@ export function createFakeBrowserDriver(
   return {
     actions,
     userDataDirs,
+    sessions,
     url: current,
     moveTo: (url) => void history.push(url),
     loadFrame: (url) => allows(url, true),
     executable: () => '/fake/chrome',
     hasVideo: () => options.ffmpeg ?? true,
+    ready: (userDataDir) => {
+      userDataDirs.push(userDataDir);
+      return options.failConnect === true ? Promise.reject(new Error('Chrome exited at once')) : Promise.resolve();
+    },
+    readSession: () => (options.login === undefined ? Promise.reject(new Error('connect ECONNREFUSED')) : Promise.resolve(options.login)),
     connect: (connection) => {
       userDataDirs.push(connection.userDataDir);
+      sessions.push(connection.session);
       if (options.failConnect === true) return Promise.reject(new Error('no DevTools port'));
       ({ allows } = connection);
       recording = connection.videoDir !== undefined;
@@ -357,7 +404,7 @@ export function createFakeBrowserDriver(
 const PORT_MS = 30_000;
 const ACTION_MS = 10_000;
 /** How long `connect` has, the wait for the port included, and how long writing the files has. */
-const CONNECT_MS = 45_000;
+export const CONNECT_MS = 45_000;
 const FINISH_MS = 15_000;
 
 interface Registry {
@@ -372,16 +419,22 @@ function hasPlaywrightFfmpeg(): boolean {
   return path !== undefined && existsSync(path);
 }
 
-async function readDevToolsPort(userDataDir: string, exited: Promise<unknown>, deps: Deps): Promise<string> {
+/** Where the Chrome on `userDataDir` listens. Its id keeps a recycled port of another Chrome from being attached to. */
+function devToolsUrl(userDataDir: string): string | undefined {
+  const file = join(userDataDir, 'DevToolsActivePort');
+  const [port, path] = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  return port === undefined || path === undefined || path === '' ? undefined : `ws://127.0.0.1:${port}${path}`;
+}
+
+async function waitForDevTools(userDataDir: string, exited: Promise<unknown>, deps: Deps): Promise<string> {
   let gone = false;
   void exited.then(() => {
     gone = true;
   });
-  const file = join(userDataDir, 'DevToolsActivePort');
   const deadline = deps.now() + PORT_MS;
   for (;;) {
-    const [port] = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
-    if (port !== undefined && port !== '') return port;
+    const url = devToolsUrl(userDataDir);
+    if (url !== undefined) return url;
     if (gone || deps.now() >= deadline) throw new Error(gone ? 'Chrome exited at once' : 'Chrome wrote no DevTools port');
     await deps.sleep(100);
   }
@@ -401,14 +454,39 @@ export function createPlaywrightBrowserDriver(options: { executable: () => strin
   return {
     executable: options.executable,
     hasVideo: hasPlaywrightFfmpeg,
-    connect: async ({ userDataDir, videoDir, allows, exited }) => {
-      const port = await readDevToolsPort(userDataDir, exited, options.deps);
+    ready: async (userDataDir, exited) => {
+      await waitForDevTools(userDataDir, exited, options.deps);
+    },
+    readSession: async (userDataDir, origin) => {
+      const endpoint = devToolsUrl(userDataDir);
+      if (endpoint === undefined) throw new Error('The login window is not open');
+      const { chromium } = await import('playwright-core');
+      const browser = await chromium.connectOverCDP(endpoint);
+      try {
+        const [context] = browser.contexts();
+        if (context === undefined) throw new Error('The login window is not open');
+        // `storageState` only knows the origins it saw since it attached, and the window can be on another one by now.
+        const page = await context.newPage();
+        await page.route('**/*', (route) => route.fulfill({ body: '' }));
+        // Cookies are worth keeping without the storage.
+        await page.goto(origin).catch(() => undefined);
+        const state = await context.storageState();
+        await page.close();
+        return state;
+      } finally {
+        // Only lets go of a Chrome that was attached to.
+        await browser.close();
+      }
+    },
+    connect: async ({ userDataDir, videoDir, session, allows, exited }) => {
+      const endpoint = await waitForDevTools(userDataDir, exited, options.deps);
       // Loaded here so that no other command pays for it.
       const { chromium } = await import('playwright-core');
-      const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+      const browser = await chromium.connectOverCDP(endpoint);
       const contextOptions: BrowserContextOptions = { acceptDownloads: false };
       if (videoDir !== undefined) contextOptions.recordVideo = { dir: videoDir };
-      const context = await browser.newContext(contextOptions);
+      // Its error could name a cookie, and a login that Chrome refuses is only a login to ask for again.
+      const context = await browser.newContext({ ...contextOptions, storageState: session }).catch(() => browser.newContext(contextOptions));
       context.setDefaultTimeout(ACTION_MS);
       // Screenshots, not DOM snapshots: those put Cookie headers into trace.zip.
       await context.tracing.start({ screenshots: true, snapshots: false });
