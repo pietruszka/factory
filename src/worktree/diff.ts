@@ -1,14 +1,13 @@
-import { rmSync } from 'node:fs';
-
 import { refused } from '../platform/errors.js';
+import { withTempIndex } from '../write-scope/temp-index.js';
 import { runGit } from './git.js';
 
 interface WorktreeDiffOptions {
   env: NodeJS.ProcessEnv;
   worktree: string;
   baseCommit: string;
-  /** A scratch index file outside the worktree, so the worktree's own index is not touched. */
-  indexPath: string;
+  /** A folder outside the worktree for the scratch index, so the worktree's own index is not touched. Each call has its own file. */
+  tempDir: string;
 }
 
 const DIFF_MAX_BUFFER = 256 * 1024 * 1024;
@@ -22,9 +21,9 @@ const diffFailed = (worktree: string, stderr: string) =>
   });
 
 /** The stdout of git command `last` on a scratch index that holds everything in the worktree. */
-function onEverything({ env, worktree, baseCommit, indexPath }: WorktreeDiffOptions, last: readonly string[]): string {
-  let stdout = '';
-  try {
+function onEverything({ env, worktree, baseCommit, tempDir }: WorktreeDiffOptions, last: readonly string[]): string {
+  return withTempIndex(tempDir, (indexPath) => {
+    let stdout = '';
     for (const args of [['read-tree', baseCommit], ['add', '-A', '--', '.'], last]) {
       const step = runGit(env, worktree, args, {
         profile: 'isolated',
@@ -35,9 +34,7 @@ function onEverything({ env, worktree, baseCommit, indexPath }: WorktreeDiffOpti
       stdout = step.stdout;
     }
     return stdout;
-  } finally {
-    rmSync(indexPath, { force: true });
-  }
+  });
 }
 
 /**

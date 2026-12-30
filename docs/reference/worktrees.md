@@ -15,6 +15,7 @@ Each run builds in its own checkout of the work repo, made from a pinned commit.
 | `recordedWorktree(reader, runId)` | The path on the run's latest `worktree_created`, or none when a later `worktree_removed` names that same path. |
 | `requireRecordedWorktree(reader, runId, ticket)` | That path, or `worktree_missing`. Does not invent a folder. |
 | `installWorktree({ env, deps, log, reader, runId, repoPath, path, run })` | Runs the repo's `install` command once in the worktree. `run` is an injected command runner. |
+| `worktreeDiff`, `worktreeChangedPaths`, `worktreeTree` (`src/worktree/diff.ts`) | Read everything in the worktree through a scratch index of their own in `tempDir`, so two runs never share one. |
 | `removeWorktree({ env, deps, log, runId, repoPath, path })` | Deletes the worktree and appends `worktree_removed`. |
 
 ## Location

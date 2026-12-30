@@ -22,6 +22,7 @@ import { stop, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { LOCKFILES, lockfileCheck, type LockfileChange } from '../verify/lockfile.js';
 import { compareWithMockup } from '../verify/mockup-compare.js';
+import { withPort } from '../verify/port-lock.js';
 import { captureUi } from '../verify/ui-capture.js';
 import { acCheck, planConformance, reproCheck } from '../verify/verifier.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
@@ -209,7 +210,8 @@ interface MockupRound {
  * port or a missing config.
  */
 async function checkMockup({ run, options }: VerifyShared, stepId: string): Promise<MockupRound | undefined> {
-  const { env, deps, log, repo, ticket, runId, config, worktree, ui: ports } = options;
+  const { env, deps, log, repo, ticket, runId, config, worktree, budget, ui: ports } = options;
+  const { ui } = config;
   const mockup = readTicketSnapshot({ env, repo, ticket, runId })?.mockup;
   if (mockup === undefined) return undefined;
   const stopped = (where: string, message: string): FactoryError => {
@@ -225,7 +227,7 @@ async function checkMockup({ run, options }: VerifyShared, stepId: string): Prom
       exitCode: EXIT_CODES.needsAttention,
     });
   };
-  if (config.ui === undefined) {
+  if (ui === undefined) {
     throw stopped('ui', 'The run has a mockup and the repo config has no ui.dev_server, ui.url, ui.port and ui.viewports.');
   }
   const startedAt = deps.toIso(deps.now());
@@ -233,22 +235,25 @@ async function checkMockup({ run, options }: VerifyShared, stepId: string): Prom
   const file = (name: string): string => join(folder.verify.dir, name);
   const screenshot = `ui-${stepId}.png`;
   const path = file(screenshot);
-  try {
-    await captureUi({
-      deps,
-      log,
-      runId,
-      stepId,
-      ui: config.ui,
-      cwd: join(worktree, config.gates_cwd),
-      size: { width: mockup.width, height: mockup.height },
-      path,
-      ports,
-    });
-  } catch (error) {
-    if (error instanceof FactoryError) throw stopped('ui', error.message);
-    throw error;
-  }
+  // Inside the lock only, so that a stop while it waits for the port keeps its own error.
+  await withPort(run, { port: ui.port, budget, step: stepId, code: 'verify' }, async () => {
+    try {
+      await captureUi({
+        deps,
+        log,
+        runId,
+        stepId,
+        ui,
+        cwd: join(worktree, config.gates_cwd),
+        size: { width: mockup.width, height: mockup.height },
+        path,
+        ports,
+      });
+    } catch (error) {
+      if (error instanceof FactoryError) throw stopped('ui', error.message);
+      throw error;
+    }
+  });
   const mockupPng = readFileSync(folder.mockup.path);
   let compared: Awaited<ReturnType<typeof compareWithMockup>>;
   try {
@@ -293,7 +298,7 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
   function codeChecks(): Verified[] {
     const changedPaths = openWorktreeAt({ env, deps, log, reader, runId }, worktree).changedPaths({
       baseCommit,
-      indexPath: scope.tempFile('verify.index'),
+      tempDir: writeScope.tempDir,
     });
     const planStarted = options.deps.toIso(options.deps.now());
     const conformance = store(

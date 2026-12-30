@@ -32,10 +32,10 @@ export interface Worktree {
     mode?: WorktreeMode;
   }): CreatedWorktree;
   install(input: { repoPath: string; run: CommandRunner }): Promise<void>;
-  diff(input: { baseCommit: string; indexPath: string }): string;
-  changedPaths(input: { baseCommit: string; indexPath: string }): string[];
+  diff(input: { baseCommit: string; tempDir: string }): string;
+  changedPaths(input: { baseCommit: string; tempDir: string }): string[];
   /** The git tree that a commit of everything would have now. `changedPaths` takes it as `baseCommit`. */
-  tree(input: { indexPath: string }): string;
+  tree(input: { tempDir: string }): string;
   /** rev-parse HEAD. Throws worktree_missing when the folder is gone. */
   head(ticket: string): string;
   /** The commit the worktree was created from. Not `runs.base_commit`: a resume moves that to HEAD. */
@@ -85,13 +85,13 @@ function bind(ctx: WorktreeCtx, ids: BoundIds, path: string): Worktree {
       return installWorktree({ env, deps, log, reader, runId, repoPath: input.repoPath, path, run: input.run, config });
     },
     diff(input) {
-      return worktreeDiff({ env, worktree: path, baseCommit: input.baseCommit, indexPath: input.indexPath });
+      return worktreeDiff({ env, worktree: path, baseCommit: input.baseCommit, tempDir: input.tempDir });
     },
     changedPaths(input) {
-      return worktreeChangedPaths({ env, worktree: path, baseCommit: input.baseCommit, indexPath: input.indexPath });
+      return worktreeChangedPaths({ env, worktree: path, baseCommit: input.baseCommit, tempDir: input.tempDir });
     },
     tree(input) {
-      return worktreeTree({ env, worktree: path, indexPath: input.indexPath });
+      return worktreeTree({ env, worktree: path, tempDir: input.tempDir });
     },
     head(ticketForHead) {
       const head = existsSync(path) ? runGit(env, path, ['rev-parse', 'HEAD'], { profile: 'user' }) : undefined;
