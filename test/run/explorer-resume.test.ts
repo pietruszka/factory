@@ -9,7 +9,7 @@ import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createFakeUiBrowser, type UiBrowser } from '../../src/ports/ui-browser.js';
 import { parseEnvelope } from '../support/cli-harness.js';
 import { MINUTE_MS } from '../support/cost.js';
-import { scriptedModel, seen, type ModelReply } from '../support/explorer.js';
+import { savedProgress, scriptedModel, seen, type ModelReply } from '../support/explorer.js';
 import { pointEnvAt, resumeCli, stoppedRun } from '../support/resume.js';
 import { cleanupRunStateTest, injectApproval, putFile, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 import { git } from '../support/work-repo.js';
@@ -98,16 +98,27 @@ describe('factory resume after a stop in the explorer', () => {
     const recordings = ['', 'attempt-2/', 'attempt-3/'].flatMap((at) => [`explore/${at}trace.zip`, `explore/${at}video.webm`]);
     expect(box.events()).toEqual([{ verdicts: seen(1, 2).verdicts, evidence: ['explore/steps.json', ...recordings] }]);
     expect(recordings.filter((path) => !existsSync(join(box.folder, path)))).toEqual([]);
-    const opened = { round: 0, action: 'navigate http://127.0.0.1:5173', result: 'done' };
+    const opened = { round: 0, action: 'navigate http://127.0.0.1:5173', result: 'done', at_ms: 0 };
+    const started = '2026-01-01T10:00:00.000Z';
+    const failure = "The model's reply could not be used: it does not match the reply format.";
     expect(box.steps()).toEqual({
       actions: [
         { attempt: 1, ...opened },
-        { attempt: 1, round: 1, action: 'type "[REDACTED]" into e3', result: 'done' },
+        { attempt: 1, round: 1, action: 'type "[REDACTED]" into e3', result: 'done', at_ms: 0 },
         { attempt: 2, ...opened },
         { attempt: 3, ...opened },
       ],
       verdicts: seen(1, 2).verdicts,
-      recordings,
+      recordings: ['', 'attempt-2/', 'attempt-3/'].map((at, index) => ({
+        attempt: index + 1,
+        video: `explore/${at}video.webm`,
+        trace: `explore/${at}trace.zip`,
+        video_started_at: started,
+        no_video: null,
+        failure: index === 2 ? null : failure,
+      })),
+      // Only the second command: it made one call.
+      check: { limits: { rounds: 15, minutes: 10, usd: 1.5 }, model_calls: 1, duration_ms: 0, cost_usd: 0.1, limit_hit: null, login_url: null },
     });
     expect(statSync(join(box.folder, 'explore', 'steps.json')).mode & 0o777).toBe(0o600);
   });
@@ -195,6 +206,29 @@ describe('factory resume after a stop in the explorer', () => {
     ]);
   });
 
+  test('a retry that a limit ends before the browser opens has its own entry', async () => {
+    const box = arrange();
+    appendFileSync(box.repoConfig, 'explorer:\n  rounds: 1\n');
+
+    expect((await box.resume([], [{}])).exitCode).toBe(0);
+
+    expect(savedProgress(box.state).recordings).toMatchObject([{ attempt: 1, video: 'explore/video.webm' }, { attempt: 2, video: null, trace: null, no_video: null, failure: null }]);
+  });
+
+  test('a resume after a crash clears the times that were measured in a video that is lost', async () => {
+    const box = await stoppedInExplorer();
+    const file = join(box.folder, 'explore', 'steps.json');
+    const progress = savedProgress(box.state);
+    // What the file holds when the process dies before the browser closes.
+    writeFileSync(file, JSON.stringify({ ...progress, recordings: progress.recordings.map((entry) => (entry.attempt === 2 ? { ...entry, video: null, trace: null } : entry)) }));
+
+    await box.resume([], [seen(2)]);
+
+    const after = savedProgress(box.state);
+    expect(after.recordings[1]).toMatchObject({ video: null, video_started_at: null, no_video: 'video not saved' });
+    expect(after.actions.map(({ attempt, at_ms }) => [attempt, at_ms === null])).toEqual([[1, false], [2, true], [3, false]]);
+  });
+
   test('--skip-explorer keeps the saved verdicts, starts nothing and opens the draft PR', async () => {
     const box = await stoppedInExplorer();
 
@@ -207,6 +241,21 @@ describe('factory resume after a stop in the explorer', () => {
       { item: 'ac-2', ok: 0, note: 'not checkable: skipped by --skip-explorer' },
     ]);
   });
+});
+
+test('--skip-explorer leaves what the stopped check saved, and --from explore starts without it', async () => {
+  const box = await stoppedInExplorer();
+  const before = savedProgress(box.state);
+  await box.resume(['--skip-explorer'], []);
+  expect(savedProgress(box.state)).toEqual(before);
+  // One good call and two bad ones.
+  expect(before.check).toMatchObject({ model_calls: 3, cost_usd: expect.closeTo(0.3, 6) });
+
+  const again = await stoppedInExplorer();
+  await again.resume(['--from', 'explore'], [seen(1, 2)]);
+  const { actions, recordings, check } = savedProgress(again.state);
+  expect([actions, recordings].map((list) => list.map(({ attempt }) => attempt))).toEqual([[3], [3]]);
+  expect(check.model_calls).toBe(1);
 });
 
 test('--skip-explorer on a run that stopped before the review still reviews', async () => {
@@ -324,6 +373,24 @@ describe('a page behind a login', () => {
     const { home } = box.state.fx.sb;
     const files = readdirSync(home, { recursive: true, withFileTypes: true }).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name));
     expect(files.filter((file) => readFileSync(file).includes('zq9-cookie'))).toEqual([join(home, 'cache', 'sessions', 'example-frontend.json')]);
+  });
+
+  test('saves the login page without its query and the recording up to it, and a resume adds its own attempt', async () => {
+    const box = await waiting();
+    const before = savedProgress(box.state);
+
+    expect(before).toMatchObject({
+      actions: [{ round: 0 }, { round: 1, action: 'ask for a login', at_ms: 0 }],
+      recordings: [{ attempt: 1, video: 'explore/video.webm', trace: 'explore/trace.zip', failure: null }],
+      check: { model_calls: 1, limit_hit: null, login_url: `${HOME}/login` },
+    });
+
+    await box.resume([], [seen(2)], createFakeBrowserDriver({ login: loginOf('zq9-cookie') }));
+
+    const after = savedProgress(box.state);
+    expect(after.actions.slice(0, 2)).toEqual(before.actions);
+    expect(after.recordings).toMatchObject([before.recordings[0], { attempt: 2, video: 'explore/attempt-2/video.webm' }]);
+    expect(after.check).toMatchObject({ model_calls: 1, login_url: null });
   });
 
   test('a window that is gone is opened again and nothing is saved', async () => {

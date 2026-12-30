@@ -15,7 +15,7 @@ import type { Spawner } from './spawner.js';
 export const NO_VIDEO = 'no video';
 
 /** The one page of a running Chrome. The session puts the origin rule around it. */
-interface PageDriver {
+export interface PageDriver {
   /** The URL of the main frame. */
   url(): string;
   goto(url: string): Promise<void>;
@@ -48,6 +48,8 @@ export interface BrowserDriver {
     allows: (url: string, inFrame: boolean) => boolean;
     /** Settles when Chrome exits. */
     exited: Promise<unknown>;
+    /** Called when the video begins. */
+    recording: () => void;
   }): Promise<PageDriver>;
   /** Resolves once the Chrome on `userDataDir` can be attached to. */
   ready(userDataDir: string, exited: Promise<unknown>): Promise<void>;
@@ -63,6 +65,8 @@ export interface BrowserSession {
   snapshot(): Promise<string>;
   click(ref: string): Promise<void>;
   type(ref: string, text: string): Promise<void>;
+  /** When the video begins, by `Deps`. Null when the session does not record. */
+  videoStartedAt: number | null;
   /** Writes the files and stops Chrome. Safe when Chrome is already gone. */
   close(): Promise<{ trace: string | undefined; video: string }>;
 }
@@ -189,6 +193,10 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
   mkdirSync(profiles, { recursive: true, mode: 0o700 });
   const userDataDir = mkdtempSync(join(profiles, 'session-'));
   const videoDir = records ? join(userDataDir, 'video') : undefined;
+  let videoStartedAt: number | null = null;
+  const recording = (): void => {
+    videoStartedAt = options.deps.now();
+  };
   const { value: page, cleanUp } = await launchChrome(
     {
       ...options,
@@ -196,7 +204,7 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
       // A page restored from the back/forward cache never fires `load`, so `goBack` after a refusal would wait its whole limit.
       args: ['--headless', '--disable-features=BackForwardCache', 'about:blank'],
     },
-    (exited) => driver.connect({ userDataDir, videoDir, session, allows, exited }),
+    (exited) => driver.connect({ userDataDir, videoDir, session, allows, exited, recording }),
   );
 
   /** Follows a new tab, leaves a page outside the origin, and reports what did not load or was refused. */
@@ -247,6 +255,7 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
 
   return {
     url: () => page.url(),
+    videoStartedAt,
     navigate: async (target) => {
       const next = URL.canParse(target, url) ? new URL(target, url).href : target;
       if (!allows(next)) throw refused(next);
@@ -356,6 +365,7 @@ export function createFakeBrowserDriver(
       if (options.failConnect === true) return Promise.reject(new Error('no DevTools port'));
       ({ allows } = connection);
       recording = connection.videoDir !== undefined;
+      if (recording) connection.recording();
       if (options.hangs === 'connect') return new Promise<never>(() => undefined);
       return Promise.resolve({
         url: current,
@@ -481,7 +491,7 @@ export function createPlaywrightBrowserDriver(options: { executable: () => strin
         await browser.close();
       }
     },
-    connect: async ({ userDataDir, videoDir, session, allows, exited }) => {
+    connect: async ({ userDataDir, videoDir, session, allows, exited, recording }) => {
       const endpoint = await waitForDevTools(userDataDir, exited, options.deps);
       // Loaded here so that no other command pays for it.
       const { chromium } = await import('playwright-core');
@@ -508,6 +518,11 @@ export function createPlaywrightBrowserDriver(options: { executable: () => strin
         return route.abort('aborted');
       });
       const page = await context.newPage();
+      if (videoDir !== undefined) {
+        // The video begins at the first painted frame. Without this one, that is the start page, after the time it took to load.
+        recording();
+        await page.evaluate("document.documentElement.style.background = '#fefefe'");
+      }
       // The session follows one page, so a new tab is closed and the session told where it went.
       const popups: Promise<string | undefined>[] = [];
       const closePopup = async (popup: Page): Promise<string | undefined> => {
