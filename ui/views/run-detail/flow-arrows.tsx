@@ -42,15 +42,16 @@ function headOf(corners: readonly Point[]): string {
   return `M${x} ${y}L${x - dx * 6 + dy * 3} ${y - dy * 6 + dx * 3}L${x - dx * 6 - dy * 3} ${y - dy * 6 - dx * 3}Z`;
 }
 
-function toneOf({ kind, state }: FlowEdge): keyof typeof arrow {
+function toneOf({ kind, state }: FlowEdge, stop: 'loop' | 'stop'): keyof typeof arrow {
   if (state === 'pending' || state === 'skipped') return 'idle';
+  if (state === 'stopped') return stop;
   if (kind !== 'next') return 'loop';
   if (state === 'running' || state === 'waiting') return 'live';
   return state === 'done' ? 'done' : 'loop';
 }
 
 /** Draws `edges` over the cards beside it. The cards carry `data-step`, `data-stage` and `data-row`. */
-export function FlowArrows({ edges, testId }: { edges: readonly FlowEdge[]; testId: string }) {
+export function FlowArrows({ edges, testId, stop }: { edges: readonly FlowEdge[]; testId: string; stop: 'loop' | 'stop' }) {
   const layer = useRef<SVGSVGElement>(null);
   const [boxes, setBoxes] = useState<ReadonlyMap<string, Box>>(new Map());
 
@@ -90,7 +91,7 @@ export function FlowArrows({ edges, testId }: { edges: readonly FlowEdge[]; test
     <>
       <svg className={arrowLayer} ref={layer} aria-hidden="true">
         {drawn.map(({ edge, corners, key }) => (
-          <g key={key} className={arrow[toneOf(edge)]}>
+          <g key={key} className={arrow[toneOf(edge, stop)]}>
             <path d={`M${corners.map((point) => point.join(' ')).join('L')}`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray={edge.kind === 'next' ? undefined : '5 4'} />
             <path d={headOf(corners)} fill="currentColor" />
           </g>
@@ -100,7 +101,7 @@ export function FlowArrows({ edges, testId }: { edges: readonly FlowEdge[]; test
         if (edge.label === null) return null;
         const [a, b] = corners.length === 2 ? corners : corners.slice(1, 3);
         const [left, top] = [((a?.[0] ?? 0) + (b?.[0] ?? 0)) / 2, ((a?.[1] ?? 0) + (b?.[1] ?? 0)) / 2];
-        return <span key={key} className={`${arrowChip} ${arrow[toneOf(edge)]}`} style={{ left, top }} data-testid={`${testId}.${edge.to}`}>{edge.label}</span>;
+        return <span key={key} className={`${arrowChip} ${arrow[toneOf(edge, stop)]}`} style={{ left, top }} data-testid={`${testId}.${edge.to}`}>{edge.label}</span>;
       })}
     </>
   );

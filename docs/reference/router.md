@@ -153,7 +153,7 @@ A run with [`--evidence`](/reference/cli#factory-plan-ticket) skips this check. 
 4. Flow C, by a label, a keyword or a [signal](#flow-c-refinement-fac-254), with no approved flow C run: accepted as flow C, which `factory plan` refuses to build.
 5. Empty acceptance criteria (whitespace counts as empty) of any other ticket: `needs_human`, with three questions. This comes before T2 and before the flow refusals.
 6. Tier T2: refused.
-7. Flow B, D or G: refused.
+7. Flow B, D or G: refused. For flow B the next action is `Split into smaller flow A tickets or remove the flow-b label`, also when an `epic` label or a phrase chose the flow.
 8. Flow F: refused. The next action is `factory review <PR>`. That command does not ask the router to accept: it records flow F with rule `command:review` and keeps the tier the ticket gives ([factory review](/reference/cli#factory-review-url)).
 9. Flow H at T1: refused with `H runs only at T0.`
 10. Flow A or E at T0 or T1, or flow H at T0: accepted.

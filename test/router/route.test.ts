@@ -110,7 +110,7 @@ describe('route: path extraction', () => {
 describe('route: flow', () => {
   test('a label beats a keyword', () => {
     const labelled = route(at('src/todos.ts', { description: '`src/todos.ts` api contract', labels: ['flow-b'] }), STARTER_RISK_TIERS);
-    expect(labelled).toMatchObject({ flow: 'B', rule: 'label:flow-b+tier:T1', decision: 'refused', reason: 'Flow B is refused.' });
+    expect(labelled).toMatchObject({ flow: 'B', rule: 'label:flow-b+tier:T1', decision: 'refused', reason: 'Flow B is refused.', next: 'Split into smaller flow A tickets or remove the flow-b label' });
     const keyword = route(ticket({ description: '`src/todos.ts` api contract' }), STARTER_RISK_TIERS);
     expect(keyword).toMatchObject({ flow: 'D', rule: 'keyword:api contract+tier:T1', contractNeed: 'contract' });
   });

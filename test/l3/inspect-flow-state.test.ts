@@ -127,7 +127,7 @@ test('a refused flow B run has the router decision and no further step', async (
     phase: 'routing',
     current: 'route',
     steps: [{ id: 'route', state: 'stopped', step: null, attempt: null, used: null, cap: null }],
-    stop: { status: 'refused', reason: 'Flow B is refused.', next: 'M2 does not run this flow.', exit_code: 2 },
+    stop: { status: 'refused', reason: 'Flow B is refused.', next: 'Split into smaller flow A tickets or remove the flow-b label', exit_code: 2 },
     route: {
       flow: 'B',
       tier: 'T1',
@@ -138,7 +138,7 @@ test('a refused flow B run has the router decision and no further step', async (
       rule: 'label:flow-b+tier:T1',
       decision: 'refused',
       reason: 'Flow B is refused.',
-      next: 'M2 does not run this flow.',
+      next: 'Split into smaller flow A tickets or remove the flow-b label',
       paths: ['src/todos.ts'],
     },
   });

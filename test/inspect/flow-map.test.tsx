@@ -16,6 +16,10 @@ const row = (step: string, status: string, over: Record<string, unknown> = {}) =
 
 const at = (id: string, state: string, over: Record<string, unknown> = {}) => ({ id, state, step: null, attempt: null, used: null, cap: null, ...over });
 
+const accepted = (flow: string, rule: string) => ({
+  flow, tier: 'T1', size: 'S', clarity: 'clear', ui_involvement: 'none', rule, decision: 'accept', reason: `Flow ${flow} at T1.`, next: 'factory approve FE-123', paths: [],
+});
+
 const LIVE = {
   flow: 'A',
   status: 'reviewing',
@@ -30,7 +34,7 @@ const LIVE = {
       at('verdict', 'pending'), at('review-fix', 'pending', { used: 0, cap: 2 }), at('explore', 'pending'), at('draft-pr', 'pending'), at('passed', 'pending'), at('merge', 'pending'),
     ],
     stop: null,
-    route: { rule: 'label:flow-a+tier:T1', decision: 'accept' },
+    route: accepted('A', 'label:flow-a+tier:T1'),
   },
 };
 
@@ -45,7 +49,7 @@ const STOPPED = {
       at('red-run', 'stopped', { used: 3, cap: 3 }), at('build', 'pending'),
     ],
     stop: { status: 'cannot_reproduce', reason: 'the test did not fail', next: 'factory abandon FE-123', exit_code: 1 },
-    route: { rule: 'label:bug+tier:T1', decision: 'accept' },
+    route: accepted('E', 'label:bug+tier:T1'),
   },
 };
 
@@ -57,7 +61,10 @@ const REFUSED = {
     current: 'route',
     steps: [at('route', 'stopped')],
     stop: { status: 'refused', reason: 'flow B', next: 'Do this next', exit_code: 2 },
-    route: { rule: 'label:flow-b+tier:T1', decision: 'refused' },
+    route: {
+      flow: 'B', tier: 'T1', size: 'S', clarity: 'clear', ui_involvement: 'none', rule: 'label:flow-b+tier:T1',
+      decision: 'refused', reason: 'Flow B is refused.', next: 'Do this next', paths: ['src/todos.ts'],
+    },
   },
 };
 
@@ -133,7 +140,26 @@ test('a refused run opens on Timeline, and its Flow tab says why it stopped', as
   expect(router.state.location.pathname).toBe('/runs/run-1');
   expect(screen.getByTestId('run-detail.tabs.timeline').getAttribute('aria-current')).toBe('page');
   click('run-detail.tabs.flow');
-  expect(await see('run-detail.flow-stop.run-1.title')).toBe('Stopped in routing · refused (exit 2)');
+  expect(await see('run-detail.flow-stop.run-1.title')).toBe('Refused at router step 7 · route_refused (exit 2)');
+  expect(text('run-detail.flow-stop.run-1.next')).toBe('Next: Do this next');
+});
+
+test('the router ladder of a refused flow B run marks the step that decided', async () => {
+  open('/runs/run-1/flow', REFUSED);
+  expect(await see('run-detail.router-step.7')).toContain('REFUSED');
+  const states = Array.from({ length: 10 }, (_, index) => screen.getByTestId(`run-detail.router-step.${index + 1}`).dataset.state);
+  expect(states).toEqual(['done', 'done', 'done', 'done', 'done', 'done', 'stopped', 'pending', 'pending', 'pending']);
+  expect(text('run-detail.router-step.8')).toContain('Not reached: decided at step 7.');
+  expect(text('run-detail.route-event.rule')).toBe('label:flow-b+tier:T1');
+  expect(text('run-detail.route-event.paths')).toBe('src/todos.ts');
+  expect(text('run-detail.route-stop.run-1.command')).toContain('factory plan FE-123');
+});
+
+test('a flow B run at tier T2 was refused by the tier check', async () => {
+  open('/runs/run-1/flow', { ...REFUSED, flow_state: { ...REFUSED.flow_state, route: { ...REFUSED.flow_state.route, tier: 'T2', rule: 'label:flow-b+tier:T2' } } });
+  expect(await see('run-detail.flow-stop.run-1.title')).toBe('Refused at router step 6 · route_refused (exit 2)');
+  expect(screen.getByTestId('run-detail.router-step.6').dataset.state).toBe('stopped');
+  expect(screen.getByTestId('run-detail.router-step.7').dataset.state).toBe('pending');
 });
 
 test('a run of a flow with no definition has a plain badge and says there is no map', async () => {

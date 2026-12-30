@@ -231,6 +231,7 @@ export const arrow = styleVariants({
   done: { color: vars.color.ok },
   live: { color: vars.color.accent },
   loop: { color: vars.color.warn },
+  stop: { color: vars.color.err },
   idle: { color: vars.color.borderStrong },
 });
 
@@ -246,6 +247,41 @@ export const arrowChip = style({
   whiteSpace: 'nowrap',
   pointerEvents: 'none',
 });
+
+export const routed = style({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) 396px',
+  alignItems: 'start',
+  gap: '20px',
+  '@media': { 'screen and (max-width: 1080px)': { gridTemplateColumns: 'minmax(0, 1fr)' } },
+});
+
+export const rail = style({ display: 'flex', flexDirection: 'column', gap: '20px' });
+
+export const ladder = style([map, { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '44px' }]);
+
+export const checks = style([cards, { gap: '28px', margin: 0 }]);
+
+export const fields = style({ margin: '12px 0 0', fontFamily: vars.font.mono, fontSize: vars.fontSize.sm });
+
+export const field = style({
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: vars.space.md,
+  padding: '8px 0',
+  borderTop: `1px solid ${vars.color.border}`,
+  color: vars.color.muted,
+});
+
+export const fieldValue = style({
+  margin: 0,
+  color: vars.color.text,
+  textAlign: 'right',
+  overflowWrap: 'anywhere',
+  selectors: { '&[data-tone="decided"]': { color: vars.color.err }, '&[data-tone="path"]': { color: vars.color.accentText } },
+});
+
+export const stopWords = style({ margin: '14px 0', color: vars.color.text2, fontSize: '13px', lineHeight: 1.4 });
 
 export const foot = style({
   display: 'flex',
