@@ -208,30 +208,20 @@ describe('factory plan starts again in a new worktree folder', () => {
     expect(existsSync(runFolderPath(process.env, 'todo-app', 'FE-123'))).toBe(false);
   });
 
-  test('a plan that fails the overlap check leaves the run refused, and a second plan fails the same way', async () => {
+  test('a ticket is planned while another run builds without saved paths', async () => {
     const { factoryHome, checkout } = await arrangeSampleHome();
     const deps = createFakeDeps();
     const log = openEventLog({ env: process.env, deps, factoryVersion: '0.0.0-test' });
     try {
-      log.insertRun(runInput({ run_id: 'run-overlap', repo: 'todo-app', ticket: 'FE-124', status: 'routing' }));
+      log.insertRun(runInput({ run_id: 'run-building', repo: 'todo-app', ticket: 'FE-124', status: 'building' }));
     } finally {
       log.close();
     }
-    const plan = () => capture(['plan', 'FE-123', '--json'], { cwd: checkout, commands: { plan: planCommand(deps, factoryHome) } });
 
-    const first = await plan();
-    const second = await plan();
+    const planned = await capture(['plan', 'FE-123', '--json'], { cwd: checkout, commands: { plan: planCommand(deps, factoryHome) } });
 
-    for (const result of [first, second]) {
-      expect(result.exitCode, result.stderr).toBe(2);
-      const error = parseEnvelope(result).errors[0];
-      expect(error?.code).toBe('worktree_overlap');
-      expect(error?.code).not.toBe('run_active');
-      expect(error?.code).not.toBe('run_already_active');
-    }
-    const left = query("SELECT run_id, status FROM runs WHERE ticket = 'FE-123' ORDER BY rowid");
-    expect(left.map((row) => row.status)).toEqual(['refused', 'refused']);
-    expect(runStatus(String(left[0]?.run_id))).toBe('refused');
+    expect(planned.exitCode, planned.stderr).toBe(0);
+    expect(query("SELECT status FROM runs WHERE ticket = 'FE-123'")).toEqual([{ status: 'awaiting_approval' }]);
   });
 
   test('factory plan FE-123 again while the run is awaiting_approval is run_already_active', async () => {

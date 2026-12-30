@@ -16,12 +16,14 @@ import { lastReviewApproved } from '../run/exploring.js';
 import { stopOnInterruptedBreach } from '../run/interrupted-step.js';
 import type { RunStatus } from '../run-state/context.js';
 import { openPlanApproval } from '../run-state/approval.js';
+import { openApprovedPlan } from '../run-state/approved-plan.js';
 import { claimRun } from '../run-state/claim.js';
 import { abandonThenPlan, pauseNext } from '../run-state/pre-approval-next.js';
 import { refusalSuffix } from '../run-state/step-runner.js';
 import { phasesOf, phaseToResume } from '../run-state/transition.js';
 import type { Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
+import { assertCanStart, claimPaths } from '../worktree/start.js';
 
 export interface ResumeRunOptions {
   spawner: Spawner;
@@ -99,7 +101,7 @@ function unknownFrom(from: string): FactoryError {
  * Continues a stopped run of `repo` and `ticket` from its checkpoints, in its existing worktree.
  *
  * Refused (exit 2) before anything is changed: no such run, a run that is `passed`, `approved`, `refused`, `breach` or `abandoned`,
- * a flow C run (`refine_not_resumable`), a run still in `preflight`, `routing` or `planning`, or a stop that left `preflight` or `routing` (`plan_not_started`), an unknown `from`, a `from` in a phase the run already left, `from` as `explore` when the last review did not approve (`review_not_approved`), a missing worktree, a missing approval, or a
+ * a flow C run (`refine_not_resumable`), a run still in `preflight`, `routing` or `planning`, or a stop that left `preflight` or `routing` (`plan_not_started`), an unknown `from`, a `from` in a phase the run already left, `from` as `explore` when the last review did not approve (`review_not_approved`), a missing worktree, a missing approval, allowed paths that a building run holds (`worktree_overlap`) or two other building runs (`worktree_busy`), or a
  * run whose spend already reaches its dollar cap (unless `capIncrementUsd` lifts it), a `timeout` run resumed
  * without `minutesIncrement` (`minutes_required`; `capIncrementUsd` does not count), and a `minutesIncrement`
  * that still leaves the active time at or over the wall-clock cap (`minutes_reached`).
@@ -210,6 +212,10 @@ export async function resumeRun(run: Run, input: ResumeRunOptions): Promise<Cont
   const tree = requireWorktree(context, runId, ticket);
   const head = tree.head(ticket);
 
+  // Read again from the plan, because a stopped run holds no files. A run back in `awaiting_approval` claims them as its build starts.
+  const paths = left === 'planning' ? undefined : openApprovedPlan(run).allowedPaths;
+  if (paths !== undefined) assertCanStart({ reader: context.reader, runId, allowedPaths: paths });
+
   await claimRun(run, processTable);
 
   // Everything is checked. Read the login first, because stopping the window removes its profile.
@@ -218,7 +224,8 @@ export async function resumeRun(run: Run, input: ResumeRunOptions): Promise<Cont
   // Then stop what the crashed or killed attempt left running.
   const stopped = await stopRunProcesses({ ...context, runId, spawner, processTable });
   stopOnInterruptedBreach(run, { left, worktree: tree.path });
-  run.transition(left, { resume: true });
+  if (paths === undefined || left === 'awaiting_approval') run.transition(left, { resume: true });
+  else claimPaths(run, paths, left, { resume: true });
   context.log.updateRunBaseCommit(runId, head);
   if (newCap !== undefined) context.log.updateRunCap(runId, newCap);
   context.log.appendEvent({

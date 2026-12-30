@@ -26,6 +26,8 @@ export interface WorktreeFixture {
   addRun: (overrides?: Partial<RunInput>) => void;
   /** Records that a run created its worktree, as createWorktree would, with the given allowed paths. */
   recordCreated: (runId: string, allowedPaths?: readonly string[]) => void;
+  /** Puts another run in `building`, with the paths it holds. Omitted: it saved none. */
+  addBuilding: (runId: string, ticket: string, allowedPaths?: readonly string[], overrides?: Partial<RunInput>) => void;
 }
 
 /**
@@ -87,6 +89,10 @@ export function worktreeFixture(opts: { configMode?: WorktreeMode; run?: Partial
       ...overrides,
     }),
     addRun,
+    addBuilding: (runId, ticket, allowedPaths, overrides) => {
+      addRun({ run_id: runId, ticket, status: 'building', ...overrides });
+      if (allowedPaths !== undefined) log.appendEvent({ run_id: runId, type: 'paths_claimed', payload: { allowed_paths: [...allowedPaths] } });
+    },
     recordCreated: (runId, allowedPaths) => {
       type WorktreeCreated = {
         path: string;

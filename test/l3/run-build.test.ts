@@ -193,6 +193,30 @@ describe('factory run build stage', () => {
     expect(order).toEqual(['install', 'build']);
   });
 
+  test('it builds beside a run of the repo that holds other files, and saves the paths of its plan', async () => {
+    const state = arrange();
+    state.fx.addBuilding('run-2', 'FE-2', ['src/list/**']);
+
+    const { result } = await build(state, 'build-edit');
+
+    expectOpened(result);
+    expect(state.rows("SELECT payload_json FROM events WHERE run_id = 'run-1' AND type = 'paths_claimed'")).toEqual([
+      { payload_json: '{"allowed_paths":["src/todos.ts","src/app.ts","src/new-file.ts","src/wide.txt"]}' },
+    ]);
+  });
+
+  test('it is refused before the install while a run of the repo holds one of its files', async () => {
+    const state = arrange();
+    state.fx.addBuilding('run-2', 'FE-2', ['src/app.ts']);
+
+    const { result, order } = await build(state, 'build-edit');
+
+    expect(result.exitCode).toBe(2);
+    expect(parseEnvelope(result).errors[0]).toMatchObject({ code: 'worktree_overlap', where: 'run-2' });
+    expect(order).toEqual([]);
+    expect(state.status()).toBe('awaiting_approval');
+  });
+
   test('a missing context pack is refused as pack_missing before the install', async () => {
     const state = arrange();
     rmSync(join(state.runFolder, 'runs', 'run-1', 'context', 'pack.json'));

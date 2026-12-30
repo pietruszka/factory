@@ -150,6 +150,7 @@ function withSecuredWrites(writers: EventLogWriters, dbPath: string): EventLogWr
     secureFiles(dbPath);
   };
   return {
+    atomically: (fn) => writers.atomically(fn),
     insertRun: (input) => {
       try {
         return writers.insertRun(input);

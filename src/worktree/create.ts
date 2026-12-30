@@ -9,7 +9,6 @@ import { assertNotProtectedFolder } from '../platform/paths.js';
 import { refused } from '../platform/errors.js';
 import { runGit } from './git.js';
 import { worktreePath } from './path.js';
-import { assertCanStart } from './start.js';
 
 export type WorktreeMode = (typeof WORKTREE_MODES)[number];
 
@@ -18,7 +17,6 @@ export interface CreateWorktreeOptions {
   deps: Deps;
   /** Write side of the event log, for the `worktree_created` event. */
   log: EventLog;
-  /** Read side of the event log, for the concurrency checks. */
   reader: EventLogReadOnly;
   runId: string;
   repo: string;
@@ -143,7 +141,6 @@ export function createWorktree(options: CreateWorktreeOptions): CreatedWorktree 
   }
 
   const allowedPaths = [...(options.allowedPaths ?? [])];
-  assertCanStart({ reader: options.reader, runId: options.runId, allowedPaths });
   const mode = chooseMode(options);
 
   try {

@@ -54,6 +54,8 @@ export interface EventLogWriters {
   appendApproval(input: ApprovalInput): { id: number };
   appendShadowVerdict(input: ShadowVerdictInput): { id: number };
   appendOutcome(input: OutcomeInput): { id: number };
+  /** Runs `fn` while no other process can write: all of its writes are kept, or none. Not for `appendCheckRows`, which has its own transaction. */
+  atomically<T>(fn: () => T): T;
 }
 
 export interface WriterContext {
@@ -192,6 +194,8 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
     toNumber(db.prepare(sql).run(...params).lastInsertRowid);
 
   return {
+    atomically: (fn) => inTransaction(db, fn),
+
     insertRun(input) {
       const row = redactRow(
         parseRow(
