@@ -36,6 +36,8 @@ export interface Worktree {
   changedPaths(input: { baseCommit: string; indexPath: string }): string[];
   /** rev-parse HEAD. Throws worktree_missing when the folder is gone. */
   head(ticket: string): string;
+  /** The commit the worktree was created from. Not `runs.base_commit`: a resume moves that to HEAD. */
+  startCommit(): string | undefined;
   /** The origin URL. Undefined when git fails or the value is empty. */
   originUrl(): string | undefined;
   /**
@@ -55,6 +57,10 @@ interface BoundIds {
 function bind(ctx: WorktreeCtx, ids: BoundIds, path: string): Worktree {
   const { env, deps, log, reader, config } = ctx;
   const { repo, ticket, runId } = ids;
+  const startCommit = (): string | undefined => {
+    const made = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'worktree_created' ORDER BY id DESC LIMIT 1", runId)[0];
+    return readPresentPayload(made, 'worktree_created')?.base_commit;
+  };
   return {
     path,
     create(input) {
@@ -94,6 +100,7 @@ function bind(ctx: WorktreeCtx, ids: BoundIds, path: string): Worktree {
       }
       return head.stdout;
     },
+    startCommit,
     originUrl() {
       return worktreeOriginUrl(env, path);
     },
@@ -101,9 +108,7 @@ function bind(ctx: WorktreeCtx, ids: BoundIds, path: string): Worktree {
       const added = runGit(env, path, ['add', '-A'], { profile: 'user' });
       if (!added.ok) return { ok: false, step: 'add', stderr: added.stderr };
       const clean = runGit(env, path, ['diff', '--cached', '--quiet'], { profile: 'user' }).ok;
-      const made = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'worktree_created' ORDER BY id DESC LIMIT 1", runId)[0];
-      // Not `runs.base_commit`: a resume moves that to HEAD.
-      const base = readPresentPayload(made, 'worktree_created')?.base_commit;
+      const base = startCommit();
       if (clean && base !== undefined && runGit(env, path, ['rev-parse', 'HEAD'], { profile: 'user' }).stdout !== base) return { ok: true };
       const committed = runGit(env, path, ['commit', '-m', message], { profile: 'user' });
       if (!committed.ok) return { ok: false, step: 'commit', stderr: committed.stderr };

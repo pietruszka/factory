@@ -1,6 +1,6 @@
 import { isJsonValue, jsonFinite } from '../platform/json.js';
 import type { StepResult } from '../worker-runtime/types.js';
-import { estimateCost, normalizeUsageTokens } from './price-table.js';
+import { estimateCost, normalizeUsageTokens, reportedUsageColumns } from './price-table.js';
 import type { CostOptions, UsageField, UsageSource } from './types.js';
 
 export interface NormaliseUsageOptions {
@@ -42,4 +42,40 @@ export function normaliseUsage({ result, model, rateTable, expectedUsage }: Norm
   return estimate.kind === 'estimated'
     ? { kind: 'priced', costUsd: estimate.usd, usageSource: 'estimated' }
     : { kind: 'missing', fields: estimate.missingPrices ?? [`rate_table.${model}`] };
+}
+
+const TOKEN_KEYS = [
+  ['input_tokens', 'inputTokens'],
+  ['output_tokens', 'outputTokens'],
+  ['cache_read_tokens', 'cacheReadTokens'],
+  ['cache_write_tokens', 'cacheWriteTokens'],
+  ['reasoning_tokens', 'reasoningTokens'],
+] as const;
+
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+
+/**
+ * The usage of a step that made several model calls. A call that reported neither cost nor tokens adds nothing, as in
+ * the run's own sum. When a call that ended `ok` reported only one of the two, the other is left out of the total, so a
+ * gap never counts as zero. A call that failed or was cut counts when it reported.
+ */
+export function sumUsage(calls: ReadonlyArray<Pick<StepResult, 'exitReason' | 'usage' | 'costUsd'>>): Pick<StepResult, 'usage' | 'costUsd'> {
+  const read = calls.flatMap(({ exitReason, usage, costUsd }) => {
+    const cost = jsonFinite.safeParse(costUsd).data;
+    const tokens = isJsonValue(usage) && normalizeUsageTokens(usage) !== null ? reportedUsageColumns(usage) : undefined;
+    return cost === undefined && tokens === undefined ? [] : [{ ok: exitReason === 'ok', cost, tokens }];
+  });
+  const total: Pick<StepResult, 'usage' | 'costUsd'> = {};
+  const costs = read.flatMap(({ cost }) => cost ?? []);
+  if (costs.length > 0 && !read.some(({ ok, cost }) => ok && cost === undefined)) total.costUsd = sum(costs);
+  const tokens = read.flatMap((call) => call.tokens ?? []);
+  if (tokens.length > 0 && !read.some((call) => call.ok && call.tokens === undefined)) {
+    total.usage = Object.fromEntries(
+      TOKEN_KEYS.flatMap(([column, key]) => {
+        const counts = tokens.flatMap((row) => row[column] ?? []);
+        return counts.length === 0 ? [] : [[key, sum(counts)]];
+      }),
+    );
+  }
+  return total;
 }

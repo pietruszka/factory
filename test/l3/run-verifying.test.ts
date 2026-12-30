@@ -204,7 +204,7 @@ function scriptedGates(gates: ReadonlyMap<string, readonly ScriptedRun[]>): Scri
 
 /**
  * One runtime that plays `build`, `write_tests` (when set), `verify-fix-1` and `verify-fix-2` from their own
- * scenarios. Any other step id plays the build scenario. `requests` is every start, in order.
+ * scenarios, and `explore-1` finds criterion 1 broken. Any other step id plays the build scenario. `requests` is every start, in order.
  */
 function byStep(state: RunStateFixture, steps: StepMap): ByStep {
   const build = state.scenarioRuntime(steps.build);
@@ -212,6 +212,7 @@ function byStep(state: RunStateFixture, steps: StepMap): ByStep {
   const fix1 = state.scenarioRuntime(steps.fix1 ?? 'fix-ok');
   const fix2 = state.scenarioRuntime(steps.fix2 ?? 'fix-ok');
   const review = state.scenarioRuntime('review-approve');
+  const explore = state.scenarioRuntime('explore-broken');
   const requests: StepRequest[] = [];
   const runtime: WorkerRuntime = {
     id: build.runtime.id,
@@ -220,6 +221,7 @@ function byStep(state: RunStateFixture, steps: StepMap): ByStep {
     start: (request) => {
       requests.push(request);
       if (['review-1', 'review-2', 'review-3'].includes(request.stepId)) return review.runtime.start(request);
+      if (request.stepId === 'explore-1') return explore.runtime.start(request);
       if (request.stepId === 'write_tests' && tests !== undefined) return tests.runtime.start(request);
       if (request.stepId === 'verify-fix-1') return fix1.runtime.start(request);
       if (request.stepId === 'verify-fix-2') return fix2.runtime.start(request);
@@ -254,7 +256,7 @@ async function run(state: RunStateFixture, steps: StepMap, opts: RunOptions = {}
       return runner(gateCommand, options);
     },
     cost: COST,
-    ui: opts.ui ?? { spawner: createFakeSpawner(), browser: createFakeUiBrowser() },
+    ui: opts.ui ?? { spawner: createFakeSpawner(), browser: createFakeUiBrowser(), pages: createFakeBrowserDriver() },
     pages: opts.pages,
   });
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
@@ -585,7 +587,7 @@ describe('factory run UI capture', () => {
     const browser = createFakeUiBrowser({ write: (path) => writeFileSync(path, BLANK) });
     const pages = createFakeBrowserDriver({ ffmpeg: false });
 
-    const { result } = await run(state, { build: 'build-edit' }, { ui: { spawner: createFakeSpawner({ open: true }), browser }, pages });
+    const { result } = await run(state, { build: 'build-edit' }, { ui: { spawner: createFakeSpawner({ open: true }), browser, pages }, pages });
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(parseEnvelope(result).message).toContain('npx playwright-core install ffmpeg');
@@ -597,12 +599,10 @@ describe('factory run UI capture', () => {
     const spawner = createFakeSpawner({ open: true });
     const browser = createFakeUiBrowser({ write: (path) => writeFileSync(path, BLANK) });
 
-    const { result, bodies } = await run(state, { build: 'build-edit' }, { ui: { spawner, browser } });
+    const { result, requests, bodies } = await run(state, { build: 'build-edit' }, { ui: { spawner, browser, pages: createFakeBrowserDriver() } });
 
     expectOpened(result);
-    expect(spawner.requests).toEqual([
-      { command: 'sh', args: ['-c', 'npm run dev'], cwd: state.worktree, env: { PORT: '5173', PWD: state.worktree } },
-    ]);
+    expect(spawner.requests[0]).toEqual({ command: 'sh', args: ['-c', 'npm run dev'], cwd: state.worktree, env: { PORT: '5173', PWD: state.worktree } });
     expect(browser.screenshots).toEqual([{ url: 'http://127.0.0.1:5173', width: 40, height: 40, path: shot }]);
     // The same image passes, nothing asked a vision model, and the pull request names both images (FAC-248).
     expect(payloads(state, 'verifier').at(-1)).toEqual({ verifier: 'mockup', status: 'pass', screenshot: 'verify/ui-verify-1.png', vision: 'not run' });
@@ -611,8 +611,18 @@ describe('factory run UI capture', () => {
     expect(bodies[0]).toContain(
       '## UI screenshots\n\n- Approved mockup: `runs/run-1/verify/mockup.png`\n- UI: `runs/run-1/verify/ui-verify-1.png`\n- mockup-vs-UI: pass, vision: not run\n',
     );
-    expect(spawner.kills).toEqual([{ pid: 1000, startTime: 'start of 1000' }]);
+    expect(spawner.kills[0]).toEqual({ pid: 1000, startTime: 'start of 1000' });
     expect(state.rows('SELECT step, ended_at IS NULL AS open FROM processes WHERE pid = 1000')).toEqual([{ step: 'verify-1', open: 0 }]);
+    // The explorer runs between the approval and the draft, and a broken criterion stops nothing (FAC-309).
+    expect(stepIds(requests)).toEqual(['build', 'review-1', 'explore-1']);
+    expect(state.rows("SELECT type, status FROM events WHERE type IN ('review', 'explorer', 'draft_pr') ORDER BY id")).toEqual([
+      { type: 'review', status: 'ok' },
+      { type: 'explorer', status: 'ok' },
+      { type: 'draft_pr', status: null },
+    ]);
+    expect(state.rows("SELECT item, ok, note FROM check_rows WHERE gate = 'explorer'")).toEqual([
+      { item: 'ac-1', ok: 0, note: 'broken: the list stays empty' },
+    ]);
   });
 
   test('a heading that differs goes back to the builder twice and then stops, although the vision judge passes it (FAC-248)', async () => {
@@ -622,6 +632,7 @@ describe('factory run UI capture', () => {
     const ui: UiPorts = {
       spawner: createFakeSpawner({ open: true }),
       browser: createFakeUiBrowser({ write: (path) => writeFileSync(path, WRONG_HEADING) }),
+      pages: createFakeBrowserDriver(),
       judge: ({ regions }) => Promise.resolve(regions.map(({ region }) => ({ region, ok: true, note: 'same' }))),
     };
 
@@ -661,7 +672,7 @@ describe('factory run UI capture', () => {
     const spawner = createFakeSpawner();
     const browser = createFakeUiBrowser({ takenPorts: [5173] });
 
-    const { result } = await run(state, { build: 'build-edit' }, { ui: { spawner, browser } });
+    const { result } = await run(state, { build: 'build-edit' }, { ui: { spawner, browser, pages: createFakeBrowserDriver() } });
 
     expectStop(result, {
       exit: 1,

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { createFakeBrowserDriver } from '../../src/ports/browser-session.js';
 import { createFakeSpawner, type FakeSpawner } from '../../src/ports/spawner.js';
 import { createFakeUiBrowser, type UiBrowser } from '../../src/ports/ui-browser.js';
 import { FactoryError } from '../../src/platform/errors.js';
@@ -22,7 +23,7 @@ function capture(spawner: FakeSpawner, browser: UiBrowser, deps = createFakeDeps
     cwd: dir,
     size: { width: 390, height: 844 },
     path: join(dir, 'verify', 'ui.png'),
-    ports: { spawner, browser },
+    ports: { spawner, browser, pages: createFakeBrowserDriver() },
   });
   return { done, ended };
 }

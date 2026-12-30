@@ -7,6 +7,10 @@ import { FLOW_IDS, TIER_IDS } from '../router/route.js';
 import { RUN_STATUSES } from './schema.js';
 
 const text = z.string().min(1);
+
+/** What the explorer may say about one acceptance criterion. */
+export const EXPLORER_VERDICTS = ['seen', 'not seen', 'broken', 'not checkable'] as const;
+
 const treeResult = z.enum(['killed', 'pid_reused', 'gone']);
 const processEntry = z.strictObject({
   pid: z.number().int().min(1),
@@ -170,6 +174,11 @@ export const EVENT_PAYLOAD_SCHEMAS = {
       line: z.number().int().min(1).optional(),
       text: z.string().min(1),
     })).optional(),
+  }),
+  /** What the explorer saw in the running app, or why it did not run. */
+  explorer: z.strictObject({
+    verdicts: z.array(z.strictObject({ ac: z.number().int().min(1), verdict: z.enum(EXPLORER_VERDICTS), note: z.string() })),
+    skipped: text.optional(),
   }),
   /** Flow F: every reviewer finding with the second model's (or code's) decision. */
   review_filter: z.strictObject({

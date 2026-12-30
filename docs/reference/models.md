@@ -16,12 +16,13 @@ This page captures FAC-6 `[M0-5]` for home-level `config.yaml` `models:` default
 | reviewer | `cursor-agent` | `claude-opus-5-5-high` | `claude` | yes | TEMPORARY per D-37 until Copilot CLI follow-up passes |
 | filter | `cursor-agent` | `gpt-5.3-codex-high` | `gpt` | no | second opinion on review findings; must differ from the reviewer |
 | visionJudge | `null` | `claude-opus-5-5-high` | `claude` | no | still open: Cursor agent has no headless image input path yet; see [CLI facts (FAC-4)](/reference/cli-facts) |
+| explorer | none | none | none | no | optional: the reviewer's model when not set; checks the criteria in the [running app](/reference/review#the-explorer) |
 
 ## Preflight gates (NFR-45)
 
 `npm run preflight` validates:
 
-- required roles exist: `planner`, `builder`, `reviewer`, `filter`, `visionJudge`
+- required roles exist: `planner`, `builder`, `reviewer`, `filter`, `visionJudge`. `explorer` is optional; when set, it gets the checks below like any role
 - no disallowed fast variants (`-high-fast` and any ID ending in `-fast`)
 - planner and builder are same family
 - reviewer and vision judge are same family

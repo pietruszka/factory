@@ -52,6 +52,9 @@ runs/<repo>/<ticket>/
     conversations/
     verify/
       ui-<step>.png
+    explore/
+      trace.zip
+      video.webm
 ```
 
 `createRunFolder` creates the ticket folder and `verify/`. `openRunFolder(env, { repo, ticket }).run(runId)` returns the per-run handle. `.create()` makes `runs/<runId>/` with `context/` and `evidence/gates/`. `runId` is a slug. A leftover ticket-root `plan.md`, `plan.approved`, `ticket.json`, `context/`, `evidence/`, `review.md`, `report.md` or `frozen-tests.json` is ignored.
@@ -61,6 +64,7 @@ The writers add these files:
 | Function | Writes |
 | --- | --- |
 | `savePrompt({ env, repo, ticket, runId, step, prompt, extraSecrets? })` | `runs/<runId>/prompts/<step>.md` |
+| `runExploring` (`src/run/exploring.ts`), through `savePrompt` | `runs/<runId>/prompts/explore-1-round-<n>.md`, one for each model call, and `explore-1-<attempt>-round-<n>.md` for a later attempt. `explore-1.md` only names these files |
 | `openConversation({ env, repo, ticket, runId, step, deps })` | `runs/<runId>/conversations/<step>.ndjson` |
 | `openScreenshots({ env, repo, ticket, runId, step, deps })` | `runs/<runId>/evidence/screenshots/<step>/<nn>.png` and `index.ndjson`, from an inline PNG or a temp inbox |
 | `openStepArtifacts({ env, repo, ticket, runId }, stepId, attempt)` | reads, and does not write. Stem, `runs/<runId>/prompts/<stem>.md`, `runs/<runId>/conversations/<stem>.ndjson`, and the screenshot directory for that attempt |
@@ -68,6 +72,7 @@ The writers add these files:
 | `writeEvidenceDiff({ env, repo, ticket, runId, diff })` | `runs/<runId>/evidence/diff.patch` |
 | `runReproducing` (`src/run/reproducing.ts`) | `runs/<runId>/evidence/repro/attempt-<n>.txt`: the command, the exit code, the result, and the last 8000 characters of the redacted output |
 | `greenRun` (`src/run/reproducing.ts`) | `runs/<runId>/evidence/repro/verify-<n>.txt`: the same, for the reproduction test on the changed code |
+| `openBrowserSession` (`src/ports/browser-session.ts`), for the [explorer](/reference/review#the-explorer) | `runs/<runId>/explore/trace.zip`, and `video.webm` when Playwright's ffmpeg is installed. The folder is mode 0700 and the files 0600. A second attempt overwrites them |
 | `writeReport({ env, log, runId, worktreePath })` | `runs/<runId>/report.md` |
 | `intakeTicket({ env, repo, ticket, runId, source, evidence })` | `runs/<runId>/ticket.json`, and with evidence the redacted copy `runs/<runId>/evidence/input/<name>` |
 | `writeContextPack({ env, repo, ticket, runId, fetched, ... })` | `runs/<runId>/context/pack.json` |
@@ -132,7 +137,7 @@ The worktree path must be absolute and strictly inside the cache root, symlinks 
 
 `write-scope.json` is there only while a step runs, or after a crash until the next resume ([Write scope](/reference/write-scope#a-step-that-never-ended)). It is not listed in the report.
 
-Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `grill.json`, `decisions.md`, `refined-acs.md`, `questions.md`, `mockup.figcraft`, the `context/`, `evidence/gates/`, `evidence/repro/`, `mockup/` and `verify/` directories (even when empty), files under those folders, `evidence/input/` and `prompts/`, and the other flow's files. Paths are relative to `runs/<runId>/`. A later run that has not logged `frozen_tests` reads its own `frozen-tests.json` and does not see an earlier run's file. Resume of a run that has logged `frozen_tests` leaves that run's file.
+Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `grill.json`, `decisions.md`, `refined-acs.md`, `questions.md`, `mockup.figcraft`, the `context/`, `evidence/gates/`, `evidence/repro/`, `mockup/`, `verify/` and `explore/` directories (even when empty), files under those folders, `evidence/input/` and `prompts/`, and the other flow's files. Paths are relative to `runs/<runId>/`. A later run that has not logged `frozen_tests` reads its own `frozen-tests.json` and does not see an earlier run's file. Resume of a run that has logged `frozen_tests` leaves that run's file.
 
 `canPassFromReport(runFolder)` takes the per-run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false. The function still sees only files. For flow A, `transition` also requires an approving `review` event and a `draft_pr` event.
 

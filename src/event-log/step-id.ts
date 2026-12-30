@@ -12,6 +12,7 @@ const ROLES = {
   'review-fix': 'builder',
   review: 'reviewer',
   filter: 'reviewer',
+  explore: 'explorer',
 } as const;
 
 export type StepKind = keyof typeof ROLES;
@@ -33,6 +34,7 @@ export function stepName(kind: StepKind, round = 1, redraw = 0): string {
     case 'review-fix':
     case 'review':
     case 'filter':
+    case 'explore':
       return `${kind}-${round}`;
     case 'grill':
       return round === 1 ? kind : `${kind}-v${round}`;

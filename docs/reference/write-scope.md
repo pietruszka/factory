@@ -29,7 +29,7 @@ Paths matching a glob in the merged config's `snapshot_ignore` are not in the sn
 | --- | --- |
 | `planner` | `plan.md` |
 | `builder` | every worktree path, except `protected_globs` |
-| `reviewer`, `filter`, `visionJudge`, `verifier` | nothing |
+| `reviewer`, `filter`, `visionJudge`, `verifier`, `explorer` | nothing |
 
 - A role with no entry (an unknown name) writes nothing.
 - `role_write_globs` in the config is an optional override. A missing or empty entry keeps the default; a listed entry replaces the default as a whole.

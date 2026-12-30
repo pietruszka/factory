@@ -46,6 +46,7 @@ function along(fraction: number): string {
 
 function stepLane(role: string | null): LaneId | null {
   if (role === 'planner' || role === 'builder' || role === 'reviewer') return role;
+  if (role === 'explorer') return 'reviewer';
   return null;
 }
 
@@ -168,7 +169,7 @@ function barNode(step: Step, axis: Axis): LaneDraw | null {
   if (state === null) return null;
   const prefix = `run-detail.timeline.bar.${id}-${step.attempt}`;
   const duration = span(step.started_at, step.ended_at);
-  const showModel = (step.role === 'builder' || step.role === 'reviewer') && step.model !== null;
+  const showModel = (step.role === 'builder' || step.role === 'reviewer' || step.role === 'explorer') && step.model !== null;
   const context = contextText(step.usage.context_used, step.usage.context_window);
   const tipContext = contextTip(step.usage.context_used, step.usage.context_window);
   const ratio = context === null || step.usage.context_window === null || step.usage.context_window <= 0

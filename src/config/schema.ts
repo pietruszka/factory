@@ -112,7 +112,13 @@ const CONFIG_SHAPE = {
       url: z.string().regex(/^https?:\/\/\S+$/, 'must be an http or https URL'),
       port,
       viewports: z.array(ViewportSchema),
+      /** A run that changes one of these gets the explorer. Not in `DEFAULTS`, like `explorer`, so old configs keep their hash. */
+      paths: repoGlobs.optional(),
     })
+    .optional(),
+  /** The limits of the explorer, per run. */
+  explorer: z
+    .strictObject({ rounds: z.int().min(1).optional(), minutes: z.number().positive().optional(), usd: z.number().positive().optional() })
     .optional(),
   /** Flow C. The `figcraft-cli` binary, when it is not on PATH. */
   figcraft: z.strictObject({ command: nonEmpty }).optional(),

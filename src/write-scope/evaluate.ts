@@ -17,6 +17,7 @@ const DEFAULT_WRITE_GLOBS: WriteGlobs = {
   filter: [],
   visionJudge: [],
   verifier: [],
+  explorer: [],
 };
 
 export interface ScopeRow {

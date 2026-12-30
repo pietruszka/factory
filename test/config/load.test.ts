@@ -377,6 +377,17 @@ describe('loadConfig required fields', () => {
     '  viewports: []',
   ];
 
+  test('ui.paths and the explorer limits load, one limit alone too', () => {
+    const box = sandbox();
+    box.writeGlobal('version: 1\nexplorer:\n  minutes: 8\n');
+    box.writeRepo(repoText(...UI_LINES('80'), '  paths: ["src/**"]', 'explorer: { usd: 1 }'));
+
+    const { config } = load(box);
+
+    expect(config.ui?.paths).toEqual(['src/**']);
+    expect(config.explorer).toEqual({ minutes: 8, usd: 1 });
+  });
+
   test.each(['0', '65536', '80.5', '"80"'])('ui.port %s is refused', (value) => {
     const box = sandbox();
     box.writeGlobal('version: 1\n');

@@ -39,9 +39,9 @@ const REQUIRED_ARTIFACTS: ReadonlyMap<string, readonly string[]> = new Map<strin
 /** Known files that are listed when present and not required. */
 const OPTIONAL_FILES = ['ticket.json', 'pull_request.json', 'grill.json', 'decisions.md', 'refined-acs.md', 'questions.md', 'mockup.figcraft', 'plan.md', PLAN_APPROVED_FILE, 'evidence/diff.patch', 'review.md', 'review.json'];
 /** Optional directories listed when present, even if empty. */
-const OPTIONAL_DIRECTORIES = ['context', 'evidence/gates', 'evidence/repro', 'mockup', 'verify'];
+const OPTIONAL_DIRECTORIES = ['context', 'evidence/gates', 'evidence/repro', 'mockup', 'verify', 'explore'];
 /** Folders whose files are all listed when present. */
-const OPTIONAL_FOLDERS = ['context', 'evidence/input', 'evidence/gates', 'evidence/repro', 'mockup', 'verify', 'prompts'];
+const OPTIONAL_FOLDERS = ['context', 'evidence/input', 'evidence/gates', 'evidence/repro', 'mockup', 'verify', 'explore', 'prompts'];
 
 const COST_LABELS = ['reported', 'estimated', 'unlabelled'] as const;
 const REQUIRED_LINE = /^- `([^`]+)` \(required\): (present|missing)$/;

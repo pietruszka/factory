@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { normaliseUsage } from '../../src/cost/usage.js';
+import { normaliseUsage, sumUsage } from '../../src/cost/usage.js';
 import { runSteps } from '../../src/run-state/step-runner.js';
 import { cleanupRunStateTest, stepSpec } from '../support/run-state.js';
 import { cappedBuilding, costOptions, costRows, EXAMPLE_RATES } from '../support/cost.js';
@@ -52,5 +52,28 @@ describe("a step's cost is marked reported or estimated", () => {
 
     expect(outcome).toMatchObject({ kind: 'priced', usageSource: 'estimated' });
     expect((outcome as { costUsd: number }).costUsd).toBeCloseTo(6, 6);
+  });
+});
+
+describe('the usage of a step with several model calls', () => {
+  const ok = { exitReason: 'ok' as const };
+
+  test('adds up tokens of both CLI shapes, and the reported cost', () => {
+    expect(
+      sumUsage([
+        { ...ok, usage: { inputTokens: 10, outputTokens: 1, cacheReadTokens: 5 }, costUsd: 0.1 },
+        { ...ok, usage: { input: 20, output: 2, cache: { read: 7 } }, costUsd: 0 },
+      ]),
+    ).toEqual({ usage: { inputTokens: 30, outputTokens: 3, cacheReadTokens: 12 }, costUsd: 0.1 });
+  });
+
+  test('leaves out a figure that a finished call did not report', () => {
+    expect(sumUsage([{ ...ok, usage: { inputTokens: 10 }, costUsd: 0.1 }, { ...ok, usage: { inputTokens: 5 } }])).toEqual({ usage: { inputTokens: 15 } });
+    expect(sumUsage([])).toEqual({});
+  });
+
+  test('keeps the known figures when a call reported nothing, finished or cut', () => {
+    expect(sumUsage([{ ...ok, usage: { inputTokens: 10 }, costUsd: 0.1 }, ok])).toEqual({ usage: { inputTokens: 10 }, costUsd: 0.1 });
+    expect(sumUsage([{ ...ok, usage: { inputTokens: 10 } }, { exitReason: 'timeout' }])).toEqual({ usage: { inputTokens: 10 } });
   });
 });

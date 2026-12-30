@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 
+import { createFakeBrowserDriver } from '../../src/ports/browser-session.js';
 import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createFakeUiBrowser } from '../../src/ports/ui-browser.js';
 import { repoNameOf } from '../../src/cli/checkout.js';
@@ -151,7 +152,7 @@ test('a verifier event records the clock before its checks and the clock after t
     writeScope: { config: scopeConfig(), tempDir: scratch },
     budget: openBudget(run, { rateTable: {}, minutes: 30, expectedUsage: [] }),
     gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
-    ui: { spawner: createFakeSpawner(), browser: createFakeUiBrowser() },
+    ui: { spawner: createFakeSpawner(), browser: createFakeUiBrowser(), pages: createFakeBrowserDriver() },
     plan: {
       allowedPaths: ['src/app.ts'],
       denyPaths: [],

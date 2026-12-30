@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-export const MODEL_ROLES = ['planner', 'builder', 'reviewer', 'filter', 'visionJudge'] as const;
+export const REQUIRED_MODEL_ROLES = ['planner', 'builder', 'reviewer', 'filter', 'visionJudge'] as const;
+export const MODEL_ROLES = [...REQUIRED_MODEL_ROLES, 'explorer'] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
 const ModelRoleConfigSchema = z.strictObject({
@@ -17,6 +18,8 @@ export const CompleteModelsSectionSchema = z.strictObject({
   reviewer: ModelRoleConfigSchema,
   filter: ModelRoleConfigSchema,
   visionJudge: ModelRoleConfigSchema,
+  /** The reviewer's model when absent. */
+  explorer: ModelRoleConfigSchema.optional(),
 });
 
 export const ModelsSectionSchema = CompleteModelsSectionSchema.partial().default({});
@@ -75,5 +78,5 @@ function renderModelRole(name: ModelRole, config: ModelRoleConfig): string[] {
 }
 
 export function renderModelsSectionYaml(models: CompleteModelsSection = DEFAULT_MODELS): string {
-  return ['models:', ...MODEL_ROLES.flatMap((role) => renderModelRole(role, models[role]))].join('\n');
+  return ['models:', ...MODEL_ROLES.flatMap((role) => (models[role] === undefined ? [] : renderModelRole(role, models[role])))].join('\n');
 }
