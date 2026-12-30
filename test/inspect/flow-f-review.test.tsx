@@ -64,7 +64,7 @@ test('the Review tab renders review.md, shows it unchanged as raw, and copies it
   expect(body).toContain('lint: passed (npm run lint)');
   expect(body).toContain('[blocking] (low confidence) src/list.ts:42 First.');
   expect(body).not.toContain('Dropped one.');
-  expect(tabs()).toEqual(['Timeline', 'Gates & verifiers', 'Review', 'Event log']);
+  expect(tabs()).toEqual(['Timeline', 'Gates & verifiers', 'Review', 'Event log', 'Flow']);
   expect(text('run-detail.header.verdict')).toBe('request changes');
   expect(screen.getByTestId('run-detail.review.dropped').getAttribute('href')).toBe('/runs/run-1/steps/filter-1');
   expect(screen.queryByRole('button', { name: /post|approve|edit/i })).toBeNull();

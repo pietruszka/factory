@@ -30,10 +30,6 @@ export const identity = style({
   background: vars.color.panel,
 });
 
-export const identityKey = style({
-  color: vars.color.muted,
-});
-
 export const prLink = style({
   color: vars.color.accentText,
 });

@@ -142,17 +142,17 @@ test('the timeline shows the steps table and not the event log', async () => {
   expect(text('run-detail.header.steps')).toBe('0 steps');
 });
 
-test('the tab bar is Timeline, Gates & verifiers and Event log', async () => {
+test('the tab bar is Timeline, Gates & verifiers, Event log and Flow', async () => {
   install();
   openAt('/runs/run-1');
   await screen.findByTestId('run-detail.tabs.timeline');
-  const ids = ['run-detail.tabs.timeline', 'run-detail.tabs.gates', 'run-detail.tabs.event-log'];
-  expect(ids.map((id) => screen.getByTestId(id).tagName)).toEqual(['A', 'A', 'A']);
-  expect(ids.map((id) => text(id))).toEqual(['Timeline', 'Gates & verifiers', 'Event log']);
+  const ids = ['run-detail.tabs.timeline', 'run-detail.tabs.gates', 'run-detail.tabs.event-log', 'run-detail.tabs.flow'];
+  expect(ids.map((id) => screen.getByTestId(id).tagName)).toEqual(['A', 'A', 'A', 'A']);
+  expect(ids.map((id) => text(id))).toEqual(['Timeline', 'Gates & verifiers', 'Event log', 'Flow']);
   const bar = screen.getByTestId('run-detail.tabs.timeline').parentElement;
-  expect(bar?.querySelectorAll('a').length).toBe(3);
-  expect(bar?.childElementCount).toBe(4);
-  expect(bar?.textContent).toBe('TimelineGates & verifiersEvent log');
+  expect(bar?.querySelectorAll('a').length).toBe(4);
+  expect(bar?.childElementCount).toBe(5);
+  expect(bar?.textContent).toBe('TimelineGates & verifiersEvent logFlow');
   expect(screen.queryByRole('link', { name: 'Steps' })).toBeNull();
 });
 
