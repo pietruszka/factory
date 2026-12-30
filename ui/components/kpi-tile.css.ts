@@ -37,14 +37,17 @@ export const figure = style({
 
 export const usageFigure = style({
   display: 'flex',
+  // In a narrow tile the limit goes under the figure, and the tile grows.
+  flexWrap: 'wrap',
   alignItems: 'baseline',
-  gap: vars.space.sm,
+  columnGap: vars.space.sm,
   margin: '4px 0 7px',
   fontFamily: vars.font.mono,
-  height: '23px',
+  minHeight: '23px',
   fontSize: '17px',
   fontWeight: 600,
   lineHeight: '23px',
+  whiteSpace: 'nowrap',
 });
 
 export const listSub = style({
