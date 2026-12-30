@@ -152,7 +152,7 @@ Commands that continue a run, or that exist only for developing the factory, are
 
 ## 4. Routing
 
-The router records the route and the rule that chose it. The Developer confirms the route by approving the plan. There is no separate confirmation step. See [Router](/reference/router).
+The router records the route and the rule that chose it. The Developer confirms the route by approving the plan. There is no separate confirmation step. See [Router](/reference/router) and [Flow diagrams](/reference/flows).
 
 | Flow | MVP | What it is |
 | --- | --- | --- |

@@ -28,6 +28,7 @@ export default withMermaid(defineConfig({
         items: [
           { text: 'npm scripts', link: '/reference/scripts' },
           { text: 'The factory command', link: '/reference/cli' },
+          { text: 'Flow diagrams', link: '/reference/flows' },
           { text: 'Testing', link: '/reference/testing' },
           { text: 'Decision index (FAC-57)', link: '/reference/decisions' },
           { text: 'Recipes (FAC-57)', link: '/reference/recipes' },
@@ -97,6 +98,7 @@ export default withMermaid(defineConfig({
           { text: 'Testing', link: '/reference/testing' },
           { text: 'Lint (FAC-83)', link: '/reference/lint' },
           { text: 'Router (FAC-70)', link: '/reference/router' },
+          { text: 'Flow diagrams', link: '/reference/flows' },
           { text: 'Plan contract (FAC-71)', link: '/reference/plan-contract' },
           { text: 'Decision index (FAC-57)', link: '/reference/decisions' },
           { text: 'Recipes (FAC-57)', link: '/reference/recipes' },
