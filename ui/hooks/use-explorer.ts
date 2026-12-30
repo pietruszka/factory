@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { z } from 'zod';
 
 import { POLL_OPTIONS, request, runUrl } from './request';
@@ -52,13 +53,26 @@ const explorerSchema = z.object({
 export type ExplorerBody = NonNullable<z.infer<typeof explorerSchema>['explorer']>;
 export type ExplorerAttempt = ExplorerBody['attempts'][number];
 
-/** Polls while the explorer works, and while a person logs in, because the resume starts in a terminal. */
-export function useExplorer(runId: string) {
+/**
+ * Polls while the explorer works or can still start (`runLive`), and while a person logs in, because the resume starts
+ * in a terminal. A change is read again from the run too, because a stopped run is not polled.
+ */
+export function useExplorer(runId: string, runLive: boolean) {
   const interval = usePollInterval();
-  return useQuery({
+  const client = useQueryClient();
+  const explorer = useQuery({
     queryKey: ['explorer', runId],
-    refetchInterval: (query) => ['running', 'login', 'outdated'].includes(query.state.data?.explorer?.state ?? '') ? interval : false,
+    refetchInterval: (query) => {
+      const state = query.state.data?.explorer?.state;
+      return (state === undefined ? runLive : ['running', 'login', 'outdated'].includes(state)) ? interval : false;
+    },
     ...POLL_OPTIONS,
     queryFn: () => request('explorer', runUrl(runId, 'explorer'), explorerSchema),
   });
+  const body = explorer.data?.explorer;
+  const progress = body == null ? null : `${body.state} ${body.attempts.map(({ status }) => status).join(' ')}`;
+  useEffect(() => {
+    if (progress !== null) void client.invalidateQueries({ queryKey: ['run', runId] });
+  }, [client, runId, progress]);
+  return explorer;
 }

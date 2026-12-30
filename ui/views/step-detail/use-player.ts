@@ -12,7 +12,7 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
   const startAt = useRef(0);
   const [chosen, setChosen] = useState<number | null>(null);
   const [at, setAt] = useState({ attempt: 0, seconds: 0 });
-  const [length, setLength] = useState({ attempt: 0, seconds: 0 });
+  const [lengths, setLengths] = useState<Readonly<Record<number, number>>>({});
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [broken, setBroken] = useState<readonly string[]>([]);
@@ -26,17 +26,36 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
     .filter((action) => action.attempt === attempt)
     .filter((action, index, own) => own.findIndex(({ round }) => round === action.round) === index)
     .flatMap(({ round, at_ms }) => (at_ms === null ? [] : [{ round, seconds: at_ms / 1000 }]));
-  const known = length.attempt === attempt && Number.isFinite(length.seconds);
+  const lengthOf = (number: number): number | null => {
+    const seconds = lengths[number];
+    return seconds === undefined || !Number.isFinite(seconds) ? null : seconds;
+  };
+  const setLength = (number: number, seconds: number): void => setLengths((all) => ({ ...all, [number]: seconds }));
+
+  // The chips name the length of every recording, and only one of them is on the page.
+  const files = attempts.length < 2 ? '' : attempts.filter((item) => plays(item.attempt)).map((item) => `${item.attempt} ${item.video?.url ?? ''}`).join('\n');
+  useEffect(() => {
+    const probes = files === '' ? [] : files.split('\n').map((file) => {
+      const [number = '', src = ''] = file.split(' ');
+      const probe = document.createElement('video');
+      probe.preload = 'metadata';
+      probe.onloadedmetadata = () => setLength(Number(number), probe.duration);
+      probe.src = src;
+      return probe;
+    });
+    return () => probes.forEach((probe) => probe.removeAttribute('src'));
+  }, [files]);
 
   const url = shown?.video?.url;
   useEffect(() => {
+    setPlaying(false);
     const element = video.current;
     if (element === null || url === undefined) return;
     // A new element starts here once it has loaded.
     if (startAt.current > 0) element.currentTime = startAt.current;
     startAt.current = 0;
     // React drops an event that comes before the element is on the page, so what it told is read here.
-    if (element.readyState > 0) setLength({ attempt, seconds: element.duration });
+    if (element.readyState > 0) setLength(attempt, element.duration);
     if (element.error) setBroken((urls) => [...urls, url]);
   }, [attempt, url]);
 
@@ -46,9 +65,9 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
     } else {
       video.current?.pause();
       startAt.current = seconds;
-      setPlaying(false);
-      setChosen(next);
     }
+    // Polling adds attempts. The one that a person looks at stays.
+    setChosen(next);
     setAt({ attempt: next, seconds });
   }
 
@@ -58,7 +77,8 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
     shown,
     time,
     /** Null until the browser knows it. */
-    length: known ? length.seconds : null,
+    length: lengthOf(attempt),
+    lengthOf,
     playing,
     speed,
     rounds,
@@ -82,8 +102,11 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
       setSpeed(next);
     },
     onTime: (seconds: number) => setAt({ attempt, seconds }),
-    onLength: (seconds: number) => setLength({ attempt, seconds }),
-    onPlaying: setPlaying,
+    onLength: (seconds: number) => setLength(attempt, seconds),
+    onPlaying: (now: boolean) => {
+      setPlaying(now);
+      if (now) setChosen(attempt);
+    },
     onBroken: (url: string) => setBroken((urls) => [...urls, url]),
   };
 }

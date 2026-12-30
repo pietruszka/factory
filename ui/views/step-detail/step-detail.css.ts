@@ -1973,7 +1973,7 @@ export const bannerLine = style({
   margin: '1px 0 0',
   color: vars.color.text,
   fontFamily: vars.font.text,
-  fontSize: '13.5px',
+  fontSize: '13px',
   lineHeight: '20px',
   overflowWrap: 'anywhere',
 });
@@ -2224,7 +2224,7 @@ export const acChip = style({
   background: vars.color.codeBg,
   color: vars.color.accentText,
   fontFamily: vars.font.mono,
-  fontSize: '11.5px',
+  fontSize: vars.fontSize.sm,
 });
 
 globalStyle(`${criterionItem}[data-state="open"] ${acChip}`, { color: vars.color.muted });
@@ -2238,7 +2238,7 @@ export const openPill = style({
   borderRadius: vars.radius.badge,
   color: vars.color.text2,
   fontFamily: vars.font.mono,
-  fontSize: '11.5px',
+  fontSize: vars.fontSize.sm,
   selectors: {
     '&[data-variant="amber"]': { borderColor: soft(vars.color.warn, 40), background: soft(vars.color.warn, 7) },
     '&[data-variant="attention"]': { borderColor: soft(vars.color.err, 40), background: soft(vars.color.err, 7) },
@@ -2265,9 +2265,9 @@ export const criterionNote = style({
   overflowWrap: 'anywhere',
 });
 
-globalStyle(`${criterionCard}[data-state="open"] ${criterionNote}`, { color: vars.color.muted });
+globalStyle(`${criterionItem}[data-state="open"] ${criterionNote}`, { color: vars.color.muted });
 
-export const noteKey = style([microLabel, { fontFamily: vars.font.mono, fontSize: '10.5px' }]);
+export const noteKey = style([microLabel, { fontFamily: vars.font.mono, fontSize: vars.fontSize.micro }]);
 
 export const emptyBox = style({ padding: '21px 19px 22px', backgroundImage: 'none' });
 
@@ -2308,7 +2308,7 @@ export const actionRow = style({
 globalStyle(`button${actionRow}`, { cursor: 'pointer' });
 globalStyle(`${actionRow}[data-look="plain"] > :first-child`, { width: '66px' });
 
-export const roundName = style({ width: '48px', flexShrink: 0, color: vars.color.muted, fontSize: '11.5px', whiteSpace: 'nowrap' });
+export const roundName = style({ width: '48px', flexShrink: 0, color: vars.color.muted, fontSize: vars.fontSize.sm, whiteSpace: 'nowrap' });
 
 export const timeChip = style({
   minWidth: '50px',
@@ -2329,7 +2329,7 @@ export const actionName = style({ flex: 1, minWidth: 0, overflowWrap: 'anywhere'
 
 export const playingLabel = style({ flexShrink: 0, color: vars.color.accentText, fontSize: vars.fontSize.micro });
 
-export const actionResult = style({ maxWidth: '45%', fontSize: '11.5px', textAlign: 'right', overflowWrap: 'anywhere', selectors: toneText });
+export const actionResult = style({ maxWidth: '45%', fontSize: vars.fontSize.sm, textAlign: 'right', overflowWrap: 'anywhere', selectors: toneText });
 
 export const exploreFiles = style({
   display: 'flex',
@@ -2359,7 +2359,7 @@ export const exploreFileName = style({ color: vars.color.accentText, fontFamily:
 
 export const exploreAbout = style({ color: vars.color.muted, fontSize: vars.fontSize.sm });
 
-export const exploreFileSize = style({ color: vars.color.muted, fontFamily: vars.font.mono, fontSize: '11.5px' });
+export const exploreFileSize = style({ color: vars.color.muted, fontFamily: vars.font.mono, fontSize: vars.fontSize.sm });
 
 export const roundPrompt = style({ padding: '10px 0' });
 

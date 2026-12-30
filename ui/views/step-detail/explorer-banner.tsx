@@ -38,9 +38,11 @@ function failedBanner({ attempts, next }: ExplorerBody, status: string) {
   const last = attempts.at(-1);
   const twice = attempts.length > 1 && attempts.slice(-2).every((item) => item.status === 'failed');
   const failure = last?.failure ?? null;
+  // `factory kill`, a cap and a write-scope breach stop the run too.
+  const own = status === 'needs_human' && last?.status === 'failed';
   return {
     tone: 'attention',
-    title: `EXPLORER FAILED${twice ? ' TWICE' : ''} \u00b7 RUN STOPPED (${status})`,
+    title: own ? `EXPLORER FAILED${twice ? ' TWICE' : ''} \u00b7 RUN STOPPED (${status})` : `RUN STOPPED (${status}) BEFORE THE EXPLORER FINISHED`,
     lines: last === undefined ? [] : [`Attempt ${last.attempt} ended ${last.exit_reason ?? last.status}${failure === null || next?.includes(failure) ? '.' : `: ${failure}`}`],
   };
 }

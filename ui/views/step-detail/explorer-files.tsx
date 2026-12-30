@@ -9,8 +9,8 @@ const NO_VIDEO = 'no video (ffmpeg not installed)';
 
 /** Why this attempt has no video to play, or undefined when it has one. `broken` is a file the browser cannot play. */
 function videoGap({ status, no_video, video }: ExplorerAttempt, broken: boolean): { name: string; about: string } | undefined {
-  if (status === 'running') return { name: 'video not ready', about: 'The video is available when the attempt ends' };
   if (no_video === 'ffmpeg not installed') return { name: NO_VIDEO, about: 'Playwright video needs ffmpeg \u00b7 the trace is still recorded' };
+  if (status === 'running') return { name: 'video not ready', about: 'The video is available when the attempt ends' };
   if (video === null) return { name: 'video unavailable', about: 'No video was saved for this attempt' };
   if (video.bytes === null) return { name: 'video unavailable', about: `${video.path} is no longer in the run folder` };
   return broken ? { name: 'video unavailable', about: `The browser cannot play ${video.path}` } : undefined;

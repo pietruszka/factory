@@ -124,13 +124,12 @@ const runDetailSchema = z.object({
 export type DetailRun = NonNullable<z.infer<typeof runDetailSchema>['run']>;
 export type DetailStep = DetailRun['steps'][number];
 
-/** Polls while the run is in a phase. `follow` also polls a stopped run that the page expects to go on. */
-export function useRunDetail(runId: string | null, follow = false) {
+export function useRunDetail(runId: string | null) {
   const interval = usePollInterval();
   return useQuery({
     queryKey: ['run', runId],
     enabled: runId !== null,
-    refetchInterval: (query) => follow || isPhase(query.state.data?.run?.status ?? null) ? interval : false,
+    refetchInterval: (query) => isPhase(query.state.data?.run?.status ?? null) ? interval : false,
     ...POLL_OPTIONS,
     queryFn: () => request('run', runUrl(runId), runDetailSchema),
   });

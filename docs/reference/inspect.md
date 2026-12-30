@@ -269,7 +269,7 @@ flowchart LR
 - The video plays inside the page and does not start by itself. Selecting an action opens the video of its attempt at that moment, and the round at the current time is marked `playing`. With more than one attempt there is a tab per attempt, and the last one is shown first.
 - A gap has its own line: `no video (ffmpeg not installed)`, a video that was removed, one the browser cannot play, one of an attempt that is still running, and a `steps.json` that is missing or damaged.
 - The second tab is Round prompts (`?tab=conversation`), one saved prompt per round. Every other step keeps Conversation.
-- `useExplorer` refetches in the states `running`, `login` and `outdated`, so the login banner goes away after a resume. The page has no control that resumes, skips or changes the run. It shows the commands as text.
+- `useExplorer` refetches in the states `running`, `login` and `outdated`, and while a run in a phase has no explorer yet. Each change of the state or of an attempt also reads the run again, so the whole page follows a resume. The page has no control that resumes, skips or changes the run. It shows the commands as text.
 - For an explorer that never started, the Steps table shows a `skipped` row from the `explorer` mark. It opens the same page at `/runs/<run_id>/steps/explore-1`.
 
 ## Flow F review

@@ -32,7 +32,7 @@ function Row({ item, first, playing, onShow }: { item: Action; first: boolean; p
   const at = item.at_ms;
   return onShow === undefined || at === null
     ? <div className={actionRow} data-look="plain">{cells}</div>
-    : <button type="button" className={actionRow} aria-label={`${item.action}, ${item.result}, show the video at ${videoClock(at / 1000)}`} onClick={() => onShow(at / 1000)}>{cells}</button>;
+    : <button type="button" className={actionRow} aria-current={playing || undefined} aria-label={`round ${item.round}, ${item.action}, ${item.result}, show the video at ${videoClock(at / 1000)}`} onClick={() => onShow(at / 1000)}>{cells}</button>;
 }
 
 export function ExplorerActions({ run, explorer, player }: { run: DetailRun; explorer: ExplorerBody; player: Player }) {

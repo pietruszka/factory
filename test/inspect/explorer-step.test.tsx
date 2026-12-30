@@ -76,12 +76,14 @@ const usage = runDetailBody().run.totals;
 const step = (name: string, number: number, status = 'done') => ({ step: name, attempt: number, role: 'explorer', model: 'example-model', purpose: null, exit_reason: status === 'failed' ? 'malformed' : 'ok', status, started_at: null, ended_at: null, usage });
 
 /** Serves one run whose explorer is `explorer()`, read again on each request. */
-function open(explorer: () => Partial<ExplorerBody>, { path = 'steps/explore-1', status = (): string => 'passed', marks = [] as object[] } = {}): void {
-  const body = () => ({ ...FINISHED, ...explorer() });
+function open(explorer: () => Partial<ExplorerBody> | null, { path = 'steps/explore-1', status = (): string => 'passed', marks = [] as object[], rows = () => explorer()?.attempts ?? FINISHED.attempts } = {}): void {
   server.use(
     http.get('*/api/server', () => HttpResponse.json({ schema_version: 1, server: { ...DEFAULT_SERVER, poll_interval_ms: 20 } })),
     http.get('*/api/runs/:id/events', () => HttpResponse.json({ schema_version: 1, events: [] })),
-    http.get('*/api/runs/:id/explorer', () => HttpResponse.json({ schema_version: 1, explorer: body() })),
+    http.get('*/api/runs/:id/explorer', () => {
+      const body = explorer();
+      return HttpResponse.json({ schema_version: 1, explorer: body === null ? null : { ...FINISHED, ...body } });
+    }),
     http.get('*/api/runs/:id/steps/:step/:attempt/conversation', ({ params }) => HttpResponse.json({
       schema_version: 1,
       conversation: {
@@ -92,7 +94,7 @@ function open(explorer: () => Partial<ExplorerBody>, { path = 'steps/explore-1',
     http.get('*/api/runs/:id/steps/:step/:attempt', () => HttpResponse.json({ schema_version: 1, step: { prompt: 'p', diff: null, plan: [], review: [], gaps: [] } })),
     http.get('*/api/runs/:id', () => HttpResponse.json({
       schema_version: 1,
-      run: { ...runDetailBody().run, status: status(), marks, steps: [step('review-1', 1), ...body().attempts.map((item) => step('explore-1', item.attempt, item.status))] },
+      run: { ...runDetailBody().run, status: status(), marks, steps: [step('review-1', 1), ...rows().map((item) => step('explore-1', item.attempt, item.status))] },
     })),
   );
   openAt(`/runs/run-1/${path}`);
@@ -210,6 +212,56 @@ test('a login wait shows the sign-in page, the commands and the partial video, a
   await waitFor(() => expect(text(`${E}.status`)).toBe('done'));
 });
 
+test('a resume that the run answers later than the explorer still updates the header and the prompts', async () => {
+  let answered = false;
+  let resumed = false;
+  const both = { attempts: [attempt(1), attempt(2)] };
+  open(() => {
+    answered = resumed;
+    return resumed ? both : LOGIN;
+  }, { status: () => (answered ? 'passed' : 'needs_human'), rows: () => (answered ? both.attempts : [attempt(1)]) });
+  await see(`${E}.banner`);
+
+  resumed = true;
+  await waitFor(() => expect(text(`${E}.attempt.2`)).toBe('attempt 2 \u00b7 done'));
+  await waitFor(() => expect(text(`${E}.status`)).toBe('done'));
+});
+
+test('a page that was open before the explorer started shows the check once it runs', async () => {
+  let started = false;
+  open(() => (started ? { state: 'running' } : null), { status: () => 'reviewing', rows: () => (started ? [attempt(1)] : []) });
+  expect(await see('step-detail.empty')).toBe('step not found');
+  started = true;
+  expect(await see(`${E}.criteria.summary`)).toContain('4 criteria');
+});
+
+test('a new attempt does not take away the video that plays', async () => {
+  let more = false;
+  open(() => ({ state: 'running', attempts: more ? [attempt(1), attempt(2, { status: 'running', video: null, trace: null })] : [attempt(1)] }), { status: () => 'reviewing' });
+  await see(`${E}.recording.time`);
+  fireEvent.play(video());
+  const first = video();
+  more = true;
+  await see(`${E}.recording.attempt-2`);
+  expect(video()).toBe(first);
+  expect(screen.getByTestId(`${E}.recording.play`).getAttribute('aria-label')).toBe('Pause');
+
+  click(`${E}.recording.attempt-2`);
+  click(`${E}.recording.attempt-1`);
+  expect(screen.getByTestId(`${E}.recording.play`).getAttribute('aria-label')).toBe('Play');
+});
+
+test.each(['killed', 'timeout', 'breach'] as const)('a run that stopped as %s is not called a failure of the explorer', async (status) => {
+  open(() => ({ state: 'failed', attempts: [attempt(1, { status: 'failed', exit_reason: 'killed' })] }), { status: () => status });
+  expect(await see(`${E}.banner.title`)).toBe(`RUN STOPPED (${status}) BEFORE THE EXPLORER FINISHED`);
+});
+
+test('round prompts that cannot be loaded say so', async () => {
+  open(() => ({}), { path: 'steps/explore-1?tab=conversation' });
+  server.use(http.get('*/api/runs/:id/steps/:step/:attempt/conversation', () => new HttpResponse(null, { status: 500 })));
+  expect(await see(`${E}.prompts.error`)).toBe('could not load round prompts');
+});
+
 test('two failed attempts show the failure and both recordings, one at a time', async () => {
   open(() => FAILED, { status: () => 'needs_human' });
   expect(await see(`${E}.banner.title`)).toBe('EXPLORER FAILED TWICE · RUN STOPPED (needs_human)');
@@ -254,6 +306,10 @@ test('a removed video, one the browser cannot play and one that is still being r
 
   open(() => ({ state: 'running', attempts: [attempt(1, { status: 'running', exit_reason: null, video: null, trace: null })] }), { status: () => 'reviewing' });
   expect(await see(`${E}.recording.gap`)).toContain('The video is available when the attempt ends');
+  cleanup();
+
+  open(() => ({ state: 'running', attempts: [attempt(1, { status: 'running', video: null, no_video: 'ffmpeg not installed' })] }), { status: () => 'reviewing' });
+  expect(await see(`${E}.recording.gap`)).toContain('no video (ffmpeg not installed)');
 });
 
 test.each([['invalid', 'explore/steps.json is damaged'], ['missing', 'explore/steps.json is missing']] as const)('a steps.json that is %s is named, and the verdicts stay', async (progress, title) => {

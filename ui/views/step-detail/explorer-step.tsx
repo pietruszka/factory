@@ -1,5 +1,6 @@
 import { useParams } from 'react-router';
 
+import { isPhase } from '../../../src/event-log/schema';
 import { EditorProvider } from '../../components/editor-link';
 import { EmptyPanel, QueryGate } from '../../components/empty-state';
 import { TabBar, TabButton } from '../../components/tab-bar';
@@ -52,10 +53,10 @@ function Overview({ run, explorer }: { run: DetailRun; explorer: ExplorerBody })
 export function ExplorerStep() {
   const { runId = '', step = '', attempt } = useParams();
   const { tab, setTab } = useStepTab(step);
-  const explorerQuery = useExplorer(runId);
-  const explorer = explorerQuery.data?.explorer ?? null;
-  const runDetail = useRunDetail(runId, explorer?.state === 'login');
+  const runDetail = useRunDetail(runId);
   const run = runDetail.data?.run ?? null;
+  const explorerQuery = useExplorer(runId, isPhase(run?.status ?? null));
+  const explorer = explorerQuery.data?.explorer ?? null;
   const attempts = run === null ? [] : attemptsOf(run.steps, step);
   const unstarted = explorer?.state === 'skipped' && explorer.attempts.length === 0;
   const row = run === null ? undefined
@@ -79,7 +80,7 @@ export function ExplorerStep() {
             <ExplorerHeader run={run} row={row} explorer={explorer} search={tab === 'overview' ? '' : `?tab=${tab}`} />
             <div className={layout}>
               <div className={exploreMain}>
-                {explorer === null ? null : <WhyExplored state={explorer.state} />}
+                {explorer === null ? null : <WhyExplored explorer={explorer} />}
                 {explorer === null ? null : <ExplorerBanner run={run} explorer={explorer} />}
                 <div className={exploreTabs}><TabBar active={tab} trailing={unstarted ? null : <span className={tabMeta}>{`runs/${run.run_id}/${tab === 'overview' ? 'explore/steps.json' : 'prompts/'}`}</span>}>
                   <TabButton on={tab === 'overview'} testId="step-detail.tabs.overview" onClick={() => setTab('overview')}>Overview</TabButton>
@@ -88,7 +89,8 @@ export function ExplorerStep() {
                     {prompts === null ? null : <span className={tabCount} data-variant="neutral" data-testid="step-detail.tabs.prompts.count">{prompts.records.length}</span>}
                   </TabButton>
                 </TabBar></div>
-                {tab === 'conversation' ? <RoundPrompts body={prompts} />
+                {tab === 'conversation' ? row.attempt === 0 ? <RoundPrompts body={prompts} />
+                  : <QueryGate query={conversation.query} what="round prompts" testId="step-detail.explorer.prompts.error">{(data) => <RoundPrompts body={data.conversation} />}</QueryGate>
                   : explorer === null ? <EmptyPanel title="Nothing saved by the explorer" why="The run folder of this run is gone." testId="step-detail.explorer.empty" />
                     : <Overview run={run} explorer={explorer} />}
               </div>

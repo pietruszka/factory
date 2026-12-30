@@ -86,7 +86,7 @@ export function ExplorerRecording({ explorer, player }: { explorer: ExplorerBody
           <div className={attemptRow}>
             {attempts.map((item) => (
               <button key={item.attempt} type="button" className={attemptChip} aria-pressed={item.attempt === attempt} data-testid={`${ID}.attempt-${item.attempt}`} onClick={() => player.show(item.attempt, 0)}>
-                {`attempt ${item.attempt}${item.attempt === attempt && player.length !== null ? ` \u00b7 ${videoClock(player.length)}` : ''}`}
+                {`attempt ${item.attempt}${player.lengthOf(item.attempt) === null ? '' : ` \u00b7 ${videoClock(player.lengthOf(item.attempt) ?? 0)}`}`}
               </button>
             ))}
             <span className={note}>one recording per attempt</span>

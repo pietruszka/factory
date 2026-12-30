@@ -47,6 +47,7 @@ export function ExplorerHeader({ run, row, explorer, search }: { run: DetailRun;
           about={aboutAttempts(row, explorer, runStatus)}
           chips={all.map((item) => ({
             attempt: item.attempt,
+            testId: `step-detail.explorer.attempt.${item.attempt}`,
             label: `attempt ${item.attempt} \u00b7 ${item === last && explorer?.state === 'login' ? 'paused' : item.status}`,
             to: `/runs/${run.run_id}/steps/${step}/${item.attempt}${search}`,
           }))}
@@ -64,11 +65,13 @@ const WHY: Record<State, readonly [string, string]> = {
   limit: ['The review approved the diff, so Factory ran the read-only explorer in the running app.', 'It stopped early because it reached one of its limits.'],
   skipped: ['After the review approved, Factory checked whether the explorer has something to do.', 'It recorded the skip and went on to the draft PR.'],
   login: ['The explorer reached a sign-in page and asked for a login.', 'Factory paused the run, so that a person can sign in.'],
-  failed: ['The review approved the diff, so Factory ran the explorer in the running app.', 'The explorer gave no complete result, so the run stopped. What each attempt saved is kept.'],
+  failed: ['The review approved the diff, so Factory ran the explorer in the running app.', 'The run stopped before the explorer had a complete result. What each attempt saved is kept.'],
   outdated: ['The review approved an earlier diff, so Factory ran the explorer.', 'The code was reviewed again since then, and the explorer runs again after that review.'],
 };
 
-export function WhyExplored({ state }: { state: State }) {
-  const [first, second] = WHY[state];
+const SKIPPED_LATER = ['The review approved the diff, so Factory ran the explorer in the running app.', 'The run then went on without a complete result. What each attempt saved is kept.'] as const;
+
+export function WhyExplored({ explorer: { state, attempts: tried } }: { explorer: ExplorerBody }) {
+  const [first, second] = state === 'skipped' && tried.length > 0 ? SKIPPED_LATER : WHY[state];
   return <WhyBox>{first}<br />{second}</WhyBox>;
 }
