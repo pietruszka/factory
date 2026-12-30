@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { Panel } from '../../components/panel';
 import type { DetailRun } from '../../hooks/use-run-detail';
@@ -102,11 +102,6 @@ function withDuration(label: string, duration: string, show: boolean): string {
   return show ? `${label} ${DOT} ${duration}` : label;
 }
 
-function tipOut(width: number, labelWidth: number): string {
-  if (width <= 0 || labelWidth <= width) return '0';
-  return String((labelWidth - width) / width);
-}
-
 function Tip({ id, title, detail, context }: { id: string; title: string; detail: string; context: string | null }) {
   return (
     <span className={tip} data-testid={id}>
@@ -153,11 +148,10 @@ function barDraw({ id, placed, state, look, visible, pillBody, captions, tip: ti
         data-cramped={isCramped(placed) ? '' : undefined}
         data-edge={edge ? 'end' : undefined}
         tabIndex={0}
-        style={{ ...placed, top: row * ROW, '--tip-out': tipOut(width, labelWidth) } as CSSProperties}
+        style={{ ...placed, top: row * ROW }}
       >
         <div className={state === 'failed' ? pillFailed : look}>{pillBody}</div>
-        {captions === null ? null : <div className={captionStack}>{captions}</div>}
-        {tipNode}
+        <div className={captionStack}>{captions}{tipNode}</div>
       </div>
     ),
   };

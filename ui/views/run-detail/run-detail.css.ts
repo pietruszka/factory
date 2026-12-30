@@ -499,10 +499,12 @@ export const pillCode = style({
   border: `1px solid ${vars.color.borderStrong}`,
 });
 
+/** The captions of a bar. At least as wide as its pill, whose padding and border take 18px, so that the tip stands clear of both. */
 export const captionStack = style({
   position: 'absolute',
   top: '26px',
   left: 0,
+  minWidth: 'max(100%, 18px)',
   display: 'flex',
   flexDirection: 'column',
   selectors: {
@@ -566,14 +568,15 @@ export const tip = style({
   display: 'none',
   position: 'absolute',
   top: 0,
-  left: 'calc(100% + 8px + (100% * var(--tip-out, 0)))',
+  left: 'calc(100% + 8px)',
   zIndex: 6,
   flexDirection: 'column',
   gap: '2px',
   padding: '6px 8px',
   borderRadius: vars.radius.sm,
   border: `1px solid ${vars.color.border}`,
-  background: vars.color.panel2,
+  // `panel2` is see-through in the dark theme, and the tip covers other captions.
+  background: `linear-gradient(${vars.color.panel2}, ${vars.color.panel2}) ${vars.color.bg}`,
   color: vars.color.text2,
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.micro,
@@ -581,7 +584,8 @@ export const tip = style({
   whiteSpace: 'nowrap',
   selectors: {
     [`${bar}:hover &, ${bar}:focus-within &, ${marker}:hover &, ${marker}:focus-within &`]: { display: 'flex' },
-    [`${bar}[data-edge="end"] &, ${marker}[data-edge="end"] &`]: { left: 'auto', right: 'calc(100% + 8px + (100% * var(--tip-out, 0)))' },
+    [`${bar}[data-edge="end"] &, ${marker}[data-edge="end"] &`]: { left: 'auto', right: 'calc(100% + 8px)' },
+    [`${captionStack} > &`]: { top: '-26px' },
   },
 });
 
