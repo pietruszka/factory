@@ -1,13 +1,15 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { z } from 'zod';
 
 import type { EventLogReadOnly } from '../event-log/open.js';
+import { parseStepName } from '../event-log/step-id.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { isSlug } from '../run-folder/path.js';
 import { promptStem } from '../run-folder/prompts.js';
 import { folderOf, openStepArtifacts, parseAttempt } from '../run-folder/step-artifacts.js';
+import { readText } from './read-text.js';
 import { textCell } from './sql-cells.js';
 
 export const CONVERSATION_POLL_MS = 200;
@@ -78,6 +80,8 @@ function completeLines(text: string): CompleteLines {
   return { lines, partial };
 }
 
+const redactions = (text: string): number => text.split('[REDACTED]').length - 1;
+
 function recordsOf(text: string, secrets: readonly string[]): ConversationRecord[] {
   const { lines } = completeLines(redactText(text, secrets));
   const records: ConversationRecord[] = [];
@@ -95,6 +99,28 @@ function recordsOf(text: string, secrets: readonly string[]): ConversationRecord
     records.push({ kind: 'stdout', line, at: '' });
   }
   return records;
+}
+
+/** The prompt of each round of an explorer attempt, in order. The explorer writes no conversation log. */
+function roundPrompts(folder: string, runId: string, stem: string, secrets: readonly string[]): ConversationRecord[] {
+  const dir = `runs/${runId}/prompts`;
+  let names: string[];
+  try {
+    names = readdirSync(join(folder, dir));
+  } catch {
+    return [];
+  }
+  const start = `${stem}-round-`;
+  return names
+    .flatMap((name) => {
+      const round = name.startsWith(start) ? /^(\d+)\.md$/.exec(name.slice(start.length))?.[1] : undefined;
+      return round === undefined ? [] : [{ round: Number(round), path: `${dir}/${name}` }];
+    })
+    .sort((left, right) => left.round - right.round)
+    .flatMap(({ path }) => {
+      const text = readText(join(folder, path));
+      return text === undefined ? [] : [{ kind: 'prompt' as const, path, text: redactText(text, secrets), at: '' }];
+    });
 }
 
 function load(options: ReadConversationOptions): Loaded {
@@ -133,8 +159,21 @@ function load(options: ReadConversationOptions): Loaded {
     }
   }
   const secrets = collectSecretValues(env);
+  if (parseStepName(step)?.kind === 'explore') {
+    const records = folder === undefined ? [] : roundPrompts(folder, runId, stem, secrets);
+    const missing = records.length === 0;
+    return {
+      page: {
+        schema_version: 1,
+        conversation: { stem, live: running, secrets: redactions(JSON.stringify(records)), empty_reason: missing ? 'missing' : null, prompt_path: promptPath, prompt_bytes: null, records },
+      },
+      fileMissing: missing,
+      partial: false,
+      running,
+      ended,
+    };
+  }
   const redacted = raw === undefined ? '' : redactText(raw, secrets);
-  const secretCount = redacted === '' ? 0 : redacted.split('[REDACTED]').length - 1;
   let promptBytes: number | null = null;
   if (folder !== undefined) {
     try {
@@ -149,7 +188,7 @@ function load(options: ReadConversationOptions): Loaded {
       conversation: {
         stem,
         live: running,
-        secrets: secretCount,
+        secrets: redactions(redacted),
         empty_reason: raw === undefined ? 'missing' : null,
         prompt_path: promptPath,
         prompt_bytes: promptBytes,
