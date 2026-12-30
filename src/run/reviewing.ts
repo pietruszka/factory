@@ -20,7 +20,7 @@ import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { saveEvidence } from './evidence.js';
-import { runExploring } from './exploring.js';
+import { explorerStarted, runExploring } from './exploring.js';
 import { stopStage } from './stage-stop.js';
 import { runFixLoop } from './fix-loop.js';
 import { runOpeningPr, type OpenedPullRequest } from './opening-pr.js';
@@ -39,6 +39,9 @@ interface RunReviewingInput {
   /** WriteScopeOptions until a later ticket can pass the FAC-171 handle. runSteps still opens it. */
   writeScope: WriteScopeOptions;
   budget: Budget;
+  /** `review` reviews again although the explorer had started. `explore` starts at the explorer and checks every criterion again. */
+  rerun?: readonly string[];
+  skipExplorer?: boolean;
 }
 
 /** One acceptance criterion as the reviewer is shown it. */
@@ -286,7 +289,7 @@ export function storeReview(
  * back to the builder as `review-fix-<n>` (`runFixLoop`); the gates and both verifiers run again after each
  * fix, in this phase. A refusal past the limit leaves the run `needs_human` and throws `review_failed`. After a consistent
  * approve the explorer checks the criteria in the running app (`runExploring`), then the run moves to `opening_pr`, commits, pushes `factory/<ticket>-<run-id>` (the whole run id), opens one draft pull request and
- * returns it with the run `passed`.
+ * returns it with the run `passed`. A resume whose explorer had already started on the approved diff goes on there, without a review.
  */
 export async function runReviewing(run: Run, input: RunReviewingInput): Promise<OpenedPullRequest> {
   const { writeScope, budget } = input;
@@ -382,20 +385,24 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     return { prompt: failure.prompt, detail: `${failure.name}: ${failure.reason}`, where: failure.name };
   }
 
-  await runFixLoop(run, {
-    config: input.config,
-    worktree: tree.path,
-    model: input.model,
-    runtime: input.runtime,
-    writeScope,
-    budget,
-    phase: 'reviewing',
-    kind: 'review',
-    step: 'review-fix',
-    check: async (round) => (round === 1 ? undefined : await recheck(round - 1)) ?? oneReview(round),
-    prompt: (round) => round.prompt,
-    stopFailed,
-  });
+  const exploreAgain = input.rerun?.includes('explore') === true;
+  const resumed = !exploreAgain && input.rerun?.includes('review') !== true && explorerStarted(run);
+  if (!exploreAgain && !resumed) {
+    await runFixLoop(run, {
+      config: input.config,
+      worktree: tree.path,
+      model: input.model,
+      runtime: input.runtime,
+      writeScope,
+      budget,
+      phase: 'reviewing',
+      kind: 'review',
+      step: 'review-fix',
+      check: async (round) => (round === 1 ? undefined : await recheck(round - 1)) ?? oneReview(round),
+      prompt: (round) => round.prompt,
+      stopFailed,
+    });
+  }
   await runExploring(run, {
     config: input.config,
     model: input.config.models.explorer?.model ?? input.reviewerModel,
@@ -404,6 +411,8 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     criteria: shown,
     writeScope,
     budget,
+    resumed,
+    skip: input.skipExplorer,
   });
   run.transition('opening_pr');
   return runOpeningPr(run, {

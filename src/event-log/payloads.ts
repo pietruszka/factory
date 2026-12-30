@@ -179,6 +179,8 @@ export const EVENT_PAYLOAD_SCHEMAS = {
   explorer: z.strictObject({
     verdicts: z.array(z.strictObject({ ac: z.number().int().min(1), verdict: z.enum(EXPLORER_VERDICTS), note: z.string() })),
     skipped: text.optional(),
+    /** `steps.json`, then each trace and video, relative to `runs/<runId>/`. */
+    evidence: z.array(text).optional(),
   }),
   /** Flow F: every reviewer finding with the second model's (or code's) decision. */
   review_filter: z.strictObject({

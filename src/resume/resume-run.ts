@@ -9,6 +9,7 @@ import type { Spawner } from '../ports/spawner.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { writeProgress } from '../run-folder/progress.js';
 import type { ContinueOutcome } from '../run/build.js';
+import { lastReviewApproved } from '../run/exploring.js';
 import { stopOnInterruptedBreach } from '../run/interrupted-step.js';
 import type { RunStatus } from '../run-state/context.js';
 import { openPlanApproval } from '../run-state/approval.js';
@@ -52,6 +53,7 @@ const phaseIndex = (flow: string, phase: RunStatus): number => (phasesOf(flow) a
 function fromStep(from: string): { phase: RunStatus; rerun: readonly string[] } | undefined {
   if (from === 'write_tests') return { phase: 'building', rerun: ['write_tests', 'build'] };
   if (from === 'build') return { phase: 'building', rerun: ['build'] };
+  if (from === 'explore') return { phase: 'reviewing', rerun: ['explore'] };
   return undefined;
 }
 
@@ -72,7 +74,10 @@ function resolveFrom(from: string): { phase: RunStatus; stepId: string | undefin
   if (step !== undefined) return { phase: step.phase, stepId: from, rerun: step.rerun };
   const phase = fromPhaseName(from);
   if (phase === undefined) return undefined;
-  return { phase, stepId: undefined, rerun: phase === 'building' ? ['write_tests', 'build'] : [] };
+  // `review` keeps a run that stopped in the explorer from going on there.
+  const rerun = phase === 'building' ? ['write_tests', 'build'] : phase === 'reviewing' ? ['review'] : [];
+  // Saved in the `resumed` event, so that `explorerStarted` still knows of a review that a stop kept from ending.
+  return { phase, stepId: phase === 'reviewing' ? 'review' : undefined, rerun };
 }
 
 function unknownFrom(from: string): FactoryError {
@@ -80,7 +85,7 @@ function unknownFrom(from: string): FactoryError {
     code: 'step_unknown',
     message: `There is no step "${from}" in this pipeline.`,
     where: '--from',
-    next: 'Pass one of the steps (write_tests, build) or a phase (reproducing, building, gating, verifying, reviewing, opening_pr).',
+    next: 'Pass one of the steps (write_tests, build, explore) or a phase (reproducing, building, gating, verifying, reviewing, opening_pr).',
   });
 }
 
@@ -88,7 +93,7 @@ function unknownFrom(from: string): FactoryError {
  * Continues a stopped run of `repo` and `ticket` from its checkpoints, in its existing worktree.
  *
  * Refused (exit 2) before anything is changed: no such run, a run that is `passed`, `approved`, `refused`, `breach` or `abandoned`,
- * a flow C run (`refine_not_resumable`), a run still in `preflight`, `routing` or `planning`, or a stop that left `preflight` or `routing` (`plan_not_started`), an unknown `from`, a `from` in a phase the run already left, a missing worktree, a missing approval, or a
+ * a flow C run (`refine_not_resumable`), a run still in `preflight`, `routing` or `planning`, or a stop that left `preflight` or `routing` (`plan_not_started`), an unknown `from`, a `from` in a phase the run already left, `from` as `explore` when the last review did not approve (`review_not_approved`), a missing worktree, a missing approval, or a
  * run whose spend already reaches its dollar cap (unless `capIncrementUsd` lifts it), a `timeout` run resumed
  * without `minutesIncrement` (`minutes_required`; `capIncrementUsd` does not count), and a `minutesIncrement`
  * that still leaves the active time at or over the wall-clock cap (`minutes_reached`).
@@ -175,6 +180,15 @@ export async function resumeRun(run: Run, input: ResumeRunOptions): Promise<Cont
     });
   }
   if (left !== 'planning') openPlanApproval(run).assertCurrent();
+  if (from === 'explore' && !stoppedRevise && !lastReviewApproved(run)) {
+    throw refused({
+      code: 'review_not_approved',
+      message: `The last review of run ${runId} did not approve the change, so the explorer cannot start. Nothing was started.`,
+      where: '--from',
+      next: `Run factory resume ${ticket}. The explorer starts once the review approves.`,
+      nextCommand: `factory resume ${ticket}`,
+    });
+  }
   if (previousStatus === 'timeout' && input.minutesIncrement === undefined && !stoppedRevise) {
     throw refused({
       code: 'minutes_required',

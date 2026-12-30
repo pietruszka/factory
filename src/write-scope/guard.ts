@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 
 import { MODEL_ROLES } from '../config/models.js';
 import { refused } from '../platform/errors.js';
-import { writeSecureFile } from '../run-folder/files.js';
+import { replaceSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { isoNow, readRun, type RunStateContext } from '../run-state/context.js';
 import { evaluateChanges } from './evaluate.js';
@@ -61,9 +61,7 @@ function markBefore({ context, runId, writeScope, cwd, role, stepId, attempt }: 
   const { config, tempDir } = writeScope;
   const tree = takeSnapshot({ env: context.env, cwd, snapshotIgnore: config.snapshot_ignore, tempDir });
   const pending: z.input<typeof pendingSchema> = { step: stepId, attempt, role, tree, started_at: startedAt, temp_dir: tempDir, config };
-  const path = pendingPath(context, runId);
-  writeSecureFile(`${path}.tmp`, `${JSON.stringify(pending, null, 2)}\n`);
-  renameSync(`${path}.tmp`, path);
+  replaceSecureFile(pendingPath(context, runId), `${JSON.stringify(pending, null, 2)}\n`);
   return { tree, startedAt };
 }
 

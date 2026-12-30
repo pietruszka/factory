@@ -56,6 +56,8 @@ interface RunBuildInput {
   ui: UiPorts;
   /** Step ids to start again even when their latest attempt is done. */
   rerun?: readonly string[];
+  /** `factory resume --skip-explorer`. */
+  skipExplorer?: boolean;
 }
 
 interface ContinueRunInput extends RunBuildInput {
@@ -222,6 +224,8 @@ async function runTail(
     gateRun: input.gateRun,
     ui: input.ui,
     plan: loaded.plan,
+    rerun: input.rerun,
+    skipExplorer: input.skipExplorer,
   });
 }
 

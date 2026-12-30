@@ -46,6 +46,8 @@ A ticket is refused, before any worktree, when it needs refinement first (flow C
 
 `test_one_missing` means a bug run needs `gates.test_one` in the repo config. Set it, then `factory resume <ticket>`. `root_cause_missing` means the builder fixed a bug and twice did not say why it happened. `factory resume <ticket>` asks again.
 
+`explore_stopped` with `needs_human` means the explorer could not check the app twice, for example because the port was taken. The review stays approved. Fix the cause, then `factory resume <ticket>`, which goes on with the criteria that are left. If you edited the worktree, use `factory resume <ticket> --from review`. To open the draft without the check, run `factory resume <ticket> --skip-explorer`.
+
 Two limits are current, and they are not bugs to work around. Flow A or E at T0 or T1 can plan. Factory saves the prompt it sent and does not save the model's raw reply. `factory baseline` and `factory compare` are not commands.
 
 Details: [The factory command](/reference/cli), [factory resume](/reference/resume), [factory kill](/reference/kill), [factory clean](/reference/clean).
