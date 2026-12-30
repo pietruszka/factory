@@ -5,6 +5,7 @@ import { attemptsOf, localClock, videoClock } from '../../format';
 import type { ExplorerAttempt, ExplorerBody } from '../../hooks/use-explorer';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { StepsJson } from './explorer-files';
+import { nameOf } from './round-title';
 import { actionName, actionResult, actionRow, attemptGroups, emptyBox, explorePlain, groupHead, groupTitle, note, playingLabel, roundBlock, roundName, timeChip } from './step-detail.css';
 import { leadIn, type Player } from './use-player';
 
@@ -19,9 +20,6 @@ function titleOf({ attempt, status, exit_reason }: ExplorerAttempt, { state, che
   if (last && state === 'login') return { tone: 'amber', title: `ATTEMPT ${attempt}${rounds} (PAUSED FOR LOGIN)` };
   return { tone: 'accent', title: `ATTEMPT ${attempt}${rounds}` };
 }
-
-/** The action with the element it used in place of the ref, when the explorer saved it. */
-const nameOf = ({ action, target }: Action): string => (target === undefined ? action : action.replace(/ (f\d+)?e\d+$/, () => ` ${target}`));
 
 function Row({ item, first, playing, onShow }: { item: Action; first: boolean; playing: boolean; onShow?: (seconds: number) => void }) {
   const name = nameOf(item);

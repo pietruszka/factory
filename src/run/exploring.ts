@@ -58,6 +58,7 @@ const LOGIN_REFUSED = 'It did not accept the saved login: it expired, nobody log
 const MINUTE_MS = 60_000;
 const SNAPSHOT_CHARS = 20_000;
 const LINE_CHARS = 300;
+const TITLE_CHARS = 80;
 /** What the model did wrong or the app refused. It is told and goes on; any other error is the explorer's own. */
 const TOLD = new Set(['ui_action_failed', 'ui_navigation_refused']);
 
@@ -83,6 +84,8 @@ const replySchema = z.strictObject({
   actions: z.array(actionSchema).max(10),
   verdicts: z.array(verdictSchema),
   login: z.boolean().optional(),
+  // Only for the inspector, so a bad one does not cost another model call.
+  title: z.string().optional().catch(undefined),
 });
 type Action = z.infer<typeof actionSchema>;
 type Reply = z.infer<typeof replySchema>;
@@ -91,8 +94,9 @@ const RULES = [
   'Check in the running app whether each acceptance criterion below works. Factory drives the browser for you.',
   'Change no file. Start no server and no browser.',
   'Reply with JSON only:',
-  '{"actions":[{"action":"click","ref":"e2"},{"action":"type","ref":"e3","text":"milk"},{"action":"navigate","url":"/settings"}],"verdicts":[{"ac":1,"verdict":"seen","note":"what you saw"}]}',
+  '{"actions":[{"action":"click","ref":"e2"},{"action":"type","ref":"e3","text":"milk"},{"action":"navigate","url":"/settings"}],"title":"Add milk to the list","verdicts":[{"ac":1,"verdict":"seen","note":"what you saw"}]}',
   'Give at most 10 actions, at least one action or verdict, and an empty list for the other. Factory runs the actions in order, stops at the first that fails, and shows you the page again.',
+  'Give "title" with the actions: what they try, in at most 6 plain words for a person who watches a video of the check, such as "Open the delete confirmation".',
   'Use only a ref from the page snapshot, such as e2. A ref can be stale once an earlier action changed the page.',
   'Give a verdict as soon as you know it. It is final. Use "seen" when you saw it work, "broken" when you saw it fail, "not seen" when you looked and could not tell, and "not checkable" when the app cannot show it.',
   'When the page asks to sign in, or the app sends you to a sign-in address, do not sign in and give no verdict for what is behind it. Check the other criteria first. Then, with the sign-in page open, add "login":true to a reply with no actions. Factory asks a person to sign in and goes on with the open criteria.',
@@ -212,6 +216,8 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   let videoStart: number | null = null;
   /** The last page snapshot, which the refs of the next actions come from. */
   let page = '';
+  /** What the last reply said that its actions try. */
+  let title = '';
   let problem: string | undefined;
   let badReply: string | undefined;
   let loginUrl: string | undefined;
@@ -231,7 +237,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   }
 
   const note = (action: string, result: string, startedAt: number, target?: string) =>
-    void done.push({ attempt: attemptNumber, round: calls.length - firstCall, action, ...(target !== undefined && { target: line(target) }), result, at_ms: videoStart === null ? null : Math.max(0, Math.round(startedAt - videoStart)) });
+    void done.push({ attempt: attemptNumber, round: calls.length - firstCall, ...(title !== '' && { title }), action, ...(target !== undefined && { target: line(target) }), result, at_ms: videoStart === null ? null : Math.max(0, Math.round(startedAt - videoStart)) });
 
   function spent(): number | undefined {
     const usage = normaliseUsage({ result: sumUsage(calls), model: input.model, rateTable: config.rate_table, expectedUsage: [] });
@@ -305,6 +311,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     firstCall = calls.length;
     attemptNumber = request.attempt;
     loginUrl = undefined;
+    title = '';
     recording = undefined;
     videoStart = null;
     if (checkStart === undefined) check = fresh();
@@ -350,6 +357,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
         running = runtime.start({ ...request, prompt: pointer, timeoutMs: end - deps.now() });
         const result = await running.result;
         calls.push(result);
+        title = '';
         badReply = undefined;
         if (result.exitReason === 'timeout') return late === 'ok' ? limitHit('minutes') : late;
         if (result.exitReason !== 'ok' && result.exitReason !== 'malformed') {
@@ -362,6 +370,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
           problem = `The model's reply could not be used: ${badReply}.`;
           return 'malformed';
         }
+        title = line(reply.value.title ?? '').slice(0, TITLE_CHARS).trim();
         for (const verdict of reply.value.verdicts) verdicts.set(verdict.ac, { ...verdict, note: line(verdict.note) });
         if (reply.value.login === true && open().length > 0) {
           // The page can be blank after a refused redirect to another origin.

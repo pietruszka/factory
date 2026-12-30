@@ -43,6 +43,7 @@ const explorerSchema = z.object({
     actions: z.array(z.object({
       attempt: z.number(),
       round: z.number(),
+      title: z.string().optional(),
       action: z.string(),
       target: z.string().optional(),
       result: z.string(),

@@ -190,7 +190,7 @@ export function readExplorer(options: ReadExplorerOptions): ExplorerPage {
       trace: entry === undefined || entry.trace === null ? null : fileOf(folder.path, entry.trace),
     };
   });
-  const actions = (saved?.actions ?? []).map((action) => ({ ...action, action: redactText(action.action, secrets), ...(action.target !== undefined && { target: redactText(action.target, secrets) }), result: redactText(action.result, secrets) }));
+  const actions = (saved?.actions ?? []).map((action) => ({ ...action, ...(action.title !== undefined && { title: redactText(action.title, secrets) }), action: redactText(action.action, secrets), ...(action.target !== undefined && { target: redactText(action.target, secrets) }), result: redactText(action.result, secrets) }));
   return {
     schema_version: 1,
     explorer: {

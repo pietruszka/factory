@@ -2059,6 +2059,10 @@ export const roundOverlay = style({
   fontSize: vars.fontSize.sm,
   lineHeight: '24px',
   pointerEvents: 'none',
+  maxWidth: 'calc(100% - 28px)',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
   ...overVideo,
 });
 
@@ -2121,6 +2125,27 @@ export const playerMark = style({
   height: '12px',
   marginLeft: '-1px',
   background: vars.color.muted,
+});
+
+/** Moves from the left edge to the right edge of its own box along the timeline, so it never leaves the player. */
+export const playerTip = style({
+  position: 'absolute',
+  bottom: '20px',
+  left: knobAt,
+  zIndex: 1,
+  width: 'max-content',
+  maxWidth: '100%',
+  padding: '0 10px',
+  overflow: 'hidden',
+  borderRadius: vars.radius.chip,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+  lineHeight: '24px',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  transform: 'translateX(calc(var(--at) * -100%))',
+  pointerEvents: 'none',
+  ...overVideo,
 });
 
 const knob = {

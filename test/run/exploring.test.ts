@@ -314,6 +314,17 @@ describe('the explorer', () => {
     ]);
   });
 
+  test('the title of a reply is saved with the actions of its round only, redacted and cut, and a bad one costs no call', async () => {
+    const long = `Open ghp_abcdefghijklmnopqrstuvwxyz0123456789 ${'x'.repeat(100)}`;
+    const box = arrange({ pages: createFakeBrowserDriver(), replies: [{ ...click('e1'), title: long }, click('e2'), { ...click('e3'), title: 7 }, seen(1, 2)] });
+
+    await box.explore();
+
+    expect(savedProgress(box.state).actions.map(({ round, title }) => [round, title])).toEqual([
+      [0, undefined], [1, `Open [REDACTED] ${'x'.repeat(64)}`], [2, undefined], [3, undefined],
+    ]);
+  });
+
   test.each([
     ['ffmpeg not installed', { ffmpeg: false }],
     ['video not saved', { writesVideo: false }],

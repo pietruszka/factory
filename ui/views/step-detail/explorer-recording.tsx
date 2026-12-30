@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 
 import { EditorLink } from '../../components/editor-link';
 import { Panel } from '../../components/panel';
@@ -6,7 +6,7 @@ import { SectionHeader } from '../../components/section-header';
 import { DASH, videoClock } from '../../format';
 import type { ExplorerBody } from '../../hooks/use-explorer';
 import { NoVideo } from './explorer-files';
-import { attempt as attemptChip, attempts as attemptRow, bigPlay, explorePlain, note, playButton, playerBar, playerBox, playerMark, playerRange, playerScrub, playerStage, playerTime, recordingCard, roundOverlay, speedButton } from './step-detail.css';
+import { attempt as attemptChip, attempts as attemptRow, bigPlay, explorePlain, note, playButton, playerBar, playerBox, playerMark, playerRange, playerScrub, playerStage, playerTime, playerTip, recordingCard, roundOverlay, speedButton } from './step-detail.css';
 import type { Player } from './use-player';
 
 const ID = 'step-detail.explorer.recording';
@@ -15,8 +15,19 @@ function PlayIcon({ playing }: { playing: boolean }) {
   return <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" fill="currentColor"><path d={playing ? 'M2 0h4v14H2zM8 0h4v14H8z' : 'M2 0l11 7-11 7z'} /></svg>;
 }
 
+/** `round 2 \u00b7 0:48 \u00b7 Open the delete confirmation` */
+function momentOf(round: Player['rounds'][number] | undefined, seconds: number): string {
+  // The title is last, because a long one is cut at the end.
+  return [...(round === undefined ? [] : [`round ${round.round}`]), videoClock(seconds), ...(round?.title == null ? [] : [round.title])].join(' \u00b7 ');
+}
+
+/** Half the width of the knob, and how far left of a mark the pointer still means that mark. */
+const KNOB_PX = 7;
+const NEAR_PX = 4;
+
 function Video({ url, player, several }: { url: string; player: Player; several: boolean }) {
-  const { attempt, time, length, playing, rounds, round } = player;
+  const { attempt, time, length, playing, rounds, roundAt } = player;
+  const [pointed, setPointed] = useState<{ at: number; near: number } | null>(null);
   // Before the browser knows the length, the scrubber reaches as far as the last round.
   const end = length ?? Math.max(time, rounds.at(-1)?.seconds ?? 0);
   const share = (seconds: number): number => (end === 0 ? 0 : Math.min(1, seconds / end));
@@ -41,14 +52,23 @@ function Video({ url, player, several }: { url: string; player: Player; several:
           onError={() => player.onBroken(url)}
         />
         <span className={roundOverlay} data-testid={`${ID}.now`}>
-          {[...(several ? [`attempt ${attempt}`] : []), ...(round === null ? [] : [`round ${round}`]), videoClock(time)].join(' \u00b7 ')}
+          {`${several ? `attempt ${attempt} \u00b7 ` : ''}${momentOf(roundAt(time), time)}`}
         </span>
         {playing ? null : <span className={bigPlay} aria-hidden="true"><PlayIcon playing={false} /></span>}
       </div>
       <div className={playerBar}>
         <button type="button" className={playButton} aria-label={playing ? 'Pause' : 'Play'} data-testid={`${ID}.play`} onClick={player.toggle}><PlayIcon playing={playing} /></button>
         <span className={playerTime} data-testid={`${ID}.time`}>{`${videoClock(time)} / ${length === null ? DASH : videoClock(length)}`}</span>
-        <div className={playerScrub}>
+        <div
+          className={playerScrub}
+          onPointerLeave={() => setPointed(null)}
+          onPointerMove={(event) => {
+            const { left, width } = event.currentTarget.getBoundingClientRect();
+            const shareAt = (x: number): number => Math.min(1, Math.max(0, (x - left - KNOB_PX) / (width - 2 * KNOB_PX)));
+            setPointed({ at: shareAt(event.clientX), near: shareAt(event.clientX + NEAR_PX) });
+          }}
+        >
+          {pointed === null ? null : <span className={playerTip} style={{ '--at': pointed.at } as CSSProperties} data-testid={`${ID}.tip`}>{momentOf(roundAt(pointed.near * end), pointed.at * end)}</span>}
           {rounds.map(({ round: number, seconds }) => (
             <span key={number} className={playerMark} data-testid={`${ID}.mark.${number}`} style={{ '--at': share(seconds) } as CSSProperties} />
           ))}
@@ -56,7 +76,7 @@ function Video({ url, player, several }: { url: string; player: Player; several:
             type="range"
             className={playerRange}
             aria-label="Position in the recording"
-            aria-valuetext={videoClock(time)}
+            aria-valuetext={momentOf(roundAt(time), time)}
             min={0}
             max={end}
             step="any"

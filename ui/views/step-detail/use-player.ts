@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { ExplorerBody } from '../../hooks/use-explorer';
+import { roundTitle } from './round-title';
 
 const SPEEDS = [1, 1.5, 2, 0.5];
 
@@ -25,10 +26,12 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
   const time = at.attempt === attempt ? at.seconds : 0;
   const plays = (number: number): boolean => attempts.some((item) => item.attempt === number && item.video !== null && item.video.bytes !== null && !broken.includes(item.video.url));
   // The first action of each round. Actions are saved in order.
-  const rounds = actions
-    .filter((action) => action.attempt === attempt)
-    .filter((action, index, own) => own.findIndex(({ round }) => round === action.round) === index)
-    .flatMap(({ round, at_ms }) => (at_ms === null ? [] : [{ round, seconds: leadIn(at_ms) }]));
+  const own = actions.filter((action) => action.attempt === attempt);
+  const rounds = own
+    .filter((action, index) => own.findIndex(({ round }) => round === action.round) === index)
+    .flatMap(({ round, at_ms }) => (at_ms === null ? [] : [{ round, seconds: leadIn(at_ms), title: roundTitle(own.filter((action) => action.round === round)) }]));
+  /** The latest round that had begun at `seconds`. */
+  const roundAt = (seconds: number) => rounds.filter((item) => Math.round(item.seconds * 1000) <= Math.round(seconds * 1000)).at(-1);
   const lengthOf = (number: number): number | null => {
     const seconds = lengths[number];
     return seconds === undefined || !Number.isFinite(seconds) ? null : seconds;
@@ -85,8 +88,8 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
     playing,
     speed,
     rounds,
-    /** The latest round that had begun at `time`. */
-    round: rounds.filter(({ seconds }) => Math.round(seconds * 1000) <= Math.round(time * 1000)).at(-1)?.round ?? null,
+    round: roundAt(time)?.round ?? null,
+    roundAt,
     /** Whether this attempt has a video that can be played. */
     plays,
     unplayable: shown?.video != null && broken.includes(shown.video.url),

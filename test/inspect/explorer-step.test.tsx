@@ -192,6 +192,37 @@ test('the names of local files open in the editor', async () => {
   expect(text(`${E}.criterion.1`)).toContain(said);
 });
 
+test('the corner of the video and a tip over the timeline name each round', async () => {
+  open(() => ({ actions: [
+    action(0, 500, 'navigate /'),
+    action(1, 20_500, 'type "milk" into e8', { target: 'textbox "New task"' }), action(1, 21_000, 'click e9', { target: 'button "Add"' }),
+    action(2, 40_500, 'click e17', { target: 'button "Delete milk"', title: 'Open the delete confirmation' }),
+    action(3, 60_500, 'click e4'),
+  ] }));
+  await see(`${E}.recording.time`);
+  const scrub = screen.getByTestId(`${E}.recording.scrub`);
+  Object.defineProperty(video(), 'duration', { value: 100, configurable: true });
+  fireEvent.durationChange(video());
+  const nowAt = (value: string) => {
+    fireEvent.change(scrub, { target: { value } });
+    return text(`${E}.recording.now`);
+  };
+  expect(['0', '20', '40', '60'].map(nowAt)).toEqual(['round 0 · 0:00 · Open the app', 'round 1 · 0:20 · Type "milk" into New task, click Add', 'round 2 · 0:40 · Open the delete confirmation', 'round 3 · 1:00']);
+  expect(scrub.getAttribute('aria-valuetext')).toBe('round 3 · 1:00');
+
+  // 1014 px wide, so 10 px is one second and the mark of round 2 is at 407 px.
+  const row = scrub.parentElement;
+  if (row === null) throw new Error('no timeline');
+  vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1014, 14));
+  const tipAt = (clientX: number) => {
+    fireEvent(row, new MouseEvent('pointermove', { bubbles: true, clientX }));
+    return text(`${E}.recording.tip`);
+  };
+  expect([402, 404, 5000].map(tipAt)).toEqual(['round 1 · 0:39 · Type "milk" into New task, click Add', 'round 2 · 0:39 · Open the delete confirmation', 'round 3 · 1:40']);
+  fireEvent.pointerLeave(row);
+  expect(screen.queryByTestId(`${E}.recording.tip`)).toBeNull();
+});
+
 test('a reached limit is named, and a real "not seen" stays apart from a criterion that was never checked', async () => {
   open(() => ({ state: 'limit', check: { ...CHECK, model_calls: 15, limit_hit: 'rounds' }, criteria: [criterion(1, 'seen'), criterion(2, 'not seen', 'no list'), criterion(3, 'not seen', 'limit reached', false)] }));
   expect(await see(`${E}.banner.title`)).toBe('LIMIT REACHED · MODEL CALLS 15 / 15 (explorer.rounds)');
