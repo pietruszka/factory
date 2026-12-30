@@ -50,7 +50,7 @@ Commit on the layer that owns the change, never on the top branch. Then replay e
 - With `gh stack`: `gh stack rebase --upstack`, then `gh stack push`.
 - With git: note the old tip of the changed branch first. For each branch above, bottom to top, run `git rebase --onto <new-parent> <old-parent-tip> <branch>`, then `git push --force-with-lease origin <branch>`. Note each branch's old tip before you rebase it, because the next one needs it.
 
-A rebase rewrites the branches above. If another person or agent works on one, tell them before you push.
+A rebase rewrites the branches above. Before you force-push a branch with an open PR, tell the owner why. If another person or agent works on one, tell them before you push.
 
 ## Merge
 
