@@ -192,10 +192,16 @@ test('the names of local files open in the editor', async () => {
   expect(text(`${E}.criterion.1`)).toContain(said);
 });
 
+test('a source file that the next step names opens in the editor', async () => {
+  open(() => ({ ...FAILED, next: 'Files changed while the run waited for a login: src/App.tsx. The review has not seen them.' }), { run: { worktree: WORKTREE }, status: () => 'needs_human' });
+  await waitFor(() => expect(linkIn(`${E}.banner`)).toBe(`${WORKTREE_URI}/src/App.tsx`));
+  expect(text(`${E}.banner`)).toContain('for a login: src/App.tsx. The review');
+});
+
 test('the corner of the video and a tip over the timeline name each round', async () => {
   open(() => ({ actions: [
     action(0, 500, 'navigate /'),
-    action(1, 20_500, 'type "milk" into e8', { target: 'textbox "New task"' }), action(1, 21_000, 'click e9', { target: 'button "Add"' }),
+    action(1, 20_500, 'type "milk" into e8', { target: 'textbox "New task"' }), action(1, 21_000, 'click e9', { target: 'button "Add"' }), action(1, 22_000, 'click e10'),
     action(2, 40_500, 'click e17', { target: 'button "Delete milk"', title: 'Open the delete confirmation' }),
     action(3, 60_500, 'click e4'),
   ] }));

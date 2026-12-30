@@ -66,7 +66,7 @@ The route screens put the run and the editor in `EditorProvider`. Each `EditorLi
 | Kind | Resolved under | Where |
 | --- | --- | --- |
 | Run artifact | `run_folder.path`, after `runs/<runId>/` is taken off the front | prompt path, `plan.md`, `evidence/diff.patch`, `frozen-tests.json`, the open screenshot, `review.md`, gate logs, `decisions.md`, `refined-acs.md`, the mockup Files list, `explore/steps.json`, the traces and videos of the explorer, a run file named in the command of a process |
-| Source file | `worktree.path` | changed files, frozen tests, review and filter findings, tests in the AC-to-test map, Refinement citations, files named in a criterion on the `explore-1` page |
+| Source file | `worktree.path` | changed files, frozen tests, review and filter findings, tests in the AC-to-test map, Refinement citations, files named in a criterion or in the next step on the `explore-1` page |
 
 The text stays plain, with no link, in these cases:
 
@@ -266,7 +266,7 @@ flowchart LR
 ```
 
 - Overview shows the state banner, the usage against the limits, the recording, the verdicts, the actions by attempt and round, and the recorded files. A verdict of the explorer and a criterion that Factory filled in are in separate groups.
-- The video plays inside the page and does not start by itself. Selecting an action opens the video of its attempt half a second before the action, and the round at the current time is marked `playing`. The upper-right corner of the video shows that round, its title and the time, and so does a tip over the timeline. A round without a saved title is named after its actions, or by its number alone when an action has only a ref. With more than one attempt there is a tab per attempt, and the last one is shown first.
+- The video plays inside the page and does not start by itself. Selecting an action opens the video of its attempt half a second before the action, and the round at the current time is marked `playing`. The upper-right corner of the video shows that round, its title and the time, and so does a tip over the timeline. A round without a saved title is named after its actions, without those that have only a ref, or by its number alone when none is left. With more than one attempt there is a tab per attempt, and the last one is shown first.
 - A gap has its own line: `no video (ffmpeg not installed)`, a video that was removed, one the browser cannot play, one of an attempt that is still running, and a `steps.json` that is missing or damaged.
 - The second tab is Round prompts (`?tab=conversation`), one saved prompt per round. Every other step keeps Conversation.
 - `useExplorer` refetches in the states `running`, `login` and `outdated`, and while a run in a phase has no explorer yet. Each change of the state or of an attempt also reads the run again, so the whole page follows a resume. The page has no control that resumes, skips or changes the run. It shows the commands as text.
