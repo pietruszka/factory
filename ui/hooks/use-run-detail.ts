@@ -131,7 +131,18 @@ const runSchema = z.object({
       next: z.string().nullable(),
       exit_code: z.number().nullable(),
     }).nullable(),
-    route: z.object({ rule: z.string(), decision: z.enum(['accept', 'refused', 'needs_human']) }).nullable(),
+    route: z.object({
+      flow: z.string(),
+      tier: z.string(),
+      size: z.string(),
+      clarity: z.string(),
+      ui_involvement: z.string(),
+      rule: z.string(),
+      decision: z.enum(['accept', 'refused', 'needs_human']),
+      reason: z.string(),
+      next: z.string(),
+      paths: z.array(z.string()),
+    }).nullable(),
   }).nullable().default(null),
 });
 

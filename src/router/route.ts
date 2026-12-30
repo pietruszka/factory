@@ -282,7 +282,8 @@ function decide(
   if (chore !== undefined) return refusal(CHORE_REASONS[chore], 'Handle this change by hand: flow H runs only patch or minor dev dependency bumps and lint autofixes.');
   if (flow === 'H' && tier === 'T1') return refusal('H runs only at T0.', 'Handle this change by hand, or narrow the ticket to T0 paths.');
   if (tier === 'T2') return refusal('Tier T2 is refused.', 'M2 accepts flow A or E at T0 or T1 only.');
-  if ('BDG'.includes(flow)) return refusal(`Flow ${flow} is refused.`, 'M2 does not run this flow.');
+  if (flow === 'B') return refusal('Flow B is refused.', 'Split into smaller flow A tickets or remove the flow-b label');
+  if ('DG'.includes(flow)) return refusal(`Flow ${flow} is refused.`, 'M2 does not run this flow.');
   if (flow === 'F') return refusal('Flow F is refused.', 'factory review <PR>');
   return { decision: 'accept', reason: `Flow ${flow} at ${tier}.`, next: `factory approve ${key}` };
 }

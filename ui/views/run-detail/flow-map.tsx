@@ -75,7 +75,7 @@ function Card({ step, view, run, at }: { step: ShownStep; view: FlowView; run: D
   const content = (
     <>
       <span className={cardTitle}>
-        <span><span className={mark[tone]} aria-hidden="true">{STATE_MARKS[step.state]}</span> {stepTitle(step)}</span>
+        <span className={step.state === 'stopped' ? mark[tone] : undefined}><span className={mark[tone]} aria-hidden="true">{STATE_MARKS[step.state]}</span> {stepTitle(step)}</span>
         <StatusBadge tone={BADGE_TONES[tone]} size="mini" dot={false}>{step.during.length > 0 && (step.state === 'running' || step.state === 'stopped') ? step.state : step.by}</StatusBadge>
       </span>
       <span className={cardBody}>{bodyOf(step, view, run)}</span>
@@ -161,7 +161,7 @@ export function FlowMap({ run, view }: { run: DetailRun; view: FlowView }) {
                 );
               })}
             </ol>
-            <FlowArrows edges={edgesOf(view)} testId="run-detail.flow-loop" />
+            <FlowArrows edges={edgesOf(view)} stop={toneOf('stopped', run) === 'amber' ? 'loop' : 'stop'} testId="run-detail.flow-loop" />
           </div>
         </div>
         <div className={foot}>
