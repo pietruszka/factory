@@ -63,6 +63,8 @@ export function ExplorerStep() {
     : attempt !== undefined ? attempts.find((item) => item.attempt === Number(attempt))
       : unstarted ? skippedRow(run, step) : attempts.at(-1);
   const conversation = useConversation(runId, step, row === undefined || row.attempt === 0 ? null : String(row.attempt), false, row?.status === 'running');
+  // Read here: React Query re-renders only for fields that were read, and the gate below renders later than this.
+  const roundPrompts = { isError: conversation.query.isError, data: conversation.query.data };
   const serverInfo = useServer();
   if (runDetail.data === undefined) return <QueryGate query={runDetail} what="run" testId="step-detail.error" />;
   if (run === null) return <p data-testid="step-detail.empty">run not found</p>;
@@ -70,7 +72,7 @@ export function ExplorerStep() {
   if (row === undefined) return <p data-testid="step-detail.empty">step not found</p>;
   const prompts = row.attempt === 0
     ? { stem: step, live: false, secrets: 0, empty_reason: null, prompt_path: '', prompt_bytes: null, records: [] }
-    : conversation.query.data?.conversation ?? null;
+    : roundPrompts.data?.conversation ?? null;
   return (
     <QueryGate query={explorerQuery} what="explorer" testId="step-detail.error">
       {() => (
@@ -90,7 +92,7 @@ export function ExplorerStep() {
                   </TabButton>
                 </TabBar></div>
                 {tab === 'conversation' ? row.attempt === 0 ? <RoundPrompts body={prompts} />
-                  : <QueryGate query={conversation.query} what="round prompts" testId="step-detail.explorer.prompts.error">{(data) => <RoundPrompts body={data.conversation} />}</QueryGate>
+                  : <QueryGate query={roundPrompts} what="round prompts" testId="step-detail.explorer.prompts.error">{(data) => <RoundPrompts body={data.conversation} />}</QueryGate>
                   : explorer === null ? <EmptyPanel title="Nothing saved by the explorer" why="The run folder of this run is gone." testId="step-detail.explorer.empty" />
                     : <Overview run={run} explorer={explorer} />}
               </div>
