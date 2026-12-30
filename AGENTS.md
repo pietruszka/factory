@@ -22,7 +22,8 @@ Instructions for coding agents working **on this repository**. This is not the p
 | Inspector page | `ui/` |
 | Docs (VitePress, base `/factory/`) | `docs/` |
 | Docs PWA (manifest, worker, icons) | `docs/public/`, `docs/.vitepress/pwa.ts`, `scripts/render-icons.mjs` |
-| Project agent skills | `.agents/skills/` |
+| Project agent skills | `.agents/skills/`, linked one by one in `.claude/skills/` for Claude Code |
+| Claude Code hooks, ask rules, reviewer agent | `.claude/settings.json`, `.claude/hooks/`, `.claude/agents/` |
 | Reviewer context and domain words | [CONTEXT.md](CONTEXT.md), [GLOSSARY.md](GLOSSARY.md) |
 
 ## Safety (non-negotiable)

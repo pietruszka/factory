@@ -16,6 +16,7 @@ The repository holds the TypeScript `factory` CLI (M1 foundation), its tests, ag
 ```text
 .
 ├── .agents/skills/               # project agent skills (factory-change, factory-test, factory-docs, factory-ui, align-mockup, figcraft-mockup-overlap-check, stacked-prs)
+├── .claude/                      # Claude Code: skill links, settings.json (hooks, ask rules), hooks/, agents/layer-reviewer.md
 ├── .github/
 │   ├── pull_request_template.md  # AC table, shared-helpers checkbox, gates
 │   └── workflows/
@@ -68,6 +69,8 @@ Generated directories `docs/.vitepress/cache` and `docs/.vitepress/dist` appear 
 ## Agent instructions
 
 Coding agents that change this repository should follow root [AGENTS.md](https://github.com/pietruszka/factory/blob/main/AGENTS.md), [CONTEXT.md](https://github.com/pietruszka/factory/blob/main/CONTEXT.md), [GLOSSARY.md](https://github.com/pietruszka/factory/blob/main/GLOSSARY.md) and the skills under `.agents/skills/`. The cited decision numbers are indexed on [Decision index](/reference/decisions). The steps for a new command or port are on [Recipes](/reference/recipes). That `AGENTS.md` is for work **on** the repo; it is not the product-runtime file named in [End-to-end flow](/flow). Sandbox debugging of the factory itself uses the [Agent runbook](/agent-runbook).
+
+`.claude/` is for Claude Code only. `settings.json` installs dependencies when a cloud session starts, lints each file Claude edits (`.claude/hooks/lint-edited.mjs`), and asks before a force-push or a live `acli`, `agent`, `cursor-agent` or `opencode` command. Claude Code does not run these hooks and rules in the cloud threads of a Claude project, so `npm run check` stays the gate. The `typescript-lsp` plugin is turned on for the project. Each developer installs it once: `npm install -g typescript-language-server typescript`, then `claude plugin install typescript-lsp@claude-plugins-official --scope project`.
 
 ## What is not here
 
