@@ -118,8 +118,8 @@ test('clicking Event log opens /runs/run-1/events and the event log', async () =
   await screen.findByTestId('run-detail.header.title');
   click('run-detail.tabs.event-log');
   expect(router.state.location.pathname).toBe('/runs/run-1/events');
-  expect(screen.getByRole('heading', { name: 'Event log' }).textContent).toBe('Event log');
   expect(await see('run-detail.log.count')).toBe('0 events \u00b7 newest first');
+  expect(screen.getByRole('heading', { name: 'Event log' }).textContent).toBe('Event log');
   expect(screen.queryByTestId('run-detail.steps.heading')).toBeNull();
   expect(screen.getByTestId('run-detail.tabs.event-log').getAttribute('aria-current')).toBe('page');
   expect(screen.getByTestId('run-detail.tabs.timeline').getAttribute('aria-current')).toBeNull();
