@@ -206,6 +206,29 @@ describe('factory resume after a stop in the explorer', () => {
     ]);
   });
 
+  test('a retry that a limit ends before the browser opens has its own entry', async () => {
+    const box = arrange();
+    appendFileSync(box.repoConfig, 'explorer:\n  rounds: 1\n');
+
+    expect((await box.resume([], [{}])).exitCode).toBe(0);
+
+    expect(savedProgress(box.state).recordings).toMatchObject([{ attempt: 1, video: 'explore/video.webm' }, { attempt: 2, video: null, trace: null, no_video: null, failure: null }]);
+  });
+
+  test('a resume after a crash clears the times that were measured in a video that is lost', async () => {
+    const box = await stoppedInExplorer();
+    const file = join(box.folder, 'explore', 'steps.json');
+    const progress = savedProgress(box.state);
+    // What the file holds when the process dies before the browser closes.
+    writeFileSync(file, JSON.stringify({ ...progress, recordings: progress.recordings.map((entry) => (entry.attempt === 2 ? { ...entry, video: null, trace: null } : entry)) }));
+
+    await box.resume([], [seen(2)]);
+
+    const after = savedProgress(box.state);
+    expect(after.recordings[1]).toMatchObject({ video: null, video_started_at: null, no_video: 'video not saved' });
+    expect(after.actions.map(({ attempt, at_ms }) => [attempt, at_ms === null])).toEqual([[1, false], [2, true], [3, false]]);
+  });
+
   test('--skip-explorer keeps the saved verdicts, starts nothing and opens the draft PR', async () => {
     const box = await stoppedInExplorer();
 

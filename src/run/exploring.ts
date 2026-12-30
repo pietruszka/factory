@@ -188,6 +188,12 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   // A missing or damaged file is no progress.
   const saved: ExploreProgress = (input.resumed ? readExploreProgress(steps) : undefined) ?? { actions: [], verdicts: [], recordings: [], check: fresh() };
   const { actions: done, recordings } = saved;
+  // A crash left these without the video, so nothing in it can be sought.
+  for (const entry of recordings) {
+    if (entry.video !== null || entry.video_started_at === null) continue;
+    Object.assign(entry, { video_started_at: null, no_video: VIDEO_NOT_SAVED });
+    for (const action of done) if (action.attempt === entry.attempt) action.at_ms = null;
+  }
   let { check } = saved;
   const verdicts = new Map<number, Verdict>(saved.verdicts.map((verdict) => [verdict.ac, verdict]));
   const calls: StepResult[] = [];
@@ -359,7 +365,10 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
 
     async function attempt(): Promise<StepExitReason> {
       const before = ended();
-      if (before !== undefined) return before;
+      if (before !== undefined) {
+        record({});
+        return before;
+      }
       const at = { env, deps, log, runId, stepId: STEP };
       const server = await startDevServer({ ...at, ui, cwd: join(request.cwd, config.gates_cwd), ports: input.ui });
       try {
