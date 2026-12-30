@@ -6,8 +6,9 @@ import { StatusBadge } from '../../components/status-badge';
 import { TabBar, TabLink } from '../../components/tab-bar';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { DASH, fixLoopCount, runTicket, span, splitCost, tokenCount, variant } from '../../format';
+import { FlowBadge } from './flow-badge';
 import {
-  draft, identity, identityKey, page, prLink, reviewGood, reviewWarn, tiles,
+  draft, page, prLink, reviewGood, reviewWarn, tiles,
 } from './run-detail.css';
 
 /** `review-1 52s · filter-1 31s`, the latest attempt of each step. */
@@ -28,15 +29,15 @@ export function Header({ run }: { run: DetailRun }) {
   const ticket = runTicket(run);
   const summary = run.summary === null ? undefined
     : review?.pr_number == null ? run.summary : `Review PR #${review.pr_number} \u00b7 ${run.summary}`;
+  const running = run.steps.find((step) => step.status === 'running');
+  // The tile counts gate and verifier fixes, so a review fix is not one of its lines.
+  const loops = (run.flow_state?.steps ?? []).flatMap(({ id, used }) =>
+    used !== null && used > 0 && (id === 'fix' || id === 'verify-fix') ? [`${used} used in ${id === 'fix' ? 'gating' : 'verifying'}`] : []);
   return (
     <header className={page}>
       <Breadcrumb items={[{ label: 'Runs', to: '/runs' }, { label: ticket }]} />
       <PageHeader title={ticket} titleTestId="run-detail.header.title" summary={summary} summaryTestId="run-detail.header.summary">
-        <span className={identity}>
-          <span className={identityKey}>flow</span>
-          <span data-testid="run-detail.header.flow">{run.flow ?? DASH}</span>
-        </span>
-        <span className={identity} data-testid="run-detail.header.tier">{run.tier ?? DASH}</span>
+        <FlowBadge run={run} />
         <StatusBadge tone={variant(run.status)} size="detail" dot testId="run-detail.header.status">{run.status ?? DASH}</StatusBadge>
         {run.status === 'awaiting_mockup_approval' ? <span data-testid="run-detail.header.pause">{'paused \u00b7 0 tokens'}</span> : null}
         {run.status === 'changes_requested' ? <span data-testid="run-detail.header.pause">revising</span> : null}
@@ -78,6 +79,7 @@ export function Header({ run }: { run: DetailRun }) {
         <TabLink to={`/runs/${run.run_id}/gates`} testId="run-detail.tabs.gates">Gates & verifiers</TabLink>
         {flowF ? <TabLink to={`/runs/${run.run_id}/review`} testId="run-detail.tabs.review">Review</TabLink> : null}
         <TabLink to={`/runs/${run.run_id}/events`} testId="run-detail.tabs.event-log">Event log</TabLink>
+        <TabLink to={`/runs/${run.run_id}/flow`} testId="run-detail.tabs.flow">Flow</TabLink>
       </TabBar>
       <div className={tiles}>
         <KpiTile variant="run" label="Cost" value={cost.figure} valueTestId="run-detail.header.cost">
@@ -100,8 +102,12 @@ export function Header({ run }: { run: DetailRun }) {
             <KpiSub variant="run" testId="run-detail.header.reasoning">{`reasoning ${tokenCount(run.totals.reasoning_tokens)}`}</KpiSub>
           )}
         </KpiTile>
-        <KpiTile variant="run" label="Fix loops" value={fixLoopCount(run.fix_loops)} valueTestId="run-detail.header.fix-loops" />
-        <KpiTile variant="run" label="Steps" value={`${run.steps.length} steps`} valueTestId="run-detail.header.steps" />
+        <KpiTile variant="run" label="Fix loops" value={fixLoopCount(run.fix_loops)} valueTestId="run-detail.header.fix-loops">
+          {loops.map((line) => <KpiSub key={line} variant="run">{line}</KpiSub>)}
+        </KpiTile>
+        <KpiTile variant="run" label="Steps" value={`${run.steps.length} steps`} valueTestId="run-detail.header.steps">
+          {running === undefined ? null : <KpiSub variant="run" testId="run-detail.header.running-step">{`${running.step} running`}</KpiSub>}
+        </KpiTile>
       </div>
     </header>
   );

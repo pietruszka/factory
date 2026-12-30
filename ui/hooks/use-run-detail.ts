@@ -114,6 +114,25 @@ const runSchema = z.object({
     dropped: z.number().nullable(),
     filtered: z.boolean(),
   }).nullable().default(null),
+  flow_state: z.object({
+    phase: z.string(),
+    current: z.string().nullable(),
+    steps: z.array(z.object({
+      id: z.string(),
+      state: z.enum(['done', 'failed', 'running', 'waiting', 'stopped', 'skipped', 'pending']),
+      step: z.string().nullable(),
+      attempt: z.number().nullable(),
+      used: z.number().nullable(),
+      cap: z.number().nullable(),
+    })),
+    stop: z.object({
+      status: z.enum(RUN_STATUSES),
+      reason: z.string().nullable(),
+      next: z.string().nullable(),
+      exit_code: z.number().nullable(),
+    }).nullable(),
+    route: z.object({ rule: z.string(), decision: z.enum(['accept', 'refused', 'needs_human']) }).nullable(),
+  }).nullable().default(null),
 });
 
 const runDetailSchema = z.object({
