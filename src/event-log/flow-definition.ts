@@ -7,7 +7,7 @@ import type { StepKind } from './step-id.js';
 type Phase = (typeof ALL_PHASES)[number];
 type LoopKind = EventPayload<'loop'>['kind'];
 
-interface FlowStep {
+export interface FlowStep {
   id: string;
   title: string;
   by: 'code' | 'planner' | 'builder' | 'reviewer' | 'explorer' | 'human' | 'end';

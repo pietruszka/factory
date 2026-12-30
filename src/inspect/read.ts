@@ -24,6 +24,7 @@ import { readPlanApproval } from '../run-state/approval.js';
 import { laneOf, type Lane } from './lanes.js';
 import { costText } from './cost-text.js';
 import { countFixLoops } from './fix-loops.js';
+import { flowStateOf, type FlowStateJson } from './flow-state.js';
 import { textCell, wholeNumber } from './sql-cells.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { runDuration } from '../run-state/run-duration.js';
@@ -189,6 +190,7 @@ interface RunDetail extends RunSummary {
   run_folder: RunFolderJson | null;
   app_run: AppRunJson | null;
   review: ReviewJson | null;
+  flow_state: FlowStateJson | null;
 }
 
 interface WorktreeJson {
@@ -814,6 +816,7 @@ export async function readRun(options: {
   );
   const live = processes.filter((process) => process.ended_at === null);
   const loops = events.filter((event) => nullableCell(event.type) === 'loop');
+  const fixLoops = fixLoopCap(env, summary.flow);
   return {
     schema_version: 1,
     run: {
@@ -825,7 +828,7 @@ export async function readRun(options: {
       config_hash: nullableCell(row.config_hash),
       summary: snapshot?.ticket.summary ?? null,
       pr: readTolerantPayload(runHistoryOfRows(events).latestDraftPr(), 'draft_pr') ?? null,
-      fix_loops: { count: countFixLoops(loops), cap: fixLoopCap(env, summary.flow) },
+      fix_loops: { count: countFixLoops(loops), cap: fixLoops },
       duration: runDuration(
         startedAt,
         summary.status !== null && isPhase(summary.status) ? nowIso : endedAt,
@@ -849,6 +852,7 @@ export async function readRun(options: {
       run_folder: runFolderOf(env, runId, summary.repo, summary.ticket),
       app_run: appRunOf(env, summary.repo),
       review: summary.flow === 'F' ? reviewPageOf(env, reader, runId, summary.repo, summary.ticket) : null,
+      flow_state: flowStateOf({ flow: summary.flow, status: summary.status, events, steps, approved: approvedAt !== null, fixLoops }),
     },
   };
 }
