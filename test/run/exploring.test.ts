@@ -292,6 +292,28 @@ describe('the explorer', () => {
     ]);
   });
 
+  test('an action is saved with the element behind its ref, redacted', async () => {
+    const snapshot = [
+      '- list [ref=e1]:',
+      '  - checkbox "milk" [checked] [ref=e2]',
+      '  - \'button "Say \\"[ref=e9]\\": now" [ref=e3]\': x',
+      '  - textbox [ref=e4]: ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+      '  - generic [ref=e5] [cursor=pointer]: Row',
+      '  - button "ghp_abcdefghijklmnopqrstuvwxyz0123456789" [ref=e6]',
+    ].join('\n');
+    const refs = ['e2', 'e3', 'e4', 'e5', 'e6', 'e8'];
+    const box = arrange({
+      pages: createFakeBrowserDriver({ snapshots: { [HOME]: snapshot } }),
+      replies: [{ actions: refs.map((ref) => ({ action: 'click', ref })), verdicts: [] }, seen(1, 2)],
+    });
+
+    await box.explore();
+
+    expect(savedProgress(box.state).actions.map(({ target }) => target)).toEqual([
+      undefined, 'checkbox "milk"', 'button "Say \\"[ref=e9]\\": now"', 'textbox', undefined, 'button "[REDACTED]"', undefined,
+    ]);
+  });
+
   test.each([
     ['ffmpeg not installed', { ffmpeg: false }],
     ['video not saved', { writesVideo: false }],

@@ -66,6 +66,16 @@ const TOLD = new Set(['ui_action_failed', 'ui_navigation_refused']);
 /** Saved as the prompt of the step. The model never gets it. */
 const PROMPT = `Each model call of this step has its own prompt in this folder: ${STEP}-round-<n>.md for attempt 1, ${STEP}-<attempt>-round-<n>.md for a later one.`;
 
+/** A line of the page snapshot with a ref: its role, its name when it has one, and the ref. */
+const ELEMENT = /^\s*- '?([a-z]+)(?: ("(?:[^"\\]|\\.)*"))?(?: \[[^\]]+\])*? \[ref=(\w+)\]/gm;
+
+/** `button "Delete"` for the element behind `ref`, or its role alone. Undefined when the page says nothing about it. */
+function elementOf(page: string, ref: string): string | undefined {
+  const [, role, name] = [...page.matchAll(ELEMENT)].find((match) => match[3] === ref) ?? [];
+  if (role === undefined || (role === 'generic' && name === undefined)) return undefined;
+  return name === undefined ? role : `${role} ${name}`;
+}
+
 const actionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('click'), ref: z.string() }),
   z.strictObject({ action: z.literal('type'), ref: z.string(), text: z.string() }),
@@ -202,6 +212,8 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   let checkStart: number | undefined;
   let recording: ExploreRecording | undefined;
   let videoStart: number | null = null;
+  /** The last page snapshot, which the refs of the next actions come from. */
+  let page = '';
   let problem: string | undefined;
   let badReply: string | undefined;
   let loginUrl: string | undefined;
@@ -220,8 +232,8 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     replaceSecureFile(steps, `${JSON.stringify(redactValue(progress, secrets), null, 2)}\n`);
   }
 
-  const note = (action: string, result: string, startedAt: number) =>
-    void done.push({ attempt: attemptNumber, round: calls.length - firstCall, action, result, at_ms: videoStart === null ? null : Math.max(0, Math.round(startedAt - videoStart)) });
+  const note = (action: string, result: string, startedAt: number, target?: string) =>
+    void done.push({ attempt: attemptNumber, round: calls.length - firstCall, action, ...(target !== undefined && { target: line(target) }), result, at_ms: videoStart === null ? null : Math.max(0, Math.round(startedAt - videoStart)) });
 
   function spent(): number | undefined {
     const usage = normaliseUsage({ result: sumUsage(calls), model: input.model, rateTable: config.rate_table, expectedUsage: [] });
@@ -246,26 +258,28 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   /** False when it failed in a way the model is told about. */
   async function act(session: BrowserSession, action: Action): Promise<boolean> {
     const name = line(action.action === 'navigate' ? `navigate ${action.url}` : action.action === 'click' ? `click ${action.ref}` : `type "${action.text}" into ${action.ref}`);
+    const target = action.action === 'navigate' ? undefined : elementOf(page, action.ref);
     const startedAt = deps.now();
     try {
       if (action.action === 'navigate') await session.navigate(action.url);
       else if (action.action === 'click') await session.click(action.ref);
       else await session.type(action.ref, action.text);
-      note(name, 'done', startedAt);
+      note(name, 'done', startedAt, target);
       return true;
     } catch (error) {
       if (!(error instanceof FactoryError) || !TOLD.has(error.code)) throw error;
-      note(name, line(error.message), startedAt);
+      note(name, line(error.message), startedAt, target);
       return false;
     }
   }
 
-  /** The page now. A page that cannot be read is tried again, then left for the start page. */
-  async function snapshot(session: BrowserSession): Promise<string> {
+  /** Reads the page into `page`. A page that cannot be read is tried again, then left for the start page. */
+  async function snapshot(session: BrowserSession): Promise<void> {
     for (let tries = 1; ; tries += 1) {
       const startedAt = deps.now();
       try {
-        return await session.snapshot();
+        page = await session.snapshot();
+        return;
       } catch (error) {
         if (tries === 3 || !(error instanceof FactoryError)) throw error;
         note('read the page', line(error.message), startedAt);
@@ -274,7 +288,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     }
   }
 
-  function prompt(page: string): string {
+  function prompt(): string {
     return [
       RULES,
       ...(badReply === undefined ? [] : [`Your previous reply could not be used: ${badReply}. Reply with JSON in the format above only.`]),
@@ -327,7 +341,8 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
       for (;;) {
         const before = ended();
         if (before !== undefined) return before;
-        const text = prompt(await snapshot(session));
+        await snapshot(session);
+        const text = prompt();
         const after = ended();
         if (after !== undefined) return after;
         // The page and typed text go in a file, because an argument shows in `ps` and in processes.command.

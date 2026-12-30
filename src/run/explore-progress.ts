@@ -38,6 +38,8 @@ const progressSchema = z.strictObject({
     attempt: z.int(),
     round: z.int(),
     action: z.string(),
+    /** The element behind the ref in `action`, such as `button "Delete"`. Missing when the page did not name it. */
+    target: z.string().optional(),
     result: z.string(),
     /** From the start of the attempt's video to the start of the action. Null when that attempt has no video. */
     at_ms: z.int().min(0).nullable(),
