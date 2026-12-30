@@ -12,6 +12,7 @@ import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { createFakeUiBrowser, type UiPorts } from '../../src/ports/ui-browser.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
+import { plantReport, writePlantedReport } from '../support/junit-report.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
 import { catalogSpy, probe } from '../support/preflight.js';
 import { pointEnvAt } from '../support/resume.js';
@@ -149,8 +150,7 @@ function enableReport(state: RunStateFixture, xml: string): void {
   const excludePath = exclude.startsWith('/') ? exclude : join(state.worktree, exclude);
   mkdirSync(dirname(excludePath), { recursive: true });
   appendFileSync(excludePath, 'reports/\n');
-  mkdirSync(join(state.worktree, 'reports'), { recursive: true });
-  writeFileSync(join(state.worktree, 'reports', 'junit.xml'), xml);
+  plantReport(state.worktree, xml);
 }
 
 /** A plan with one manual check for criterion 1 and the given path lists. */
@@ -253,6 +253,7 @@ async function run(state: RunStateFixture, steps: StepMap, opts: RunOptions = {}
     installRun: () => Promise.resolve({ exitCode: 0 }),
     gateRun: (gateCommand, options) => {
       opts.beforeGate?.(gateCommand, options.cwd);
+      writePlantedReport(options.cwd);
       return runner(gateCommand, options);
     },
     cost: COST,
@@ -490,7 +491,7 @@ describe('factory run verifiers', () => {
   test('a stop names both failing acceptance criteria', async () => {
     const state = arrange({ plan: SPLIT_PLAN, pack: SPLIT_PACK });
     enableReport(state, NAMED_REPORT);
-    unlinkSync(join(state.worktree, 'reports', 'junit.xml'));
+    unlinkSync(join(state.worktree, 'reports', 'next.xml'));
     const reason = `ac-1: ${NO_REPORT}; ac-3: ${NO_REPORT}`;
     const next = `Check ac_check failed (${reason}). The run is needs_human. Review and PR are not built yet.`;
 
@@ -551,7 +552,7 @@ describe('factory run verifiers', () => {
   test('a configured report that is not written still spends the verify-fix loops', async () => {
     const state = arrange({ plan: FROZEN_PLAN, pack: FROZEN_PACK });
     enableReport(state, NAMED_REPORT);
-    unlinkSync(join(state.worktree, 'reports', 'junit.xml'));
+    unlinkSync(join(state.worktree, 'reports', 'next.xml'));
 
     const { requests } = await run(state, { writeTests: 'tests-both', build: 'build-edit' });
 

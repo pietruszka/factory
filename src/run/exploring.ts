@@ -20,6 +20,7 @@ import { readTicketSnapshot } from '../run-folder/intake.js';
 import { promptStem, savePrompt } from '../run-folder/prompts.js';
 import { isoNow, type RunStatus } from '../run-state/context.js';
 import { runSteps } from '../run-state/step-runner.js';
+import { isCancelled } from '../run-state/transition.js';
 import type { Run } from '../session/run.js';
 import { startDevServer } from '../verify/dev-server.js';
 import type { RunningStep, StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
@@ -331,7 +332,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
 
     /** Why the step ends now. Undefined while there is something left to do. A failure that used all the minutes before any model call is no limit. */
     function ended(): StepExitReason | undefined {
-      if (stopped || run.status() === 'killed') return 'killed';
+      if (stopped || isCancelled(run.status())) return 'killed';
       if (open().length === 0) return 'ok';
       if (deps.now() >= end) {
         if (late === 'timeout') return late;

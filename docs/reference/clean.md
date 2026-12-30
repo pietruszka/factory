@@ -7,7 +7,7 @@ description: What factory clean removes and keeps - eligible worktrees after a m
 
 `factory clean [--json]` removes eligible worktrees for every run in the [event log](/reference/event-log) and prints what it removed and the disk use per area. The cleanup is a library (`applyClean` in `src/retention/clean.ts`); the command is a thin wrapper in `src/cli/clean.ts`. There is no background scheduler and no age wait: a worktree is eligible as soon as the merge, the abandon, or the `breach` / `refused` end is recorded. Run folders stay.
 
-`clean` skips the git check and needs no checkout. It starts no worker CLI, calls no preflight, `markStaleRuns`, `killRun` or `resumeRun`, and deletes no event row.
+`clean` skips the git check and needs no checkout. It starts no worker CLI, calls no preflight, `killRun` or `resumeRun`, and deletes no event row.
 
 ## What goes
 

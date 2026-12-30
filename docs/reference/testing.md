@@ -33,7 +33,7 @@ Pipeline tests that drive the factory with the fake worker live in `test/l3/`: `
 
 | Command | Runs |
 | --- | --- |
-| `npm test` | All tests, including `test/l3/` |
+| `npm test` | All tests, including `test/l3/`. Worktrees under `.claude/` are skipped |
 | `npm run test:l3` | Only `test/l3/`, on three workers (`vitest run test/l3/ --maxWorkers=3`) |
 
 `test:l3` uses three workers because the macOS CI runner has three cores; `npm test` stays at two. Most of the L3 time is spent starting git, so `makeWorkRepo()` in `test/support/work-repo.ts` builds each work repo once per test file and copies it for every test.

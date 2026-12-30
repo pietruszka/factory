@@ -9,6 +9,7 @@ import { FactoryError, refused } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
+import { claimRun } from '../run-state/claim.js';
 import { runPlan } from '../run-state/plan.js';
 import { stopStage } from '../run/stage-stop.js';
 import { requireWorktree } from '../worktree/handle.js';
@@ -97,6 +98,7 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
       writeScope,
       cost,
     });
+    await claimRun(run);
     if (!run.enterLoop('revision', MAX_REVISIONS).allowed) {
       throw new FactoryError({
         code: 'revision_limit',

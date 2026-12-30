@@ -30,7 +30,13 @@ function storedRows(state: RunStateFixture): StoredRow[] {
   }));
 }
 
-async function runTestGate(state: RunStateFixture, reportPath?: string): Promise<void> {
+function plantReport(state: RunStateFixture, xml: string): void {
+  mkdirSync(join(state.fx.repo.path, 'reports'), { recursive: true });
+  writeFileSync(join(state.fx.repo.path, 'reports', 'junit.xml'), xml);
+}
+
+/** `writes` is the report the test command itself writes. */
+async function runTestGate(state: RunStateFixture, reportPath?: string, writes?: string): Promise<void> {
   await runGate({
     env: state.context.env,
     deps: state.fx.deps,
@@ -44,16 +50,17 @@ async function runTestGate(state: RunStateFixture, reportPath?: string): Promise
     cwd: state.fx.repo.path,
     timeoutMs: 60_000,
     reportPath,
-    run: () => Promise.resolve({ exitCode: 0, output: 'ok\n', timedOut: false }),
+    run: () => {
+      if (writes !== undefined) plantReport(state, writes);
+      return Promise.resolve({ exitCode: 0, output: 'ok\n', timedOut: false });
+    },
   });
 }
 
 test('a test gate stores one row per report test and copies the xml', async () => {
   const state = runStateFixture();
-  mkdirSync(join(state.fx.repo.path, 'reports'), { recursive: true });
-  writeFileSync(join(state.fx.repo.path, 'reports', 'junit.xml'), XML);
 
-  await runTestGate(state, 'reports/junit.xml');
+  await runTestGate(state, 'reports/junit.xml', XML);
 
   expect(storedRows(state)).toEqual([
     { item: 'gates.test', ok: true, note: 'exit 0' },
@@ -83,13 +90,20 @@ test('a missing report stores only gates.test', async () => {
   expect(existsSync(join(state.runFolder, 'runs', 'run-1', 'evidence', 'gates', 'test-1.xml'))).toBe(false);
 });
 
-test('a second test gate still writes test-2.log', async () => {
+test('a report left by an earlier run does not count when the command writes none', async () => {
   const state = runStateFixture();
-  mkdirSync(join(state.fx.repo.path, 'reports'), { recursive: true });
-  writeFileSync(join(state.fx.repo.path, 'reports', 'junit.xml'), XML);
+  plantReport(state, XML);
 
   await runTestGate(state, 'reports/junit.xml');
-  await runTestGate(state, 'reports/junit.xml');
+
+  expect(storedRows(state)).toEqual([{ item: 'gates.test', ok: true, note: 'exit 0' }]);
+});
+
+test('a second test gate still writes test-2.log', async () => {
+  const state = runStateFixture();
+
+  await runTestGate(state, 'reports/junit.xml', XML);
+  await runTestGate(state, 'reports/junit.xml', XML);
 
   const logs = state.rows("SELECT payload_json FROM events WHERE type = 'gate' ORDER BY id").map((row) => {
     const payload = JSON.parse(String(row.payload_json)) as { log_path: string };

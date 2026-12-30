@@ -14,6 +14,7 @@ import { writeSecureFile } from '../../src/run-folder/files.js';
 import type { Run } from '../../src/session/run.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { createWorktree } from '../../src/worktree/create.js';
+import { plantReport, writePlantedReport } from '../support/junit-report.js';
 import { parseEnvelope, runCapture, type CliRun } from '../support/cli-harness.js';
 import { catalogSpy, probe } from '../support/preflight.js';
 import { pointEnvAt } from '../support/resume.js';
@@ -133,9 +134,8 @@ function enableReport(worktree: string): void {
   const excludePath = exclude.startsWith('/') ? exclude : join(worktree, exclude);
   mkdirSync(dirname(excludePath), { recursive: true });
   appendFileSync(excludePath, 'reports/\n');
-  mkdirSync(join(worktree, 'reports'), { recursive: true });
-  writeFileSync(
-    join(worktree, 'reports', 'junit.xml'),
+  plantReport(
+    worktree,
     '<testsuites><testcase name="first criterion" file="test/a.test.ts"/><testcase name="second criterion" file="test/b.test.ts"/></testsuites>',
   );
 }
@@ -194,7 +194,10 @@ async function runTicket(
     probe: probe(),
     loadCatalog: catalogSpy().loadCatalog,
     installRun: () => Promise.resolve({ exitCode: 0 }),
-    gateRun: () => Promise.resolve({ exitCode: 0, output: '', timedOut: false }),
+    gateRun: (_command, { cwd }) => {
+      writePlantedReport(cwd);
+      return Promise.resolve({ exitCode: 0, output: '', timedOut: false });
+    },
     cost: COST,
   });
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });

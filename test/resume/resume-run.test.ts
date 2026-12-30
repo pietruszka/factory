@@ -2,7 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { createPosixProcessTable } from '../../src/ports/process-table.js';
 import { openWriteScope } from '../../src/write-scope/guard.js';
+import { parseEnvelope } from '../support/cli-harness.js';
 import { cleanupRunStateTest, runStateFixture, type RunStateFixture } from '../support/run-state.js';
 import { scopeConfig } from '../support/write-scope.js';
 import { eventsOf, listedWorktrees } from '../support/worktree-fixture.js';
@@ -65,6 +67,45 @@ describe('resuming a stopped run', () => {
     expect(run.stderr).toContain('does not say which phase it left');
     expect(worker.requests).toEqual([]);
     expect(state.status()).toBe('interrupted');
+  });
+});
+
+describe('a run that another factory command works on', () => {
+  /** Records `pid` as the factory command that works on the run. The test runner's parent stands in for a live one. */
+  async function claimedBy(state: RunStateFixture, pid: number, startTime?: string): Promise<void> {
+    const start = startTime ?? (await createPosixProcessTable().startTime(pid));
+    writeFileSync(join(state.runFolder, 'runs', 'run-1', 'owner.json'), JSON.stringify({ pid, start_time: start }));
+  }
+
+  test('is refused as run_in_use, and nothing is stopped, written or started', async () => {
+    const state = setup();
+    stoppedRun(state, { left: 'building', stop: 'interrupted' });
+    state.context.log.appendProcess({ run_id: 'run-1', step: 'build', pid: 4242, command: 'example-worker', start_time: 'start of 4242' });
+    await claimedBy(state, process.ppid);
+    const events = state.rows('SELECT id FROM events').length;
+    const worker = state.scenarioRuntime('build-edit');
+
+    const run = await resumeCli(state, ['FE-123', '--json'], worker);
+
+    expect(run.exitCode, run.stderr).toBe(2);
+    expect(parseEnvelope(run).errors[0]).toMatchObject({ code: 'run_in_use' });
+    expect(run.stdout).toContain(`(pid ${process.ppid})`);
+    expect(worker.requests).toEqual([]);
+    expect(state.status()).toBe('interrupted');
+    expect(state.rows('SELECT id FROM events')).toHaveLength(events);
+    expect(state.rows('SELECT ended_at FROM processes WHERE pid = 4242')).toEqual([{ ended_at: null }]);
+  });
+
+  test('goes on when the pid of that command now belongs to another process, and records this command', async () => {
+    const state = setup();
+    stoppedRun(state, { left: 'building', stop: 'killed' });
+    await claimedBy(state, process.ppid, 'Mon Jan 1 00:00:00 2001');
+
+    const run = await resumeCli(state, ['FE-123'], state.scenarioRuntime('build-edit'));
+
+    expect(run.exitCode, run.stderr).toBe(0);
+    const owner: unknown = JSON.parse(readFileSync(join(state.runFolder, 'runs', 'run-1', 'owner.json'), 'utf8'));
+    expect(owner).toEqual({ pid: process.pid, start_time: expect.stringMatching(/\d/) });
   });
 });
 

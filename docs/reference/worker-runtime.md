@@ -24,8 +24,6 @@ interface RunningStep {
 }
 ```
 
-`run(runtime, request)` is `runtime.start(request).result`.
-
 `StepRequest` has `runId`, `stepId`, `attempt`, `role`, `model`, `prompt`, `cwd`, `readOnly`, `timeoutMs`, `env`, and optional `resumeSessionId` and `outputSchema`. Allowed paths and budget are not adapter inputs.
 
 `StepResult` is the runtime result:
@@ -115,19 +113,6 @@ The step is killed with `Spawner.killTree` when `timeoutMs` passes (`exitReason:
 ## Process rows
 
 `Spawner.spawn` records each child in the `ProcessTable` with its pid, command and start time. When `eventLog` is given, the adapter also writes a `processes` row (`appendProcess` with `run_id` and `step` from the request) and ends it when the child exits (`endProcess`). Grandchildren do not get rows; `killTree` finds them with `ps`.
-
-## Registry
-
-Pipeline code looks a runtime up in a map it is given:
-
-```ts
-const registry = new Map<RuntimeId, WorkerRuntime>(
-  [createCursorAgentRuntime(options), createOpenCodeRuntime(options)].map((runtime) => [runtime.id, runtime]),
-);
-getWorkerRuntime(registry, 'opencode');
-```
-
-An id that is not in the map throws `unknown_worker_runtime` (exit 2). A new adapter is added by putting it in the map; the lookup and `run` do not change. A test registers a third adapter (`test/support/test-adapter.ts`) that way.
 
 ## Fake worker
 

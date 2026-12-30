@@ -10,7 +10,7 @@ description: What factory status lists - active and recent runs, the text and JS
 ## Read-only
 
 - The event log is opened with the read-only open (`openEventLogReadOnly`). It creates no file, loosens no mode and does not migrate.
-- `status` never calls `markStaleRuns`, `transition`, `killRun` or `resumeRun`, and sends no signal to any pid.
+- `status` never calls `transition`, `killRun` or `resumeRun`, and sends no signal to any pid.
 - It skips the git check, runs no preflight, starts no worker CLI and makes no network call, so it answers at once. It needs no checkout and no repo config.
 
 ## Which runs
@@ -129,7 +129,7 @@ The reason in parentheses is left out when the latest row has none. With `--json
 
 A run whose stored status is a phase is marked stale (`"stale": true`, and ` (stale)` after the status in text) when it has no live process: every process row without an `ended_at` is gone or is now another process (`ProcessTable.stillMatches` is false for it), or the run has no such row at all. A phase run with at least one still-matching process is not stale. A finished run is never stale.
 
-Marking is **display only**. `status` does not write `interrupted`, does not end process rows and does not touch the run folder: the stored status stays the phase it was in. `markStaleRuns` is the code that moves such a run to `interrupted`; `status` does not call it.
+Marking is **display only**. `status` does not write `interrupted`, does not end process rows and does not touch the run folder: the stored status stays the phase it was in.
 
 A run that is only just starting (for example in `preflight` before it records a process) has no process row yet and shows as stale for that moment.
 

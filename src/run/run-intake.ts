@@ -15,6 +15,7 @@ import type { EvidenceInput } from '../run-folder/evidence-input.js';
 import { openRunFolder, type ContextPackInput, type RunScopedFolder } from '../run-folder/folder.js';
 import { intakeTicket } from '../run-folder/intake.js';
 import type { MockupInput } from '../run-folder/mockup-input.js';
+import { claimRun } from '../run-state/claim.js';
 import { stop, type Run } from '../session/run.js';
 import type { Session } from '../session/session.js';
 import { openWorktree, type Worktree } from '../worktree/handle.js';
@@ -135,6 +136,7 @@ export async function openRunIntake(session: Session, options: IntakeOptions, st
         if (input.contextPhase === true) run.transition('context');
         createRunFolder({ env, repo, ticket: key, workRepoPath: checkout });
         folder.create();
+        await claimRun(run);
         await intakeTicket({
           env,
           repo,

@@ -123,7 +123,10 @@ function roundPrompts(folder: string, runId: string, stem: string, secrets: read
     });
 }
 
-function load(options: ReadConversationOptions): Loaded {
+function load(options: ReadConversationOptions): Loaded;
+/** Undefined when the log and the step are as `seen` last found them. The log is not read then. */
+function load(options: ReadConversationOptions, seen: { stamp?: string }): Loaded | undefined;
+function load(options: ReadConversationOptions, seen?: { stamp?: string }): Loaded | undefined {
   const { reader, env, runId, step, attempt } = options;
   const attemptNumber = parseAttempt(attempt);
   if (!isSlug(step) || attemptNumber === undefined) {
@@ -150,14 +153,6 @@ function load(options: ReadConversationOptions): Loaded {
   )[0];
   const running = stepRow !== undefined && String(stepRow.status) === 'running';
   const ended = stepRow !== undefined && textCell(stepRow.ended_at) !== null;
-  let raw: string | undefined;
-  if (folder !== undefined) {
-    try {
-      raw = readFileSync(join(folder, conversationFile), 'utf8');
-    } catch {
-      raw = undefined;
-    }
-  }
   const secrets = collectSecretValues(env);
   if (parseStepName(step)?.kind === 'explore') {
     const records = folder === undefined ? [] : roundPrompts(folder, runId, stem, secrets);
@@ -172,6 +167,21 @@ function load(options: ReadConversationOptions): Loaded {
       running,
       ended,
     };
+  }
+  if (seen !== undefined && folder !== undefined) {
+    // The log is append-only, so the same size is the same text.
+    const size = statSync(join(folder, conversationFile), { throwIfNoEntry: false })?.size;
+    const stamp = `${size} ${running} ${ended}`;
+    if (stamp === seen.stamp) return undefined;
+    seen.stamp = stamp;
+  }
+  let raw: string | undefined;
+  if (folder !== undefined) {
+    try {
+      raw = readFileSync(join(folder, conversationFile), 'utf8');
+    } catch {
+      raw = undefined;
+    }
   }
   const redacted = raw === undefined ? '' : redactText(raw, secrets);
   let promptBytes: number | null = null;
@@ -213,8 +223,9 @@ export interface ConversationTail {
 }
 
 /** New complete lines since `sent`, then `done` when the step has ended or the log will never appear. */
-export function pollConversation(state: { sent: number }, options: ReadConversationOptions): ConversationTail {
-  const loaded = load(options);
+export function pollConversation(state: { sent: number; stamp?: string }, options: ReadConversationOptions): ConversationTail {
+  const loaded = load(options, state);
+  if (loaded === undefined) return { frames: [], done: null };
   const records = loaded.page.conversation?.records ?? [];
   const frames: string[] = [];
   for (let index = state.sent; index < records.length; index += 1) {

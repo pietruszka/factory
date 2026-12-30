@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect.js';
-import { openEventLog, type EventLog } from '../../src/event-log/open.js';
+import { openEventLog, openEventLogReadOnly, type EventLog } from '../../src/event-log/open.js';
+import { pollConversation } from '../../src/inspect/conversation.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
 import { createRunFolder } from '../../src/run-folder/create.js';
 import { runCapture } from '../support/cli-harness.js';
@@ -223,6 +224,30 @@ describe('conversation inspector routes', () => {
 
     expect(stream.text()).toContain('event: done');
     expect(stream.text()).toContain('{"reason":"complete"}');
+  });
+
+  test('a poll does not read an unchanged log again, and new lines still arrive', () => {
+    const sb = home();
+    const { log } = openLog(sb);
+    addRun(log);
+    log.upsertStep({ run_id: 'run-1', step: 'build', attempt: 1, status: 'running', started_at: START });
+    const dir = join(createRunFolder({ env: sb.env, repo: 'example-frontend', ticket: 'FE-123' }), 'runs', 'run-1', 'conversations');
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, 'build.ndjson');
+    writeFileSync(path, 'first\n');
+    const reader = openEventLogReadOnly({ env: sb.env });
+    const state = { sent: 0 };
+    const poll = () => pollConversation(state, { reader, env: sb.env, runId: 'run-1', step: 'build', attempt: '1' });
+
+    expect(poll().frames).toHaveLength(1);
+    // A read of this file would fail, and the poll would then start over.
+    chmodSync(path, 0o000);
+    expect(poll()).toEqual({ frames: [], done: null });
+    expect(state.sent).toBe(1);
+    chmodSync(path, 0o600);
+    appendFileSync(path, 'second\n');
+    expect(poll().frames).toEqual([expect.stringContaining('second')]);
+    reader.close();
   });
 
   test('destroying the request clears the timer', async () => {

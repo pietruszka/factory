@@ -15,6 +15,7 @@ import { openWriteScope, type GuardOutcome } from '../write-scope/guard.js';
 import type { Run } from '../session/run.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { isoNow, type RunStateContext, type RunStatus } from './context.js';
+import { assertNotKilled, isCancelled } from './transition.js';
 
 export interface StepSpec {
   stepId: string;
@@ -209,11 +210,11 @@ async function startAttempt(
       }
     }
     // A breach outranks every other exit reason: the step is recorded as failed and the run stops.
-    // A worker that `factory kill` stopped looks like a failed one, so the stored status decides.
+    // A worker that `factory kill` or `factory abandon` stopped looks like a failed one, so the stored status decides.
     const result: StepResult = 'error' in started
       ? { exitReason: 'exit_nonzero', rawText: started.error.message, durationMs: 0, processes: [] }
       : started.result;
-    const killed = result.exitReason !== 'ok' && run.status() === 'killed';
+    const killed = result.exitReason !== 'ok' && isCancelled(run.status());
     const checked: AttemptResult = started.breach || killed ? { ...result, exitReason: started.breach ? 'breach' : 'killed' } : result;
     return withUsage(options, spec, attempt, checked);
   } catch (error) {
@@ -312,7 +313,8 @@ async function runStep(options: RunStepsOptions, spec: StepSpec): Promise<StepEn
  * cap, the flow's minutes plus any minutes added on resume, as `timeout`, with the worktree kept and the next action recorded. Each step's timeout is tightened to
  * the wall-clock left in the run.
  *
- * A run that `factory kill` stopped while a step ran ends here as `killed` and starts no further step.
+ * A run that `factory kill` stopped while a step ran ends here as `killed` and starts no further step. One that
+ * `factory abandon` ended throws `run_killed`.
  *
  * With `writeScope`, every started attempt is snapshotted before the worker and checked after it returns or throws. A
  * path the step's role may not change is restored, and the step ends as `breach` (see `src/write-scope`).
@@ -338,10 +340,13 @@ export async function runSteps(options: RunStepsOptions): Promise<RunStepsOutcom
     try {
       ended = await runStep(options, spec);
     } catch (error) {
+      assertNotKilled(run.context, run.runId);
       run.transition('needs_human');
       throw error;
     }
-    let stop = run.status() === 'killed' ? 'killed' : ended?.status;
+    const status = run.status();
+    if (status === 'abandoned') assertNotKilled(run.context, run.runId);
+    let stop = status === 'killed' ? 'killed' : ended?.status;
     if (stop !== 'killed' && options.budget !== undefined && (stop === undefined || stop === 'timeout')) {
       stop = options.budget.enforce(stop) ?? stop;
     }

@@ -35,7 +35,7 @@ export interface EventLogWriters {
   insertRun(input: RunInput): { run_id: string };
   /**
    * Moves a run to another status. `ended_at` is kept as it is unless given. With `unlessKilled`, a run that
-   * `factory kill` has stopped by now is refused as `run_killed`.
+   * `factory kill` or `factory abandon` has stopped by now is refused as `run_killed`.
    */
   updateRunStatus(run_id: string, status: string, ended_at?: string, unlessKilled?: boolean): void;
   /** Sets `runs.base_commit` in place, for example to the HEAD of the worktree on resume. */
@@ -245,7 +245,7 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
       }
       let changes: number;
       try {
-        const guard = unlessKilled ? " AND status <> 'killed'" : '';
+        const guard = unlessKilled ? " AND status NOT IN ('killed', 'abandoned')" : '';
         const result = db
           .prepare(`UPDATE runs SET status = ?, ended_at = COALESCE(?, ended_at) WHERE run_id = ?${guard}`)
           .run(row.status, row.ended_at ?? null, row.run_id);
@@ -253,7 +253,10 @@ export function createWriters({ db, deps, secrets }: WriterContext): EventLogWri
       } catch (error) {
         throw error instanceof Error ? activeRunConflictOr(error, String(target.repo), String(target.ticket), row.run_id) : error;
       }
-      if (changes === 0) throw runKilled(row.run_id, String(target.ticket));
+      if (changes === 0) {
+        const { status: current } = db.prepare('SELECT status FROM runs WHERE run_id = ?').get(row.run_id) ?? {};
+        throw runKilled(row.run_id, String(target.ticket), current === 'abandoned' ? 'abandoned' : 'killed');
+      }
     },
 
     updateRunBaseCommit(run_id, base_commit) {

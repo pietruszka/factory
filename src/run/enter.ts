@@ -34,6 +34,7 @@ import {
 import type { MockupInput } from '../run-folder/mockup-input.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
+import { claimRun } from '../run-state/claim.js';
 import { runPlan } from '../run-state/plan.js';
 import { abandonThenPlan, recoveryOf } from '../run-state/pre-approval-next.js';
 import { stop, type Run } from '../session/run.js';
@@ -289,6 +290,7 @@ async function buildApproved(options: EnterTicketOptions, run: Run) {
     loadCatalog: options.loadCatalog,
     run: { context, runId },
   });
+  await claimRun(run);
   const built = await runBuild(run, {
     checkout,
     codeHost: options.codeHost,

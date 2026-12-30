@@ -12,8 +12,8 @@ import { cleanupRunStateTest, injectApproval, runStateFixture } from '../support
 
 afterEach(cleanupRunStateTest);
 
-/** A flow A run in `opening_pr` whose review approved, with these `explorer` events and later reviews, oldest first. Gives the body of the draft it opens. */
-async function draftBody(...events: Array<EventPayload<'explorer'> | 'review'>): Promise<string> {
+/** A flow A run in `opening_pr` whose review approved, with these `explorer` events and later reviews, oldest first. */
+function arrange(...events: Array<EventPayload<'explorer'> | 'review'>) {
   const state = runStateFixture();
   readyForPr(state);
   createWorktree(state.fx.options());
@@ -35,7 +35,14 @@ async function draftBody(...events: Array<EventPayload<'explorer'> | 'review'>):
   const { config } = loadConfig({ env: state.fx.sb.env, repoPath: state.fx.repo.path });
   const checks = ['criterion 1', 'shows a | b\nand c', 'criterion 3'].map((manual, index) => ({ ac: index + 1, manual }));
 
-  await runOpeningPr(state.run, { config, checkout: state.fx.repo.path, codeHost, checks });
+  return { state, codeHost, open: () => runOpeningPr(state.run, { config, checkout: state.fx.repo.path, codeHost, checks }) };
+}
+
+/** The body of the draft that such a run opens. */
+async function draftBody(...events: Array<EventPayload<'explorer'> | 'review'>): Promise<string> {
+  const { state, codeHost, open } = arrange(...events);
+
+  await open();
 
   expect(state.status()).toBe('passed');
   const draft = codeHost.calls.find((call) => call.method === 'openDraftPr');
@@ -99,4 +106,18 @@ describe('the explorer in the draft pull request', () => {
 
     expect(body).toContain("| 1 | criterion 1 | missing | missing | broken: `a ¦ b 'c' @someone <img src=x> [d](https://example.test)` |\n");
   });
+});
+
+test('a run abandoned during the push opens no pull request', async () => {
+  const { state, codeHost, open } = arrange();
+  const push = codeHost.push.bind(codeHost);
+  codeHost.push = async (input) => {
+    await push(input);
+    state.run.transition('abandoned');
+  };
+
+  await expect(open()).rejects.toMatchObject({ code: 'run_killed' });
+
+  expect(codeHost.calls.map((call) => call.method)).toEqual(['push']);
+  expect(state.status()).toBe('abandoned');
 });

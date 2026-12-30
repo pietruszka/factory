@@ -90,10 +90,13 @@ function approvingReview(context: RunStateContext, runId: string): boolean {
   return rows.some((row) => readPayload(row, 'review').outcome === 'approve');
 }
 
-/** Throws `run_killed` once `factory kill` has stopped the run. Call it before work that a kill must prevent. */
+/** Whether `factory kill` or `factory abandon` has ended the run under the command that works on it. */
+export const isCancelled = (status: RunStatus): status is 'killed' | 'abandoned' => status === 'killed' || status === 'abandoned';
+
+/** Throws `run_killed` once `factory kill` or `factory abandon` has stopped the run. Call it before work that they must prevent. */
 export function assertNotKilled(context: Pick<RunStateContext, 'reader'>, runId: string): void {
   const { status, ticket } = readRun(context, runId);
-  if (status === 'killed') throw runKilled(runId, ticket);
+  if (isCancelled(status)) throw runKilled(runId, ticket, status);
 }
 
 /**

@@ -44,6 +44,8 @@ A folder that cannot be removed does not stop the command. `factory kill` and `f
 
 ## What the running command does
 
+`factory abandon` also sets its status before it stops the processes, and the command that was working on the run then ends as `run_killed` in the same way.
+
 `killed` is final for the command that was working on the run. Only `factory resume` (`transition` with `resume: true`) and `factory abandon` leave it. Any other move throws `run_killed` (exit 1).
 
 - `runSteps` ends as `killed` when the stored status is `killed` after a step, and starts no further step. A step that fails because of the kill is recorded with `exit_reason` `killed`.
@@ -73,4 +75,4 @@ Nothing removes the worktree. After a kill, `runs.status` is `killed`, the workt
 
 ## Not covered
 
-A run that is stopped for another reason (for example `budget`, or `needs_human` without open process rows) or final is refused with `illegal_transition` before anything is signalled. Stale runs are still only marked `interrupted` by `markStaleRuns`, without signals. A step that times out is still stopped by its own timeout, not through `factory kill`. A descendant that called `setsid` or `setpgid` and left the process group is not reaped. `install`, `git` and `gh` commands have no process row and are not signalled; the run stops when they return.
+A run that is stopped for another reason (for example `budget`, or `needs_human` without open process rows) or final is refused with `illegal_transition` before anything is signalled. A step that times out is still stopped by its own timeout, not through `factory kill`. A descendant that called `setsid` or `setpgid` and left the process group is not reaped. `install`, `git` and `gh` commands have no process row and are not signalled; the run stops when they return.

@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
@@ -71,12 +71,14 @@ export function judgeGate(rows: readonly CheckRow[]): GateJudgement {
   return ok ? { status: 'pass', ok: true } : { status: 'fail', ok: false };
 }
 
+const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+
 /** Readable report: copy the xml, then the sentinel and one row per stored name. Anything else: no extra rows. */
 function reportRows(cwd: string, reportPath: string, xmlPath: string): CheckRow[] {
   const full = join(cwd, reportPath);
   let text: string;
   try {
-    if (!statSync(full).isFile()) return [];
+    if (!isFile(full)) return [];
     text = readFileSync(full, 'utf8');
   } catch {
     return [];
@@ -89,7 +91,7 @@ function reportRows(cwd: string, reportPath: string, xmlPath: string): CheckRow[
 
 /**
  * Runs one command with a `processes` row while it runs, so `factory kill` can stop it. On a killed run nothing is
- * started, and a command the kill stopped throws `run_killed` instead of counting as a failed check.
+ * started, and a command that the kill or `factory abandon` stopped throws `run_killed` instead of counting as a failed check.
  */
 export async function runRecorded(
   { context, runId, step, run }: { context: RunStateContext; runId: string; step: string; run: GateRunner },
@@ -116,6 +118,9 @@ export async function runRecorded(
 export async function runGate(options: RunGateOptions): Promise<GateResult> {
   const { env, deps, log, reader, repo, ticket, runId, gate, command } = options;
   const startedAt = deps.now();
+  const report = gate === 'test' && options.reportPath ? options.reportPath : undefined;
+  // A report of an earlier run must not count when this command writes none.
+  if (report !== undefined && isFile(join(options.cwd, report))) rmSync(join(options.cwd, report));
   const ran = await runRecorded(
     { context: { env, deps, log, reader }, runId, step: `gates.${gate}`, run: options.run },
     command,
@@ -140,10 +145,7 @@ export async function runGate(options: RunGateOptions): Promise<GateResult> {
   const scoped = openRunFolder(env, { repo, ticket }).run(runId);
   scoped.require();
   writeSecureFile(join(scoped.gates.dir, logName), output);
-  const reportPath = options.reportPath ?? '';
-  const extra = gate === 'test' && reportPath !== ''
-    ? reportRows(options.cwd, reportPath, join(scoped.gates.dir, `${gate}-${prior + 1}.xml`))
-    : [];
+  const extra = report === undefined ? [] : reportRows(options.cwd, report, join(scoped.gates.dir, `${gate}-${prior + 1}.xml`));
   const { id } = log.appendEvent({
     run_id: runId,
     type: 'gate',
