@@ -23,6 +23,10 @@ The checks run in this order, and the first failure is thrown as a `FactoryError
 
 The result is `{ ok: true, checks }`, where `checks` names the checks that ran and passed. `protected_folder` is left out when no role uses OpenCode.
 
+## Warnings
+
+A warning never fails preflight. There is one: the config has `ui` and Playwright's ffmpeg is not installed, so a [browser session](/reference/ports#browser-session) records no video. The fix is `npx playwright-core install ffmpeg`, once, in the factory checkout. Only the file is looked for; nothing is started or downloaded. The result then also has `warnings`, and `factory plan` and `factory run` put them at the top of their message.
+
 ## Config drift
 
 The error code is `config_drift`. Its message names the config key (`package_manager`, `install`, `gates.lint`, ...) and its next action says what to change. The repo config file is the `where`.
@@ -45,7 +49,7 @@ When a role uses OpenCode, the `worktreePath` and `sandboxPath` options (the san
 
 Pass `run: { context, runId }` for a run in `preflight` (see [Run state](/reference/run-state)). The result is then appended to the [event log](/reference/event-log) as an event of type `preflight`:
 
-- `status` is `ok` or `failed`. The `payload` holds `ok`, `checks` (the checks that passed before the result) and, on failure, `failed` with the error `code` and `where`.
+- `status` is `ok` or `failed`. The `payload` holds `ok`, `checks` (the checks that passed before the result), `failed` with the error `code` and `where` on failure, and `warnings` when there are any.
 - `cost_usd` and all token columns are empty: preflight spends nothing, so there is no zero to record.
 - A pass leaves the stored status as `preflight`. A pass on a run that is already past `preflight` (the build call of `factory run`) leaves that status.
 - A `config_drift` failure moves the run to `config_drift` with `transition`. The run is resumable once the config is fixed.

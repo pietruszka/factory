@@ -7,6 +7,7 @@ import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { parseTicketKey, type TicketKey } from '../platform/ticket-key.js';
 import { loadModelCatalogFromCli, type ModelCatalogLoader } from '../preflight/models.js';
+import { videoCheck, type BrowserDriver } from '../ports/browser-session.js';
 import { createAcliTicketSource } from '../ports/acli-ticket-source.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { createGhCodeHost } from '../ports/gh-code-host.js';
@@ -39,6 +40,8 @@ export interface PlanCommandOptions {
   probe?: EnvironmentProbe;
   loadCatalog?: ModelCatalogLoader;
   writeScope?: WriteScopeOptions;
+  /** Asked by preflight whether a browser session can record video. */
+  pages?: Pick<BrowserDriver, 'hasVideo'>;
 }
 
 interface TicketEnterInput<Command> {
@@ -92,6 +95,7 @@ export function ticketEnterOptions<Command extends 'plan' | 'run' | 'refine'>(
     probe: options.probe ?? { processVersion: process.version, runGitVersion },
     loadCatalog: options.loadCatalog ?? ((clis, wanted) => loadModelCatalogFromCli(clis, wanted, env)),
     writeScope: options.writeScope,
+    pages: options.pages,
     installRun: options.installRun,
     gateRun: options.gateRun,
     ui: options.ui,
@@ -130,4 +134,4 @@ export function createPlanCommand(options: PlanCommandOptions = {}): CommandDef 
   };
 }
 
-export const planCommand: CommandDef = createPlanCommand();
+export const planCommand: CommandDef = createPlanCommand({ pages: videoCheck });

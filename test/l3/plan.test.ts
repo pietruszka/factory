@@ -12,6 +12,7 @@ import { openEventLogReadOnly } from '../../src/event-log/open.js';
 import { FactoryError } from '../../src/platform/errors.js';
 import { resolveFactoryPaths } from '../../src/platform/paths.js';
 import type { RunCommand } from '../../src/ports/run-command.js';
+import { createFakeBrowserDriver, type BrowserDriver } from '../../src/ports/browser-session.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import type { StepRequest } from '../../src/worker-runtime/types.js';
 import { assertTicketUnchanged } from '../../src/run-folder/intake.js';
@@ -191,6 +192,7 @@ async function planWith(opts: {
   scenario: WorkerScenario;
   ticket?: Partial<ReturnType<typeof exampleTicket>>;
   repoAppend?: string;
+  pages?: Pick<BrowserDriver, 'hasVideo'>;
 }) {
   const { factoryHome, checkout } = await arrangeSampleHome();
   if (opts.repoAppend !== undefined) {
@@ -220,6 +222,7 @@ async function planWith(opts: {
         probe: probe(),
         loadCatalog: catalogSpy().loadCatalog,
         writeScope: { config: scopeConfig(), tempDir },
+        pages: opts.pages,
       }),
     },
   });
@@ -478,6 +481,17 @@ describe('factory plan content', () => {
     expect(run.requests).toHaveLength(1);
     expect(run.requests[0]?.prompt).toContain(`Read the context pack at ${packPath}.`);
     expect(run.requests[0]?.prompt).toContain('Change no other file.');
+  });
+
+  test('factory plan says that a missing ffmpeg means no video', async () => {
+    const { planned } = await planWith({
+      scenario: writes(planBody()),
+      // The sample's repo config already has ui.
+      pages: createFakeBrowserDriver({ ffmpeg: false }),
+    });
+
+    expect(planned.exitCode, planned.stderr).toBe(0);
+    expect(parseEnvelope(planned).message).toContain('npx playwright-core install ffmpeg');
   });
 
   test('retries a plan once and then stops needs_human naming allowed_paths', async () => {

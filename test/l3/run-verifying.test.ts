@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
+import { createFakeBrowserDriver, type BrowserDriver } from '../../src/ports/browser-session.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
@@ -86,6 +87,7 @@ interface ArrangeOptions {
 
 interface RunOptions {
   ui?: UiPorts;
+  pages?: Pick<BrowserDriver, 'hasVideo'>;
   /** Called with the command and the cwd just before the scripted gate answers. */
   beforeGate?: (command: string, cwd: string) => void;
 }
@@ -253,6 +255,7 @@ async function run(state: RunStateFixture, steps: StepMap, opts: RunOptions = {}
     },
     cost: COST,
     ui: opts.ui ?? { spawner: createFakeSpawner(), browser: createFakeUiBrowser() },
+    pages: opts.pages,
   });
   const result = await runCapture(['run', 'FE-123', '--json'], { cwd: state.fx.repo.path, commands: { run: command } });
   const bodies = codeHost.calls.flatMap((call) => (call.method === 'openDraftPr' ? [(call.args as { body: string }).body] : []));
@@ -577,6 +580,18 @@ function arrangeMockup(yaml: string): { state: RunStateFixture; shot: string } {
 }
 
 describe('factory run UI capture', () => {
+  test('a missing ffmpeg is named in the message and the run still passes', async () => {
+    const { state } = arrangeMockup(UI_YAML);
+    const browser = createFakeUiBrowser({ write: (path) => writeFileSync(path, BLANK) });
+    const pages = createFakeBrowserDriver({ ffmpeg: false });
+
+    const { result } = await run(state, { build: 'build-edit' }, { ui: { spawner: createFakeSpawner({ open: true }), browser }, pages });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(parseEnvelope(result).message).toContain('npx playwright-core install ffmpeg');
+    expect(parseEnvelope(result).message).toContain(OPENED);
+  });
+
   test('starts the dev server on ui.port, writes one screenshot at the mockup size, stops the server and passes the same image', async () => {
     const { state, shot } = arrangeMockup(UI_YAML);
     const spawner = createFakeSpawner({ open: true });

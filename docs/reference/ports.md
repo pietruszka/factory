@@ -16,6 +16,7 @@ The core reaches outside systems only through ports: small interfaces in `src/po
 | `Platform` | OS name, clipboard, keychain. | `createFakePlatform` | `createPlatform` → `createMacosPlatform` or `createLinuxPlatform` |
 
 | `UiBrowser` | Say whether a port is taken and a URL answers; take a screenshot at a given size. | `createFakeUiBrowser` | `createUiPorts` (`playwright-core` and the installed Chrome) |
+| `BrowserDriver` | Drive one page of a Chrome that stays open, with trace and video. | `createFakeBrowserDriver` | `createPlaywrightBrowserDriver` |
 
 `connectFigcraft` in `src/ports/figcraft.ts` starts `figcraft-cli mcp` and calls its tools over stdio ([how it is confined](/reference/cli#mockup-fac-257)). It has no recording fake: tests set `figcraft.command` to `test/support/fake-figcraft-mcp.mjs`.
 
@@ -114,7 +115,32 @@ The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` 
 
 ## UI browser
 
-`src/ports/ui-browser.ts` holds what the mockup verifier needs: `portTaken(port)` connects to `127.0.0.1` and `::1`, `answers(url)` accepts any HTTP response, and `screenshot({ url, width, height, path })` writes a PNG of exactly that size. The real one loads `playwright-core` only when it is used and launches the Chrome at `CHROME_PATH` or `CHROME_BIN`, else a usual install path. Nothing is downloaded. `UiPorts` is that browser, the `Spawner` that runs `ui.dev_server` and an optional vision `judge` that production leaves out, and `createRunCommand` and `createResumeCommand` take it as `ui`. Tests pass fakes, so `npm test` starts no browser and no server.
+`src/ports/ui-browser.ts` holds what the mockup verifier needs: `portTaken(port)` connects to `127.0.0.1` and `::1`, `answers(url)` accepts any HTTP response, and `screenshot({ url, width, height, path })` writes a PNG of exactly that size. The real one loads `playwright-core` only when it is used and launches the Chrome at `CHROME_PATH` or `CHROME_BIN`, else a usual install path. Nothing is downloaded. `UiPorts` is that browser, the `Spawner` that runs `ui.dev_server`, the `pages` driver of a browser session and an optional vision `judge` that production leaves out, and `createRunCommand` and `createResumeCommand` take it as `ui`. Tests pass fakes, so `npm test` starts no browser and no server.
+
+`startDevServer` in `src/verify/dev-server.ts` is the server half of the mockup check: the port check, the start with a `processes` row, the wait for `ui.url` and the stop.
+
+## Browser session
+
+`openBrowserSession({ deps, spawner, driver, log, runId, stepId, url, dir })` in `src/ports/browser-session.ts` starts headless Chrome through the `Spawner`, gives it a `processes` row so `factory kill` stops it, and returns `navigate`, `snapshot`, `click`, `type` and `close`. No command calls it yet.
+
+```mermaid
+flowchart TD
+  open["openBrowserSession"] --> spawn["Spawner: Chrome with a temp profile"]
+  spawn --> connect["BrowserDriver.connect over CDP"]
+  connect --> act["navigate, snapshot, click, type"]
+  act --> close["close: trace.zip, video.webm, kill, remove profile"]
+```
+
+The diagram is the life of one session: the origin rule and the cleanup are in the session, and only `connect` and the page calls are in the driver.
+
+- `snapshot` is the accessibility tree with refs such as `[ref=e2]`. `click` and `type` take such a ref and refuse anything else.
+- Only the origin of `url` (`ui.url`) is allowed. A top-level navigation elsewhere is blocked, and after every action the main frame URL is checked again, because a server redirect gets past the block. Both are `ui_navigation_refused`, which names the origin and path only, and the snapshot of a foreign page is never returned.
+- A frame of another origin is stopped without a refusal; `about:`, `data:` and `blob:` frames load. A frame whose server redirects to another origin still gets through, so its content can be in the snapshot of the page and its elements can be clicked. Images, scripts and other requests are not blocked.
+- A new tab is closed and its URL is opened in the one page, so a POST body and `window.opener` are lost. A tab that ends on another origin is refused like a link. Dialogs (`alert`, `confirm`, `beforeunload`) are accepted.
+- A page that does not load is `ui_action_failed`.
+- `close` writes `trace.zip`, and `video.webm` when there is one, mode 0600, then stops Chrome and removes the profile. A Chrome that is dead, or does not write them within 15 s, does not stop the cleanup. A Chrome that cannot be attached to within 45 s is stopped too.
+- The trace has screenshots and no DOM snapshots, because those store `Cookie` headers in the file.
+- Without Playwright's ffmpeg, `close` reports `no video`. It also does when an outdated ffmpeg left no file. Factory never downloads it: run `npx playwright-core install ffmpeg` once in the factory checkout ([preflight](/reference/preflight#warnings) warns).
 
 ## Secrets
 
@@ -144,6 +170,9 @@ Local `git` is allowed. So are the spawn sites that existed before this ticket: 
 | `unsupported_os` | 2 | `assertSupportedPlatform` on a system that is not macOS or Linux. |
 | `secret_missing` | 2 | `resolveSecret` found no value, or Linux refused a `keychain:` ref. |
 | `write_not_allowed` | 2 | A recording fake got a write that is not on its allow-list. |
+| `ui_navigation_refused` | 1 | A browser session was asked to leave, or had left, the origin of `ui.url`. |
+| `ui_action_failed` | 1 | A browser session could not act: not a ref, a ref that is gone, a page that did not load, or one that no longer answers. |
+| `ui_browser_failed` | 1 | The Chrome of a browser session did not start or could not be attached to. |
 | `spawn_failed` | 2 | The POSIX spawner could not start the command. |
 | `clipboard_failed` | 2 | A clipboard tool exited with an error. |
 | `code_host_missing` | 2 | `gh` could not be started (`ENOENT`). |

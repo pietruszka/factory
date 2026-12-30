@@ -17,6 +17,7 @@ import type { TicketKey } from '../platform/ticket-key.js';
 import { MANIFEST_GLOBS } from '../plan/contract.js';
 import { preflight } from '../preflight/preflight.js';
 import type { ModelCatalogLoader } from '../preflight/models.js';
+import type { BrowserDriver } from '../ports/browser-session.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { createGateCommandRunner, runShellCommand } from '../ports/shell-command.js';
 import type { TicketSource } from '../ports/ticket-source.js';
@@ -69,6 +70,8 @@ interface EnterTicketOptions {
   installRun?: CommandRunner;
   gateRun?: GateRunner;
   ui?: UiPorts | undefined;
+  /** Lets preflight warn that there will be no video. */
+  pages?: Pick<BrowserDriver, 'hasVideo'> | undefined;
   /** Injected override plannerBindings already takes; openBudget runs inside loadApproved / planTicket. */
   cost?: CostOptions;
   codeHost: CodeHost;
@@ -144,7 +147,8 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     if (result.rule === 'risk_tiers_missing') routeStop.nextCommand = FACTORY_INIT_COMMAND;
     throw status === 'refused' ? refused(routeStop) : new FactoryError({ ...routeStop, exitCode: EXIT_CODES.needsAttention });
   }
-  const { worktree, before: pack } = await intake.prepare({
+  const { worktree, before: pack, warnings } = await intake.prepare({
+    pages: options.pages,
     ticket,
     fetched,
     evidence,
@@ -193,9 +197,12 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
   }
   const questions = outcome.questions ?? [];
   const commandResult = {
-    message: `Planned ${ticket} (run ${runId}); it is awaiting_approval${
-      questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`
-    }`,
+    message: prependUpgradeWarnings(
+      warnings,
+      `Planned ${ticket} (run ${runId}); it is awaiting_approval${
+        questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`
+      }`,
+    ),
     data: {
       run_id: runId,
       ticket,
@@ -273,7 +280,8 @@ async function buildApproved(options: EnterTicketOptions, run: Run) {
   openPlanApproval(run).assertCurrent();
   await assertTicketCurrent(options, log, runId);
   // The run is not in `preflight`, so a failure is recorded and thrown but the status stays `awaiting_approval`.
-  await preflight({
+  const { warnings = [] } = await preflight({
+    pages: options.pages,
     env,
     repoPath: checkout,
     deps,
@@ -281,7 +289,7 @@ async function buildApproved(options: EnterTicketOptions, run: Run) {
     loadCatalog: options.loadCatalog,
     run: { context, runId },
   });
-  return await runBuild(run, {
+  const built = await runBuild(run, {
     checkout,
     codeHost: options.codeHost,
     config: options.config,
@@ -293,6 +301,7 @@ async function buildApproved(options: EnterTicketOptions, run: Run) {
     gateRun: options.gateRun ?? createGateCommandRunner(deps),
     ui: options.ui ?? createUiPorts(env, deps),
   });
+  return { ...built, message: prependUpgradeWarnings(warnings, built.message) };
 }
 
 /**
