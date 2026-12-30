@@ -51,6 +51,8 @@ When the review approves a UI change, the explorer uses the app before the draft
 
 When the app asks for a login, the run also stops as `needs_human`, and Factory leaves a Chrome window open on the login page. Log in with a test account, not your own, because the app runs code that the builder just wrote. Leave the window open and run `factory resume <ticket>`. Factory closes the window, keeps the login on your machine and uses it for later runs of that repo until it expires. The wait costs no run time, but the dev server keeps its port until you resume, kill or abandon the run.
 
+The draft pull request has the verdict of each criterion, a warning at the top for a `broken` one, and the local paths of the steps, the trace and the video. Nothing is uploaded. See [the draft pull request](/reference/review#the-draft-pull-request).
+
 A test acceptance criterion is checked against `gates.test_report` in the repo config, a path to a test report relative to `gates_cwd`. If you leave that key unset and the plan has a test criterion, verifying stops at once as `needs_human` and tells you to set `gates.test_report`. A manual criterion does not need the report.
 
 Details: [Run folder](/reference/run-folder), [Worktrees](/reference/worktrees), [Write scope](/reference/write-scope), [Plan contract](/reference/plan-contract).

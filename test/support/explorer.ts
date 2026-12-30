@@ -1,5 +1,24 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import type { RunInput } from '../../src/event-log/open.js';
 import type { StepRequest, StepResult } from '../../src/worker-runtime/types.js';
-import type { InstrumentedRuntime, RunStateFixture } from './run-state.js';
+import { createWorktree } from '../../src/worktree/create.js';
+import { runStateFixture, type InstrumentedRuntime, type RunStateFixture } from './run-state.js';
+
+export const HOME = 'http://127.0.0.1:5173/';
+export const UI = { dev_server: 'npm run dev', url: HOME, port: 5173, viewports: [], paths: ['src/**'] };
+
+/** A run in `reviewing` whose worktree changed `src/app.ts`, and a scratch folder for the write scope. */
+export function changedUiRun(run: Partial<RunInput> = {}): { state: RunStateFixture; tempDir: string } {
+  const state = runStateFixture({ run });
+  createWorktree(state.fx.options());
+  writeFileSync(join(state.worktree, 'src', 'app.ts'), 'export const app = 2;\n');
+  state.arrange('reviewing');
+  const tempDir = join(state.fx.sb.tmp, 'scratch');
+  mkdirSync(tempDir);
+  return { state, tempDir };
+}
 
 /** One reply of the explorer's model: its JSON, or what happens during the call and how it ends. */
 export type ModelReply = object | ((state: RunStateFixture) => Partial<StepResult>);

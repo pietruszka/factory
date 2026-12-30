@@ -4,7 +4,7 @@ import { EXIT_CODES } from '../cli/exit-codes.js';
 import { normaliseOrigin } from '../config/origin.js';
 import type { Config } from '../config/schema.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload } from '../event-log/payloads.js';
+import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import { GATE_ORDER } from '../gates/suite.js';
 import { FactoryError } from '../platform/errors.js';
 import { acCheckText, type AcCheck } from '../plan/contract.js';
@@ -128,6 +128,39 @@ function screenshotLines(reader: EventLogReadOnly, runId: string): string[] {
   ];
 }
 
+/** The latest check only: a later skip replaces the verdicts of an earlier one, and one from before the last review was of other code. */
+function latestExplorer(reader: EventLogReadOnly, runId: string): EventPayload<'explorer'> | undefined {
+  const row = reader.query("SELECT type, payload_json FROM events WHERE run_id = ? AND type IN ('explorer', 'review') ORDER BY id DESC LIMIT 1", runId)[0];
+  return row?.type !== 'explorer' ? undefined : readPayload(row, 'explorer');
+}
+
+/**
+ * The note was written by a model that read the app's pages. A code span keeps GitHub from rendering HTML, mentions,
+ * links and images in it. A backtick would end the span and a `|` the table cell, so both are replaced.
+ */
+function explorerCell(explorer: EventPayload<'explorer'> | undefined, ac: number): string {
+  if (explorer === undefined) return 'no result';
+  if (explorer.skipped !== undefined) return 'skipped';
+  const found = explorer.verdicts.find((verdict) => verdict.ac === ac);
+  if (found === undefined) return 'missing';
+  const note = found.note.replace(/\s+/g, ' ').replaceAll('`', "'").replaceAll('|', '¦');
+  return note === '' ? found.verdict : `${found.verdict}: \`${note}\``;
+}
+
+/** A GitHub warning for the broken criteria, so that a reviewer sees them first. */
+function brokenLines(explorer: EventPayload<'explorer'> | undefined): string[] {
+  const broken = (explorer?.verdicts ?? []).filter(({ verdict }) => verdict === 'broken').map(({ ac }) => `ac-${ac}`);
+  if (broken.length === 0) return [];
+  return ['> [!WARNING]', `> The explorer saw ${broken.join(', ')} broken in the running app. The run did not stop for it.`, ''];
+}
+
+/** Why there is no check, or the files of the check by their path in the run folder, like the screenshots. */
+function explorerLines(explorer: EventPayload<'explorer'> | undefined, runId: string): string[] {
+  if (explorer === undefined) return ['## Explorer', '', 'This run has no explorer result.', ''];
+  if (explorer.skipped !== undefined) return ['## Explorer', '', `Skipped: ${explorer.skipped}`, ''];
+  return ['## Explorer', '', ...(explorer.evidence ?? []).map((path) => `- \`runs/${runId}/${path}\``), ''];
+}
+
 function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string, summary: string): string {
   const reader = run.context.reader;
   const runId = run.runId;
@@ -135,8 +168,10 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
   const rows = storedChecks(reader, runId);
   const latest = (gate: string, item: string): StoredCheck | undefined =>
     rows.filter((row) => row.gate === gate && row.item === item).at(-1);
+  const explorer = latestExplorer(reader, runId);
   const criteria = checks.map(
-    (check) => `| ${check.ac} | ${acCheckText(check)} | ${cellOf(latest('ac_check', `ac-${check.ac}`))} | ${cellOf(latest('review', `ac-${check.ac}`))} |`,
+    // A bare `|` or a newline would move the verdicts to another column.
+    (check) => `| ${check.ac} | ${acCheckText(check).replace(/\s+/g, ' ').replaceAll('|', '\\|')} | ${cellOf(latest('ac_check', `ac-${check.ac}`))} | ${cellOf(latest('review', `ac-${check.ac}`))} | ${explorerCell(explorer, check.ac)} |`,
   );
   const gates = GATE_ORDER.flatMap((name) => {
     const row = rows.filter((candidate) => candidate.gate === name && candidate.item === `gates.${name}`).at(-1);
@@ -145,13 +180,14 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
   return [
     `# ${ticket}`,
     '',
+    ...brokenLines(explorer),
     planSummary(readFileSync(planPath, 'utf8'), summary),
     '',
     ...(run.flow === 'E' ? bugLines(reader, runId, latest('repro', 'repro-green')) : []),
     '## Acceptance criteria',
     '',
-    '| ac | check | verifier | review |',
-    '| --- | --- | --- | --- |',
+    '| ac | check | verifier | review | explorer |',
+    '| --- | --- | --- | --- | --- |',
     ...criteria,
     '',
     '## Gates',
@@ -161,6 +197,7 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
     ...gates,
     '',
     ...screenshotLines(reader, runId),
+    ...explorerLines(explorer, runId),
     '## Review',
     '',
     ...reviewLines(reader, runId),

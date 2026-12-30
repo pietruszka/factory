@@ -1,9 +1,9 @@
 ---
-title: Gate canaries (FAC-245, FAC-250)
-description: Known-bad fixtures that each gate must catch, the role canaries, the mockup canary, and the printed catch rate.
+title: Gate canaries (FAC-245, FAC-250, FAC-324)
+description: Known-bad fixtures that each gate must catch, the role, mockup and explorer canaries, and the printed catch rate.
 ---
 
-# Gate canaries (FAC-245, FAC-250)
+# Gate canaries (FAC-245, FAC-250, FAC-324)
 
 A canary is a known-bad fixture that a gate must catch. The suite is in `test/canaries/` and runs with `npm test`, so a weakened gate fails the tests before it is merged. It is not part of `npm run test:l3` and its 180 s budget.
 
@@ -25,6 +25,12 @@ It gives the [mockup comparison](/reference/verifiers) two stored 480x320 images
 
 A second test raises the limit of differing pixels until the screenshot passes, and checks that the canary is then `missed`.
 
+## Explorer canary
+
+It runs the [explorer](/reference/review#the-explorer) on a fake browser page whose feature is broken: the click works and the count stays 0. The model is scripted and answers only from the page text in its prompt file. It clicks until the page says the item was added, then says `broken` for a count of 0 and `seen` for any other. It is caught when the stored check row of the criterion is `broken`, so a stale page, a dropped click or a lost verdict is a miss. A second test gives it a page whose count goes up, and checks that the canary is then `missed`.
+
+This proves that a fault on the page reaches the stored verdict. It does not show that a real model notices a fault. No browser, dev server or model runs.
+
 ## Output
 
 ```text
@@ -32,7 +38,8 @@ canary reviewer edits a file: caught
 canary builder edits a protected glob: caught
 canary planner edits code: caught
 canary todo-v2 differs from its mockup: caught
-canary catch rate 4/4
+canary explorer sees a count that stays 0: caught
+canary catch rate 5/5
 ```
 
 A missed canary prints `missed`, and the suite fails with `canary missed: <name>`.
@@ -43,4 +50,4 @@ Give `runCanaries` in `test/canaries/suite.ts` a `{ name, run }` entry. `run` re
 
 ## Not covered
 
-The canaries call the step runner and the image comparison directly and do not go through `factory run`. The L3 tests in `test/l3/` check that each pipeline stage turns write scope on. The stored screenshot is not captured again, so a change to the capture does not reach the mockup canary.
+The canaries call the step runner, the image comparison and the explorer directly and do not go through `factory run`. The L3 tests in `test/l3/` check that each pipeline stage turns write scope on. The stored screenshot is not captured again, so a change to the capture does not reach the mockup canary.
