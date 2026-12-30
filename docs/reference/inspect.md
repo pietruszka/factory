@@ -234,11 +234,11 @@ Verdicts come from the `explorer` event of the current check. Until there is one
 | `state` | When |
 | --- | --- |
 | `running` | The run is in a phase and the current check has no event yet |
-| `finished` | The event has a verdict of the explorer for every criterion |
+| `finished` | The explorer gave a verdict for every criterion. A cap can still have stopped the run right after it, before the event |
 | `limit` | A limit stopped the check, so Factory filled in `not seen: limit reached` |
 | `skipped` | The explorer did not run, `--skip-explorer` ended it, or the run went on to the draft PR without its result (`--from opening_pr`). `skipped` holds the reason |
 | `login` | The run waits for a person to log in, and was not resumed since |
-| `failed` | The run stopped without a result of the explorer, whatever stopped it |
+| `failed` | The run stopped while the explorer had a criterion open, or before its step ended, whatever stopped it |
 | `outdated` | The code was reviewed again and the new check has not started |
 
 - `criteria` is one `{ ac, text, verdict, note, own }` per criterion of the plan. `verdict` is null when there is none, and `own` is false when Factory filled it in.

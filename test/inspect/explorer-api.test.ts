@@ -183,6 +183,16 @@ describe('what the inspector reads about the explorer', () => {
     expect(box.page()).toMatchObject({ state: 'skipped', skipped: 'skipped by --skip-explorer', attempts: [], actions: [] });
   });
 
+  test('a cap that stops the run after the last verdict leaves the check finished', async () => {
+    const box = arrange();
+    box.state.fx.log.updateRunCap('run-1', 0.15);
+    await expect(box.explore({ replies: [seen(1), seen(2)] })).rejects.toMatchObject({ code: 'explore_stopped' });
+
+    expect(box.state.run.status()).toBe('budget');
+    expect(box.page()).toMatchObject({ state: 'finished', next: null });
+    expect(verdicts(box.page())).toEqual([[1, 'seen', '', true], [2, 'seen', '', true]]);
+  });
+
   test('two failed attempts keep their own files and failures, and --skip-explorer keeps the saved verdicts', async () => {
     const box = arrange();
     await expect(box.explore({ replies: [seen(1), {}, {}] })).rejects.toMatchObject({ code: 'explore_stopped' });

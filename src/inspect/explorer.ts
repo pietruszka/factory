@@ -164,6 +164,8 @@ export function readExplorer(options: ReadExplorerOptions): ExplorerPage {
     if (event !== undefined) return filled.length > 0 ? 'limit' : 'finished';
     if (reviewed) return 'outdated';
     if (status !== null && isPhase(status)) return 'running';
+    // A cap can stop the run between the last verdict and the event.
+    if (last?.status === 'done' && criteria.length > 0 && criteria.every(({ verdict }) => verdict !== null)) return 'finished';
     const wait = reader.query("SELECT id, started_at FROM events WHERE run_id = ? AND type = 'login_wait' ORDER BY id DESC LIMIT 1", runId)[0];
     // The attempt that asked for a login ended well, and a later attempt starts after the wait.
     const waits = status === 'needs_human' && last?.status === 'done' && wait !== undefined && String(wait.started_at) >= String(last.started_at)
