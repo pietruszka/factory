@@ -28,6 +28,7 @@ import { textCell, wholeNumber } from './sql-cells.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { runDuration } from '../run-state/run-duration.js';
 import { isPhase } from '../event-log/schema.js';
+import { SKIPPED } from '../run/explore-progress.js';
 import { costByRun, hasLiveProcess } from '../status/run-facts.js';
 
 const NO_COST = '\u2013';
@@ -328,10 +329,8 @@ function stepKey(step: string | null, attempt: number | null): string {
   return `${step ?? ''}\0${attempt ?? ''}`;
 }
 
-function markFrom(row: SqlRow, type: string | null, payload: JsonValue): MarkJson | null {
-  if (type !== 'route' && type !== 'gate' && type !== 'verifier' && type !== 'draft_pr') return null;
-  if (!isJsonRecord(payload)) return null;
-  const mark: MarkJson = {
+function markOf(row: SqlRow, type: string): MarkJson {
+  return {
     id: wholeNumber(row.id),
     type,
     started_at: nullableCell(row.started_at),
@@ -344,6 +343,19 @@ function markFrom(row: SqlRow, type: string | null, payload: JsonValue): MarkJso
     outcome: null,
     number: null,
   };
+}
+
+function markFrom(row: SqlRow, type: string | null, payload: JsonValue): MarkJson | null {
+  // An explorer that never started has no step row, so its event is all there is to link to.
+  if (type === 'explorer' && row.attempt === null) {
+    return {
+      ...markOf(row, type),
+      outcome: readTolerantPayload(row, 'explorer')?.skipped ?? SKIPPED.note,
+    };
+  }
+  if (type !== 'route' && type !== 'gate' && type !== 'verifier' && type !== 'draft_pr') return null;
+  if (!isJsonRecord(payload)) return null;
+  const mark = markOf(row, type);
   if (type === 'gate') {
     const command = jsonText.safeParse(payload.command);
     if (!command.success) return null;
@@ -738,7 +750,7 @@ export async function readRun(options: {
   const approvedMs = approvedAt === null ? Number.NaN : Date.parse(approvedAt);
   let waitFrom: string | null = null;
   let latestAwaiting: string | null = null;
-  const marks: MarkJson[] = [];
+  let marks: MarkJson[] = [];
   for (const event of events) {
     const payload = eventPayload(event, gaps);
     const type = nullableCell(event.type);
@@ -756,6 +768,8 @@ export async function readRun(options: {
         if (Number.isFinite(approvedMs) && Date.parse(at) <= approvedMs) waitFrom = at;
       }
     }
+    // A later review or check replaces the skip.
+    if (type === 'review' || type === 'explorer') marks = marks.filter((mark) => mark.type !== 'explorer');
     const mark = markFrom(event, type, payload);
     if (mark !== null) marks.push(mark);
     const parsedKind = type === 'loop' && isJsonRecord(payload) ? jsonText.safeParse(payload.kind) : undefined;

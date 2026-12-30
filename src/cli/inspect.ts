@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { loadGlobalConfig } from '../config/load.js';
 import { openEventLogReadOnly, type EventLogReadOnly } from '../event-log/open.js';
 import { readListView, type ListView } from '../inspect/list-view.js';
+import { readExplorer, readExplorerVideo } from '../inspect/explorer.js';
 import { readGateEvidence } from '../inspect/gates.js';
 import { readEvents, readRun } from '../inspect/read.js';
 import { readMockupPng } from '../inspect/refine-step.js';
@@ -78,8 +79,9 @@ function notFound(res: { status: (code: number) => { type: (value: string) => { 
   res.status(404).type('text/plain').send('Not found');
 }
 
-function sendPng(res: Response, path: string): void {
-  res.setHeader('Content-Type', 'image/png');
+/** `send` answers a byte range, so a video can be sought. */
+function sendLocal(res: Response, path: string, type: 'image/png' | 'video/webm'): void {
+  res.setHeader('Content-Type', type);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
   // `send` treats every segment of an absolute path as a dotfile check. A home under `.factory` would 404.
@@ -268,6 +270,26 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
         }
         res.json(readGateEvidence({ reader, runId: id.data, env: process.env }));
       });
+      app.get('/api/runs/:id/explorer', (req, res) => {
+        const id = z.string().min(1).safeParse(req.params.id);
+        if (reader === undefined || !id.success) {
+          res.json({ schema_version: 1, explorer: null });
+          return;
+        }
+        res.json(readExplorer({ reader, env: process.env, runId: id.data }));
+      });
+      app.get('/api/runs/:id/explorer/video/:attempt', (req, res) => {
+        const id = z.string().min(1).safeParse(req.params.id);
+        const attempt = parseAttempt(req.params.attempt);
+        const found = reader === undefined || !id.success || attempt === undefined
+          ? undefined
+          : readExplorerVideo({ reader, env: process.env, runId: id.data, attempt });
+        if (found === undefined) {
+          notFound(res);
+          return;
+        }
+        sendLocal(res, found, 'video/webm');
+      });
       app.get('/api/runs/:id/refinement', (req, res) => {
         const id = z.string().min(1).safeParse(req.params.id);
         if (reader === undefined || !id.success) {
@@ -286,7 +308,7 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           notFound(res);
           return;
         }
-        sendPng(res, found);
+        sendLocal(res, found, 'image/png');
       });
       app.get('/api/runs/:id/steps/:step/:attempt', (req, res) => {
         if (reader === undefined) {
@@ -377,7 +399,7 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           notFound(res);
           return;
         }
-        sendPng(res, found);
+        sendLocal(res, found, 'image/png');
       });
       app.get('/api/runs/:id/steps/:step/:attempt/mockups/:file', (req, res) => {
         const id = z.string().min(1).safeParse(req.params.id);
@@ -391,7 +413,7 @@ export function createInspectCommand(options: InspectCommandOptions = {}): Comma
           notFound(res);
           return;
         }
-        sendPng(res, found);
+        sendLocal(res, found, 'image/png');
       });
       app.get('/api/runs/:id/steps/:step/:attempt/conversation/stream', (req, res) => {
         if (req.method === 'HEAD') {

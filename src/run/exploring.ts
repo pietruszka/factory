@@ -28,7 +28,7 @@ import { matchesAnyGlob } from '../write-scope/glob.js';
 import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import type { ReplyRead } from './checked-step.js';
-import { NO_FFMPEG, readExploreProgress, verdictSchema, VIDEO_NOT_SAVED, type ExploreCheck, type ExploreProgress, type ExploreRecording } from './explore-progress.js';
+import { LIMIT_REACHED, NO_FFMPEG, readExploreProgress, SKIPPED, verdictSchema, VIDEO_NOT_SAVED, type ExploreCheck, type ExploreProgress, type ExploreRecording } from './explore-progress.js';
 import { replyValue } from './reviewing.js';
 import { stopStage } from './stage-stop.js';
 
@@ -52,8 +52,6 @@ interface RunExploringInput {
 const STEP = stepName('explore');
 /** First guesses, to tune after real runs. */
 const LIMITS = { rounds: 15, minutes: 10, usd: 1.5 };
-const LIMIT_REACHED = { verdict: 'not seen', note: 'limit reached' } as const;
-const SKIPPED = { verdict: 'not checkable', note: 'skipped by --skip-explorer' } as const;
 const LOG_IN = 'Log in with a test account in the Chrome window that Factory opened and leave it open';
 /** A login that was just read from the window ends up here too. */
 const LOGIN_REFUSED = 'It did not accept the saved login: it expired, nobody logged in, the app forgot it when its server restarted, or the app keeps it in sessionStorage or IndexedDB, which Factory does not save.';

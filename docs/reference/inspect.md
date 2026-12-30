@@ -92,6 +92,8 @@ Only `GET` and `HEAD` are answered. Any other method, including `OPTIONS`, is 40
 | `GET /api/runs/<id>/steps/<step>/<attempt>/mockups/<file>` | `image/png`, or 404 `Not found` |
 | `GET /api/runs/<id>/refinement` | `{ "schema_version": 1, "refinement": { ... } }` or `{ "schema_version": 1, "refinement": null }` |
 | `GET /api/runs/<id>/refinement/png/<file>` | `image/png`, or 404 `Not found` |
+| `GET /api/runs/<id>/explorer` | `{ "schema_version": 1, "explorer": { ... } }` or `{ "schema_version": 1, "explorer": null }` |
+| `GET /api/runs/<id>/explorer/video/<attempt>` | `video/webm`, whole or a byte range (206), or 404 `Not found` |
 | `GET /api/server` | `{ "schema_version": 1, "server": { ... } }` |
 | `GET /api/list` | `{ "schema_version": 1, "runs": [ ... ], "active": { ... }, "week": { ... } }` |
 
@@ -212,6 +214,44 @@ flowchart TD
 ```
 
 `screenshotDir` in `src/run-folder/step-artifacts.ts` reads only the per-run directory. A leftover flat directory is ignored. A missing prompt, conversation or screenshot stays `missing` or `empty`. The page calls `useScreenshots` only when the step id is `build`. The strip is the last three shots, each labelled with its file and capture clock. The gallery is the full order: a sequence badge and one line of clock, pixel size and bytes, with a slot for the next file while the step is running and an amber partial banner when a stopped step kept a partial trail. The tab note on a running build is `live · N captured so far`. Empty uses the same neutral mark as a missing conversation. The viewer is CSS fit or 1:1 over the same PNG URL. Any other step id stays on Overview or Conversation and does not request screenshots.
+
+## Explorer
+
+`GET /api/runs/<id>/explorer` reads what the [explorer](/reference/review#the-explorer) checked and writes nothing.
+
+```mermaid
+flowchart LR
+  steps["explore/steps.json"] --> read["readExplorer in src/inspect/explorer.ts"]
+  log["event log: explorer, login_wait, run_stop, steps"] --> read
+  plan["plan.md, context/pack.json"] -->|"criterion texts"| read
+  read --> api["GET /api/runs/:id/explorer"]
+  steps -->|"recordings[].video"| file["readExplorerVideo"]
+  file --> video["GET /api/runs/:id/explorer/video/:attempt"]
+```
+
+Verdicts come from the `explorer` event of the current check. Until there is one, they are the ones saved in `steps.json`. An event that a later review or a later attempt replaced does not count, and neither does what that earlier check saved.
+
+| `state` | When |
+| --- | --- |
+| `running` | The run is in a phase and the current check has no event yet |
+| `finished` | The event has a verdict of the explorer for every criterion |
+| `limit` | A limit stopped the check, so Factory filled in `not seen: limit reached` |
+| `skipped` | The explorer did not run, or `--skip-explorer` ended it. `skipped` holds the reason |
+| `login` | The run waits for a person to log in |
+| `failed` | The run stopped without a result of the explorer, whatever stopped it |
+| `outdated` | The code was reviewed again and the new check has not started |
+
+- `criteria` is one `{ ac, text, verdict, note, own }` per criterion of the plan. `verdict` is null when there is none, and `own` is false when Factory filled it in.
+- `progress` is `ok`, `missing` or `invalid` for `steps.json`, or `none` when nothing that was saved belongs to this check. `check` and `actions` are the fields of [`steps.json`](/reference/run-folder#explore-steps-json).
+- `attempts` has the status, exit reason, `failure`, `no_video`, video and trace of each attempt of this check. A file is `{ path, bytes }`, and `bytes` is null when it is gone. A video also has its `url`.
+- `next` is what the stopped run asks for, in the states `login` and `failed`. `url` is the first address the explorer opened.
+- `explorer` is null for an unknown run and for one that never got to the explorer.
+
+The video route serves only the file that `steps.json` names for that attempt, and only when its real path is a file inside `runs/<runId>/`.
+
+An explorer that never started has no step row. `marks` on `GET /api/runs/<id>` then holds one `explorer` mark with the reason in `outcome`, until the code is reviewed again.
+
+For an `explore-1` step, `GET /api/runs/<id>/steps/<step>/<attempt>/conversation` returns the saved prompt of each round as a `prompt` record, in order. The explorer writes no conversation log.
 
 ## Flow F review
 
