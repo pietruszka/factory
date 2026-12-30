@@ -1,5 +1,6 @@
 import { useParams } from 'react-router';
 
+import { parseStepName } from '../../../src/event-log/step-id';
 import { EditorProvider } from '../../components/editor-link';
 import { QueryGate } from '../../components/empty-state';
 import { TabBar, TabButton } from '../../components/tab-bar';
@@ -10,6 +11,7 @@ import { useServer } from '../../hooks/use-server';
 import { useScreenshots } from '../../hooks/use-screenshots';
 import { attemptsOf } from '../../format';
 import { ConversationTab, conversationCount, conversationNote } from './conversation-tab';
+import { ExplorerStep } from './explorer-step';
 import { MockupsTab, mockupsNote } from './mockups-tab';
 import { ScreenshotsTab, screenshotsNote } from './screenshots-tab';
 import { layout, main, page, tabCount, tabMeta } from './step-detail.css';
@@ -21,6 +23,11 @@ import { useStepTab } from './use-step-tab';
 import { WhyItRan } from './why-ran';
 
 export function StepDetail() {
+  const { step = '' } = useParams();
+  return parseStepName(step)?.kind === 'explore' ? <ExplorerStep /> : <WorkerStep />;
+}
+
+function WorkerStep() {
   const { runId = '', step = '', attempt } = useParams();
   const { tab, shot, setTab, viewShots, openShot, closeShot } = useStepTab(step);
   const runDetail = useRunDetail(runId);

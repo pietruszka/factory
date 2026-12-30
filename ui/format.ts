@@ -108,6 +108,12 @@ export function span(startedAt: string | null, endedAt: string | null): string {
   return durationWords(ms);
 }
 
+/** A position in a recording, `1:04`. */
+export function videoClock(seconds: number): string {
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
 export function offsetInRun(runStart: string | null, stepStart: string | null): string {
   const body = span(runStart, stepStart);
   return body === DASH ? DASH : `+${body}`;

@@ -17,6 +17,14 @@ export const runTile = style([surface, radius.card, padding.runTile, {
   minHeight: '96px',
 }]);
 
+export const usageTile = style([surface, radius.table, {
+  minHeight: '82px',
+  padding: '11px 13px 13px',
+  selectors: {
+    '&[data-variant="amber"]': { borderColor: vars.color.warn, backgroundColor: vars.color.warnSoft },
+  },
+}]);
+
 export const label = style([microLabel, { margin: 0 }]);
 
 export const figure = style({
@@ -25,6 +33,18 @@ export const figure = style({
   fontSize: vars.fontSize.metric,
   fontWeight: 600,
   lineHeight: 1.15,
+});
+
+export const usageFigure = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: vars.space.sm,
+  margin: '4px 0 7px',
+  fontFamily: vars.font.mono,
+  height: '23px',
+  fontSize: '17px',
+  fontWeight: 600,
+  lineHeight: '23px',
 });
 
 export const listSub = style({

@@ -61,6 +61,9 @@ export const roleChip = style({
   color: vars.color.ok,
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.mono,
+  selectors: {
+    '&[data-variant="accent"]': { borderColor: vars.color.accentBorder, background: vars.color.accentSoft, color: vars.color.accentText },
+  },
 });
 
 export const loopChip = style({
@@ -96,11 +99,13 @@ export const attempt = style({
   fontSize: vars.fontSize.mono,
   textDecoration: 'none',
   selectors: {
-    '&[aria-current="page"]': {
+    '&[aria-current="page"], &[aria-pressed="true"]': {
       borderColor: vars.color.accentBorder,
       background: vars.color.accentSoft,
       color: vars.color.accentText,
     },
+    '&[data-variant="amber"]': { borderColor: 'color-mix(in srgb, currentColor 40%, transparent)', background: vars.color.warnSoft, color: vars.color.warn },
+    '&[data-variant="attention"]': { borderColor: 'color-mix(in srgb, currentColor 40%, transparent)', background: vars.color.errSoft, color: vars.color.err },
   },
 });
 
@@ -695,6 +700,9 @@ export const tabCount = style({
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.micro,
   fontWeight: 500,
+  selectors: {
+    '&[data-variant="neutral"]': { borderColor: 'transparent', borderRadius: vars.radius.badge, background: vars.color.panel2, color: vars.color.text2 },
+  },
 });
 
 export const tabMeta = style({
@@ -1917,3 +1925,444 @@ export const mockupPad = style({
 
 globalStyle(`${mockupCard} p`, { marginTop: 0, marginBottom: 0 });
 globalStyle(`${cardRow} p + p`, { marginTop: '6px' });
+
+/** Edge colour of an explorer block in state `amber` or `attention`. */
+const soft = (color: string, percent: number) => `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+const toneText = {
+  '&[data-variant="accent"]': { color: vars.color.accentText },
+  '&[data-variant="ok"]': { color: vars.color.ok },
+  '&[data-variant="amber"]': { color: vars.color.warn },
+  '&[data-variant="attention"]': { color: vars.color.err },
+};
+
+export const exploreMain = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '14px',
+  minWidth: 0,
+});
+
+/** The tab bar sits closer to the box above it than the cards do. */
+export const exploreTabs = style({ marginTop: '-8px' });
+
+/** A heading over its card. */
+export const explorePlain = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px',
+});
+
+globalStyle(`${explorePlain} + ${explorePlain}`, { marginTop: '8px' });
+
+export const stateBanner = style({
+  padding: '13px 16px 14px 14px',
+  border: `1px solid ${soft(vars.color.muted, 36)}`,
+  borderLeft: `4px solid ${vars.color.muted}`,
+  borderRadius: vars.radius.table,
+  background: soft(vars.color.muted, 11),
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+  selectors: {
+    '&[data-variant="amber"]': { borderColor: soft(vars.color.warn, 36), borderLeftColor: vars.color.warn, background: vars.color.warnSoft, color: vars.color.warn },
+    '&[data-variant="attention"]': { borderColor: soft(vars.color.err, 36), borderLeftColor: vars.color.err, background: vars.color.errSoft, color: vars.color.err },
+  },
+});
+
+export const bannerLine = style({
+  margin: '1px 0 0',
+  color: vars.color.text,
+  fontFamily: vars.font.text,
+  fontSize: '13.5px',
+  lineHeight: '20px',
+  overflowWrap: 'anywhere',
+});
+
+globalStyle(`${stateBanner} > ${bannerTitle}`, { marginBottom: '6px', lineHeight: '15px' });
+
+export const bannerCommand = style({
+  display: 'inline-block',
+  margin: '7px 10px 0 0',
+  padding: '5px 10px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: vars.color.codeBg,
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+});
+
+export const usageGrid = style({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+  gap: vars.space.md,
+});
+
+export const usageHead = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  minHeight: '15px',
+});
+
+// The LIMIT HIT badge is taller than the label and must not move the figure.
+globalStyle(`${usageHead} > *`, { margin: '-2px 0' });
+
+export const kpiLimit = style({
+  color: vars.color.muted,
+  fontSize: vars.fontSize.sm,
+  fontWeight: 400,
+});
+
+export const usageBar = style({
+  height: '6px',
+  overflow: 'hidden',
+  borderRadius: vars.radius.badge,
+  background: vars.color.border,
+  color: vars.color.accent,
+  selectors: { '&[data-variant="amber"]': toneText['&[data-variant="amber"]'], '&[data-variant="attention"]': toneText['&[data-variant="attention"]'] },
+});
+
+globalStyle(`${usageBar} > span`, { display: 'block', height: '100%', borderRadius: vars.radius.badge, background: 'currentColor' });
+
+export const recordingCard = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '14px',
+  padding: '15px 17px',
+});
+
+globalStyle(`${recordingCard} > ${attempts} > button`, { cursor: 'pointer' });
+globalStyle(`${recordingCard} > ${attempts} > ${note}`, { marginLeft: 'auto' });
+
+export const playerBox = style({
+  overflow: 'hidden',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.control,
+});
+
+export const playerStage = style({ position: 'relative', background: vars.color.codeBg });
+
+globalStyle(`${playerStage} video`, { display: 'block', width: '100%', maxHeight: '70vh', cursor: 'pointer' });
+
+/** Over the page in the video, whose colours are not ours, so it is dark in both themes. */
+const overVideo = { background: '#08090DD1', color: '#EDEFF4' };
+
+export const roundOverlay = style({
+  position: 'absolute',
+  top: '12px',
+  right: '14px',
+  padding: '0 14px',
+  borderRadius: vars.radius.badge,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+  lineHeight: '24px',
+  pointerEvents: 'none',
+  ...overVideo,
+});
+
+export const bigPlay = style({
+  position: 'absolute',
+  inset: 0,
+  display: 'grid',
+  placeItems: 'center',
+  width: '68px',
+  height: '68px',
+  margin: 'auto',
+  border: '1px solid #FFFFFF40',
+  borderRadius: '50%',
+  pointerEvents: 'none',
+  ...overVideo,
+});
+
+globalStyle(`${bigPlay} svg`, { width: '32px', height: '32px', marginLeft: '4px' });
+
+export const playerBar = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '14px',
+  height: '52px',
+  padding: '0 14px',
+  background: vars.color.codeBg,
+});
+
+export const playButton = style({
+  display: 'grid',
+  placeItems: 'center',
+  width: '32px',
+  height: '32px',
+  flexShrink: 0,
+  padding: 0,
+  border: `1px solid ${vars.color.accentBorder}`,
+  borderRadius: '50%',
+  background: vars.color.accentSoft,
+  color: vars.color.accentText,
+  cursor: 'pointer',
+});
+
+export const playerTime = style({
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.mono,
+  whiteSpace: 'nowrap',
+});
+
+export const playerScrub = style({ position: 'relative', flex: 1, minWidth: 0, height: '14px' });
+
+/** `--at` is a share of the length. The knob is 14px wide, so its centre stays 7px from each end. */
+const knobAt = 'calc(7px + var(--at) * (100% - 14px))';
+
+export const playerMark = style({
+  position: 'absolute',
+  top: '1px',
+  left: knobAt,
+  width: '2px',
+  height: '12px',
+  marginLeft: '-1px',
+  background: vars.color.muted,
+});
+
+const knob = {
+  width: '14px',
+  height: '14px',
+  boxSizing: 'border-box',
+  border: `2px solid ${vars.color.accent}`,
+  borderRadius: '50%',
+  background: vars.color.text,
+} as const;
+
+export const playerRange = style({
+  position: 'absolute',
+  inset: 0,
+  width: '100%',
+  height: '14px',
+  margin: 0,
+  appearance: 'none',
+  background: `linear-gradient(to right, ${vars.color.accent} ${knobAt}, ${vars.color.borderStrong} ${knobAt}) center / 100% 6px no-repeat`,
+  borderRadius: vars.radius.badge,
+  cursor: 'pointer',
+  '::-webkit-slider-thumb': { ...knob, appearance: 'none' },
+  '::-moz-range-thumb': knob,
+});
+
+export const speedButton = style({
+  width: '44px',
+  height: '26px',
+  flexShrink: 0,
+  padding: 0,
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: vars.color.panel,
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+  cursor: 'pointer',
+});
+
+export const groupHead = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  gap: '2px 12px',
+  marginBottom: '10px',
+  selectors: { '&[data-look="ruled"]': { marginBottom: '4px', paddingBottom: '9px', borderBottom: `1px solid ${vars.color.border}` } },
+});
+
+export const groupTitle = style({
+  margin: 0,
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.micro,
+  fontWeight: 700,
+  letterSpacing: '0.06em',
+  selectors: toneText,
+});
+
+export const criterionCards = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '18px',
+  padding: '15px 17px 22px',
+});
+
+globalStyle(`${criterionCards} ul`, { display: 'flex', flexDirection: 'column', gap: '10px', margin: 0, padding: 0, listStyle: 'none' });
+
+export const criterionItem = style({});
+
+export const criterionCard = style({
+  minHeight: '84px',
+  padding: '11px 15px',
+  backgroundImage: 'none',
+  selectors: {
+    [`${criterionItem}[data-state="open"] &`]: { borderStyle: 'dashed', backgroundColor: 'transparent', color: vars.color.muted },
+    [`${criterionItem}[data-variant="amber"] &`]: { borderColor: soft(vars.color.warn, 30) },
+    [`${criterionItem}[data-variant="attention"] &`]: { borderColor: soft(vars.color.err, 30) },
+  },
+});
+
+export const criterionHead = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: '6px 8px',
+  margin: 0,
+  fontSize: vars.fontSize.body,
+  overflowWrap: 'anywhere',
+});
+
+export const acChip = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minWidth: '52px',
+  height: '22px',
+  padding: '0 9px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: vars.color.codeBg,
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: '11.5px',
+});
+
+globalStyle(`${criterionItem}[data-state="open"] ${acChip}`, { color: vars.color.muted });
+
+export const openPill = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: '22px',
+  padding: '0 9px',
+  border: `1px dashed ${soft(vars.color.muted, 40)}`,
+  borderRadius: vars.radius.badge,
+  color: vars.color.text2,
+  fontFamily: vars.font.mono,
+  fontSize: '11.5px',
+  selectors: {
+    '&[data-variant="amber"]': { borderColor: soft(vars.color.warn, 40), background: soft(vars.color.warn, 7) },
+    '&[data-variant="attention"]': { borderColor: soft(vars.color.err, 40), background: soft(vars.color.err, 7) },
+  },
+});
+
+export const criterionText = style({ marginLeft: vars.space.xxs });
+
+export const criterionRaw = style({
+  marginLeft: 'auto',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.micro,
+});
+
+export const criterionNote = style({
+  display: 'grid',
+  gridTemplateColumns: '48px minmax(0, 1fr)',
+  alignItems: 'baseline',
+  margin: '10px 0 0',
+  color: vars.color.text2,
+  fontSize: '13px',
+  lineHeight: '18px',
+  overflowWrap: 'anywhere',
+});
+
+globalStyle(`${criterionCard}[data-state="open"] ${criterionNote}`, { color: vars.color.muted });
+
+export const noteKey = style([microLabel, { fontFamily: vars.font.mono, fontSize: '10.5px' }]);
+
+export const emptyBox = style({ padding: '21px 19px 22px', backgroundImage: 'none' });
+
+export const emptyBoxTitle = style({ margin: '-3px 0 9px', color: vars.color.text2, fontSize: vars.fontSize.body });
+
+export const attemptGroups = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space.lg,
+  padding: '17px 17px 20px',
+});
+
+export const roundBlock = style({
+  margin: '0 -6px',
+  border: '1px solid transparent',
+  borderRadius: vars.radius.chip,
+  selectors: {
+    '&[data-state="playing"]': { borderColor: vars.color.accentBorder, background: vars.color.accentSoft, boxShadow: `inset 3px 0 0 ${vars.color.accent}` },
+  },
+});
+
+export const actionRow = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '14px',
+  width: '100%',
+  minHeight: '27px',
+  margin: 0,
+  padding: '2px 7px 2px 9px',
+  border: 'none',
+  background: 'none',
+  color: vars.color.text,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.sm,
+  textAlign: 'left',
+});
+
+globalStyle(`button${actionRow}`, { cursor: 'pointer' });
+globalStyle(`${actionRow}[data-look="plain"] > :first-child`, { width: '66px' });
+
+export const roundName = style({ width: '48px', flexShrink: 0, color: vars.color.muted, fontSize: '11.5px', whiteSpace: 'nowrap' });
+
+export const timeChip = style({
+  minWidth: '50px',
+  flexShrink: 0,
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.sm,
+  background: vars.color.codeBg,
+  color: vars.color.text2,
+  fontSize: vars.fontSize.micro,
+  lineHeight: '20px',
+  textAlign: 'center',
+  selectors: {
+    '&[data-state="playing"]': { borderColor: vars.color.accentBorder, background: vars.color.accentSoft, color: vars.color.accentText },
+  },
+});
+
+export const actionName = style({ flex: 1, minWidth: 0, overflowWrap: 'anywhere' });
+
+export const playingLabel = style({ flexShrink: 0, color: vars.color.accentText, fontSize: vars.fontSize.micro });
+
+export const actionResult = style({ maxWidth: '45%', fontSize: '11.5px', textAlign: 'right', overflowWrap: 'anywhere', selectors: toneText });
+
+export const exploreFiles = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space.sm,
+  margin: 0,
+  padding: '13px 17px 17px',
+  listStyle: 'none',
+});
+
+globalStyle(`${recordingCard} > ${exploreFiles}`, { padding: 0 });
+
+export const exploreFile = style({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 252px) minmax(0, 1fr) auto',
+  alignItems: 'center',
+  gap: '14px',
+  minHeight: '36px',
+  padding: '0 13px',
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.radius.chip,
+  background: vars.color.codeBg,
+  selectors: { '&[data-state="open"]': { borderStyle: 'dashed', background: 'transparent' } },
+});
+
+export const exploreFileName = style({ color: vars.color.accentText, fontFamily: vars.font.mono, fontSize: vars.fontSize.sm, overflowWrap: 'anywhere' });
+
+export const exploreAbout = style({ color: vars.color.muted, fontSize: vars.fontSize.sm });
+
+export const exploreFileSize = style({ color: vars.color.muted, fontFamily: vars.font.mono, fontSize: '11.5px' });
+
+export const roundPrompt = style({ padding: '10px 0' });
+
+globalStyle(`${roundPrompt} > pre`, { maxHeight: '320px' });
+
+export const railLink = style({ color: vars.color.accentText, overflowWrap: 'anywhere' });

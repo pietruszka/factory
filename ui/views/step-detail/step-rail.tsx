@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { runSub as sub } from '../../components/kpi-tile.css';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import { DASH, localClock, offsetInRun, span, splitCost, viewerZone } from '../../format';
@@ -33,7 +35,8 @@ function tokenLabel(id: string): string {
   return id;
 }
 
-export function StepRail({ run, row, step }: { run: DetailRun; row: DetailStep; step: string }) {
+/** `children` are the cards of the explorer, whose step runs one process per model call. The last one stands for them. */
+export function StepRail({ run, row, step, children }: { run: DetailRun; row: DetailStep; step: string; children?: ReactNode }) {
   const usage = row.usage;
   const cost = splitCost(usage.cost);
   const counted = TOKENS.flatMap(([id, column]) => {
@@ -41,7 +44,8 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: DetailStep; 
     return value === null || value <= 0 ? [] : [{ id, value }];
   });
   const percentOf = contextPercent(usage);
-  const processes = run.processes.filter((item) => item.step === step);
+  const all = run.processes.filter((item) => item.step === step);
+  const processes = children === undefined ? all : all.slice(-1);
   return (
     <aside className={rail}>
       <RailCard title="Time">
@@ -94,6 +98,12 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: DetailStep; 
           </div>
         </RailCard>
       )}
+      {children}
+      {children !== undefined && all.length === 0 ? (
+        <RailCard title="Process">
+          <div className={kvList}><KeyValueRow name="state" testId="step-detail.rail.process">not started</KeyValueRow></div>
+        </RailCard>
+      ) : null}
       {processes.map((item) => (
         <RailCard key={`${item.pid ?? ''}-${item.started_at ?? ''}`} title="Process">
           <div className={kvList}>

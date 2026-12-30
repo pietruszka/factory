@@ -253,6 +253,25 @@ An explorer that never started has no step row. `marks` on `GET /api/runs/<id>` 
 
 For an `explore-1` step, `GET /api/runs/<id>/steps/<step>/<attempt>/conversation` returns the saved prompt of each round as a `prompt` record, in order. The explorer writes no conversation log.
 
+The `explore-1` step page draws that body. It is the only step page that calls `useExplorer`.
+
+```mermaid
+flowchart LR
+  row["Steps table, /runs/:id"] --> page["ExplorerStep, /runs/:id/steps/explore-1"]
+  page --> hook["useExplorer, ui/hooks/use-explorer.ts"]
+  hook --> api["GET /api/runs/:id/explorer"]
+  page --> player["ExplorerRecording and usePlayer"]
+  player --> video["GET /api/runs/:id/explorer/video/:attempt"]
+  actions["ExplorerActions"] <-->|"seek, playing round"| player
+```
+
+- Overview shows the state banner, the usage against the limits, the recording, the verdicts, the actions by attempt and round, and the recorded files. A verdict of the explorer and a criterion that Factory filled in are in separate groups.
+- The video plays inside the page and does not start by itself. Selecting an action opens the video of its attempt at that moment, and the round at the current time is marked `playing`. With more than one attempt there is a tab per attempt, and the last one is shown first.
+- A gap has its own line: `no video (ffmpeg not installed)`, a video that was removed, one the browser cannot play, one of an attempt that is still running, and a `steps.json` that is missing or damaged.
+- The second tab is Round prompts (`?tab=conversation`), one saved prompt per round. Every other step keeps Conversation.
+- `useExplorer` refetches in the states `running`, `login` and `outdated`, so the login banner goes away after a resume. The page has no control that resumes, skips or changes the run. It shows the commands as text.
+- For an explorer that never started, the Steps table shows a `skipped` row from the `explorer` mark. It opens the same page at `/runs/<run_id>/steps/explore-1`.
+
 ## Flow F review
 
 The run body of a flow F run has a `review` object, and any other run has `review: null`. It holds `text` (`review.md` as stored, or null when it is missing or not UTF-8), `draft` (`review.json`, or null when it is missing or invalid), `verdict` (the `outcome` of the latest `review` event), `ticket`, `pr_number` and `pr_url` (from `pull_request.json`), `dropped` (findings the `review_filter` event marks `drop`) and `filtered` (the run has a `filter-1` step).
