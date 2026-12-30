@@ -569,7 +569,7 @@ function worktreeOf(reader: EventLogReadOnly, runId: string): WorktreeJson | nul
 }
 
 const ARTIFACT_FILES = ['plan.md', 'review.md', 'decisions.md', 'refined-acs.md', 'frozen-tests.json', 'mockup.figcraft', 'evidence/diff.patch'];
-const ARTIFACT_DIRS = ['prompts', 'conversations', 'evidence/gates', 'evidence/screenshots', 'mockup'];
+const ARTIFACT_DIRS = ['prompts', 'conversations', 'evidence/gates', 'evidence/screenshots', 'mockup', 'explore'];
 
 function namesUnder(root: string, dir: string): string[] {
   try {

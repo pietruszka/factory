@@ -57,6 +57,23 @@ export function Steps({ run }: { run: DetailRun }) {
                 </tr>
               );
             })}
+            {/* An explorer that never started has an event and no step row. */}
+            {run.marks.filter((mark) => mark.type === 'explorer').map((mark) => (
+              <tr key="explore-1">
+                <td className={cell}>
+                  <Link className={stepLink} to={`/runs/${run.run_id}/steps/explore-1`} data-testid="run-detail.steps.explore-1-skipped.label">explore-1</Link>
+                </td>
+                <td className={cell}>explorer</td>
+                <td className={cell}>{DASH}</td>
+                <td className={cell}>{offsetInRun(run.started_at, mark.started_at)}</td>
+                <td className={cell}>{DASH}</td>
+                <td className={cell}>{DASH}</td>
+                <td className={cell}>{DASH}</td>
+                <td className={cell}>{DASH}</td>
+                <td className={cell} data-testid="run-detail.steps.explore-1-skipped.status"><StatusBadge tone="neutral" size="log" dot>skipped</StatusBadge></td>
+                <td className={cell}>{mark.outcome}</td>
+              </tr>
+            ))}
             <tr className={total}>
               <td className={cell} data-testid="run-detail.steps.total.label">{count}</td>
               <td className={cell} />

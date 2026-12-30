@@ -17,6 +17,14 @@ export const runTile = style([surface, radius.card, padding.runTile, {
   minHeight: '96px',
 }]);
 
+export const usageTile = style([surface, radius.table, {
+  minHeight: '82px',
+  padding: '11px 13px 13px',
+  selectors: {
+    '&[data-variant="amber"]': { borderColor: vars.color.warn, backgroundColor: vars.color.warnSoft },
+  },
+}]);
+
 export const label = style([microLabel, { margin: 0 }]);
 
 export const figure = style({
@@ -25,6 +33,21 @@ export const figure = style({
   fontSize: vars.fontSize.metric,
   fontWeight: 600,
   lineHeight: 1.15,
+});
+
+export const usageFigure = style({
+  display: 'flex',
+  // In a narrow tile the limit goes under the figure, and the tile grows.
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  columnGap: vars.space.sm,
+  margin: '4px 0 7px',
+  fontFamily: vars.font.mono,
+  minHeight: '23px',
+  fontSize: '17px',
+  fontWeight: 600,
+  lineHeight: '23px',
+  whiteSpace: 'nowrap',
 });
 
 export const listSub = style({

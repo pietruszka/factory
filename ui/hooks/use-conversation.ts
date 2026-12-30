@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 
-import { request, runUrl } from './request';
+import { POLL_OPTIONS, request, runUrl } from './request';
+import { usePollInterval } from './use-poll-interval';
 
 const recordSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('prompt'), path: z.string(), text: z.string(), at: z.string() }),
@@ -37,13 +38,16 @@ export type ConversationBody = NonNullable<z.infer<typeof conversationSchema>['c
 /**
  * Historical JSON loads with the step so the tab can show the event count.
  * `openStream` is the live tail, and only while the Conversation tab is selected.
+ * `poll` is for a running step that has no stream.
  */
-export function useConversation(runId: string | null, step: string | null, attempt: string | null, openStream: boolean) {
+export function useConversation(runId: string | null, step: string | null, attempt: string | null, openStream: boolean, poll = false) {
+  const interval = usePollInterval();
   const ready = runId !== null && step !== null && attempt !== null;
   const query = useQuery({
     queryKey: ['conversation', runId, step, attempt],
     enabled: ready,
-    refetchOnWindowFocus: false,
+    refetchInterval: poll ? interval : false,
+    ...POLL_OPTIONS,
     queryFn: () => request('conversation', runUrl(runId, 'steps', step, attempt, 'conversation'), conversationSchema),
   });
   const live = query.data?.conversation?.live === true;

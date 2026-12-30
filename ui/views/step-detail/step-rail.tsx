@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react';
+
+import { EditorLink } from '../../components/editor-link';
 import { runSub as sub } from '../../components/kpi-tile.css';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import { DASH, localClock, offsetInRun, span, splitCost, viewerZone } from '../../format';
@@ -33,7 +36,17 @@ function tokenLabel(id: string): string {
   return id;
 }
 
-export function StepRail({ run, row, step }: { run: DetailRun; row: DetailStep; step: string }) {
+/** A command line. The first file of the run folder that it names, such as the prompt of a round, opens in the editor. */
+function Command({ text, folder }: { text: string; folder: DetailRun['run_folder'] }) {
+  const file = folder?.files.find((name) => text.includes(`${folder.path}/${name}`));
+  if (folder === null || file === undefined) return <>{text}</>;
+  const path = `${folder.path}/${file}`;
+  const at = text.indexOf(path);
+  return <>{text.slice(0, at)}<EditorLink root="run" path={file}>{path}</EditorLink>{text.slice(at + path.length)}</>;
+}
+
+/** `children` are the cards of the explorer, whose step runs one process per model call. The last one stands for them. */
+export function StepRail({ run, row, step, children }: { run: DetailRun; row: DetailStep; step: string; children?: ReactNode }) {
   const usage = row.usage;
   const cost = splitCost(usage.cost);
   const counted = TOKENS.flatMap(([id, column]) => {
@@ -41,7 +54,8 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: DetailStep; 
     return value === null || value <= 0 ? [] : [{ id, value }];
   });
   const percentOf = contextPercent(usage);
-  const processes = run.processes.filter((item) => item.step === step);
+  const all = run.processes.filter((item) => item.step === step);
+  const processes = children === undefined ? all : all.slice(-1);
   return (
     <aside className={rail}>
       <RailCard title="Time">
@@ -94,6 +108,12 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: DetailStep; 
           </div>
         </RailCard>
       )}
+      {children}
+      {children !== undefined && all.length === 0 ? (
+        <RailCard title="Process">
+          <div className={kvList}><KeyValueRow name="state" testId="step-detail.rail.process">not started</KeyValueRow></div>
+        </RailCard>
+      ) : null}
       {processes.map((item) => (
         <RailCard key={`${item.pid ?? ''}-${item.started_at ?? ''}`} title="Process">
           <div className={kvList}>
@@ -101,7 +121,7 @@ export function StepRail({ run, row, step }: { run: DetailRun; row: DetailStep; 
             <KeyValueRow name="started">{localClock(item.started_at, viewerZone())}</KeyValueRow>
             <KeyValueRow name="ended">{localClock(item.ended_at, viewerZone())}</KeyValueRow>
           </div>
-          {item.command === null ? null : <p className={command}>{item.command}</p>}
+          {item.command === null ? null : <p className={command}><Command text={item.command} folder={run.run_folder} /></p>}
         </RailCard>
       ))}
     </aside>

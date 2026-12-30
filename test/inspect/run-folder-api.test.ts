@@ -41,13 +41,13 @@ test('the run names its own folder and the displayed artifacts in it', async () 
   write(
     'plan.md', 'decisions.md', 'refined-acs.md', 'frozen-tests.json', 'mockup.figcraft', 'evidence/diff.patch',
     'prompts/build.md', 'conversations/build.ndjson', 'evidence/gates/lint-0.log', 'evidence/screenshots/build/01.png', 'mockup/v1.png',
-    'ticket.json', 'context/pack.json',
+    'explore/steps.json', 'explore/attempt-2/video.webm', 'ticket.json', 'context/pack.json',
   );
   expect(await runFolder()).toEqual({
     path,
     files: [
       'conversations/build.ndjson', 'decisions.md', 'evidence/diff.patch', 'evidence/gates/lint-0.log', 'evidence/screenshots/build/01.png',
-      'frozen-tests.json', 'mockup.figcraft', 'mockup/v1.png', 'plan.md', 'prompts/build.md', 'refined-acs.md',
+      'explore/attempt-2/video.webm', 'explore/steps.json', 'frozen-tests.json', 'mockup.figcraft', 'mockup/v1.png', 'plan.md', 'prompts/build.md', 'refined-acs.md',
     ],
   });
 });

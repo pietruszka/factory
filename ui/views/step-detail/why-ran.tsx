@@ -42,17 +42,20 @@ function mockupReason({ answering, drawings, version_name }: Mockup, { step }: D
   return asked === '' ? `The grill found UI work, so the planner drew version ${version_name}.` : `${asked}The planner drew version ${version_name} to answer them.`;
 }
 
+export function WhyBox({ children }: { children: ReactNode }) {
+  return (
+    <div className={why} data-testid="step-detail.why">
+      <span className={whyKey}>WHY IT RAN</span>
+      <span>{children}</span>
+    </div>
+  );
+}
+
 /** Why this step ran, for the steps whose stored outputs say it. */
 export function WhyItRan({ run, row, files }: { run: DetailRun; row: DetailStep; files: StepFiles }) {
   const reason = files.filter_outputs !== null ? filterReason(files.filter_outputs, run)
     : files.grill_outputs?.gap === null ? grillReason(run, row)
       : files.mockup_outputs !== null ? mockupReason(files.mockup_outputs, row)
         : null;
-  if (reason === null) return null;
-  return (
-    <div className={why} data-testid="step-detail.why">
-      <span className={whyKey}>WHY IT RAN</span>
-      <span>{reason}</span>
-    </div>
-  );
+  return reason === null ? null : <WhyBox>{reason}</WhyBox>;
 }

@@ -52,6 +52,12 @@ export const size = styleVariants({
     lineHeight: '24px',
     whiteSpace: 'nowrap',
   },
+  mini: {
+    height: '18px',
+    padding: '0 10px',
+    fontSize: '10px',
+    whiteSpace: 'nowrap',
+  },
   gate: {
     boxSizing: 'border-box',
     verticalAlign: 'middle',
