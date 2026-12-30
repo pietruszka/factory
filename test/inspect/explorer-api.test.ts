@@ -149,6 +149,40 @@ describe('what the inspector reads about the explorer', () => {
     expect(box.page()).toMatchObject({ state: 'finished', next: null, attempts: [{ attempt: 1 }, { attempt: 2 }] });
   });
 
+  test('a resume that stops again before a new attempt no longer waits for a login', async () => {
+    const box = arrange();
+    await expect(box.explore({ replies: [{ ...seen(1), login: true }] })).rejects.toMatchObject({ code: 'explore_stopped' });
+    expect(box.page().state).toBe('login');
+
+    box.state.fx.log.appendEvent({ run_id: 'run-1', type: 'resumed', payload: { from: 'needs_human', step: 'explore-1', base_commit: 'abc123', cap_usd_effective: null, processes: [] } });
+    expect(box.page().state).toBe('failed');
+  });
+
+  test('a run that went on to the draft PR without a result of the explorer is skipped, not running or failed', async () => {
+    const box = arrange();
+    await expect(box.explore({ replies: [seen(1), {}, {}] })).rejects.toMatchObject({ code: 'explore_stopped' });
+    const skipped = { state: 'skipped', skipped: 'The run went on to the draft PR without a result of the explorer.', next: null, attempts: [{ attempt: 1 }, { attempt: 2 }] };
+
+    box.state.run.transition('reviewing');
+    box.state.run.transition('opening_pr');
+    expect(box.page()).toMatchObject(skipped);
+    // A stop of the draft PR is not a failure of the explorer.
+    box.state.run.transition('needs_human');
+    expect(box.page()).toMatchObject(skipped);
+    expect(verdicts(box.page())).toEqual([[1, 'seen', '', true], [2, null, '', false]]);
+  });
+
+  test('--skip-explorer after a new review lists no attempt of the check before', async () => {
+    const box = arrange();
+    await box.explore({ replies: [seen(1, 2)] });
+    box.state.fx.log.upsertStep({ run_id: 'run-1', step: 'review-1', attempt: 2, role: 'reviewer', status: 'done' });
+    box.state.fx.log.appendEvent({ run_id: 'run-1', type: 'review', status: 'ok', payload: { verdict: 'approve', outcome: 'approve', problems: [] } });
+    box.state.fx.deps.advance(1000);
+    await box.explore({ skip: true });
+
+    expect(box.page()).toMatchObject({ state: 'skipped', skipped: 'skipped by --skip-explorer', attempts: [], actions: [] });
+  });
+
   test('two failed attempts keep their own files and failures, and --skip-explorer keeps the saved verdicts', async () => {
     const box = arrange();
     await expect(box.explore({ replies: [seen(1), {}, {}] })).rejects.toMatchObject({ code: 'explore_stopped' });
@@ -250,6 +284,7 @@ describe('GET /api/runs/:id/explorer/video/:attempt', () => {
     expect([whole.status, whole.headers.get('content-type'), whole.headers.get('x-content-type-options'), await whole.text()]).toEqual([200, 'video/webm', 'nosniff', 'second-video']);
     const part = await get('run-1/explorer/video/2', { headers: { Range: 'bytes=7-11' } });
     expect([part.status, part.headers.get('content-range'), part.headers.get('content-type'), await part.text()]).toEqual([206, 'bytes 7-11/12', 'video/webm', 'video']);
+    expect((await get('run-1/explorer/video/2', { headers: { Range: 'bytes=99-' } })).status).toBe(416);
     expect(await (await get('run-1/explorer')).json()).toMatchObject({ schema_version: 1, explorer: { state: 'finished' } });
     expect((await get('run-1/explorer/video/2', { method: 'POST' })).status).toBe(405);
   });

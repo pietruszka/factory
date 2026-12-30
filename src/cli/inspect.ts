@@ -86,7 +86,10 @@ function sendLocal(res: Response, path: string, type: 'image/png' | 'video/webm'
   res.setHeader('Cache-Control', 'no-store');
   // `send` treats every segment of an absolute path as a dotfile check. A home under `.factory` would 404.
   res.sendFile(basename(path), { root: dirname(path) }, (error) => {
-    if (error !== undefined && !res.headersSent) notFound(res);
+    if (error === undefined || res.headersSent) return;
+    // A range past the end of the file. `send` has set Content-Range.
+    if ('status' in error && error.status === 416) res.status(416).end();
+    else notFound(res);
   });
 }
 

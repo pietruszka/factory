@@ -93,7 +93,7 @@ Only `GET` and `HEAD` are answered. Any other method, including `OPTIONS`, is 40
 | `GET /api/runs/<id>/refinement` | `{ "schema_version": 1, "refinement": { ... } }` or `{ "schema_version": 1, "refinement": null }` |
 | `GET /api/runs/<id>/refinement/png/<file>` | `image/png`, or 404 `Not found` |
 | `GET /api/runs/<id>/explorer` | `{ "schema_version": 1, "explorer": { ... } }` or `{ "schema_version": 1, "explorer": null }` |
-| `GET /api/runs/<id>/explorer/video/<attempt>` | `video/webm`, whole or a byte range (206), or 404 `Not found` |
+| `GET /api/runs/<id>/explorer/video/<attempt>` | `video/webm`, whole or a byte range (206), 416 for a range past the end, or 404 `Not found` |
 | `GET /api/server` | `{ "schema_version": 1, "server": { ... } }` |
 | `GET /api/list` | `{ "schema_version": 1, "runs": [ ... ], "active": { ... }, "week": { ... } }` |
 
@@ -236,8 +236,8 @@ Verdicts come from the `explorer` event of the current check. Until there is one
 | `running` | The run is in a phase and the current check has no event yet |
 | `finished` | The event has a verdict of the explorer for every criterion |
 | `limit` | A limit stopped the check, so Factory filled in `not seen: limit reached` |
-| `skipped` | The explorer did not run, or `--skip-explorer` ended it. `skipped` holds the reason |
-| `login` | The run waits for a person to log in |
+| `skipped` | The explorer did not run, `--skip-explorer` ended it, or the run went on to the draft PR without its result (`--from opening_pr`). `skipped` holds the reason |
+| `login` | The run waits for a person to log in, and was not resumed since |
 | `failed` | The run stopped without a result of the explorer, whatever stopped it |
 | `outdated` | The code was reviewed again and the new check has not started |
 

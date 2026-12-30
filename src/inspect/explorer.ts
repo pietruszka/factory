@@ -112,6 +112,12 @@ function stepRows(reader: EventLogReadOnly, runId: string) {
   return { attempts, last, reviewed };
 }
 
+/** Whether the run went on to the draft PR after its last review, which `--from opening_pr` does without an `explorer` event. */
+function passedOver({ reader, runId }: ReadExplorerOptions): boolean {
+  const review = Number(openRunHistory(reader, runId).latestReview()?.id ?? 0);
+  return reader.query("SELECT id FROM events WHERE run_id = ? AND type = 'run_status' AND status = 'opening_pr' AND id > ? LIMIT 1", runId, review).length > 0;
+}
+
 /** The `explorer` event, unless a later review or a later attempt replaced it. */
 function currentEvent({ reader, runId }: ReadExplorerOptions, last: ReturnType<typeof stepRows>['last']) {
   const row = reader.query("SELECT id, attempt, started_at, payload_json FROM events WHERE run_id = ? AND type = 'explorer' ORDER BY id DESC LIMIT 1", runId)[0];
@@ -119,6 +125,8 @@ function currentEvent({ reader, runId }: ReadExplorerOptions, last: ReturnType<t
   const replaced = last !== undefined && (row.attempt === null ? String(last.started_at) > String(row.started_at) : wholeNumber(row.attempt) !== wholeNumber(last.attempt));
   return replaced ? undefined : readTolerantPayload(row, 'explorer');
 }
+
+const PASSED_OVER = 'The run went on to the draft PR without a result of the explorer.';
 
 const same = (verdict: Verdict, filled: typeof LIMIT_REACHED | typeof SKIPPED): boolean => verdict.verdict === filled.verdict && verdict.note === filled.note;
 
@@ -150,22 +158,23 @@ export function readExplorer(options: ReadExplorerOptions): ExplorerPage {
   });
 
   const filled = verdicts.filter((verdict) => !own(verdict));
-  const skipped = event?.skipped ?? (event !== undefined && filled.some((verdict) => same(verdict, SKIPPED)) ? SKIPPED.note : null);
+  const skipped = event?.skipped ?? (event !== undefined && filled.some((verdict) => same(verdict, SKIPPED)) ? SKIPPED.note : event === undefined && passedOver(options) ? PASSED_OVER : null);
   const state = ((): ExplorerState => {
-    if (event !== undefined) {
-      if (skipped !== null) return 'skipped';
-      return filled.length > 0 ? 'limit' : 'finished';
-    }
+    if (skipped !== null) return 'skipped';
+    if (event !== undefined) return filled.length > 0 ? 'limit' : 'finished';
     if (reviewed) return 'outdated';
     if (status !== null && isPhase(status)) return 'running';
-    const wait = reader.query("SELECT started_at FROM events WHERE run_id = ? AND type = 'login_wait' ORDER BY id DESC LIMIT 1", runId)[0];
+    const wait = reader.query("SELECT id, started_at FROM events WHERE run_id = ? AND type = 'login_wait' ORDER BY id DESC LIMIT 1", runId)[0];
     // The attempt that asked for a login ended well, and a later attempt starts after the wait.
-    const waits = status === 'needs_human' && last?.status === 'done' && wait !== undefined && String(wait.started_at) >= String(last.started_at);
+    const waits = status === 'needs_human' && last?.status === 'done' && wait !== undefined && String(wait.started_at) >= String(last.started_at)
+      // A resume closes the login window, also when it stops again before a new attempt.
+      && reader.query("SELECT id FROM events WHERE run_id = ? AND type = 'resumed' AND id > ? LIMIT 1", runId, Number(wait.id)).length === 0;
     return waits ? 'login' : 'failed';
   })();
 
   const recorded = saved?.recordings ?? [];
-  const firstAttempt = Math.min(...[...recorded, ...(saved?.actions ?? [])].map(({ attempt }) => attempt), Number(last?.attempt));
+  // After a new review, an attempt counts only when the new check saved something about it.
+  const firstAttempt = Math.min(...[...recorded, ...(saved?.actions ?? [])].map(({ attempt }) => attempt), reviewed ? Infinity : Number(last?.attempt));
   const attempts = !counts ? [] : rows.filter((row) => Number(row.attempt) >= firstAttempt).map((row): ExplorerAttempt => {
     const attempt = Number(row.attempt);
     const entry = recorded.find((candidate) => candidate.attempt === attempt);
