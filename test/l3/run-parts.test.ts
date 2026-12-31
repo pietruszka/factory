@@ -514,8 +514,13 @@ describe('a plan with several parts in status, report and inspector (FAC-331)', 
 
   test('a passed run lists each part with its cost and pull request, and the costs add up', async () => {
     const state = arrange();
+    const host = writableHost();
+    const linkStack: RecordingCodeHost['linkStack'] = (...args) => {
+      state.fx.deps.advance(13_000);
+      return host.linkStack(...args);
+    };
 
-    await drive(state);
+    await drive(state, undefined, undefined, undefined, { ...host, linkStack });
 
     const text = report(state);
     expect(text).toContain('## Part 2 of 3: Piece 2\n\n- **Status:** done\n- **Criteria:**\n  - 2. Criterion 2: met\n- **Gates:** lint passed, typecheck passed, test passed\n- **Fix loops:** 0\n- **Cost:** $1.50 (reported)\n');
@@ -523,6 +528,8 @@ describe('a plan with several parts in status, report and inspector (FAC-331)', 
     expect(costs).toEqual([1.5, 1.5, 1.5, 4.5]);
 
     const { run, card } = await pages(state);
+    // The time it takes to open the pull requests is not the last part's.
+    expect(run?.parts?.map(({ duration }) => duration)).toEqual([...text.matchAll(/^- \*\*Duration:\*\* (.+)$/gm)].slice(0, 3).map((match) => match[1]));
     expect(run?.parts?.map(({ title, state: at, usage, pr }) => [title, at, usage.cost, pr?.number])).toEqual(NUMBERS.map((n) => [`Piece ${n}`, 'done', '$1.50 reported', n]));
     expect(card).toMatchObject({ prs: NUMBERS, fix_loops: { per_part: true } });
     // Done, so there is no part the run is in.

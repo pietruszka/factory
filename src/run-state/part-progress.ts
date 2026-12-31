@@ -55,11 +55,13 @@ export function partProgress({ events, status, endedAt, planned }: PartProgressI
     const last = rows.filter((event) => WORK.includes(String(event.type))).at(-1);
     const done = own.commit !== undefined || (last?.type === 'review' && readTolerantPayload(last, 'review')?.outcome === 'approve');
     const end = done && last !== undefined ? String(last.ended_at ?? last.started_at) : endedAt;
+    // A status after its last work, such as `passed`, is not a stop inside the part.
+    const statuses = span.filter((event) => event.type === 'run_status' && !(done && last !== undefined && Number(event.id) > Number(last.id)));
     return {
       ...base,
       state: done ? 'done' : isPhase(status) ? 'running' : status === 'needs_human' || status === 'breach' ? 'failed' : 'stopped',
       fixLoops: countFixLoops(rows.filter((event) => event.type === 'loop')),
-      duration: runDuration(String(span[0]?.started_at), end, span.filter((event) => event.type === 'run_status')),
+      duration: runDuration(String(span[0]?.started_at), end, statuses),
       pr: drafts.find((draft) => draft.part === part),
       events: rows,
     };
