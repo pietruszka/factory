@@ -204,6 +204,18 @@ describe('run report', () => {
     expect(fieldValue(text, 'Base commit')).toContain('abc1234');
   });
 
+  test('the base commit stays the commit the worktree was created from after a resume moved the base (FAC-354)', () => {
+    const fx = fixture({ base_commit: 'abc1234' });
+    fx.writer.appendEvent({
+      run_id: 'run-1',
+      type: 'worktree_created',
+      payload: { path: '/cache/worktree', base_commit: 'abc1234', mode: 'linked', allowed_paths: [] },
+    });
+    fx.writer.updateRunBaseCommit('run-1', 'def5678');
+
+    expect(fieldValue(report(fx), 'Base commit')).toContain('abc1234');
+  });
+
   test('the report duration leaves out time spent stopped', () => {
     const fx = fixture({
       run_id: 'run_0001',

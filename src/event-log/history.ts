@@ -31,8 +31,9 @@ export interface RunHistory {
   /**
    * The latest `worktree_created`, and whether a later `worktree_removed` names that same path. `read` decides
    * whether a damaged event throws or reads as nothing. A damaged remove then leaves `removed` false.
+   * `base_commit` is the commit the run started from. Not `runs.base_commit`: a resume moves that to HEAD.
    */
-  worktree(read: typeof readPresentPayload): (Pick<EventPayload<'worktree_created'>, 'path' | 'mode'> & { removed: boolean }) | undefined;
+  worktree(read: typeof readPresentPayload): (Pick<EventPayload<'worktree_created'>, 'path' | 'mode' | 'base_commit'> & { removed: boolean }) | undefined;
 }
 
 /** The latest-event questions over one run's rows in id order, so a list can load every run at once. */
@@ -83,6 +84,7 @@ export function openRunHistory(reader: HistoryReader, runId: string): RunHistory
       return {
         path: created.path,
         mode: created.mode,
+        base_commit: created.base_commit,
         removed: removed !== undefined && Number(gone?.id) > Number(made?.id)
           && resolveComparablePath(removed.path) === resolveComparablePath(created.path),
       };

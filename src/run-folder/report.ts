@@ -352,7 +352,7 @@ function renderReport(run: Row, files: RunFolderRun, folder: string, worktreePat
     '## Workspace',
     '',
     `- **Worktree:** ${worktreePath}`,
-    `- **Base commit:** ${String(run.base_commit)}`,
+    `- **Base commit:** ${openRunHistory(log, runId).worktree(readPresentPayload)?.base_commit ?? String(run.base_commit)}`,
     '',
     '## Artifacts',
     '',

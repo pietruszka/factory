@@ -131,6 +131,17 @@ describe('inspect run worktree and app_run', () => {
     expect(body.run.app_run).toBeNull();
   });
 
+  test('base_commit is the commit the run started from after a resume moved the base (FAC-354)', async () => {
+    const sb = home();
+    const { deps, log } = openLog(sb);
+    addRun(log);
+    addCreated(log, worktreePath(sb));
+    log.updateRunBaseCommit(RUN, 'def5678');
+    log.close();
+
+    expect((await httpGet(await start(deps), `/api/runs/${RUN}`)).body).toMatchObject({ run: { base_commit: 'abc1234' } });
+  });
+
   test('the latest worktree_created path stays after a later remove of the same folder', async () => {
     const sb = home();
     const { deps, log } = openLog(sb);

@@ -120,7 +120,7 @@ function noted(notes: RouteNotes, next?: string): Pick<StatusRow, 'rule' | 'next
 }
 
 /**
- * `passed` has no next step. `refused`, `breach` and `abandoned` start again with `factory run`.
+ * `passed` has no next step. `refused`, `breach` and `abandoned` start again with `factory run`, unless a newer run replaced them.
  * An `approved` flow C run is planned next. A matching `run_stop` wins. `awaiting_mockup_approval` names approve and change. Only `awaiting_approval` keeps the route next. `planning` waits.
  * `needs_human` with no stored stop names abandon or plan. Every other status keeps the rule only.
  */
@@ -129,9 +129,11 @@ function nextForEnded(
   status: string,
   rowTicket: string,
   notes: RouteNotes,
+  replaced: boolean,
 ): Pick<StatusRow, 'rule' | 'next'> {
   if (filter === undefined) return {};
   if (status === 'passed') return notes.rule === undefined ? {} : { rule: notes.rule };
+  if (startsNewRun(status) && replaced) return noted(notes);
   if (startsNewRun(status)) return noted(notes, status === 'approved' ? `factory plan ${rowTicket}` : `factory run ${rowTicket}`);
   if (notes.stopNext !== undefined) return noted(notes, notes.stopNext);
   if (status === 'awaiting_approval') return noted(notes, notes.routeNext);
@@ -190,6 +192,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
   const { reader, deps, processTable, ticket } = options;
   const runs = reader.query(
     `SELECT r.run_id, r.ticket, r.repo, r.flow, r.status,
+            EXISTS (SELECT 1 FROM runs n WHERE n.repo = r.repo AND n.ticket = r.ticket AND (n.started_at, n.rowid) > (r.started_at, r.rowid)) AS replaced,
             COALESCE((SELECT MAX(e.started_at) FROM events e WHERE e.run_id = r.run_id), r.started_at) AS last_event_at
        FROM runs r
       WHERE (? IS NULL OR r.ticket = ?)
@@ -216,7 +219,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
     const status = String(run.status);
     const lastEventAt = String(run.last_event_at);
     const isActive = active.includes(run);
-    const notes = nextForEnded(ticket, status, rowTicket, ticket === undefined ? {} : routeNotes(reader, runId, status));
+    const notes = nextForEnded(ticket, status, rowTicket, ticket === undefined ? {} : routeNotes(reader, runId, status), run.replaced === 1);
     const part = ticket === undefined || status === 'passed' ? undefined : currentPart(reader, runId);
     const shadow: ShadowFields = ticket === undefined ? {} : shadowNotes(reader, runId);
     const outcome: Pick<StatusRow, 'outcome' | 'outcome_reason'> = ticket === undefined ? {} : outcomeNotes(reader, runId);
