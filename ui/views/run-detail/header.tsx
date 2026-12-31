@@ -43,6 +43,7 @@ export function Header({ run }: { run: DetailRun }) {
       <PageHeader title={ticket} titleTestId="run-detail.header.title" summary={summary} summaryTestId="run-detail.header.summary">
         <FlowBadge run={run} />
         <StatusBadge tone={variant(run.status)} size="detail" dot testId="run-detail.header.status">{run.status ?? DASH}</StatusBadge>
+        {run.stale ? <span data-testid="run-detail.header.stale">process gone</span> : null}
         {run.status === 'awaiting_mockup_approval' ? <span data-testid="run-detail.header.pause">{'paused \u00b7 0 tokens'}</span> : null}
         {run.status === 'changes_requested' ? <span data-testid="run-detail.header.pause">revising</span> : null}
         {run.approved_line === null ? null : <span data-testid="run-detail.header.approved">{run.approved_line}</span>}
@@ -120,7 +121,7 @@ export function Header({ run }: { run: DetailRun }) {
           {loops.map((line) => <KpiSub key={line} variant="run">{line}</KpiSub>)}
         </KpiTile>
         <KpiTile variant="run" label="Steps" value={`${run.steps.length} steps`} valueTestId="run-detail.header.steps">
-          {running === undefined ? null : <KpiSub variant="run" testId="run-detail.header.running-step">{`${running.step} running`}</KpiSub>}
+          {running === undefined || run.stale ? null : <KpiSub variant="run" testId="run-detail.header.running-step">{`${running.step} running`}</KpiSub>}
         </KpiTile>
       </div>
     </header>

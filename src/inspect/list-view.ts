@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { fixLoopCap } from '../config/load.js';
 import { currentStepOf, runHistoryOfRows } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload, readTolerantPayload } from '../event-log/payloads.js';
+import { readTolerantPayload } from '../event-log/payloads.js';
 import { isPhase, RUN_STATUSES, type RunStatus } from '../event-log/schema.js';
 import { isJsonRecord, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
@@ -13,6 +13,7 @@ import { readTicketSnapshot } from '../run-folder/intake.js';
 import { countFixLoops } from '../run-state/fix-loops.js';
 import { draftPrsOf } from '../run-state/parts.js';
 import { runDuration } from '../run-state/run-duration.js';
+import { nextOf, REPLACED_SQL } from '../status/next-of.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
 import { costText } from './cost-text.js';
 import { laneOf, type Lane } from './lanes.js';
@@ -129,15 +130,6 @@ function latestOf(rows: readonly SqlRow[], type: string): SqlRow | undefined {
   return latest;
 }
 
-function reasonOf(rows: readonly SqlRow[]): string | null {
-  const row = latestOf(rows, 'route');
-  if (row === undefined) return null;
-  try {
-    return readPayload(row, 'route').reason;
-  } catch {
-    return null;
-  }
-}
 
 function loopKind(type: string | null, payload: SQLOutputValue | undefined): string | null {
   const raw = jsonText.safeParse(payload);
@@ -227,6 +219,7 @@ async function staleOf(processTable: ProcessTable, status: RunStatus | null, row
 export async function readListView({ reader, env, nowMs, nowIso, processTable }: ReadListViewOptions): Promise<ListView> {
   const runs = reader.query(
     `SELECT r.run_id, r.ticket, r.repo, r.flow, r.tier, r.status, r.started_at, r.ended_at, r.cap_usd_effective,
+            ${REPLACED_SQL} AS replaced,
             COALESCE((SELECT MAX(e.started_at) FROM events e WHERE e.run_id = r.run_id), r.started_at) AS last_event_at
        FROM runs r
       ORDER BY last_event_at DESC, r.started_at DESC, r.rowid DESC`,
@@ -268,6 +261,8 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
     const current = currentStepOf(stepRows);
     const history = runHistoryOfRows(eventRows);
     const stop = status === null ? undefined : readTolerantPayload(history.latestStop(status), 'run_stop');
+    const route = readTolerantPayload(latestOf(eventRows, 'route'), 'route');
+    const stale = await staleOf(processTable, status, processes.get(runId) ?? []);
     const snapshot = repo !== null && ticket !== null ? readTicketSnapshot({ env, repo, ticket, runId }) : undefined;
     const prs = draftPrsOf(eventRows, readTolerantPayload).drafts.map((draft) => draft.number);
     listed.push({
@@ -281,17 +276,17 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
       cost: costText(costs.get(runId)),
       duration: runDuration(
         textCell(row.started_at),
-        status !== null && isPhase(status) ? nowIso : textCell(row.ended_at),
+        status !== null && isPhase(status) ? (stale ? lastEventAt : nowIso) : textCell(row.ended_at),
         eventRows.filter((event) => textCell(event.type) === 'run_status'),
       ),
       tokens: tokenText(tokens.get(runId)),
       step: current?.step ?? null,
       attempt: current?.attempt ?? null,
-      next: stop?.next ?? null,
+      next: status === null || ticket === null ? null : nextOf(status, ticket, { stopNext: stop?.next, routeNext: route?.next }, row.replaced === 1) ?? null,
       last_event_at: lastEventAt,
       started_at: textCell(row.started_at),
-      stale: await staleOf(processTable, status, processes.get(runId) ?? []),
-      reason: reasonOf(eventRows),
+      stale,
+      reason: route === undefined || route.decision === 'accept' ? null : route.reason,
       refinement_line: flow === 'C' ? refinementLine(status, eventRows) : null,
       cap_usd_effective: asNumber(row.cap_usd_effective),
       spent_usd: stop?.spentUsd ?? null,

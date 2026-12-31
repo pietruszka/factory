@@ -830,10 +830,10 @@ export async function readRun(options: {
     'SELECT pid, command, step, started_at, ended_at, start_time FROM processes WHERE run_id = ? ORDER BY id',
     runId,
   );
-  const live = processes.filter((process) => process.ended_at === null);
+  const stale = await staleOf(processTable, summary.status, processes.filter((process) => process.ended_at === null));
   const loops = events.filter((event) => nullableCell(event.type) === 'loop');
   const fixLoops = fixLoopCap(env, summary.flow);
-  const endOrNow = summary.status !== null && isPhase(summary.status) ? nowIso : endedAt;
+  const endOrNow = summary.status !== null && isPhase(summary.status) ? (stale ? summary.last_event_at : nowIso) : endedAt;
   const starts = events.filter((event) => event.type === 'part_started').map((event) => Number(event.id));
   const { repo, ticket } = summary;
   const plan = starts.length === 0 || repo === null || ticket === null || folderOf(env, repo, ticket) === undefined
@@ -882,7 +882,7 @@ export async function readRun(options: {
       approval_ended_at: matched.endedAt,
       marks,
       cost: costText(costByRun(reader).get(runId)),
-      stale: await staleOf(processTable, summary.status, live),
+      stale,
       totals: usageOf(events),
       steps: withUsage,
       processes: readProcesses(processes),

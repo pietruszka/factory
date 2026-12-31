@@ -62,6 +62,8 @@ const runSchema = z.object({
   summary: z.string().nullable(),
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
+  /** The status is still a phase, but no process of the run is alive. */
+  stale: z.boolean().default(false),
   duration: z.string(),
   approval_wait: z.string().nullable(),
   approval_from: z.string().nullable(),

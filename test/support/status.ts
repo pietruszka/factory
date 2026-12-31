@@ -79,6 +79,15 @@ const rememberEnv = (): void => {
   previousEnv ??= { home: process.env.HOME, factoryHome: process.env.FACTORY_HOME, path: process.env.PATH };
 };
 
+/** Gives the run a worker process that is still alive, and returns the process table that shows it. */
+export function aliveProcess(log: EventLog, runId: string, startedAt: string): FakeProcessTable {
+  const table = createFakeProcessTable();
+  const command = `agent --example-flag ${runId}`;
+  log.appendProcess({ run_id: runId, step: 'implement', pid: 4242, command, started_at: startedAt, start_time: 'start of 4242' });
+  table.record({ pid: 4242, command, startedAt: 0, startTime: 'start of 4242' });
+  return table;
+}
+
 /** Points HOME and FACTORY_HOME at the sandbox, for the in-process CLI. `cleanupStatusTest` restores them. */
 export function pointEnvAt(sb: EventLogSandbox): void {
   rememberEnv();
