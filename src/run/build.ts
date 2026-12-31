@@ -7,7 +7,6 @@ import type { Config } from '../config/schema.js';
 import { openBudget, type Budget } from '../cost/budget.js';
 import { planScope } from '../cost/caps.js';
 import type { CostOptions } from '../cost/types.js';
-import { readPayload } from '../event-log/payloads.js';
 import { inPart } from '../event-log/step-id.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError } from '../platform/errors.js';
@@ -97,15 +96,6 @@ interface LoadedPlan {
   worktree: string;
 }
 
-/** The paths the write scope put back at the latest breach, so the message can name them. */
-function breachPaths(run: Run): string {
-  const row = run.context.reader.query(
-    "SELECT payload_json FROM events WHERE run_id = ? AND type = 'write_scope' AND status = 'breach' ORDER BY id DESC LIMIT 1",
-    run.runId,
-  )[0];
-  return row === undefined ? '' : ` It changed ${readPayload(row, 'write_scope').restored.join(', ')}.`;
-}
-
 function buildStopped(run: Run, outcome: RunStepsOutcome, step: 'build' | 'write_repro' = 'build'): never {
   const text =
     outcome.status === 'needs_human' && outcome.stop !== undefined && outcome.stop.rawText !== ''
@@ -115,7 +105,7 @@ function buildStopped(run: Run, outcome: RunStepsOutcome, step: 'build' | 'write
     code: step === 'build' ? 'build' : 'repro',
     name: step,
     where: step,
-    detail: outcome.status === 'breach' ? breachPaths(run) : text,
+    detail: text,
   });
 }
 

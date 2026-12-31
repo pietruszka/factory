@@ -1,6 +1,6 @@
 import { refused } from '../platform/errors.js';
 import { withTempIndex } from '../write-scope/temp-index.js';
-import { runGit } from './git.js';
+import { NO_DS_STORE, runGit } from './git.js';
 
 interface WorktreeDiffOptions {
   env: NodeJS.ProcessEnv;
@@ -24,7 +24,7 @@ const diffFailed = (worktree: string, stderr: string) =>
 function onEverything({ env, worktree, baseCommit, tempDir }: WorktreeDiffOptions, last: readonly string[]): string {
   return withTempIndex(tempDir, (indexPath) => {
     let stdout = '';
-    for (const args of [['read-tree', baseCommit], ['add', '-A', '--', '.'], last]) {
+    for (const args of [['read-tree', baseCommit], ['add', '-A', '--', '.', NO_DS_STORE], last]) {
       const step = runGit(env, worktree, args, {
         profile: 'isolated',
         extraEnv: { GIT_INDEX_FILE: indexPath },

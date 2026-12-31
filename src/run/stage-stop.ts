@@ -1,5 +1,6 @@
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import { capFlag, cappedUsdOf } from '../cost/budget.js';
+import { readPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonNumber } from '../platform/json.js';
 import { writeReport } from '../run-folder/report.js';
@@ -17,10 +18,19 @@ interface StageStop {
   where: string;
   /** What the step worked on. The ticket when left out. */
   subject?: string;
-  /** Added to the message after the status. */
+  /** Added to the message after the status. A breach names the files it changed when this is left out or empty. */
   detail?: string;
   /** Only for a flow that does not continue with `factory resume`. Saved with the stop and put on the error. */
   next?: { next: string; nextCommand?: string };
+}
+
+/** The paths the write scope put back at the latest breach, so the message can name them. */
+function breachPaths({ context, runId }: Run): string {
+  const row = context.reader.query(
+    "SELECT payload_json FROM events WHERE run_id = ? AND type = 'write_scope' AND status = 'breach' ORDER BY id DESC LIMIT 1",
+    runId,
+  )[0];
+  return row === undefined ? '' : ` It changed ${readPayload(row, 'write_scope').restored.join(', ')}.`;
 }
 
 /** The next step saved for a stop when the stage names none. */
@@ -52,7 +62,7 @@ export function stopStage(run: Run, status: RunStatus, stage: StageStop): never 
   };
   throw new FactoryError({
     code: `${stage.code}_${breach ? 'breach' : 'stopped'}`,
-    message: `The ${stage.name} step for ${stage.subject ?? workName(run)} stopped as ${status}.${stage.detail ?? ''}${refusalSuffix(reader, runId)}`,
+    message: `The ${stage.name} step for ${stage.subject ?? workName(run)} stopped as ${status}.${stage.detail || (breach ? breachPaths(run) : '')}${refusalSuffix(reader, runId)}`,
     where: stage.where,
     next,
     nextCommand,

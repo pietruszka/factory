@@ -7,7 +7,7 @@ import type { Deps } from '../platform/deps.js';
 import { refused } from '../platform/errors.js';
 import { createWorktree, type CreatedWorktree, type WorktreeMode } from './create.js';
 import { worktreeChangedPaths, worktreeDiff, worktreeTree } from './diff.js';
-import { runGit, worktreeOriginUrl } from './git.js';
+import { NO_DS_STORE, runGit, worktreeOriginUrl } from './git.js';
 import { installWorktree, type CommandRunner } from './install.js';
 import { worktreePath } from './path.js';
 import { recordedWorktree, requireRecordedWorktree } from './recorded.js';
@@ -114,7 +114,7 @@ function bind(ctx: WorktreeCtx, ids: BoundIds, path: string): Worktree {
         const reset = runGit(env, path, ['reset', '--soft', onto], { profile: 'user' });
         if (!reset.ok) return { ok: false, step: 'commit', stderr: reset.stderr };
       }
-      const added = runGit(env, path, ['add', '-A'], { profile: 'user' });
+      const added = runGit(env, path, ['add', '-A', '--', '.', NO_DS_STORE], { profile: 'user' });
       if (!added.ok) return { ok: false, step: 'add', stderr: added.stderr };
       const clean = runGit(env, path, ['diff', '--cached', '--quiet'], { profile: 'user' }).ok;
       const base = startCommit();

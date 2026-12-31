@@ -8,6 +8,7 @@ import { openRunFolder } from '../../src/run-folder/folder.js';
 import { runOpeningPr } from '../../src/run/opening-pr.js';
 import { sessionOf } from '../../src/session/session.js';
 import { openWorktree, type WorktreeCtx } from '../../src/worktree/handle.js';
+import { takeSnapshot } from '../../src/write-scope/snapshot.js';
 import { cleanupEventLogTest, errorFields, thrownBy } from '../support/event-log.js';
 import { git } from '../support/work-repo.js';
 import { eventsOf, worktreeFixture, type WorktreeFixture } from '../support/worktree-fixture.js';
@@ -30,6 +31,26 @@ function createAt(fx: WorktreeFixture, ticket: string, runId: string) {
     baseCommit: fx.repo.baseCommit,
   });
 }
+
+test('a .DS_Store that macOS writes is in no snapshot, diff or commit, at any depth', () => {
+  const fx = worktreeFixture();
+  const { path } = createAt(fx, 'FE-123', 'run-1');
+  const tree = openWorktree(ctxOf(fx), { repo: 'example-frontend', ticket: 'FE-123', runId: 'run-1' });
+  const tempDir = join(fx.sb.tmp, 'scratch');
+  mkdirSync(tempDir, { recursive: true });
+  const snapshot = () => takeSnapshot({ env: fx.sb.env, cwd: path, snapshotIgnore: [], tempDir });
+  const before = snapshot();
+
+  for (const folder of ['.', 'src']) writeFileSync(join(path, folder, '.DS_Store'), 'x');
+  expect(snapshot()).toBe(before);
+
+  writeFileSync(join(path, 'src', 'new.ts'), 'export {};\n');
+  expect(tree.changedPaths({ baseCommit: fx.repo.baseCommit, tempDir })).toEqual(['src/new.ts']);
+  git(path, 'config', 'user.name', 'example-dev');
+  git(path, 'config', 'user.email', 'dev@example.test');
+  expect(tree.commitAll('feat: new')).toEqual({ ok: true });
+  expect(git(path, 'show', '--name-only', '--format=', 'HEAD')).toBe('src/new.ts');
+});
 
 describe('openWorktree', () => {
   test('create through the handle puts run-1 at example-frontend/FE-123/run-1 and records allowed_paths []', () => {
