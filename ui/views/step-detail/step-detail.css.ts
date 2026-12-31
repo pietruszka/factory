@@ -121,15 +121,6 @@ export const code = style({
   lineHeight: '20px',
 });
 
-export const prose = style({
-  margin: 0,
-  padding: '4px 16px 14px',
-  color: vars.color.text2,
-  fontSize: vars.fontSize.body,
-  lineHeight: '22px',
-  whiteSpace: 'pre-wrap',
-});
-
 export const kicker = style([microLabel, {
   margin: '14px 16px 0',
 }]);

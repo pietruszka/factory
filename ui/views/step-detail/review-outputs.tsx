@@ -52,6 +52,34 @@ function placeOf({ file, line }: Finding): ReactNode {
   return <EditorLink root="worktree" path={file} line={line}>{`${file}:${String(line)}`}</EditorLink>;
 }
 
+export function FindingsTable({ findings, testId }: { findings: readonly Finding[]; testId: string }) {
+  return (
+    <div className={findingsWrap}>
+      <DataTable density="run" tableClassName={findingsTable}>
+        <TableHead density="run" cellClassName={planCell} columns={[{ label: 'SEVERITY', className: findingSeverityCol }, 'FINDING', { label: 'FILE:LINE', className: findingFileCol }]} />
+        <tbody>
+          {findings.map((finding, index) => {
+            const id = `${testId}.finding.${String(index + 1)}`;
+            return (
+              <tr key={id}>
+                <td className={`${planCell} ${findingSeverityCol}`}>
+                  {finding.severity === null
+                    ? <span className={reviewGap} data-testid={`${id}.severity`}>{GAP}</span>
+                    : <span className={severity} data-severity={finding.severity} data-testid={`${id}.severity`}>{finding.severity}</span>}
+                </td>
+                <td className={planCell}><span className={findingText} data-testid={`${id}.text`}>{finding.text}</span></td>
+                <td className={`${planCell} ${findingFileCol}`}>
+                  <span className={finding.file !== null && finding.line !== null ? findingPlace : reviewGap} data-testid={`${id}.place`}>{placeOf(finding)}</span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </DataTable>
+    </div>
+  );
+}
+
 function EmptyReview({ gap }: { gap: 'missing' | 'malformed' }) {
   const title = gap === 'missing' ? 'No review event yet' : 'Review event malformed';
   const why = gap === 'missing'
@@ -106,29 +134,7 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
             <p className={kickerInline} data-testid="step-detail.outputs.findings-label">{`FINDINGS \u00b7 ${String(findings.length)}`}</p>
             <p className={findingsNote}>from this review step only</p>
           </div>
-          <div className={findingsWrap}>
-            <DataTable density="run" tableClassName={findingsTable}>
-              <TableHead density="run" cellClassName={planCell} columns={[{ label: 'SEVERITY', className: findingSeverityCol }, 'FINDING', { label: 'FILE:LINE', className: findingFileCol }]} />
-              <tbody>
-                {findings.map((finding, index) => {
-                  const id = `step-detail.outputs.finding.${String(index + 1)}`;
-                  return (
-                    <tr key={id}>
-                      <td className={`${planCell} ${findingSeverityCol}`}>
-                        {finding.severity === null
-                          ? <span className={reviewGap} data-testid={`${id}.severity`}>{GAP}</span>
-                          : <span className={severity} data-severity={finding.severity} data-testid={`${id}.severity`}>{finding.severity}</span>}
-                      </td>
-                      <td className={planCell}><span className={findingText} data-testid={`${id}.text`}>{finding.text}</span></td>
-                      <td className={`${planCell} ${findingFileCol}`}>
-                        <span className={finding.file !== null && finding.line !== null ? findingPlace : reviewGap} data-testid={`${id}.place`}>{placeOf(finding)}</span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </DataTable>
-          </div>
+          <FindingsTable findings={findings} testId="step-detail.outputs" />
         </>
       ) : null}
       {findings === null ? <p className={reviewScope} data-testid="step-detail.outputs.findings-missing">findings not recorded</p> : null}
