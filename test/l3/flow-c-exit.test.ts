@@ -9,10 +9,12 @@ import { createRefineCommand } from '../../src/cli/refine.js';
 import { createResumeCommand } from '../../src/cli/resume.js';
 import { createRunCommand } from '../../src/cli/run.js';
 import type { GateRunner } from '../../src/gates/gate.js';
+import { createFakeBrowserDriver } from '../../src/ports/browser-session.js';
 import { createRecordingCodeHost } from '../../src/ports/code-host.js';
 import { createPosixProcessTable } from '../../src/ports/process-table.js';
-import { createPosixSpawner } from '../../src/ports/spawner.js';
+import { createFakeSpawner, createPosixSpawner } from '../../src/ports/spawner.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import { createFakeUiBrowser } from '../../src/ports/ui-browser.js';
 import { runFolderPath } from '../../src/run-folder/path.js';
 import type { StepRequest, WorkerRuntime } from '../../src/worker-runtime/types.js';
 import { parseEnvelope } from '../support/cli-harness.js';
@@ -68,6 +70,7 @@ const REPLIES: Array<[stepId: string, scenario: WorkerScenario]> = [
   ['write_tests', { edits: [{ path: 'src/empty.test.ts', content: '// the new test\n' }] }],
   ['build', { edits: [{ path: 'src/App.tsx', content: 'export const App = () => null;\n' }] }],
   ['review-1', { final: { json: { verdict: 'approve', criteria: [1, 2].map((ac) => ({ ac, status: 'met' })), findings: [] } } }],
+  ['explore-1', { final: { json: { actions: [], verdicts: [1, 2].map((ac) => ({ ac, verdict: 'seen', note: '' })) } } }],
 ];
 const JUNIT = '<testsuites><testsuite name="src/empty.test.ts"><testcase classname="src/empty.test.ts" name="shows the empty text"/></testsuite></testsuites>';
 
@@ -78,7 +81,7 @@ afterEach(() => {
   box = undefined;
 });
 
-/** The to-do sample in a throwaway home, driven with the real commands. Fake worker, FigCraft server, gates and hosts. */
+/** The to-do sample in a throwaway home, driven with the real commands. Fake worker, FigCraft server, gates, hosts, dev server and browser. */
 async function arrange() {
   const deps = createFakeDeps();
   const host = createRecordingCodeHost({});
@@ -109,13 +112,14 @@ async function arrange() {
     return Promise.resolve({ exitCode: 0, output: '', timedOut: false });
   };
   const cost = { rateTable: {}, minutes: 45, expectedUsage: [] };
+  const ui = { spawner: createFakeSpawner({ open: true }), browser: createFakeUiBrowser(), pages: createFakeBrowserDriver() };
   const options: PlanCommandOptions = { deps, source, runtime, probe: probe(), loadCatalog: catalogSpy().loadCatalog };
   const opened = m3Box({
     refine: createRefineCommand({ ...options, cost }),
     resume: createResumeCommand({ deps, cost, codeHost: host, runtime: runtime() }),
     plan: createPlanCommand(options),
     approve: createApproveCommand({ deps }),
-    run: createRunCommand({ ...options, cost, codeHost: host, installRun: () => Promise.resolve({ exitCode: 0 }), gateRun }),
+    run: createRunCommand({ ...options, cost, codeHost: host, installRun: () => Promise.resolve({ exitCode: 0 }), gateRun, ui }),
     inspect: createInspectCommand({ deps, factoryVersion: '0.0.0-test' }),
   });
   box = opened;

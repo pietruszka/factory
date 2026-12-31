@@ -247,7 +247,8 @@ test('an explorer that never started is linked from run detail and shows its rea
   click('run-detail.steps.explore-1-skipped.label');
 
   expect(await see(`${E}.banner`)).toBe('EXPLORER SKIPPEDReason: The run has no mockup and no changed file matches ui.paths.Other skip triggers: the repo config has no ui block, or the run was resumed with --skip-explorer.');
-  expect([text(`${E}.usage.rounds`), text(`${E}.usage.minutes`), text(`${E}.usage.usd`)]).toEqual(['0rounds', '0s', '$0.00']);
+  expect([text(`${E}.usage.rounds`), text(`${E}.usage.minutes`), text(`${E}.usage.usd`)]).toEqual(['–rounds', '–', '–']);
+  expect([text('step-detail.rail.ended'), text('step-detail.rail.duration'), text('step-detail.cost')]).toEqual(['–', '–', '–']);
   expect(text(`${E}.criteria.empty`)).toBe('No explorer verdicts recorded');
   expect(text(`${E}.actions.empty`)).toContain('No actions ran');
   expect(text(`${E}.file.empty`)).toContain('No files recorded');

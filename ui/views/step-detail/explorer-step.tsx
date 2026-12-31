@@ -8,7 +8,7 @@ import { useConversation } from '../../hooks/use-conversation';
 import { useExplorer, type ExplorerBody } from '../../hooks/use-explorer';
 import { useRunDetail, type DetailRun, type DetailStep } from '../../hooks/use-run-detail';
 import { useServer } from '../../hooks/use-server';
-import { attemptsOf } from '../../format';
+import { attemptsOf, DASH } from '../../format';
 import { ExplorerActions } from './explorer-actions';
 import { ExplorerBanner } from './explorer-banner';
 import { ExplorerCriteria } from './explorer-criteria';
@@ -28,9 +28,9 @@ import { useStepTab } from './use-step-tab';
 function skippedRow(run: DetailRun, step: string): DetailStep {
   const at = run.marks.find((mark) => mark.type === 'explorer')?.started_at ?? null;
   return {
-    step, attempt: 0, role: 'explorer', model: null, purpose: null, exit_reason: null, status: 'skipped', started_at: at, ended_at: at,
+    step, attempt: 0, role: 'explorer', model: null, purpose: null, exit_reason: null, status: 'skipped', started_at: at, ended_at: null,
     usage: {
-      cost: '$0.00', detail: 'no model calls', reported_usd: 0, estimated_usd: 0, input_tokens: 0, output_tokens: 0,
+      cost: DASH, detail: 'no model calls', reported_usd: 0, estimated_usd: 0, input_tokens: 0, output_tokens: 0,
       cache_read_tokens: 0, cache_write_tokens: 0, reasoning_tokens: 0, context_used: null, context_window: null,
     },
   };

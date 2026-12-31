@@ -16,14 +16,13 @@ export function limitsLine(check: Check | null): string {
   return check === null ? DASH : `${check.limits.rounds} rounds \u00b7 ${durationWords(check.limits.minutes * MINUTE_MS)} \u00b7 ${formatUsdCents(check.limits.usd)}`;
 }
 
-/** The three limits of a check with what was used of each. Without a check, zero when the explorer never ran. */
-export function usageOf({ check, state }: ExplorerBody) {
-  const none = (zero: string): string => (state === 'skipped' ? zero : DASH);
+/** The three limits of a check with what was used of each. A dash for each without a check. */
+export function usageOf({ check }: ExplorerBody) {
   if (check === null) {
     return [
-      { id: 'rounds', label: 'Model calls (rounds)', used: none('0'), limit: 'rounds', share: 0 },
-      { id: 'minutes', label: 'Time', used: none('0s'), limit: null, share: 0 },
-      { id: 'usd', label: 'Cost', used: none('$0.00'), limit: null, share: 0 },
+      { id: 'rounds', label: 'Model calls (rounds)', used: DASH, limit: 'rounds', share: 0 },
+      { id: 'minutes', label: 'Time', used: DASH, limit: null, share: 0 },
+      { id: 'usd', label: 'Cost', used: DASH, limit: null, share: 0 },
     ];
   }
   const { limits, model_calls, duration_ms, cost_usd } = check;

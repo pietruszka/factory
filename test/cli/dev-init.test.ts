@@ -48,6 +48,7 @@ interface WrittenRepoConfig {
   install?: string;
   gates?: Record<string, string>;
   risk_tiers?: Record<string, string[]>;
+  ui?: { paths?: string[] };
 }
 
 /** The single repo config under `<factory home>/repos`, parsed. */
@@ -96,6 +97,7 @@ describe('factory dev-init --sample todo-v0 writes the repo config', () => {
     expect(written.package_manager).toBe('npm');
     expect(written.install).toBe('npm ci');
     expect(written.risk_tiers).toEqual(STARTER_RISK_TIERS);
+    expect(written.ui?.paths).toEqual(['src/**/*.tsx', 'src/**/*.css']);
     expect(readFileSync(repoFile, 'utf8')).toContain('src/**');
     expect(written.gates?.lint).toMatch(/lint/);
     expect(written.gates?.typecheck).toMatch(/tsc|typecheck/);
