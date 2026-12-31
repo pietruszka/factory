@@ -1,12 +1,12 @@
 import type { Refinement } from '../run-folder/folder.js';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, posix } from 'node:path';
 
 import { parse } from 'yaml';
 
 import { isJsonRecord, jsonBool, jsonInt, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
 import { parseTestRef, TEST_REF } from '../platform/test-ref.js';
 import { allowedPathsOverlap } from '../worktree/overlap.js';
-import { globProblem, matchesAnyGlob } from '../write-scope/glob.js';
+import { globInside, globProblem, matchesAnyGlob } from '../write-scope/glob.js';
 import { pathTier } from './shadow-verdict.js';
 
 export interface PlanCriterion {
@@ -27,12 +27,24 @@ export interface PlanRepro {
   expected_failure: string;
 }
 
+/** One functional part of the plan. The builder takes the parts in list order. */
+export interface PlanPart {
+  title: string;
+  goal: string;
+  /** Inside the plan's `allowed_paths`. Two parts may share a path. */
+  allowed_paths: string[];
+  /** The numbers of the criteria it delivers. Each criterion of the ticket is in exactly one part. */
+  criteria: number[];
+}
+
 interface PlanContract {
   allowed_paths: string[];
   deny_paths: string[];
   ac_checks: AcCheck[];
   open_questions: Array<{ question: string; blocking: boolean }>;
   repro?: PlanRepro;
+  /** Never empty: a plan without the key has one part that covers everything. */
+  parts: PlanPart[];
 }
 
 type PlanValidation =
@@ -54,7 +66,7 @@ function isUsablePath(path: string): boolean {
   return !path.split('/').some((segment) => segment === '..' || segment.includes('*') || segment.includes('?'));
 }
 
-const KEYS = ['allowed_paths', 'deny_paths', 'ac_checks', 'open_questions'];
+const KEYS = ['allowed_paths', 'deny_paths', 'ac_checks', 'open_questions', 'parts'];
 const REPRO_KEYS = ['test', 'approach', 'expected_failure'] as const;
 
 /** Numbers the acceptance criteria of a ticket from 1, one per bullet; text with no bullet is one criterion. */
@@ -82,7 +94,7 @@ export function splitCriteria(acceptanceCriteria: string): PlanCriterion[] {
 }
 
 const nonEmpty = (value: JsonValue | undefined): value is string => jsonText.safeParse(value).success && value !== '';
-const isError = (value: PlanContract | PlanRepro | string): value is string => jsonText.safeParse(value).success;
+const isError = (value: PlanContract | PlanRepro | PlanPart[] | string): value is string => jsonText.safeParse(value).success;
 const unknownKey = (value: JsonRecord, allowed: readonly string[]) =>
   Object.keys(value).find((key) => !allowed.includes(key));
 
@@ -147,6 +159,61 @@ function readRepro(raw: JsonValue | undefined): PlanRepro | string {
   return { test, approach, expected_failure };
 }
 
+/** The `parts` list, or the first error. An absent key gives an empty list, which `validatePlan` fills. */
+function readParts(raw: JsonValue | undefined): PlanPart[] | string {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length === 0) return 'plan.md front matter key parts must be a non-empty list.';
+  const parts: PlanPart[] = [];
+  for (const [index, item] of raw.entries()) {
+    const entry = isJsonRecord(item) ? item : {};
+    const part = `plan.md parts entry ${index + 1}`;
+    const bad = unknownKey(entry, ['title', 'goal', 'allowed_paths', 'criteria']);
+    if (bad !== undefined) return `${part} has an unknown key ${bad}.`;
+    const { title, goal, allowed_paths, criteria } = entry;
+    if (!nonEmpty(title)) return `${part} must have a title.`;
+    if (!nonEmpty(goal)) return `${part} must have a goal.`;
+    if (!Array.isArray(allowed_paths) || allowed_paths.length === 0 || !allowed_paths.every(nonEmpty)) {
+      return `${part} key allowed_paths must be a non-empty list of strings.`;
+    }
+    const numbers = jsonInt.array().min(1).safeParse(criteria);
+    if (!numbers.success) return `${part} key criteria must be a non-empty list of criterion numbers.`;
+    parts.push({ title, goal, allowed_paths, criteria: numbers.data });
+  }
+  return parts;
+}
+
+/** Why `parts` do not divide the plan, or undefined. Expects one check per criterion in `ac_checks`. */
+function partsProblem({ parts, allowed_paths, ac_checks }: PlanContract, criteria: readonly PlanCriterion[], flow: string): string | undefined {
+  if (flow !== 'A' && parts.length > 1) return `plan.md has ${parts.length} parts. Only a flow A plan may have more than one part.`;
+  for (const [index, part] of parts.entries()) {
+    for (const path of part.allowed_paths) {
+      const problem = globProblem(path);
+      if (problem !== undefined) return `plan.md parts entry ${index + 1} allowed_paths entry ${problem}.`;
+      if (!globInside(path, allowed_paths)) return `plan.md parts entry ${index + 1} allowed_paths includes ${path}, which is outside the allowed_paths of the plan.`;
+    }
+    const unknown = part.criteria.find((number) => !criteria.some(({ ac }) => ac === number));
+    if (unknown !== undefined) return `plan.md parts entry ${index + 1} names criterion ${unknown}, which the ticket does not have.`;
+  }
+  const named = parts.flatMap((part) => part.criteria);
+  for (const { ac, text } of criteria) {
+    const count = named.filter((number) => number === ac).length;
+    if (count === 0) return `plan.md parts has no part for criterion ${ac} (${text}).`;
+    if (count > 1) return `plan.md parts names criterion ${ac} ${count} times. A criterion belongs to exactly one part.`;
+  }
+  const owners = new Map<string, number>();
+  for (const [index, part] of parts.entries()) {
+    for (const check of ac_checks) {
+      const file = part.criteria.includes(check.ac) ? testFile(check) : undefined;
+      if (file === undefined) continue;
+      const key = posix.normalize(file);
+      const owner = owners.get(key) ?? index;
+      if (owner !== index) return `plan.md ac_checks test file ${file} is in parts ${owner + 1} and ${index + 1}. A test file belongs to one part only.`;
+      owners.set(key, owner);
+    }
+  }
+  return undefined;
+}
+
 /**
  * True when `source` holds `name` as a whole quoted string.
  * shortcut: a name built at run time (test.each) or joined from describe titles is not seen, upgrade when the reproduce step can list test names.
@@ -156,7 +223,7 @@ function namesTest(source: string, name: string): boolean {
   return ["'", '"', '`'].some((quote) => plain.includes(`${quote}${name}${quote}`));
 }
 
-/** The front matter of `markdown` as a contract, or the first error (rows 1 to 16 of the contract, then `repro`). */
+/** The front matter of `markdown` as a contract, or the first error (rows 1 to 16 of the contract, then `parts` and `repro`). */
 function readContract(markdown: string, flow: string): PlanContract | string {
   if (!markdown.startsWith('---\n')) {
     return 'plan.md is missing front matter.';
@@ -247,7 +314,9 @@ function readContract(markdown: string, flow: string): PlanContract | string {
     }
     questions.push({ question: entry.question, blocking: parsedBlocking.data });
   }
-  const plan: PlanContract = { allowed_paths, deny_paths, ac_checks: checks, open_questions: questions };
+  const parts = readParts(front.parts);
+  if (isError(parts)) return parts;
+  const plan: PlanContract = { allowed_paths, deny_paths, ac_checks: checks, open_questions: questions, parts };
   if (flow === 'E') {
     const repro = readRepro(front.repro);
     if (isError(repro)) return repro;
@@ -257,8 +326,8 @@ function readContract(markdown: string, flow: string): PlanContract | string {
 }
 
 /**
- * Checks `plan.md` against the plan contract: YAML front matter with exactly four keys (flow E adds `repro`), no allowed
- * path that matches a protected glob, and one check for every criterion. The first failure is the only error.
+ * Checks `plan.md` against the plan contract: YAML front matter with four keys and an optional `parts` (flow E adds `repro`), no allowed
+ * path that matches a protected glob, one check for every criterion, and parts that divide the criteria. The first failure is the only error.
  */
 export function validatePlan(input: {
   markdown: string;
@@ -320,6 +389,14 @@ export function validatePlan(input: {
     (check, index, all) =>
       input.criteria.some(({ ac }) => ac === check.ac) && all.findIndex(({ ac }) => ac === check.ac) === index,
   );
+  if (plan.parts.length === 0) {
+    plan.parts = [
+      { title: 'Whole ticket', goal: 'Everything in the plan.', allowed_paths: plan.allowed_paths, criteria: input.criteria.map(({ ac }) => ac) },
+    ];
+  } else {
+    const undivided = partsProblem(plan, input.criteria, input.flow);
+    if (undivided !== undefined) return fail(undivided);
+  }
   const questions = plan.open_questions.filter(({ blocking }) => blocking).map(({ question }) => question);
   return { ok: true, plan, approvable: questions.length === 0, questions };
 }
@@ -364,6 +441,14 @@ const CHORE_PROMPT = [
   '',
 ];
 
+/** Flow A only: the other flows take one part, so their prompts do not name the key. */
+const PARTS_PROMPT = [
+  'parts: an optional list of { title: "<text>", goal: "<text>", allowed_paths: [<paths>], criteria: [<numbers>] }. The parts are built one after another, in list order. Omit the key when the ticket is small: the plan is then one part.',
+  'Split a large ticket by function, not by layer or file type. Put shared foundations first. Each part must pass lint, typecheck and tests with only the parts before it.',
+  'Every criterion number belongs to exactly one part, and every part has at least one. The allowed_paths of a part stay inside the allowed_paths of the plan. Parts may share paths, but a test file in ac_checks belongs to one part only.',
+  'Never refuse or stop because the ticket is large. Split it into parts.',
+];
+
 const evidencePlanLines = (evidence: PlanEvidence): string[] => [
   ...evidenceLines(evidence),
   `repro.approach must name ${evidence.name} and say how the test replays it.`,
@@ -400,6 +485,7 @@ export function plannerPrompt(packPath: string, flow: string, evidence?: PlanEvi
     'deny_paths: a list of paths this plan must not change. An empty list is allowed.',
     'ac_checks: one entry for every acceptance criterion in the pack. An entry is { ac: <number>, test: "<file>::<name>" } or { ac: <number>, manual: "<note>" }, and not both.',
     'open_questions: a list of { question: "<text>", blocking: true } or { question: "<text>", blocking: false }. Omit blocking to mean false. A blocking question means the plan cannot be approved.',
+    ...(flow === 'A' ? PARTS_PROMPT : []),
     'An allowed_paths entry must not match a protected glob. Matching is the entry text against the glob. A wider entry such as src/** is not rejected for a protected path, and it does not excuse one.',
     'Every criterion number in the pack needs an ac_checks entry with that ac. Ask a blocking question instead of guessing.',
     '',

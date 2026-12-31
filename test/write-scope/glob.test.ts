@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { globProblem } from '../../src/write-scope/glob.js';
+import { globInside, globProblem } from '../../src/write-scope/glob.js';
 
 const RELATIVE = 'write it relative to the worktree';
 
@@ -20,5 +20,25 @@ describe('globProblem', () => {
     ['src/{a,b}.ts', undefined],
   ])('%j', (glob, expected) => {
     expect(globProblem(glob)).toBe(expected);
+  });
+});
+
+describe('globInside', () => {
+  test.each([
+    ['src/a.ts', 'src/a.ts', true],
+    ['src/a.ts', 'src/**', true],
+    ['src/list/', 'src/', true],
+    ['src/**', 'src/**', true],
+    ['src/**/*.ts', 'src/**', true],
+    ['src/*', 'src/**', true],
+    ['src/a.ts', 'test/**', false],
+    ['src/**', 'src/*', false],
+    ['src/', 'src/*', false],
+    ['src/*', 'src/?', false],
+    ['src/a*.ts', 'src/a?*.ts', false],
+    ['src/**', 'src/**/*.ts', false],
+    ['src/**', 'src/a.ts', false],
+  ])('%j inside %j is %j', (glob, outer, expected) => {
+    expect(globInside(glob, ['docs/**', outer])).toBe(expected);
   });
 });

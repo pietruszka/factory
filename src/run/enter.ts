@@ -7,6 +7,7 @@ import { startsNewRun } from '../event-log/schema.js';
 import type { GateRunner } from '../gates/gate.js';
 import type { Config } from '../config/schema.js';
 import { openBudget } from '../cost/budget.js';
+import { planScope } from '../cost/caps.js';
 import type { CostOptions } from '../cost/types.js';
 import { prependUpgradeWarnings, type EventLog, type EventLogReadOnly } from '../event-log/open.js';
 import { openRunHistory } from '../event-log/history.js';
@@ -197,12 +198,13 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     stopStage(run, outcome.status, { code: 'plan', name: 'plan', where: 'plan' });
   }
   const questions = outcome.questions ?? [];
+  const scope = planScope(config.caps, run.flow, outcome.parts ?? 1);
   const commandResult = {
     message: prependUpgradeWarnings(
       warnings,
       `Planned ${ticket} (run ${runId}); it is awaiting_approval${
         questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`
-      }`,
+      }${scope.line}`,
     ),
     data: {
       run_id: runId,
@@ -212,6 +214,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
       run_folder: openRunFolder(env, { repo, ticket }).path,
       approvable: questions.length === 0,
       open_questions: questions,
+      ...scope.data,
     },
   };
   if (outcome.nextCommand !== undefined) return { ...commandResult, nextCommand: outcome.nextCommand };

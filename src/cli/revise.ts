@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { loadConfig } from '../config/load.js';
 import { prependUpgradeWarnings } from '../event-log/open.js';
 import { openBudget } from '../cost/budget.js';
+import { planScope } from '../cost/caps.js';
 import type { CostOptions } from '../cost/types.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
@@ -137,13 +138,14 @@ export async function runRevise({ ticket, cwd, packageVersion, changes, deps, ru
     openPlanApproval(opened.run).void();
     const revised = readFileSync(openRunFolder(env, { repo, ticket }).run(runId).plan.path, 'utf8');
     const questions = outcome.questions ?? [];
+    const scope = planScope(config.caps, run.flow, outcome.parts ?? 1);
     const commandResult = {
       message: prependUpgradeWarnings(opened.log.upgradeWarnings, [
-        `Revised ${ticket} (run ${runId}); it is awaiting_approval. The previous approval no longer matches.`,
+        `Revised ${ticket} (run ${runId}); it is awaiting_approval. The previous approval no longer matches.${scope.line}`,
         planTextDiff(markdown, revised),
         ...questions,
       ].join('\n')),
-      data: { run_id: runId, ticket, repo, status: outcome.status, open_questions: questions },
+      data: { run_id: runId, ticket, repo, status: outcome.status, open_questions: questions, ...scope.data },
     };
     return questions.length === 0 ? { ...commandResult, nextCommand: `factory approve ${ticket}` } : commandResult;
   });

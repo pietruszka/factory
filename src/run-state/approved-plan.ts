@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import { refused } from '../platform/errors.js';
-import { validatePlan, type AcCheck, type PlanEvidence, type PlanRepro } from '../plan/contract.js';
+import { validatePlan, type AcCheck, type PlanEvidence, type PlanPart, type PlanRepro } from '../plan/contract.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { openRunFolder, type ReadPack } from '../run-folder/folder.js';
 import { evidenceOf } from '../run-folder/intake.js';
@@ -16,6 +16,8 @@ export interface ApprovedPlan {
   allowedPaths: readonly string[];
   denyPaths: readonly string[];
   checks: readonly AcCheck[];
+  /** In build order, never empty. A plan without `parts` has one that covers everything. */
+  parts: readonly PlanPart[];
   /** Flow E only. */
   repro: PlanRepro | undefined;
   /** The `--evidence` file of a flow E run. */
@@ -72,6 +74,6 @@ export function openApprovedPlan(run: Run, options: OpenApprovedPlanOptions = {}
       nextCommand: `factory approve ${ticket}`,
     });
   }
-  const { allowed_paths, deny_paths, ac_checks, repro } = verdict.plan;
-  return { path, pack, allowedPaths: allowed_paths, denyPaths: deny_paths, checks: ac_checks, repro, evidence, questions: verdict.questions };
+  const { allowed_paths, deny_paths, ac_checks, parts, repro } = verdict.plan;
+  return { path, pack, allowedPaths: allowed_paths, denyPaths: deny_paths, checks: ac_checks, parts, repro, evidence, questions: verdict.questions };
 }

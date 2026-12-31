@@ -5,10 +5,11 @@ import type { PlanCommandOptions } from '../cli/plan.js';
 import { plannerBindings, plannerModel } from '../cli/planner-setup.js';
 import type { Config } from '../config/schema.js';
 import { openBudget, type Budget } from '../cost/budget.js';
+import { planScope } from '../cost/caps.js';
 import type { CostOptions } from '../cost/types.js';
 import { readPayload } from '../event-log/payloads.js';
 import type { GateRunner } from '../gates/gate.js';
-import { FactoryError } from '../platform/errors.js';
+import { FactoryError, refused } from '../platform/errors.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt } from '../plan/builder-prompt.js';
 import { chorePaths, MANIFEST_GLOBS } from '../plan/contract.js';
@@ -78,6 +79,9 @@ export type ContinueOutcome =
         run_folder: string;
         approvable: boolean;
         open_questions: readonly string[];
+        parts: number;
+        max_cost_usd: number;
+        max_minutes: number;
       };
       nextCommand?: string;
     };
@@ -131,6 +135,16 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
   const { ticket, runId, flow } = run;
   const { config } = input;
   const plan = openApprovedPlan(run);
+  // shortcut: a plan with several parts is not built, until the build goes part by part (FAC-329).
+  if (plan.parts.length > 1) {
+    throw refused({
+      code: 'plan_parts_unsupported',
+      message: `The plan of run ${runId} has ${plan.parts.length} parts, and factory builds a plan with one part only. Nothing was built.`,
+      where: 'plan.md',
+      next: `Ask for one part with \`factory revise ${ticket} --changes "Use one part."\`, then approve.`,
+      nextCommand: `factory revise ${ticket}`,
+    });
+  }
   const bindings = plannerBindings({
     env,
     deps,
@@ -309,10 +323,11 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
 }
 
 /** The result of a resume that ends in `awaiting_approval`. */
-function waiting(run: Run, message: string, questions: readonly string[]): Exclude<ContinueOutcome, OpenedPullRequest> {
+function waiting(run: Run, config: Config, message: string, questions: readonly string[], parts: number): Exclude<ContinueOutcome, OpenedPullRequest> {
   const { repo, ticket, runId } = run;
+  const scope = planScope(config.caps, run.flow, parts);
   return {
-    message,
+    message: `${message}${scope.line}`,
     data: {
       run_id: runId,
       ticket,
@@ -321,15 +336,16 @@ function waiting(run: Run, message: string, questions: readonly string[]): Exclu
       run_folder: openRunFolder(run.context.env, { repo, ticket }).run(runId).path,
       approvable: questions.length === 0,
       open_questions: questions,
+      ...scope.data,
     },
   };
 }
 
 /** Ends a stopped revise: the plan from before it waits for approval again. Starts nothing, and names no command, because the person still wants a change. */
-function backToApproval(run: Run): ContinueOutcome {
+function backToApproval(run: Run, config: Config): ContinueOutcome {
   const { ticket, runId } = run;
   run.transition('awaiting_approval');
-  const { questions } = openApprovedPlan(run);
+  const { questions, parts } = openApprovedPlan(run);
   const go = questions.length > 0
     ? `It is not approvable.\n${questions.join('\n')}`
     : openPlanApproval(run).isCurrent()
@@ -337,8 +353,10 @@ function backToApproval(run: Run): ContinueOutcome {
       : `Or approve the plan as it is with factory approve ${ticket}.`;
   return waiting(
     run,
+    config,
     `Planning of ${ticket} (run ${runId}) had stopped. The saved plan.md is awaiting_approval again and nothing was built. Run factory revise ${ticket} --changes "..." to change it. ${go}`,
     questions,
+    parts.length,
   );
 }
 
@@ -383,8 +401,10 @@ async function replan(run: Run, input: ContinueRunInput): Promise<ContinueOutcom
   const questions = outcome.questions ?? [];
   const result = waiting(
     run,
+    input.config,
     `Planned ${ticket} (run ${runId}); it is awaiting_approval${questions.length === 0 ? '.' : ` and not approvable.\n${questions.join('\n')}`}`,
     questions,
+    outcome.parts ?? 1,
   );
   if (outcome.nextCommand !== undefined) return { ...result, nextCommand: outcome.nextCommand };
   return result;
@@ -399,7 +419,7 @@ export async function continueRun(run: Run, input: ContinueRunInput): Promise<Co
   const { phase } = input;
   if (phase === 'planning') {
     const planned = existsSync(openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId).plan.path);
-    return planned ? backToApproval(run) : replan(run, input);
+    return planned ? backToApproval(run, input.config) : replan(run, input);
   }
   if (phase === 'reproducing' || phase === 'building' || phase === 'awaiting_approval') return runBuild(run, input);
   const loaded = loadApproved(run, input);

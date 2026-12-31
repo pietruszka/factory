@@ -1,6 +1,6 @@
 ---
 title: Plan contract (FAC-71)
-description: The context pack, the four front matter keys of plan.md, the repro block of a bug plan, how a plan is validated, the retry of one invalid plan, blocking questions and the protected-glob limit (FAC-71).
+description: The context pack, the front matter keys of plan.md, the parts of a plan, the repro block of a bug plan, how a plan is validated, the retry of one invalid plan, blocking questions and the protected-glob limit (FAC-71).
 ---
 
 # Plan contract (FAC-71)
@@ -15,7 +15,7 @@ The prompt names the context pack by its absolute path and does not copy it into
 
 ## Front matter
 
-`plan.md` starts with a line `---`, then YAML with exactly these keys, then a line `---`. The body is free text. A flow E plan has one more required key, [`repro`](#the-repro-block-of-a-flow-e-plan).
+`plan.md` starts with a line `---`, then YAML with these keys and no others, then a line `---`. The body is free text. A flow E plan has one more required key, [`repro`](#the-repro-block-of-a-flow-e-plan).
 
 | Key | Rule |
 | --- | --- |
@@ -23,10 +23,37 @@ The prompt names the context pack by its absolute path and does not copy it into
 | `deny_paths` | The same glob rule. The list may be empty. |
 | `ac_checks` | List of `{ ac, test }` or `{ ac, manual }`; `test` is `<file>::<name>`, and the file is a worktree-relative path that does not end in `/` and has no `..` segment and no `*` or `?`; one entry for every criterion |
 | `open_questions` | Optional list of `{ question, blocking }`; `blocking` defaults to false |
+| `parts` | Optional ordered list of `{ title, goal, allowed_paths, criteria }`. See [Parts of a plan](#parts-of-a-plan-fac-328) |
 
 Any other key, including `ticket`, is refused. An `ac_checks` entry for a criterion that does not exist is ignored. A test file that is absolute, ends in `/`, or has a `..` segment or a `*` or `?` is refused with `plan.md ac_checks entry for criterion 1 test file "../x.test.ts" must be a relative path with no ".." segment and no "*" or "?".` The criterion number and the file are the ones from the entry. `validatePlan` is pure and returns the first error only, for example `plan.md front matter is missing allowed_paths.`
 
 A question with `blocking: true` means the plan cannot be approved: the run stops at `awaiting_approval`, `factory plan` exits 0 with `approvable: false` and no `next_command`, and `factory status <ticket>` says so. `factory approve` and the build open the plan with `openApprovedPlan` (`src/run-state/approved-plan.ts`), which checks it again with `validatePlan`, using `criteria` and `protected_globs` from `context/pack.json`, and the approval rule is on [Run folder](/reference/run-folder#approval-integrity).
+
+## Parts of a plan (FAC-328)
+
+There is one ticket, one plan and one approval. `parts` divides the plan into functional parts, in the order they are to be built. A plan without the key has one part that covers everything, so an older plan stays valid.
+
+```yaml
+parts:
+  - title: "Store the due date"
+    goal: "A todo keeps an optional due date."
+    allowed_paths: [src/todos.ts, test/todos.test.ts]
+    criteria: [1]
+  - title: "Show overdue todos"
+    goal: "The list marks a todo whose due date has passed."
+    allowed_paths: [src/list/**, src/todos.ts]
+    criteria: [2, 3]
+```
+
+- `title` and `goal` are non-empty text.
+- `allowed_paths` is a non-empty list with the glob rule above. Each entry stays inside one entry of the plan's `allowed_paths`. Two parts may share a path.
+- `criteria` is a non-empty list of criterion numbers. Every criterion of the ticket is in exactly one part, and a number the ticket does not have is refused.
+- A test file named in `ac_checks` belongs to one part only: `plan.md ac_checks test file test/todos.test.ts is in parts 1 and 2. A test file belongs to one part only.`
+- Only a flow A plan may have more than one part.
+
+The flow A prompt asks for a split by function, not by layer or file type, with shared foundations first, where each part passes lint, typecheck and tests with only the parts before it. A small ticket gets one part. The planner does not refuse a ticket because of its size. A change to a part voids the approval, like any other change to the front matter.
+
+`factory plan` shows [the most the whole run may use](/reference/caps#a-plan-with-parts-fac-328). `factory run` does not build part by part yet. It refuses a plan with more than one part as `plan_parts_unsupported` (exit 2) before the install, and the run stays `awaiting_approval`.
 
 ## The repro block of a flow E plan
 
