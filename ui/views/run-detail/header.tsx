@@ -1,12 +1,10 @@
-import { useLocation } from 'react-router';
-
 import { KpiSub, KpiTile } from '../../components/kpi-tile';
 import { Breadcrumb, MetaItem, PageHeader } from '../../components/page-header';
 import { StatusBadge } from '../../components/status-badge';
-import { TabBar, TabLink } from '../../components/tab-bar';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { DASH, fixLoopCount, runTicket, span, splitCost, tokenCount, variant } from '../../format';
 import { FlowBadge } from './flow-badge';
+import { NextAction } from './next-action';
 import { PrLink } from './pr-link';
 import {
   draft, page, reviewGood, reviewWarn, tiles,
@@ -19,7 +17,6 @@ function stepSpans(steps: DetailRun['steps']): string {
 }
 
 export function Header({ run }: { run: DetailRun }) {
-  const { pathname } = useLocation();
   const cost = splitCost(run.totals.cost);
   const latest = run.approvals[run.approvals.length - 1];
   const planHash = run.status === 'awaiting_approval' ? latest?.plan_hash ?? null : null;
@@ -43,7 +40,6 @@ export function Header({ run }: { run: DetailRun }) {
       <PageHeader title={ticket} titleTestId="run-detail.header.title" summary={summary} summaryTestId="run-detail.header.summary">
         <FlowBadge run={run} />
         <StatusBadge tone={variant(run.status)} size="detail" dot testId="run-detail.header.status">{run.status ?? DASH}</StatusBadge>
-        {run.stale ? <span data-testid="run-detail.header.stale">process gone</span> : null}
         {run.status === 'awaiting_mockup_approval' ? <span data-testid="run-detail.header.pause">{'paused \u00b7 0 tokens'}</span> : null}
         {run.status === 'changes_requested' ? <span data-testid="run-detail.header.pause">revising</span> : null}
         {run.approved_line === null ? null : <span data-testid="run-detail.header.approved">{run.approved_line}</span>}
@@ -87,14 +83,7 @@ export function Header({ run }: { run: DetailRun }) {
         )}
         {planHash === null ? null : <span data-testid="run-detail.header.plan-hash">{planHash}</span>}
       </PageHeader>
-      <TabBar active={pathname}>
-        <TabLink end to={`/runs/${run.run_id}`} testId="run-detail.tabs.timeline">Timeline</TabLink>
-        {run.flow === 'C' ? <TabLink to={`/runs/${run.run_id}/refinement`} testId="run-detail.tabs.refinement">Refinement</TabLink> : null}
-        <TabLink to={`/runs/${run.run_id}/gates`} testId="run-detail.tabs.gates">Gates & verifiers</TabLink>
-        {flowF ? <TabLink to={`/runs/${run.run_id}/review`} testId="run-detail.tabs.review">Review</TabLink> : null}
-        <TabLink to={`/runs/${run.run_id}/events`} testId="run-detail.tabs.event-log">Event log</TabLink>
-        <TabLink to={`/runs/${run.run_id}/flow`} testId="run-detail.tabs.flow">Flow</TabLink>
-      </TabBar>
+      <NextAction run={run} />
       <div className={tiles}>
         <KpiTile variant="run" label="Cost" value={cost.figure} valueTestId="run-detail.header.cost">
           {cost.label === null ? null : <KpiSub variant="run" testId="run-detail.header.cost-label">{cost.label}</KpiSub>}

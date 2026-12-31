@@ -44,6 +44,92 @@ export const tiles = style({
   gap: vars.space.md,
 });
 
+const soft = (color: string) => `color-mix(in srgb, ${color} 40%, transparent)`;
+
+/** `color` is the tone, and the border and the first Copy button follow it. */
+export const nextBox = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'flex-start',
+  justifyContent: 'space-between',
+  gap: '12px 32px',
+  padding: '16px 20px',
+  borderRadius: vars.radius.table,
+  border: `1px solid ${soft('currentColor')}`,
+  background: vars.color.panel2,
+  color: vars.color.text2,
+  selectors: {
+    '&[data-tone="attention"], &[data-tone="solid"]': { background: vars.color.errSoft, color: vars.color.err },
+    '&[data-tone="amber"]': { background: vars.color.warnSoft, color: vars.color.warn },
+    '&[data-tone="human"]': { background: vars.color.violetSoft, color: vars.color.violetText },
+    '&[data-tone="ok"]': { background: vars.color.okSoft, color: vars.color.ok },
+  },
+});
+
+export const nextTitle = style({
+  margin: 0,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.micro,
+  fontWeight: 700,
+  textTransform: 'uppercase',
+});
+
+export const nextReason = style({
+  margin: '8px 0 0',
+  color: vars.color.text,
+  fontSize: vars.fontSize.body,
+  fontWeight: 600,
+});
+
+export const nextLinks = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '4px 14px',
+  margin: '8px 0 0',
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.mono,
+  ':empty': { display: 'none' },
+});
+
+export const nextNote = style({
+  maxWidth: '640px',
+  margin: '8px 0 0',
+  color: vars.color.text2,
+  fontSize: '13px',
+  lineHeight: 1.4,
+  overflowWrap: 'anywhere',
+});
+
+export const nextLabel = style({
+  margin: '0 0 8px',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.micro,
+  textTransform: 'uppercase',
+});
+
+export const nextRow = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: '8px',
+  selectors: { 'div:not(:last-child) > &': { marginBottom: '12px' } },
+});
+
+export const nextCommand = style({
+  padding: '8px 14px',
+  borderRadius: vars.radius.chip,
+  border: `1px solid ${soft('currentColor')}`,
+  background: vars.color.codeBg,
+  color: vars.color.codeText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.mono,
+  overflowWrap: 'anywhere',
+});
+
+/** The row in the selector makes it win over the own colours of `CopyButton`. */
+export const nextCopy = style({ selectors: { [`${nextRow} > &`]: { borderColor: 'currentColor', color: 'inherit' } } });
+
 export const stepsCard = style({
   display: 'flex',
   flexDirection: 'column',

@@ -25,14 +25,17 @@ import { readPlanApproval } from '../run-state/approval.js';
 import { laneOf, type Lane } from './lanes.js';
 import { costText } from './cost-text.js';
 import { earlierPartState, flowStateOf, type FlowStateJson } from './flow-state.js';
+import { nextActionOf, type NextActionJson } from './next-action.js';
 import { textCell, wholeNumber } from './sql-cells.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { countFixLoops } from '../run-state/fix-loops.js';
 import { partProgress, type PartProgress } from '../run-state/part-progress.js';
+import { recoveryOf } from '../run-state/pre-approval-next.js';
 import { runDuration } from '../run-state/run-duration.js';
 import { isPhase } from '../event-log/schema.js';
 import { parseStepName } from '../event-log/step-id.js';
 import { SKIPPED } from '../run/explore-progress.js';
+import { REPLACED_SQL } from '../status/next-of.js';
 import { costByRun, hasLiveProcess } from '../status/run-facts.js';
 
 const NO_COST = '\u2013';
@@ -196,6 +199,8 @@ interface RunDetail extends RunSummary {
   app_run: AppRunJson | null;
   review: ReviewJson | null;
   flow_state: FlowStateJson | null;
+  /** What a person does next. Null while the run works normally. */
+  next_action: NextActionJson | null;
 }
 
 interface PartJson extends Pick<PartProgress, 'part' | 'total' | 'title' | 'state'> {
@@ -328,12 +333,11 @@ function matchingApproval(
   runId: string,
   repo: string | null,
   ticket: string | null,
-  status: string | null,
 ) {
   if (repo === null || ticket === null) return { line: null, endedAt: null };
   const matched = readPlanApproval({ env, reader, repo, ticket, runId }).matchingRow();
   if (matched?.approved_at == null) return { line: null, endedAt: null };
-  return { line: status === 'awaiting_approval' ? `approved \u00b7 next: factory run ${ticket}` : 'approved', endedAt: matched.approved_at };
+  return { line: 'approved', endedAt: matched.approved_at };
 }
 
 function approvalWait(from: string | null, approvedAt: string | null): string | null {
@@ -735,6 +739,7 @@ export async function readRun(options: {
   const { reader, processTable, runId, env, nowIso, nowMs } = options;
   const row = reader.query(
     `SELECT r.ticket, r.repo, r.flow, r.status, r.started_at, r.ended_at, r.tier, r.base_commit, r.config_hash,
+            ${REPLACED_SQL} AS replaced,
             COALESCE((SELECT MAX(e.started_at) FROM events e WHERE e.run_id = r.run_id), r.started_at) AS last_event_at
        FROM runs r
       WHERE r.run_id = ?`,
@@ -763,7 +768,7 @@ export async function readRun(options: {
   const gaps: string[] = [];
   const lanes: LaneRow[] = [];
   const approvals = readApprovals(env, reader, runId, summary.repo, summary.ticket);
-  const matched = matchingApproval(env, reader, runId, summary.repo, summary.ticket, summary.status);
+  const matched = matchingApproval(env, reader, runId, summary.repo, summary.ticket);
   const approvedAt = matched.endedAt;
   const approvedMs = approvedAt === null ? Number.NaN : Date.parse(approvedAt);
   let waitFrom: string | null = null;
@@ -853,6 +858,7 @@ export async function readRun(options: {
     const ownState = flowStateOf({ ...flow, status: 'passed', events: own, steps: ownSteps });
     return ownState && earlierPartState(flowState, ownState);
   };
+  const worktree = worktreeOf(reader, runId);
   return {
     schema_version: 1,
     run: {
@@ -890,13 +896,43 @@ export async function readRun(options: {
       outcomes: readOutcomes(outcomeRows),
       gaps,
       lanes,
-      worktree: worktreeOf(reader, runId),
+      worktree,
       run_folder: runFolderOf(env, runId, summary.repo, summary.ticket),
       app_run: appRunOf(env, summary.repo),
       review: summary.flow === 'F' ? reviewPageOf(env, reader, runId, summary.repo, summary.ticket) : null,
       flow_state: flowState,
+      next_action: nextActionOf({
+        ticket,
+        flow: summary.flow,
+        status: summary.status,
+        stale,
+        events,
+        steps,
+        approved: approvedAt !== null,
+        replaced: row.replaced === 1,
+        outcomes: outcomeRows.length,
+        worktree,
+        abandon: () => abandonsOnly({ env, reader, runId, repo, ticket, status: summary.status }),
+      }),
     },
   };
+}
+
+/** Whether `factory resume` refuses the stopped run. A damaged event reads as no, so the page still opens. */
+function abandonsOnly({ env, reader, runId, repo, ticket, status }: {
+  env: NodeJS.ProcessEnv;
+  reader: EventLogReadOnly;
+  runId: string;
+  repo: string | null;
+  ticket: string | null;
+  status: string | null;
+}): boolean {
+  if (repo === null || ticket === null || status === null) return false;
+  try {
+    return recoveryOf({ env, reader, runId, repo, ticket, status }).abandon;
+  } catch {
+    return false;
+  }
 }
 
 /** Events with `id` greater than `since`, lowest id first. A bad `since` is an empty list. */

@@ -508,6 +508,7 @@ describe('inspect read model', () => {
         worktree: null,
         run_folder: null,
         app_run: null,
+        next_action: null,
       },
     });
   });

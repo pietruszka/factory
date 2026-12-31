@@ -201,7 +201,8 @@ test('a matching approval shows approved and the next command factory run FE-123
   log.close();
   const port = await start(createFakeProcessTable());
   await show('/runs/run-approved', port);
-  expect(await see('run-detail.header.approved')).toBe('approved \u00b7 next: factory run FE-123');
+  expect(await see('run-detail.header.approved')).toBe('approved');
+  expect(text('run-detail.next.run-approved.command.1')).toBe('factory run FE-123');
   expect(await see('run-detail.timeline.band')).toBe('awaiting approval 4m 12s');
 });
 
@@ -580,7 +581,7 @@ test('an open phase uses the injected clock', async () => {
   const port = await start(live, createFakeDeps({ start: Date.parse('2026-12-01T00:03:00.000Z') }));
   await show('/runs/run-open', port);
   expect(await see('run-detail.header.duration')).toBe('3m 0s');
-  expect(screen.queryByTestId('run-detail.header.stale')).toBeNull();
+  expect(screen.queryByTestId('run-detail.next.run-open')).toBeNull();
 });
 
 test('a run whose process is gone says so, and its duration stands still', async () => {
@@ -591,7 +592,8 @@ test('a run whose process is gone says so, and its duration stands still', async
   log.close();
   const port = await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-12-01T05:00:00.000Z') }));
   await show('/runs/run-gone', port);
-  expect(await see('run-detail.header.stale')).toBe('process gone');
+  expect(await see('run-detail.next.run-gone.title')).toBe('Process gone \u00b7 status still says building');
+  expect(text('run-detail.next.run-gone.command.1')).toBe('factory status FE-307');
   expect(text('run-detail.header.status')).toBe('building');
   expect(text('run-detail.header.duration')).toBe('2m 0s');
 });
