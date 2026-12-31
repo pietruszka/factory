@@ -23,7 +23,7 @@ import { createFakeDeps } from '../support/fake-deps';
 import { EMPTY_TOTALS } from '../support/inspect-fixtures';
 import { DEFAULT_SERVER, mockRunDetail, mockRunList, server as mockServer } from '../support/msw';
 import { openAt } from '../support/render-routes';
-import { cleanupStatusTest, pointEnvAt } from '../support/status';
+import { aliveProcess, cleanupStatusTest, pointEnvAt } from '../support/status';
 import { see, text } from '../support/text';
 import { matchesStatus } from '../../ui/views/run-list/display';
 import { routes } from '../../ui/routes';
@@ -172,6 +172,7 @@ async function fixtureView(): Promise<ListView> {
   const log = openLog(sb);
   seedThree(log);
   writeTicket(sb.env);
+  const live = aliveProcess(log, 'run-101', NOW);
   log.close();
   const reader = track(openEventLogReadOnly({ env: sb.env }));
   return readListView({
@@ -179,7 +180,7 @@ async function fixtureView(): Promise<ListView> {
     env: sb.env,
     nowMs: NOW_MS,
     nowIso: NOW,
-    processTable: createFakeProcessTable(),
+    processTable: live,
   });
 }
 

@@ -19,7 +19,7 @@ import { click } from '../support/click';
 import { runCapture } from '../support/cli-harness';
 import { eventLogSandbox, openRaw, runInput, track, type EventLogSandbox } from '../support/event-log';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps';
-import { cleanupStatusTest, pointEnvAt } from '../support/status';
+import { aliveProcess, cleanupStatusTest, pointEnvAt } from '../support/status';
 import { see, text } from '../support/text';
 import * as format from '../../ui/format';
 import { routes } from '../../ui/routes';
@@ -575,10 +575,25 @@ test('an open phase uses the injected clock', async () => {
   const sb = home();
   const log = openLog(sb);
   insertRun(log, { run_id: 'run-open', ticket: 'FE-306', status: 'building', started_at: '2026-12-01T00:00:00.000Z', ended_at: undefined });
+  const live = aliveProcess(log, 'run-open', '2026-12-01T00:00:00.000Z');
   log.close();
-  const port = await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-12-01T00:03:00.000Z') }));
+  const port = await start(live, createFakeDeps({ start: Date.parse('2026-12-01T00:03:00.000Z') }));
   await show('/runs/run-open', port);
   expect(await see('run-detail.header.duration')).toBe('3m 0s');
+  expect(screen.queryByTestId('run-detail.header.stale')).toBeNull();
+});
+
+test('a run whose process is gone says so, and its duration stands still', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-gone', ticket: 'FE-307', status: 'building', started_at: '2026-12-01T00:00:00.000Z', ended_at: undefined });
+  log.appendEvent({ run_id: 'run-gone', type: 'gate', started_at: '2026-12-01T00:02:00.000Z', status: 'passed', payload: GATE });
+  log.close();
+  const port = await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-12-01T05:00:00.000Z') }));
+  await show('/runs/run-gone', port);
+  expect(await see('run-detail.header.stale')).toBe('process gone');
+  expect(text('run-detail.header.status')).toBe('building');
+  expect(text('run-detail.header.duration')).toBe('2m 0s');
 });
 
 test('stored purpose wins and the other ids use the derived phrases', async () => {

@@ -10,7 +10,7 @@ import { createFakeProcessTable, type FakeProcessTable } from '../../src/ports/p
 import { runCapture } from '../support/cli-harness.js';
 import { eventLogSandbox, openRaw, runInput, track, type EventLogSandbox } from '../support/event-log.js';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
-import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
+import { aliveProcess, cleanupStatusTest, pointEnvAt } from '../support/status.js';
 
 const EN_DASH = '\u2013';
 
@@ -675,10 +675,11 @@ describe('inspect read model', () => {
       started_at: '2026-06-01T10:57:00.000Z',
       payload: { from: 'timeout', to: 'building' },
     });
+    const live = aliveProcess(log, 'run_0001', '2026-06-01T10:57:00.000Z');
     log.close();
 
     const body = (await httpGet(
-      await start(createFakeProcessTable(), createFakeDeps({ start: Date.parse('2026-06-01T11:00:00.000Z') })),
+      await start(live, createFakeDeps({ start: Date.parse('2026-06-01T11:00:00.000Z') })),
       '/api/runs/run_0001',
     )).body as { run: { duration: string } };
 

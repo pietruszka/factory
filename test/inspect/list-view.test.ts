@@ -9,7 +9,7 @@ import { createFakeProcessTable, type FakeProcessTable } from '../../src/ports/p
 import { listRuns } from '../../src/status/list-runs.js';
 import { eventLogSandbox, openRaw, runInput, track, type EventLogSandbox } from '../support/event-log.js';
 import { createFakeDeps, type FakeDeps } from '../support/fake-deps.js';
-import { cleanupStatusTest, pointEnvAt } from '../support/status.js';
+import { aliveProcess, cleanupStatusTest, pointEnvAt } from '../support/status.js';
 
 const DASH = '\u2013';
 const CLOCK = '2026-03-09T00:00:00.000Z';
@@ -166,9 +166,10 @@ test("an open run's duration is the clock minus the start, and a finished run ig
     startedAt: '2026-03-09T00:00:00.000Z',
     endedAt: '2026-03-09T00:03:10.000Z',
   });
+  const live = aliveProcess(log, 'run-open', nowIso);
   log.close();
 
-  const { body } = await view(sb, nowIso);
+  const { body } = await view(sb, nowIso, live);
   expect(body.runs.find((run) => run.run_id === 'run-open')?.duration).toBe('9m 12s');
   expect(body.runs.find((run) => run.run_id === 'run-done')?.duration).toBe('3m 10s');
 });
@@ -425,10 +426,15 @@ test('a resumed run in a phase grows from the server clock', async () => {
     started_at: '2026-06-01T10:57:00.000Z',
     payload: { from: 'timeout', to: 'building' },
   });
+  const live = aliveProcess(log, 'run_0001', '2026-06-01T10:57:00.000Z');
   log.close();
 
-  const { body } = await view(sb, '2026-06-01T11:00:00.000Z');
+  const { body } = await view(sb, '2026-06-01T11:00:00.000Z', live);
   expect(body.runs[0]?.duration).toBe('23m 0s');
+
+  // The process is gone, so the time stops at the last event.
+  const stale = await view(sb, '2026-06-01T11:00:00.000Z');
+  expect(stale.body.runs[0]).toMatchObject({ stale: true, duration: '20m 0s' });
 });
 
 test('a review loop is not counted', async () => {
@@ -530,20 +536,24 @@ test("attempt is the current step's latest attempt, and stale follows the proces
   expect(liveRun?.status).toBe('building');
 });
 
-test('reason is the route event reason', async () => {
+test('reason is the reason of a route the router did not accept', async () => {
   const sb = home();
   const { log } = openLog(sb);
-  addRun(log, { runId: 'run-reason', ticket: 'FE-801', status: 'refused', startedAt: CLOCK });
-  log.appendEvent({
-    run_id: 'run-reason',
-    type: 'route',
-    started_at: '2026-03-09T00:01:00.000Z',
-    payload: { ...ROUTE, decision: 'refused', reason: 'Tier T2 is refused.' },
-  });
+  addRun(log, { runId: 'run-refused', ticket: 'FE-801', status: 'refused', startedAt: CLOCK });
+  addRun(log, { runId: 'run-building', ticket: 'FE-802', status: 'building', startedAt: CLOCK });
+  addRun(log, { runId: 'run-waiting', ticket: 'FE-803', status: 'awaiting_approval', startedAt: CLOCK });
+  const route = (run_id: string, payload: Record<string, unknown>) =>
+    log.appendEvent({ run_id, type: 'route', started_at: '2026-03-09T00:01:00.000Z', payload: { ...ROUTE, ...payload } });
+  route('run-refused', { decision: 'refused', reason: 'Tier T2 is refused.' });
+  route('run-building', { decision: 'accept', reason: 'Flow A at T1.' });
+  route('run-waiting', { decision: 'accept', reason: 'Flow A at T1.', next: 'factory approve FE-803' });
   log.close();
 
   const { body } = await view(sb, CLOCK);
-  expect(body.runs[0]?.reason).toBe('Tier T2 is refused.');
+  const runOf = (id: string) => body.runs.find((run) => run.run_id === id);
+  expect(runOf('run-refused')?.reason).toBe('Tier T2 is refused.');
+  expect(runOf('run-building')?.reason).toBeNull();
+  expect(runOf('run-waiting')).toMatchObject({ reason: null, next: 'factory approve FE-803' });
 });
 
 test('budget cap and spent come from the run column and the matching run_stop', async () => {
