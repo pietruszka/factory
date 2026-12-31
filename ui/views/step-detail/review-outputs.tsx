@@ -6,10 +6,12 @@ import { EditorLink } from '../../components/editor-link';
 import { EmptyPanel } from '../../components/empty-state';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
-import type { StepResponse } from '../../hooks/use-run-step';
-import { purposeOf } from '../../format';
+import type { StepFiles, StepResponse } from '../../hooks/use-run-step';
+import { DASH, purposeOf } from '../../format';
 import { LabelRow } from './label-row';
 import {
+  acCell,
+  criterionVerdictCol,
   findingFileCol,
   findingPlace,
   findingSeverityCol,
@@ -21,10 +23,7 @@ import {
   kickerInline,
   outputsLink,
   planCell,
-  planRule,
   planStateAside,
-  planStateRow,
-  planStates,
   reviewApproved,
   reviewCount,
   reviewEmpty,
@@ -80,6 +79,34 @@ export function FindingsTable({ findings, testId }: { findings: readonly Finding
   );
 }
 
+const CRITERION_TONE = { unmet: 'attention', missing: 'amber', met: 'ok' } as const;
+
+/** The verdict of the review on each criterion, the ones that are not met first. */
+function Criteria({ criteria, plan }: { criteria: ReviewCard['criteria']; plan: StepFiles['plan'] }) {
+  if (criteria.length === 0) return null;
+  const rows = (['unmet', 'missing', 'met'] as const).flatMap((status) => criteria.filter((item) => item.status === status));
+  const met = criteria.filter((item) => item.status === 'met').length;
+  return (
+    <>
+      <div className={findingsHead}><p className={kickerInline} data-testid="step-detail.outputs.criteria">{`CRITERIA \u00b7 ${met} of ${criteria.length} met`}</p></div>
+      <div className={findingsWrap}>
+        <DataTable density="run" tableClassName={findingsTable}>
+          <TableHead density="run" cellClassName={planCell} columns={[{ label: 'AC', className: acCell }, 'CRITERION', { label: 'VERDICT', className: criterionVerdictCol }]} />
+          <tbody>
+            {rows.map(({ ac, status }) => (
+              <tr key={ac}>
+                <td className={`${planCell} ${acCell}`}>{`AC-${ac}`}</td>
+                <td className={planCell}><span className={findingText} data-testid={`step-detail.outputs.criterion.${ac}.text`}>{plan.find((item) => item.ac === ac)?.text ?? DASH}</span></td>
+                <td className={planCell}><StatusBadge tone={CRITERION_TONE[status]} size="log" dot={false} testId={`step-detail.outputs.criterion.${ac}`}>{status}</StatusBadge></td>
+              </tr>
+            ))}
+          </tbody>
+        </DataTable>
+      </div>
+    </>
+  );
+}
+
 function EmptyReview({ gap }: { gap: 'missing' | 'malformed' }) {
   const title = gap === 'missing' ? 'No review event yet' : 'Review event malformed';
   const why = gap === 'missing'
@@ -106,8 +133,7 @@ function ApprovedLine() {
   );
 }
 
-export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
-  const { outputs, runId } = props;
+export function ReviewOutputs({ outputs, runId, plan }: { outputs: ReviewCard; runId: string; plan: StepFiles['plan'] }) {
   if (outputs.gap !== null) return <EmptyReview gap={outputs.gap} />;
   const findings = outputs.findings;
   const listed = findings !== null && findings.length > 0;
@@ -125,6 +151,7 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
           </div>
         </SectionHeader>
       ) : null}
+      <Criteria criteria={outputs.criteria} plan={plan} />
       {listed && findings !== null ? (
         <>
           <p className={reviewScope} data-testid="step-detail.outputs.scope">
@@ -156,21 +183,6 @@ export function ReviewOutputs(props: { outputs: ReviewCard; runId: string }) {
           <span className={`${planStateAside} ${reviewPurpose}`}>findings above are before filtering</span>
         </LabelRow>
       )}
-      <LabelRow label="DIFF" variant="review">
-        <span className={rowValue} data-testid="step-detail.outputs.diff">none for a review step</span>
-      </LabelRow>
-      {outputs.outcome === 'changes_requested' ? (
-        <>
-          <div className={planRule} />
-          <div className={planStates}>
-            <span className={kickerInline}>OTHER STATE</span>
-            <div className={planStateRow}>
-              <StatusBadge tone="ok" size="step" dot>approved</StatusBadge>
-              <span className={planStateAside} data-testid="step-detail.outputs.other.approved">findings: none · fix step: none</span>
-            </div>
-          </div>
-        </>
-      ) : null}
     </>
   );
 }

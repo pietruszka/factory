@@ -26,7 +26,6 @@ export function ScreenshotViewer({ shots, file, attempt, stem, dir, onClose, onM
         { id: 'file', label: 'FILE', value: <EditorLink root="run" path={path}>{path}</EditorLink> },
         { id: 'captured', label: 'CAPTURED', value: localClock(shot.at, viewerZone()) },
         { id: 'size', label: 'SIZE', value: shotLabel(shot) },
-        { id: 'mode', label: 'MODE', value: 'read-only \u00b7 PNG as saved' },
       ]}
       scope="attempt"
       testId="step-detail.screenshots.viewer"

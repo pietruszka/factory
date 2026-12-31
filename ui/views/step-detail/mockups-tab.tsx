@@ -32,7 +32,6 @@ function MockupViewer({ outputs, version, file, onOpen, onClose }: {
         { id: 'file', label: 'FILE', value: `mockup/${png.file}` },
         { id: 'version', label: 'VERSION', value: version },
         { id: 'size', label: 'SIZE', value: size.filter((part) => part !== null).join(' \u00b7 ') || DASH },
-        { id: 'mode', label: 'MODE', value: 'read-only \u00b7 PNG as saved' },
       ]}
       scope="version"
       testId="step-detail.mockups.viewer"

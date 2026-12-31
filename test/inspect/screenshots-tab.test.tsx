@@ -179,21 +179,21 @@ test('clicking a shot opens the viewer, and next, prev, escape and fit stay on t
   expect(screen.queryByTestId('step-detail.screenshots.viewer')).toBeNull();
 });
 
-test('the attempt chip keeps the screenshots tab', async () => {
+test.each(['build', 'p1-build'])('the attempt chip of %s keeps the step and the screenshots tab', async (step) => {
   stub({
     steps: [
-      { step: 'build', attempt: 1, status: 'done' },
-      { step: 'build', attempt: 2, status: 'done' },
+      { step, attempt: 1, status: 'done' },
+      { step, attempt: 2, status: 'done' },
     ],
     screenshots: (attempt) => shotsBody(attempt === '1' ? 2 : 5, 'ok', attempt),
   });
-  const router = openAt('/runs/run_0001/steps/build/2?tab=screenshots');
+  const router = openAt(`/runs/run_0001/steps/${step}/2?tab=screenshots`);
 
   // The chip is drawn before the count of the other attempt has loaded.
   await waitFor(() => expect(text('step-detail.screenshots.attempt.1')).toBe('attempt 1 \u00b7 2'));
   click('step-detail.screenshots.attempt.1');
 
-  expect(router.state.location.pathname).toBe('/runs/run_0001/steps/build/1');
+  expect(router.state.location.pathname).toBe(`/runs/run_0001/steps/${step}/1`);
   expect(router.state.location.search).toBe('?tab=screenshots');
 });
 
