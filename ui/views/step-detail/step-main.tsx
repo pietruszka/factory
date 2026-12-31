@@ -8,7 +8,7 @@ import { EditorLink } from '../../components/editor-link';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
-import { DASH, hashPrefix, localClock, runStatusOf, variant, viewerZone } from '../../format';
+import { DASH, exitReasonWords, hashPrefix, localClock, retriedStep, runStatusOf, variant, viewerZone } from '../../format';
 import { FileRow } from './file-row';
 import { LabelRow } from './label-row';
 import { ScreenshotStrip } from './screenshot-strip';
@@ -18,7 +18,7 @@ import { FilterOutputs } from './filter-outputs';
 import { GrillOutputs } from './grill-outputs';
 import { MockupOutputs } from './mockup-outputs';
 import { FindingsTable, ReviewOutputs } from './review-outputs';
-import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, kicker, kickerInline, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
+import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, kicker, kickerInline, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planTable, plus, plusInline, promptBox, promptSummary, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
 
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
 type Outputs = StepFiles['outputs'];
@@ -108,26 +108,6 @@ function PlanCard({ outputs, status }: { outputs: PlanOutputs; status: DetailRun
         <span className={rowAside} data-testid="step-detail.outputs.approval.meta">{approvalMeta(outputs)}</span>
       </LabelRow>
       <div className={planRule} />
-      {outputs.approval === 'approved' ? (
-        <>
-          <div className={planStates}>
-            <span className={kickerInline}>Other states</span>
-            <div className={planStateRow}>
-              <StatusBadge tone="human" size="step" dot>awaiting approval</StatusBadge>
-              <span className={planStateAside} data-testid="step-detail.outputs.other.awaiting">{approvalMeta({ ...outputs, approval: 'awaiting' })}</span>
-            </div>
-            <div className={planStateRow}>
-              <StatusBadge tone="amber" size="step" dot>plan changed since approval</StatusBadge>
-              <span className={planStateAside} data-testid="step-detail.outputs.other.changed">{approvalMeta({ ...outputs, approval: 'changed' })}</span>
-            </div>
-          </div>
-          <div className={planRule} />
-        </>
-      ) : null}
-      <LabelRow label="Diff · findings">
-        <span className={rowValue} data-testid="step-detail.outputs.none">none for a plan step</span>
-      </LabelRow>
-      <div className={planRule} />
     </>
   );
 }
@@ -153,16 +133,13 @@ function RunningOutputs({ startedAt, pending }: { startedAt: string | null; pend
   );
 }
 
-function StoppedOutputs({ outputs }: { outputs: Outputs }) {
+function StoppedOutputs({ outputs, retried }: { outputs: Outputs; retried: boolean }) {
   return (
     <>
       <p className={stoppedTitle} data-testid="step-detail.outputs.stopped">{'STOPPED \u00b7 NO OUTPUTS'}</p>
       <LabelRow label="Stop reason">
         <StatusBadge tone={variant(runStatusOf(outputs.run_status))} size="step" dot testId="step-detail.outputs.run-status">{outputs.run_status ?? DASH}</StatusBadge>
-        <span className={rowValue} data-testid="step-detail.outputs.exit-reason">{outputs.exit_reason ?? DASH}</span>
-      </LabelRow>
-      <LabelRow label="Next">
-        <span className={rowValue} data-testid="step-detail.outputs.next">{DASH}</span>
+        <span className={rowValue} data-testid="step-detail.outputs.exit-reason">{exitReasonWords(outputs.exit_reason, retried) ?? DASH}</span>
       </LabelRow>
       <LabelRow label="Next command">
         <span className={outputs.next_command === null ? rowValue : accentValue} data-testid="step-detail.outputs.next-command">{outputs.next_command ?? DASH}</span>
@@ -281,11 +258,11 @@ function outputsCard({ run, row, files, onViewShots, onOpenShot }: StepMainProps
   const marked = (text: ReactNode, body: ReactNode): OutputsCard => ({ body, note: { text, marked: true } });
   const { outputs, plan_outputs, review_outputs, filter_outputs, grill_outputs, mockup_outputs, test_outputs, builder_outputs } = files;
   if (outputs.state === 'running') return marked(DIFF_PATCH, <RunningOutputs startedAt={row.started_at} pending={outputs.pending} />);
-  if (outputs.state === 'stopped') return marked('no outputs', <StoppedOutputs outputs={outputs} />);
+  if (outputs.state === 'stopped') return marked('no outputs', <StoppedOutputs outputs={outputs} retried={retriedStep(run.steps, row)} />);
   if (outputs.state === 'no_changes') return marked(DIFF_PATCH, <NoChanges />);
   const layout = outputLayout(step);
   if (layout === 'plan' && plan_outputs !== null) return marked(<>{PLAN_MD}{' \u00b7 approvals'}</>, <PlanCard outputs={plan_outputs} status={run.status} />);
-  if (layout === 'review' && review_outputs !== null) return marked('review event \u00b7 review.md', <ReviewOutputs outputs={review_outputs} runId={runId} />);
+  if (layout === 'review' && review_outputs !== null) return marked('review event \u00b7 review.md', <ReviewOutputs outputs={review_outputs} runId={runId} plan={files.plan} />);
   if (layout === 'filter' && filter_outputs !== null) return marked('review_filter event', <FilterOutputs outputs={filter_outputs} runId={runId} />);
   if (layout === 'grill' && grill_outputs !== null) return marked('grill.json', <GrillOutputs outputs={grill_outputs} runId={runId} />);
   if (layout === 'mockup' && mockup_outputs !== null) {
@@ -308,16 +285,6 @@ export function StepMain(props: StepMainProps) {
   const card = outputsCard(props);
   return (
     <div className={stack}>
-      <section className={stack} id="request">
-        <SectionHeader title="Request and prompt" variant="step">
-          <p className={note} data-testid="step-detail.prompt.path"><EditorLink root="run" path={prompt}>{prompt}</EditorLink></p>
-        </SectionHeader>
-        <Panel>
-          {promptGap !== undefined
-            ? <p className={code} data-testid="step-detail.prompt.gap">{promptGap}</p>
-            : <p className={code} data-testid="step-detail.prompt.body">{files.prompt}</p>}
-        </Panel>
-      </section>
       <section className={stack}>
         <SectionHeader title="Outputs" variant="step">
           {card.note === null ? null : (
@@ -378,6 +345,18 @@ export function StepMain(props: StepMainProps) {
           )}
         </section>
       ) : null}
+      <details className={promptBox}>
+        <summary className={promptSummary} data-testid="step-detail.prompt.toggle">Request and prompt</summary>
+        {/* The browser opens the block when a link goes to an id inside it. */}
+        <div className={stack} id="request">
+          <p className={note} data-testid="step-detail.prompt.path"><EditorLink root="run" path={prompt}>{prompt}</EditorLink></p>
+          <Panel>
+            {promptGap !== undefined
+              ? <p className={code} data-testid="step-detail.prompt.gap">{promptGap}</p>
+              : <p className={code} data-testid="step-detail.prompt.body">{files.prompt}</p>}
+          </Panel>
+        </div>
+      </details>
     </div>
   );
 }

@@ -41,8 +41,8 @@ function Overview({ run, explorer }: { run: DetailRun; explorer: ExplorerBody })
   return (
     <>
       <ExplorerUsage explorer={explorer} />
-      <ExplorerRecording explorer={explorer} player={player} />
       <ExplorerCriteria explorer={explorer} />
+      <ExplorerRecording explorer={explorer} player={player} />
       <ExplorerActions run={run} explorer={explorer} player={player} />
       <ExplorerFiles runId={run.run_id} explorer={explorer} />
     </>
@@ -101,7 +101,6 @@ export function ExplorerStep() {
                   <div className={kvList}>
                     <KeyValueRow name="ui.url">{explorer?.url == null ? 'not saved' : <span className={railLink}>{explorer.url}</span>}</KeyValueRow>
                     <KeyValueRow name="limits">{limitsLine(explorer?.check ?? null)}</KeyValueRow>
-                    <KeyValueRow name="read_only">true</KeyValueRow>
                   </div>
                 </RailCard>
               </StepRail>

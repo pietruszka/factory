@@ -5,6 +5,7 @@ import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import { attemptsOf, DASH, purposeOf, runTicket, stepTone } from '../../format';
 import { AttemptChips } from './attempt-chips';
 import { attempt, attempts, note, roleChip, stack } from './step-detail.css';
+import { ExitWords } from './step-header';
 import { WhyBox } from './why-ran';
 
 type State = ExplorerBody['state'];
@@ -17,11 +18,12 @@ function badgeOf(row: DetailStep, state: State | undefined, runStatus: string): 
   return { tone: stepTone(row.status), label: row.status };
 }
 
-function aboutAttempts({ step, attempt: number }: DetailStep, explorer: ExplorerBody | null, runStatus: string): string {
+function aboutAttempts({ step, attempt: number }: DetailStep, explorer: ExplorerBody | null, runStatus: string, several: boolean): string | undefined {
   const check = explorer?.check;
   if (explorer?.state === 'limit' && check?.limit_hit != null) return `stopped at the explorer.${check.limit_hit} limit \u00b7 what was checked is saved`;
   if (explorer?.state === 'login') return 'paused for login \u00b7 partial progress saved';
   if (explorer?.state === 'failed') return `run stopped as ${runStatus} \u00b7 what was checked is saved`;
+  if (!several) return undefined;
   return `attempts of ${step} only \u00b7 prompts in ${step}${number > 1 ? `-${number}` : ''}-round-<n>.md`;
 }
 
@@ -38,13 +40,13 @@ export function ExplorerHeader({ run, row, explorer, search }: { run: DetailRun;
         <span className={roleChip} data-variant="accent" data-testid="step-detail.request.role">{row.role}</span>
         <StatusBadge tone={badge.tone} size="detail" dot testId="step-detail.explorer.status">{badge.label}</StatusBadge>
         <MetaItem label="model"><span>{row.model ?? DASH}</span></MetaItem>
-        <MetaItem label="exit_reason"><span>{row.exit_reason ?? DASH}</span></MetaItem>
+        <ExitWords run={run} row={row} />
       </PageHeader>
       {started ? (
         <AttemptChips
           current={String(row.attempt)}
           tone={badge.tone === 'amber' || badge.tone === 'attention' ? badge.tone : undefined}
-          about={aboutAttempts(row, explorer, runStatus)}
+          about={aboutAttempts(row, explorer, runStatus, all.length > 1)}
           chips={all.map((item) => ({
             attempt: item.attempt,
             testId: `step-detail.explorer.attempt.${item.attempt}`,

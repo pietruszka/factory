@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 
 import { attempt, attempts, note } from './step-detail.css';
 
-/** The attempts of one step. The current one is not a link. `about` is the line after them. */
+/** The attempts of one step, when there is more than one. The current one is not a link. `about` is the line after them. */
 export function AttemptChips({ chips, current, about, tone }: {
   chips: readonly { attempt: number; label: string; to: string; testId?: string }[];
   current: string;
@@ -10,6 +10,7 @@ export function AttemptChips({ chips, current, about, tone }: {
   /** Colour of the current chip. The accent when left out. */
   tone?: 'amber' | 'attention';
 }) {
+  if (chips.length < 2) return about === undefined ? null : <div className={attempts}><span className={note} data-testid="step-detail.attempts.note">{about}</span></div>;
   return (
     <div className={attempts}>
       {chips.map((chip) => String(chip.attempt) === current

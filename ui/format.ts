@@ -135,6 +135,11 @@ const EXIT_WORDS: Record<string, string> = {
   error: 'error',
 };
 
+/** Whether a later attempt of the same step started. */
+export function retriedStep(steps: readonly { step: string; attempt: number }[], row: { step: string; attempt: number }): boolean {
+  return steps.some((item) => item.step === row.step && item.attempt > row.attempt);
+}
+
 export function exitReasonWords(reason: string | null, hasLaterAttempt: boolean): string | null {
   if (reason === null || reason === 'ok') return null;
   const words = EXIT_WORDS[reason] ?? reason.replaceAll('_', ' ');

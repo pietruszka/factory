@@ -66,7 +66,7 @@ test('a grill sent back once shows its lists, the citation check and the Refinem
 test('a grill that passed on attempt 1 says it was not sent back', async () => {
   open('grill', { sent_back: false, attempts: [{ attempt: 1, status: 'done', exit_reason: 'ok', problems: null }] }, 1);
   expect(await see('step-detail.grill.check')).toBe('Citation check · passed on attempt 1 · the reply was not sent back');
-  expect(text('step-detail.attempts.note')).toBe('attempts of grill only');
+  expect(screen.queryByTestId('step-detail.attempts.note')).toBeNull();
   expect(screen.queryByTestId('step-detail.grill.attempt.1')).toBeNull();
 });
 

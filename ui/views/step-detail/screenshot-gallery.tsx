@@ -117,13 +117,13 @@ export function ScreenshotGallery({ run, row, files, body, failed, chips, conver
     <div className={stack}>
       {body.shots.length === 0 ? null : (
         <div className={shotFilters}>
-          <span className={shotMeta}>attempt</span>
+          {chips.length < 2 ? null : <span className={shotMeta}>attempt</span>}
           <AttemptChips
             current={String(row.attempt)}
             chips={chips.map((chip) => ({
               attempt: chip.attempt,
               label: chip.count === null ? `attempt ${chip.attempt}` : `attempt ${chip.attempt} \u00b7 ${chip.count}`,
-              to: `/runs/${run.run_id}/steps/build/${chip.attempt}?tab=screenshots`,
+              to: `/runs/${run.run_id}/steps/${row.step}/${chip.attempt}?tab=screenshots`,
               testId: `step-detail.screenshots.attempt.${chip.attempt}`,
             }))}
           />

@@ -446,20 +446,6 @@ export const planRule = style({
   background: vars.color.border,
 });
 
-export const planStates = style({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: vars.space.sm,
-  padding: '10px 18px 8px',
-});
-
-export const planStateRow = style({
-  display: 'flex',
-  alignItems: 'center',
-  gap: '14px',
-  minHeight: '24px',
-});
-
 export const planStateAside = style({
   color: vars.color.text2,
   fontFamily: vars.font.mono,
@@ -2382,3 +2368,15 @@ export const roundPrompt = style({ padding: '10px 0' });
 globalStyle(`${roundPrompt} > pre`, { maxHeight: '320px' });
 
 export const railLink = style({ color: vars.color.accentText, overflowWrap: 'anywhere' });
+
+export const criterionVerdictCol = style({ width: '120px' });
+
+export const promptBox = style({ minWidth: 0 });
+
+export const promptSummary = style({
+  marginBottom: '12px',
+  color: vars.color.text,
+  fontSize: vars.fontSize.section,
+  fontWeight: 600,
+  cursor: 'pointer',
+});

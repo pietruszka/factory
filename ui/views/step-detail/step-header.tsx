@@ -3,7 +3,7 @@ import { Breadcrumb, MetaItem, PageHeader } from '../../components/page-header';
 import { StatusBadge } from '../../components/status-badge';
 import type { DetailRun, DetailStep } from '../../hooks/use-run-detail';
 import type { StepFiles } from '../../hooks/use-run-step';
-import { attemptsOf, DASH, fixLoopCount, purposeOf, runTicket, stepTone } from '../../format';
+import { attemptsOf, exitReasonWords, fixLoopCount, purposeOf, retriedStep, runTicket, stepTone } from '../../format';
 import { AttemptChips } from './attempt-chips';
 import { byCitationCheck } from './grill-outputs';
 import { loopChip, roleChip, stack } from './step-detail.css';
@@ -30,15 +30,21 @@ export function StepCrumb({ run, step }: { run: DetailRun; step: string }) {
 }
 
 /** What the attempts of a flow C step are, and why there is more than one. */
-function attemptsAbout({ step, attempt }: DetailStep, { grill_outputs: grill, mockup_outputs: mockup }: StepFiles): string | undefined {
+function attemptsAbout(steps: DetailRun['steps'], { step, attempt }: DetailStep, { grill_outputs: grill, mockup_outputs: mockup }: StepFiles): string | undefined {
   const id = parseStepName(step);
   if (mockup !== null && id !== undefined) {
     const drawing = stepName('mockup', id.round);
     return `attempts of ${step} only \u00b7 a fix drawing is its own step (${drawing} \u2192 ${stepName('mockup', id.round, id.redraw || 1)})`;
   }
-  if (grill === null) return undefined;
+  if (grill === null || attemptsOf(steps, step).length < 2) return undefined;
   const sentBack = grill.sent_back ? ` \u00b7 attempt ${attempt - 1} was sent back once${byCitationCheck(grill) ? ' by the citation check' : ''}` : '';
   return `attempts of ${step} only${sentBack}`;
+}
+
+/** Why the step failed. Nothing for a step that ended well. */
+export function ExitWords({ run, row }: { run: DetailRun; row: DetailStep }) {
+  const words = exitReasonWords(row.exit_reason, retriedStep(run.steps, row));
+  return words === null ? null : <MetaItem label="why it failed"><span data-testid="step-detail.request.exit">{words}</span></MetaItem>;
 }
 
 export function StepHeader({ run, row, files, tab }: {
@@ -64,18 +70,11 @@ export function StepHeader({ run, row, files, tab }: {
             <span>{row.model}</span>
           </MetaItem>
         )}
-        {row.exit_reason === null ? null : (
-          <MetaItem label="exit_reason">
-            <span>{row.exit_reason}</span>
-          </MetaItem>
-        )}
-        <MetaItem label="phase">
-          <span>{run.status ?? DASH}</span>
-        </MetaItem>
+        <ExitWords run={run} row={row} />
       </PageHeader>
       <AttemptChips
         current={String(row.attempt)}
-        about={attemptsAbout(row, files)}
+        about={attemptsAbout(run.steps, row, files)}
         chips={attemptsOf(run.steps, step).map((item) => ({
           attempt: item.attempt,
           label: attemptLabel(item),

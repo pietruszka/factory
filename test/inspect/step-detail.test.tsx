@@ -428,12 +428,9 @@ test('a plan step shows the first 8 characters of the plan hash', async () => {
 });
 
 test('a current approval shows approved, the approver, the client and the time', async () => {
-  const { hash } = await openPlan();
-  const short = `${hash.slice(0, 8)}..`;
+  await openPlan();
   expect(await see('step-detail.outputs.approval')).toBe('approved');
   expect(text('step-detail.outputs.approval.meta')).toBe('operator · cli · 11:04:02');
-  expect(text('step-detail.outputs.other.awaiting')).toBe(`no approval yet · plan_hash sha256 ${short}`);
-  expect(text('step-detail.outputs.other.changed')).toBe(`approved sha256 ${short} · plan.md now sha256 ${short}`);
 });
 
 test('an approved plan that is not built yet names the next command', async () => {
@@ -444,7 +441,6 @@ test('an approved plan that is not built yet names the next command', async () =
 test('a plan with no approval row shows awaiting approval', async () => {
   await openPlan({ approval: 'none', status: 'awaiting_approval' });
   expect(await see('step-detail.outputs.approval')).toBe('awaiting approval');
-  expect(screen.queryByTestId('step-detail.outputs.other.awaiting')).toBeNull();
 });
 
 test('an approval hash that differs shows plan changed and both hashes', async () => {
@@ -457,7 +453,7 @@ test('an approval hash that differs shows plan changed and both hashes', async (
 
 test('a plan step does not show the diff line or the review problems', async () => {
   await openPlan();
-  expect(await see('step-detail.outputs.none')).toBe('none for a plan step');
+  await see('step-detail.outputs.approval');
   expect(screen.queryByTestId('step-detail.diff')).toBeNull();
   expect(screen.queryByTestId('step-detail.review.finding.1.text')).toBeNull();
 });
@@ -869,7 +865,7 @@ test('a running build that finishes replaces the pending card with the diff', as
   }
 });
 
-test('a stopped build shows needs_human, exit_nonzero, and a dash for next', async () => {
+test('a stopped build shows needs_human and why in words', async () => {
   const port = await openCase({
     runStatus: 'needs_human',
     stepStatus: 'failed',
@@ -891,8 +887,8 @@ test('a stopped build shows needs_human, exit_nonzero, and a dash for next', asy
   await show(`/runs/${RUN}/steps/build/1`, port);
   expect(await see('step-detail.outputs.stopped')).toBe('STOPPED \u00b7 NO OUTPUTS');
   expect(text('step-detail.outputs.run-status')).toBe('needs_human');
-  expect(text('step-detail.outputs.exit-reason')).toBe('exit_nonzero');
-  expect(text('step-detail.outputs.next')).toBe(DASH);
+  expect(text('step-detail.outputs.exit-reason')).toBe('exit nonzero');
+  expect(text('step-detail.request.exit')).toBe('exit nonzero');
   expect(text('step-detail.outputs.next-command')).toBe(DASH);
   expect(text('step-detail.outputs.note')).toBe('no outputs');
   absent('step-detail.diff', 'step-detail.outputs.pending');
@@ -917,7 +913,6 @@ test('a stopped build shows the stored run_stop sentence', async () => {
   expect(stepBody.next_command).toBe('factory resume FE-123');
   await show(`/runs/${RUN}/steps/build/1`, port);
   expect(await see('step-detail.outputs.next-command')).toBe('factory resume FE-123');
-  expect(text('step-detail.outputs.next')).toBe(DASH);
 });
 
 test('a done build with an empty write_scope shows no changes', async () => {
@@ -999,7 +994,6 @@ test('a running plan step shows outputs pending and not the plan card', async ()
     'step-detail.outputs.hash',
     'step-detail.outputs.approval',
     'step-detail.outputs.per-test',
-    'step-detail.outputs.none',
     'step-detail.outputs.gap',
     'step-detail.diff',
   );
@@ -1389,7 +1383,6 @@ test('review-1 links FIX STEP to review-fix-1', async () => {
   expect(await see('step-detail.outputs.fix')).toBe('→ review-fix-1');
   expect(screen.getByTestId('step-detail.outputs.fix').getAttribute('href')).toBe('/runs/run-1/steps/review-fix-1/1');
   expect(text('step-detail.outputs.fix.purpose')).toBe('Fix review findings 1 · started after this review');
-  expect(text('step-detail.outputs.other.approved')).toBe('findings: none · fix step: none');
   const outputs = reviewOutputsOf(await httpGet(port, `/api/runs/${RUN}/steps/review-1/1`));
   expect(outputs.fix_step).toBe('review-fix-1');
   expect(outputs.fix_attempt).toBe(1);
@@ -1423,10 +1416,10 @@ test('an approve review shows approved, findings none and fix step none', async 
   expect(outputs.fix_attempt).toBeNull();
 });
 
-test('a review step hides the run diff and says none for a review step', async () => {
+test('a review step hides the run diff', async () => {
   const port = await openReview({ events: [CHANGES], files: DIFF_FILE });
   await show(`/runs/${RUN}/steps/review-1/1`, port);
-  expect(await see('step-detail.outputs.diff')).toBe('none for a review step');
+  await see('step-detail.outputs.outcome');
   expect(screen.queryByTestId('step-detail.diff')).toBeNull();
   expect(screen.queryByTestId('step-detail.review.finding.1.text')).toBeNull();
   expect(screen.queryByTestId('step-detail.review.gap')).toBeNull();
@@ -1434,6 +1427,18 @@ test('a review step hides the run diff and says none for a review step', async (
   await show(`/runs/${RUN}/steps/build/1`, port);
   expect(await see('step-detail.outputs.run-total')).toBe('run total +0 \u22120 in 1 file');
   expect(screen.queryByTestId('step-detail.diff')).toBeNull();
+});
+
+test('a review names the criterion that is not met first', async () => {
+  const port = await openReview({
+    events: [{ ...CHANGES, checks: [{ item: 'ac-1', ok: true }, { item: 'ac-2', ok: false, note: 'unmet' }, { item: 'ac-3', ok: false, note: 'missing' }] }],
+    plan: true,
+  });
+  await show(`/runs/${RUN}/steps/review-1/1`, port);
+  expect(await see('step-detail.outputs.criteria')).toBe('CRITERIA \u00b7 1 of 3 met');
+  const verdicts = screen.getAllByTestId(/^step-detail\.outputs\.criterion\.\d+$/).map((node) => `${node.dataset.testid}: ${node.textContent}`);
+  expect(verdicts).toEqual(['2: unmet', '3: missing', '1: met'].map((line) => `step-detail.outputs.criterion.${line}`));
+  expect(text('step-detail.outputs.criterion.1.text')).not.toBe(DASH);
 });
 
 test('a finding with no file or line shows the gap line', async () => {
