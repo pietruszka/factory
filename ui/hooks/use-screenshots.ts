@@ -1,6 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
+import { parseStepName } from '../../src/event-log/step-id';
 import { POLL_OPTIONS, request, runUrl } from './request';
 import { usePollInterval } from './use-poll-interval';
 
@@ -41,7 +42,7 @@ export function useScreenshots(
   endedAt: string | null,
 ) {
   const interval = usePollInterval();
-  const ready = runId !== null && step === 'build' && attempt !== null;
+  const ready = runId !== null && parseStepName(step ?? '')?.kind === 'build' && attempt !== null;
   return useQuery({
     queryKey: ['screenshots', runId, step, attempt, endedAt],
     enabled: ready,
@@ -72,7 +73,7 @@ export function useScreenshotCounts(
       const live = enabled && !open && row.status === 'running';
       return {
         queryKey: ['screenshots', runId, step, attempt, 'count'],
-        enabled: enabled && runId !== null && step === 'build' && !open,
+        enabled: enabled && runId !== null && parseStepName(step ?? '')?.kind === 'build' && !open,
         refetchInterval: live ? interval : false,
         ...POLL_OPTIONS,
         queryFn: () => loadScreenshots(runId, step, attempt),

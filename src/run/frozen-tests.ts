@@ -3,11 +3,12 @@ import { join } from 'node:path';
 
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { Budget } from '../cost/budget.js';
+import { inPart } from '../event-log/step-id.js';
 import { FactoryError } from '../platform/errors.js';
 import { testsPrompt } from '../plan/builder-prompt.js';
 import { testFile, type AcCheck, type PlanCriterion } from '../plan/contract.js';
 import { runSteps } from '../run-state/step-runner.js';
-import { stop, type Run } from '../session/run.js';
+import { stop, workName, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeConfig, WriteScopeOptions } from '../write-scope/types.js';
 import { openFrozenTests } from './frozen-tests-handle.js';
@@ -34,6 +35,7 @@ interface RunFrozenTestsInput {
   model: string;
   planPath: string;
   pack: { path: string; criteria: readonly PlanCriterion[]; protectedGlobs: readonly string[] };
+  /** Those of the current plan part, when there are several. */
   acChecks: readonly AcCheck[];
   runtime: WorkerRuntime;
   writeScope: WriteScopeOptions;
@@ -80,7 +82,7 @@ function stopMissing(run: Run, labels: readonly string[]): never {
   stop(run, 'needs_human', { next: MISSING_NEXT });
   throw new FactoryError({
     code: 'frozen_test_missing',
-    message: `The write_tests step for ${run.ticket} did not leave a regular file for ${labels.join(', ')}.`,
+    message: `The write_tests step for ${workName(run)} did not leave a regular file for ${labels.join(', ')}.`,
     where: 'write_tests',
     next: MISSING_NEXT,
     nextCommand: `factory status ${run.ticket}`,
@@ -100,8 +102,9 @@ export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Prom
   const groups = groupTests(input.acChecks).filter((group) => group.path !== repro);
   if (groups.length === 0) return { paths: frozen.paths(), skipped: [] };
 
+  const stepId = inPart('write_tests', run.part());
   // Before the step, so a rerun that stops halfway is frozen by the resume that finishes it.
-  if (input.rerun?.includes('write_tests')) frozen.thaw();
+  if (input.rerun?.includes(stepId)) frozen.thaw(input.acChecks);
   const config: WriteScopeConfig = {
     ...input.writeScope.config,
     role_write_globs: { ...input.writeScope.config.role_write_globs, builder: groups.map((group) => group.path) },
@@ -116,7 +119,7 @@ export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Prom
     rerun: input.rerun,
     steps: [
       {
-        stepId: 'write_tests',
+        stepId,
         role: 'builder',
         model: input.model,
         prompt: testsPrompt({
@@ -129,7 +132,7 @@ export async function runFrozenTests(run: Run, input: RunFrozenTestsInput): Prom
     ],
   });
   if (outcome.status !== 'building') {
-    stopStage(run, outcome.status, { code: 'tests', name: 'write_tests', where: 'write_tests' });
+    stopStage(run, outcome.status, { code: 'tests', name: 'write_tests', where: stepId });
   }
 
   const known = frozen.paths();

@@ -1,7 +1,7 @@
 import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import { fixLoopLimit } from '../cost/caps.js';
-import { stepName, type StepKind } from '../event-log/step-id.js';
+import { inPart, stepName, type StepKind } from '../event-log/step-id.js';
 import { loopsEntered, type LoopKind } from '../run-state/loops.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
 import type { Run } from '../session/run.js';
@@ -31,12 +31,13 @@ interface FixLoopInput<Failure> {
 
 /**
  * Checks the work and sends each failure back to the builder, until the check passes or the run has used
- * `caps.<flow>.fix_loops` fixes of this kind. Fixes from before a resume count, and so do their
+ * `caps.<flow>.fix_loops` fixes of this kind (counted per plan part). Fixes from before a resume count, and so do their
  * rounds: a resume after a fix checks that fix like any other. Each fix saves the diff again at once,
  * so a run that stops after it still shows the current diff.
  */
 export async function runFixLoop<Failure>(run: Run, input: FixLoopInput<Failure>): Promise<void> {
   const { worktree, writeScope, phase } = input;
+  const part = run.part();
   const limit = fixLoopLimit(input.config.caps, run.flow);
   for (let round = 1 + loopsEntered(run.context, run.runId, input.kind); ; round += 1) {
     const failure = await input.check(round);
@@ -44,13 +45,13 @@ export async function runFixLoop<Failure>(run: Run, input: FixLoopInput<Failure>
     const decision = run.enterLoop(input.kind, limit);
     if (!decision.allowed) return input.stopFailed(failure);
     const step: StepSpec = {
-      stepId: stepName(input.step, decision.count),
+      stepId: inPart(stepName(input.step, decision.count), part),
       role: 'builder',
       model: input.model,
       prompt: input.prompt(failure),
       readOnly: false,
     };
-    const session = latestBuilderSession(run.context.reader, run.runId);
+    const session = latestBuilderSession(run.context.reader, run.runId, part?.part);
     if (session !== undefined) step.resumeSessionId = session;
     const outcome = await runSteps({ run, runtime: input.runtime, phase, cwd: worktree, writeScope, budget: input.budget, steps: [step] });
     // Before the check, so a fix that reached a cap has its diff in the run folder.

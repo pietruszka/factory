@@ -6,19 +6,21 @@ import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import type { CheckRowInput } from '../event-log/schema.js';
+import { inPart } from '../event-log/step-id.js';
 import { judgeGate, type GateRunner } from '../gates/gate.js';
 import { openGateSuite, type FailedGate, type GateSuite } from '../gates/suite.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError } from '../platform/errors.js';
-import { testFile } from '../plan/contract.js';
+import { testFile, type AcCheck } from '../plan/contract.js';
 import type { UiPorts } from '../ports/ui-browser.js';
 import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
 import type { ApprovedPlan } from '../run-state/approved-plan.js';
 import type { RunStateContext } from '../run-state/context.js';
+import { planOfPart, type CurrentPart } from '../run-state/parts.js';
 import { isCancelled } from '../run-state/transition.js';
-import { stop, type Run } from '../session/run.js';
+import { stop, workName, type Run } from '../session/run.js';
 import { sessionOf } from '../session/session.js';
 import { LOCKFILES, lockfileCheck, type LockfileChange } from '../verify/lockfile.js';
 import { compareWithMockup } from '../verify/mockup-compare.js';
@@ -50,7 +52,7 @@ interface VerifyBase {
   budget: Budget;
   gateRun: GateRunner;
   ui: UiPorts;
-  plan: Pick<ApprovedPlan, 'allowedPaths' | 'denyPaths' | 'checks' | 'repro'>;
+  plan: Pick<ApprovedPlan, 'allowedPaths' | 'denyPaths' | 'checks' | 'parts' | 'repro'>;
 }
 
 interface RunVerifyingOptions extends VerifyBase {
@@ -141,8 +143,38 @@ function sharedOf(run: Run, options: VerifyBase): VerifyShared {
       gateRun: options.gateRun,
     }),
     frozenFiles: openFrozenTests(run).hashes(),
-    baseCommit: run.baseCommit(),
+    baseCommit: run.part()?.base_commit ?? run.baseCommit(),
   };
+}
+
+/** Whether the check of the whole plan has failed in the last part: the mockup, or a criterion of an earlier part. */
+function wholePlanFailed({ options }: VerifyShared, part: CurrentPart, own: readonly AcCheck[]): boolean {
+  const items = own.map(({ ac }) => `ac-${ac}`);
+  return options.reader
+    .query("SELECT c.gate, c.item FROM check_rows c JOIN events e ON e.id = c.event_id WHERE e.run_id = ? AND e.id > ? AND e.type = 'verifier' AND c.ok = 0", options.runId, part.id)
+    .some(({ gate, item }) => gate === 'mockup' || (gate === 'ac_check' && !items.includes(String(item))));
+}
+
+interface VerifyScope {
+  plan: VerifyBase['plan'];
+  /** The last part, or a plan with one part. */
+  whole: boolean;
+  /** The check of the whole plan failed, so the fix may be in any path of the plan. */
+  widened: boolean;
+}
+
+/**
+ * What the verifiers hold the work against. A plan part has its own paths and criteria. The last one also answers for the
+ * whole plan: every criterion and the mockup. Once that has failed, the fix may be in any path of the plan.
+ */
+function scopeOf(shared: VerifyShared): VerifyScope {
+  const { plan } = shared.options;
+  const part = shared.run.part();
+  if (part === undefined) return { plan, whole: true, widened: false };
+  const own = planOfPart(plan, part);
+  if (part.part < part.total) return { plan: own, whole: false, widened: false };
+  const widened = wholePlanFailed(shared, part, own.checks);
+  return { plan: { ...plan, allowedPaths: widened ? plan.allowedPaths : own.allowedPaths }, whole: true, widened };
 }
 
 function store(
@@ -275,17 +307,17 @@ async function checkMockup({ run, options }: VerifyShared, stepId: string): Prom
   };
 }
 
-/** One pass of the verifiers under role `verifier`, which may change nothing. */
+/** One pass of the verifiers under role `verifier`, which may change nothing. The mockup check waits for the last plan part. */
 async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFailure | undefined> {
   const { options, context, frozenFiles, baseCommit } = shared;
-  const { plan } = options;
+  const { plan, whole } = scopeOf(shared);
   const repro = plan.repro?.test;
   const reproFile = repro === undefined ? undefined : testFile({ ac: 0, test: repro });
   const reproStarted = options.deps.toIso(options.deps.now());
   // Outside the guard, like a gate: the user's test command may write a report or a cache.
   const green = repro === undefined ? undefined : await greenRun(shared.run, options, repro);
   // Before the guard too, so plan conformance sees anything the dev server wrote.
-  const mockup = await checkMockup(shared, stepId);
+  const mockup = whole ? await checkMockup(shared, stepId) : undefined;
   const { env, deps, log, reader, runId, worktree, writeScope } = options;
   const scope = openWriteScope({ context, runId }, writeScope);
   const outcome = scope.guard({ role: 'verifier', stepId, attempt: 1, cwd: worktree }, () => {
@@ -341,7 +373,9 @@ async function oneRound(shared: VerifyShared, stepId: string): Promise<RoundFail
     shared.run.transition('breach');
     stopStage(shared.run, 'breach', { code: 'verify', name: 'verifier', where: stepId });
   }
-  return failureOf(outcome.result.filter((verified) => !verified.ok));
+  const failure = failureOf(outcome.result.filter((verified) => !verified.ok));
+  if (failure === undefined || !scopeOf(shared).widened) return failure;
+  return { ...failure, prompt: `${failure.prompt}\nThis is the check of the whole plan, so for this fix the allowed paths are: ${options.plan.allowedPaths.join(', ')}.` };
 }
 
 /**
@@ -394,7 +428,7 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     stop(run, 'needs_human', { next, worktreePath: worktree });
     throw new FactoryError({
       code: 'verify_failed',
-      message: `Verifiers for ${ticket} failed on ${failure.name}: ${failure.reason}.`,
+      message: `Verifiers for ${workName(run)} failed on ${failure.name}: ${failure.reason}.`,
       where: failure.name,
       next,
       nextCommand: `factory status ${ticket}`,
@@ -408,7 +442,7 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
     kind: 'verify_fail',
     step: 'verify-fix',
     check: async (round) =>
-      (round === 1 ? undefined : roundOf(shared.suite, await shared.suite.runAll())) ?? oneRound(shared, `verify-${round}`),
+      (round === 1 ? undefined : roundOf(shared.suite, await shared.suite.runAll())) ?? oneRound(shared, inPart(`verify-${round}`, run.part())),
     prompt: (failure) => failure.prompt,
     stopFailed,
   });
@@ -421,5 +455,5 @@ export async function runVerifying(run: Run, input: RunVerifyingInput): Promise<
 export async function recheckAfterFix(options: RecheckOptions): Promise<RoundFailure | undefined> {
   const run = sessionOf(options).getRun(options.runId);
   const shared = sharedOf(run, options);
-  return roundOf(shared.suite, await shared.suite.runAll()) ?? oneRound(shared, `review-verify-${options.round}`);
+  return roundOf(shared.suite, await shared.suite.runAll()) ?? oneRound(shared, inPart(`review-verify-${options.round}`, run.part()));
 }

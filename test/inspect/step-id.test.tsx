@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseStepName, stepName } from '../../src/event-log/step-id';
+import { inPart, parseStepName, stepName } from '../../src/event-log/step-id';
 import { purposeOf } from '../../ui/format';
 import { outputLayout } from '../../ui/views/step-detail/output-layout';
 
@@ -29,5 +29,8 @@ describe('step names', () => {
     expect([stepName('grill'), stepName('mockup', 2, 1), stepName('verify-fix', 2), stepName('build')])
       .toEqual(['grill', 'mockup-v2-fix1', 'verify-fix-2', 'build']);
     expect(parseStepName('mockup-v2-fix1')).toEqual({ kind: 'mockup', role: 'planner', round: 2, redraw: 1 });
+    expect(inPart('build', undefined)).toBe('build');
+    expect(parseStepName(inPart('fix-1', { part: 12 }))).toEqual({ kind: 'fix', role: 'builder', round: 1, redraw: 0, part: 12 });
+    for (const name of ['p0-build', 'p1-p2-build', 'p1-', 'p1-other']) expect(parseStepName(name)).toBeUndefined();
   });
 });

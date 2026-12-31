@@ -23,7 +23,7 @@ A per-repo file replaces a flow's values for that repo only; other repos keep th
 
 The flow A cap applies to each [part of the plan](/reference/plan-contract#parts-of-a-plan-fac-328). `planScope` in `src/cost/caps.ts` multiplies the flow's dollars and minutes by the number of parts. `factory plan`, `factory revise` and a `factory resume` that ends in `awaiting_approval` return the result as `parts`, `max_cost_usd` and `max_minutes`, and the message states it when there is more than one part. Three parts with the default caps are at most $15.00 and 90 minutes. A cap raised on resume is not in that number.
 
-Nothing enforces a cap per part yet, because `factory run` refuses a plan with more than one part.
+While `factory run` builds such a plan, `checkCaps` counts only the dollars, the time and the added minutes since the latest `part_started` event. The first part also carries the planning. A stop names the part: `Part 2 of 3 (Delete a todo) spent $5.00 and reached its $5.00 cap.` A raise with `--cap` or `--minutes` is for the part that stopped: when the next part starts, `runs.cap_usd_effective` is the flow's dollars again.
 
 ## cap_usd_effective
 

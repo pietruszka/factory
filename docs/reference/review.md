@@ -17,6 +17,8 @@ The prompt names the approved plan, `runs/<runId>/evidence/diff.patch`, and each
 
 A reply that is one JSON verdict, a verdict after leading prose, or a verdict inside one `` ```json `` fence, is a verdict. A reply with no JSON object, or JSON that is not a verdict, is malformed. The step is retried once; a second failure stops the run `needs_human` as `review_stopped`.
 
+With several plan parts, each part has its own review before it is committed. The prompt names the part, `diff.patch` holds the changes since the previous part's commit, and the criteria are those of the part. After the last review `diff.patch` is saved once more with the changes of the whole run. See [A plan with several parts](/reference/run-state#a-plan-with-several-parts-fac-329).
+
 ## The consistency check
 
 Code checks the verdict. Each of these makes the outcome `changes_requested`, whatever the model said:

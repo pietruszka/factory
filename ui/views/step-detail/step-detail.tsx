@@ -67,7 +67,7 @@ function WorkerStep() {
                     Conversation
                     {eventCount === null ? null : <span className={tabCount} data-testid="step-detail.tabs.conversation.count">{eventCount}</span>}
                   </TabButton>
-                  {step === 'build' ? (
+                  {parseStepName(step)?.kind === 'build' ? (
                     <TabButton on={tab === 'screenshots'} testId="step-detail.tabs.screenshots" onClick={() => setTab('screenshots')}>
                       Screenshots
                       {saved === null ? null : <span className={tabCount} data-testid="step-detail.tabs.screenshots.count">{saved.shots.length}</span>}

@@ -8,8 +8,9 @@ import { openBudget, type Budget } from '../cost/budget.js';
 import { planScope } from '../cost/caps.js';
 import type { CostOptions } from '../cost/types.js';
 import { readPayload } from '../event-log/payloads.js';
+import { inPart } from '../event-log/step-id.js';
 import type { GateRunner } from '../gates/gate.js';
-import { FactoryError, refused } from '../platform/errors.js';
+import { FactoryError } from '../platform/errors.js';
 import type { CodeHost } from '../ports/code-host.js';
 import { builderPrompt } from '../plan/builder-prompt.js';
 import { chorePaths, MANIFEST_GLOBS } from '../plan/contract.js';
@@ -17,6 +18,7 @@ import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { openApprovedPlan, requirePack, type ApprovedPlan } from '../run-state/approved-plan.js';
 import type { RunStatus } from '../run-state/context.js';
+import { planOfPart } from '../run-state/parts.js';
 import { runPlan } from '../run-state/plan.js';
 import { runSteps, type RunStepsOutcome, type StepSpec } from '../run-state/step-runner.js';
 import { advanceRunTo, stop, type Run } from '../session/run.js';
@@ -31,6 +33,7 @@ import { assertNothingUnseen } from './exploring.js';
 import { openFrozenTests } from './frozen-tests-handle.js';
 import { runFrozenTests } from './frozen-tests.js';
 import { runGating } from './gating.js';
+import { startFirstPart } from './part-commit.js';
 import type { OpenedPullRequest } from './opening-pr.js';
 import { runOpeningPr } from './opening-pr.js';
 import { failingRepro, runReproducing } from './reproducing.js';
@@ -135,16 +138,6 @@ function loadApproved(run: Run, input: RunBuildInput): LoadedPlan {
   const { ticket, runId, flow } = run;
   const { config } = input;
   const plan = openApprovedPlan(run);
-  // shortcut: a plan with several parts is not built, until the build goes part by part (FAC-329).
-  if (plan.parts.length > 1) {
-    throw refused({
-      code: 'plan_parts_unsupported',
-      message: `The plan of run ${runId} has ${plan.parts.length} parts, and factory builds a plan with one part only. Nothing was built.`,
-      where: 'plan.md',
-      next: `Ask for one part with \`factory revise ${ticket} --changes "Use one part."\`, then approve.`,
-      nextCommand: `factory revise ${ticket}`,
-    });
-  }
   const bindings = plannerBindings({
     env,
     deps,
@@ -177,7 +170,7 @@ function scopeWith(run: Run, loaded: LoadedPlan, frozenPaths: readonly string[])
   };
 }
 
-/** Gates, verifiers, review, or the pull request, from the phase the resume enters. */
+/** Gates, verifiers, review, or the pull request, from the phase the resume enters. After the review of a plan part that is not the last one, builds the next. */
 async function runTail(
   run: Run,
   input: RunBuildInput,
@@ -212,7 +205,7 @@ async function runTail(
       plan: loaded.plan,
     });
   }
-  return runReviewing(run, {
+  const opened = await runReviewing(run, {
     config: input.config,
     checkout: input.checkout,
     codeHost: input.codeHost,
@@ -227,11 +220,14 @@ async function runTail(
     rerun: input.rerun,
     skipExplorer: input.skipExplorer,
   });
+  return opened ?? buildPart(run, input, loaded);
 }
 
 /** The first building phase of an approved run. From here on it holds the files of its plan. */
 function leaveApproval(run: Run, plan: ApprovedPlan): void {
   if (run.status() === 'awaiting_approval') claimPaths(run, plan.allowedPaths, run.flow === 'E' ? 'reproducing' : 'building');
+  // Also after a crash that came in between.
+  startFirstPart(run, plan);
 }
 
 /**
@@ -243,6 +239,7 @@ function leaveApproval(run: Run, plan: ApprovedPlan): void {
  * `reviewing`; changes requested return to the builder the same way, and a consistent approve commits, pushes
  * `factory/<ticket>-<run-id>` (the whole run id) and opens one draft pull request: the run is `passed` and the command exits 0.
  * A flow E plan first proves the bug in `reproducing` (`runReproducing`).
+ * A plan with several parts goes through all of this once per part, and commits each part before the next (`nextPart`).
  * A plan with a test check runs write_tests first and freezes those files for the build step. Flow H skips that.
  * A resume that already installed skips that call. The build step resumes the stored CLI session when the runtime can.
  * Every other exit throws. A failed install leaves the run in
@@ -275,30 +272,41 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     });
     if (stopped !== undefined) buildStopped(run, stopped, 'write_repro');
   }
+  return buildPart(run, input, loaded);
+}
+
+/** Writes the tests, then the code, of the current plan part, or of the whole plan when it has one part. The gates and what follows come next. */
+async function buildPart(run: Run, input: RunBuildInput, loaded: LoadedPlan): Promise<OpenedPullRequest> {
+  const { reader } = run.context;
+  const part = run.part();
+  const plan = planOfPart(loaded.plan, part);
+  // A later part has none of these steps yet, so for it this changes nothing.
+  const rerun = input.rerun?.map((step) => inPart(step, part));
   const frozen = await runFrozenTests(run, {
     cwd: loaded.worktree,
     model: loaded.model,
     planPath: loaded.plan.path,
     pack: loaded.plan.pack,
-    acChecks: loaded.plan.checks,
+    acChecks: plan.checks,
     runtime: loaded.bindings.runtime,
     writeScope: loaded.bindings.writeScope,
     budget: loaded.budget,
-    rerun: input.rerun,
+    rerun,
   });
   const scope = scopeWith(run, loaded, openFrozenTests(run).paths());
-  const session = loaded.bindings.runtime.capabilities().resume ? latestBuilderSession(reader, run.runId) : undefined;
+  const session = loaded.bindings.runtime.capabilities().resume ? latestBuilderSession(reader, run.runId, part?.part) : undefined;
   const step: StepSpec = {
-    stepId: 'build',
+    stepId: inPart('build', part),
     role: 'builder',
     model: loaded.model,
     prompt: builderPrompt({
       planPath: loaded.plan.path,
       packPath: loaded.plan.pack.path,
-      allowedPaths: loaded.plan.allowedPaths,
+      allowedPaths: plan.allowedPaths,
       denyPaths: loaded.plan.evidence === undefined ? loaded.plan.denyPaths : [...loaded.plan.denyPaths, ...MANIFEST_GLOBS],
       frozenTests: frozen.paths,
       failing: failingRepro(run),
+      part: part && { part: part.part, parts: plan.parts, checks: plan.checks },
     }),
     readOnly: false,
   };
@@ -312,7 +320,7 @@ export async function runBuild(run: Run, input: RunBuildInput): Promise<OpenedPu
     cwd: loaded.worktree,
     writeScope: scope,
     budget: loaded.budget,
-    rerun: input.rerun,
+    rerun,
     steps: [step],
   });
   const problem = reading?.problem();

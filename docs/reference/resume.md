@@ -65,6 +65,8 @@ A `resumed` event carries `from`, `step`, `base_commit`, `cap_usd_effective`, `p
 
 A run only goes forward: `--from` for a step in a phase the run already left is refused as `from_behind`. No backward move was added to `transition`, so to repeat an earlier phase, start from a run that stopped in or before it.
 
+With several [plan parts](/reference/run-state#a-plan-with-several-parts-fac-329), a resume goes on in the part that stopped and does not repeat the parts that are committed. `--from` names a step or phase of that part, without the `p2-` prefix. `--from explore` and `--from opening_pr` are refused as `parts_unfinished` until the last part has an approved review. `--cap` and `--minutes` raise the caps of that part only.
+
 ## A stop in the explorer
 
 A stop in the [explorer](/reference/review#the-explorer) does not repeat the review. The resume reads the saved verdicts from `runs/<runId>/explore/steps.json` and goes on with the criteria that have none. When that file is missing or damaged, every criterion is checked again. The explorer gets its rounds, minutes and dollars afresh on each resume, because a few failed starts would otherwise end every criterion as `limit reached`. The run's own caps still hold.
@@ -142,6 +144,7 @@ Resume writes a progress section into the run folder's `plan.md` (current step, 
 | `phase_unknown` | 2 | The event log does not say which phase the stop left. Nothing was started. Abandon it, then plan again |
 | `step_unknown` | 2 | `--from` names an unknown step |
 | `review_not_approved` | 2 | `--from explore`, and the last review did not approve the change |
+| `parts_unfinished` | 2 | `--from explore` or `--from opening_pr`, and the last plan part has no approved review yet |
 | `from_behind` | 2 | `--from` names a step in a phase the run already left |
 | `cap_invalid` | 2 | `--cap` is not a plus sign and a dollar amount |
 | `cap_reached` | 2 | The spend already reaches the dollar cap |

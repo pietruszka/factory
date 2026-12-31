@@ -23,8 +23,8 @@ export interface FrozenTests {
   freeze(worktree: string, checks: readonly AcCheck[]): readonly string[];
   /** Adds the reproduction test as `kind: repro`. */
   freezeRepro(worktree: string, path: string): void;
-  /** Forgets the mapped files so the next `freeze` hashes them again. The reproduction test keeps its hash. */
-  thaw(): void;
+  /** Forgets the files that `checks` map, so the next `freeze` hashes them again. The reproduction test keeps its hash. */
+  thaw(checks: readonly AcCheck[]): void;
   /** The file frozen as `kind: repro`, if any. */
   reproPath(): string | undefined;
   presentHashes(worktree: string, paths: readonly string[]): readonly HashedFile[];
@@ -105,9 +105,10 @@ export function openFrozenTests(run: Run): FrozenTests {
     freezeRepro(worktree, path) {
       add([{ ...hashFile(worktree, path), kind: 'repro' }]);
     },
-    thaw() {
+    thaw(checks) {
       const known = hashes();
-      const kept = known.filter((file) => file.kind === 'repro');
+      const mapped = mappedPaths(checks);
+      const kept = known.filter((file) => file.kind === 'repro' || !mapped.includes(file.path));
       if (kept.length < known.length) save(kept);
     },
     reproPath() {

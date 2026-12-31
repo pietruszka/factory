@@ -78,6 +78,27 @@ The builder writes the test and code decides. An attempt counts as a reproductio
 - The test file is frozen as soon as it is confirmed: `frozen-tests.json` gets its sha256 with `kind: repro`. A later edit or delete is a `breach`. See [Write scope](/reference/write-scope#frozen-acceptance-tests).
 - When the plan maps a criterion to another test in the same file, `write_repro` is asked to write that test too, because the file is frozen afterwards.
 
+## A plan with several parts (FAC-329)
+
+`runBuild` in `src/run/build.ts` builds the [parts](/reference/plan-contract#parts-of-a-plan-fac-328) of a flow A plan in order, in the run's one worktree.
+
+```mermaid
+flowchart LR
+  T["p2-write_tests"] --> B["p2-build"] --> G["gating"] --> V["verifying"] --> R["reviewing"]
+  R -->|"not the last part"| N["nextPart: commit,\npart_committed, part_started"]
+  N -->|"building"| T
+  R -->|"last part"| E["explorer"] --> O["opening_pr: commit the last part,\npush, one draft PR"]
+```
+
+Each part has its own tests, builder session, fix loops, caps and commit. The run goes back from `reviewing` to `building` only when `nextPart` has committed a part.
+
+- The `part_started` event names the current part and the commit its diff starts from. `run.part()` reads the latest one. The commit of a finished part is in its `part_committed` event. Both are written only for a plan with several parts.
+- Step ids and verifier rounds start with the part: `p2-build`, `p2-fix-1`, `p2-review-1`. A plan with one part keeps `build`, `fix-1` and `review-1`. The explorer runs once, after the last part, as `explore-1`.
+- `planOfPart` in `src/run-state/parts.ts` narrows the approved plan to the paths and checks of the part. The builder's prompt names the part, its goal, criteria and paths, and the parts already committed.
+- The commit of a part, the start of the next and the move to `building` are saved in one transaction. When the process dies between the git commit and that save, the resume replaces the commit, so a part never has two.
+- The last part is committed in `opening_pr`, after the check of the whole plan. No commit of a part changes after it is made.
+- Every stop names the part, for example `Stopped in part 2 of 3 (Delete a todo).`. A commit that git refuses stops the run `needs_human` as `part_commit_failed`.
+
 ## Legal transitions
 
 `transition(context, runId, to)`:

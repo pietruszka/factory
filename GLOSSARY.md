@@ -5,6 +5,9 @@ Words for this factory. The requirements page uses the same words in [docs/flow.
 **Run**:
 One pass over a ticket, from preflight until `passed` or a stop status.
 
+**Part**:
+One functional piece of a flow A plan. The parts are built, reviewed and committed one after another in one run.
+
 **Step**:
 One worker call inside a run. A finished step is not started again when the run continues.
 

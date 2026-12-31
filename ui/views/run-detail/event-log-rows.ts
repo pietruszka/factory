@@ -106,6 +106,8 @@ function detailLine(type: string | null, payload: unknown): string | null {
   if (type === 'draft_pr') return typeof body.number === 'number' ? `PR #${String(body.number)}` : null;
   if (type === 'review') return textOf(body.verdict);
   if (type === 'loop') return textOf(body.kind);
+  if (type === 'part_started') return `part ${String(body.part)} of ${String(body.total)} \u00b7 ${String(body.title)}`;
+  if (type === 'part_committed') return `part ${String(body.part)} \u00b7 ${String(body.commit).slice(0, 7)}`;
   if (type === 'frozen_tests' && Array.isArray(body.files)) return `${String(body.files.length)} frozen tests`;
   if (type === 'run_stop') return textOf(body.next);
   if (type === 'write_scope') return scopeLine(body);

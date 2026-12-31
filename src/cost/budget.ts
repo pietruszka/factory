@@ -7,6 +7,7 @@ import type { RunStateContext, RunStatus } from '../run-state/context.js';
 import { abandonThenPlan, fac101PlanningTimeout, recoveryOf } from '../run-state/pre-approval-next.js';
 import { approvalWaitMs, stoppedMs } from '../run-state/stopped-ms.js';
 import type { Run } from '../session/run.js';
+import { currentPart, partText } from '../run-state/parts.js';
 import type { StepResult } from '../worker-runtime/types.js';
 import { worktreePath } from '../worktree/path.js';
 import { formatUsd } from './format.js';
@@ -76,14 +77,14 @@ export interface Budget {
   raise(input: { usd?: number; minutes?: number }): number | undefined;
 }
 
-function budgetNext(ticket: string, spentUsd: number, capUsd: number, abandon: boolean, flag: string): string {
-  const head = `The run spent ${formatUsd(spentUsd)} and reached its ${formatUsd(capUsd)} cap. The worktree is kept.`;
+function budgetNext(who: string, ticket: string, spentUsd: number, capUsd: number, abandon: boolean, flag: string): string {
+  const head = `${who} spent ${formatUsd(spentUsd)} and reached its ${formatUsd(capUsd)} cap. The worktree is kept.`;
   if (abandon) return `${head} ${abandonThenPlan(ticket).next}`;
   return `${head} To continue, raise the cap explicitly: factory resume ${ticket} ${flag}.`;
 }
 
-function timeoutNext(ticket: string, elapsedMs: number, capMinutes: number, abandon: boolean): string {
-  const head = `The run used ${Math.floor(elapsedMs / MINUTE_MS)} min and reached its ${capMinutes} min wall-clock cap. The worktree is kept. Dollars do not extend minutes.`;
+function timeoutNext(who: string, ticket: string, elapsedMs: number, capMinutes: number, abandon: boolean): string {
+  const head = `${who} used ${Math.floor(elapsedMs / MINUTE_MS)} min and reached its ${capMinutes} min wall-clock cap. The worktree is kept. Dollars do not extend minutes.`;
   if (abandon) return `${head} ${abandonThenPlan(ticket).next}`;
   return `${head} To continue, raise the wall-clock cap explicitly: factory resume ${ticket} --minutes +15.`;
 }
@@ -100,10 +101,29 @@ export function spentUsdOf(reader: RunStateContext['reader'], runId: string): nu
   );
 }
 
+/** Caps count per plan part, so only what came after the current part began. Part 1 also carries the planning. Zero for a plan with one part. */
+function capsFrom(reader: RunStateContext['reader'], runId: string): { id: number; startedAt?: string } {
+  const part = currentPart(reader, runId);
+  return part === undefined || part.part === 1 ? { id: 0 } : part;
+}
+
+/** Who a cap message is about: the run, or the plan part when there are several. */
+function whoOf(reader: RunStateContext['reader'], runId: string): string {
+  const part = currentPart(reader, runId);
+  return part === undefined ? 'The run' : `P${partText(part).slice(1)}`;
+}
+
+/** The dollars that count against the cap: those of the run, or of the current part when the plan has several. */
+export function cappedUsdOf(reader: RunStateContext['reader'], runId: string): number {
+  return Number(
+    reader.query('SELECT SUM(cost_usd) AS total FROM events WHERE run_id = ? AND id > ? AND cost_usd IS NOT NULL', runId, capsFrom(reader, runId).id)[0]?.total ?? 0,
+  );
+}
+
 /** A `--cap` flag that a resume accepts: it lifts the stored cap above what the run spent, by at least $2. */
 export function capFlag(reader: RunStateContext['reader'], runId: string): string {
   const cap = jsonNumber.safeParse(reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', runId)[0]?.cap);
-  return `--cap '+$${Math.max(2, Math.ceil(spentUsdOf(reader, runId) - (cap.data ?? 0)) + 1)}'`;
+  return `--cap '+$${Math.max(2, Math.ceil(cappedUsdOf(reader, runId) - (cap.data ?? 0)) + 1)}'`;
 }
 
 const runNotFound = (runId: string): FactoryError =>
@@ -115,14 +135,14 @@ const runNotFound = (runId: string): FactoryError =>
     exitCode: 2,
   });
 
-function statusRows(reader: RunStateContext['reader'], runId: string) {
-  return reader.query('SELECT started_at, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id', runId, 'run_status');
+function statusRows(reader: RunStateContext['reader'], runId: string, after: number) {
+  return reader.query('SELECT started_at, payload_json FROM events WHERE run_id = ? AND type = ? AND id > ? ORDER BY id', runId, 'run_status', after);
 }
 
 /** The whole minutes granted by `resumed` events (`--minutes`). */
-function addedMinutes(reader: RunStateContext['reader'], runId: string): number {
+function addedMinutes(reader: RunStateContext['reader'], runId: string, after: number): number {
   let total = 0;
-  for (const row of reader.query('SELECT payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id', runId, 'resumed')) {
+  for (const row of reader.query('SELECT payload_json FROM events WHERE run_id = ? AND type = ? AND id > ? ORDER BY id', runId, 'resumed', after)) {
     total += readPayload(row, 'resumed').minutes_added ?? 0;
   }
   return total;
@@ -133,10 +153,11 @@ function wallClock({ deps, reader, runId }: WallClockInput): WallClock {
   const now = deps.now();
   const run = reader.query('SELECT started_at FROM runs WHERE run_id = ?', runId)[0];
   if (run === undefined) throw runNotFound(runId);
-  const rows = statusRows(reader, runId);
+  const from = capsFrom(reader, runId);
+  const rows = statusRows(reader, runId, from.id);
   return {
-    elapsedMs: now - Date.parse(String(run.started_at)) - stoppedMs(rows, now) - approvalWaitMs(rows, now),
-    addedMinutes: addedMinutes(reader, runId),
+    elapsedMs: now - Date.parse(from.startedAt ?? String(run.started_at)) - stoppedMs(rows, now) - approvalWaitMs(rows, now),
+    addedMinutes: addedMinutes(reader, runId, from.id),
   };
 }
 
@@ -147,13 +168,15 @@ function clockOf(deps: Deps, reader: RunStateContext['reader'], runId: string): 
 /**
  * Sums the cost of every attempt of the run (events with a `cost_usd`; an event without one adds nothing) and
  * the wall-clock, and compares them with `runs.cap_usd_effective` and `minutes` plus the minutes granted on
- * resume. Reaching a cap counts. A run without `cap_usd_effective` has no dollar cap.
+ * resume. Reaching a cap counts. A run without `cap_usd_effective` has no dollar cap. With several plan parts, only the
+ * dollars, the time and the added minutes of the current part count.
  */
 export function checkCaps({ deps, reader, env, runId, minutes }: CheckCapsOptions): CapVerdict {
   const run = reader.query('SELECT ticket, repo, status, cap_usd_effective FROM runs WHERE run_id = ?', runId)[0];
   if (run === undefined) throw runNotFound(runId);
   const ticket = String(run.ticket);
-  const spentUsd = spentUsdOf(reader, runId);
+  const spentUsd = cappedUsdOf(reader, runId);
+  const who = whoOf(reader, runId);
   const clock = clockOf(deps, reader, runId);
   const { elapsedMs } = clock;
   const capMinutes = minutes + clock.addedMinutes;
@@ -161,11 +184,11 @@ export function checkCaps({ deps, reader, env, runId, minutes }: CheckCapsOption
   const capUsd = parsedCap.success ? parsedCap.data : undefined;
   const recovery = stopRecovery(env, reader, runId, ticket, String(run.repo));
   if (capUsd !== undefined && spentUsd >= capUsd) {
-    return { kind: 'budget', spentUsd, capUsd, elapsedMs, next: budgetNext(ticket, spentUsd, capUsd, recovery.abandon, capFlag(reader, runId)) };
+    return { kind: 'budget', spentUsd, capUsd, elapsedMs, next: budgetNext(who, ticket, spentUsd, capUsd, recovery.abandon, capFlag(reader, runId)) };
   }
   if (elapsedMs >= capMinutes * MINUTE_MS) {
     const abandon = fac101PlanningTimeout(recovery.status, recovery.left, recovery.missingPlan) ? false : recovery.abandon;
-    return { kind: 'timeout', spentUsd, capMinutes, elapsedMs, next: timeoutNext(ticket, elapsedMs, capMinutes, abandon) };
+    return { kind: 'timeout', spentUsd, capMinutes, elapsedMs, next: timeoutNext(who, ticket, elapsedMs, capMinutes, abandon) };
   }
   return { kind: 'within', spentUsd, elapsedMs };
 }
@@ -253,11 +276,13 @@ export function openBudget(run: Run, cost: CostOptions): Budget {
       const parsedCap = jsonNumber.safeParse(stored);
       const current = parsedCap.success ? parsedCap.data : undefined;
       const raised = usd === undefined ? current : Math.round(((current ?? 0) + usd) * 1e6) / 1e6;
-      const spent = spentUsdOf(reader, runId);
+      const spent = cappedUsdOf(reader, runId);
+      const part = currentPart(reader, runId);
+      const who = part === undefined ? `Run ${runId}` : `Run ${runId}, ${partText(part)},`;
       if (raised !== undefined && spent >= raised) {
         throw refused({
           code: 'cap_reached',
-          message: `Run ${runId} has spent ${formatUsd(spent)} and its dollar cap is ${formatUsd(raised)}${usd === undefined ? '' : ` after adding ${formatUsd(usd)}`}, so it would stop at once. Nothing was started.`,
+          message: `${who} has spent ${formatUsd(spent)} and its dollar cap is ${formatUsd(raised)}${usd === undefined ? '' : ` after adding ${formatUsd(usd)}`}, so it would stop at once. Nothing was started.`,
           where: 'cap_usd_effective',
           next: `Raise the cap explicitly, for example: factory resume ${ticket} ${capFlag(reader, runId)}.`,
         });
@@ -270,7 +295,7 @@ export function openBudget(run: Run, cost: CostOptions): Budget {
           const used = Math.floor(clock.elapsedMs / MINUTE_MS);
           throw refused({
             code: 'minutes_reached',
-            message: `Run ${runId} has used ${used} min of active time and its wall-clock cap would be ${proposed} min after adding ${minutes} min, so it would stop at once. Nothing was started.`,
+            message: `${who} has used ${used} min of active time and its wall-clock cap would be ${proposed} min after adding ${minutes} min, so it would stop at once. Nothing was started.`,
             where: '--minutes',
             next: `Raise the wall-clock cap explicitly, for example: factory resume ${ticket} --minutes +${used + 1 - granted}.`,
           });

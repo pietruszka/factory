@@ -62,6 +62,12 @@ flowchart LR
 
 The screenshot is compared with the mockup in every round, and a failed region goes to the builder through the same fix loop as the other verifiers.
 
+## A plan with several parts
+
+Each [part](/reference/run-state#a-plan-with-several-parts-fac-329) is checked on its own: plan conformance and the criterion check look at the changes since the previous part's commit, and at the paths and criteria of that part. The gates always run on the whole worktree.
+
+The last part also answers for the whole plan. Its rounds check every criterion of the plan and the mockup, so the mockup is checked only after the last part, and again after a fix. When the mockup or a criterion of an earlier part fails there, the fix goes into the last part and may change any path in the plan's `allowed_paths`. The review of the last part comes after that.
+
 ## Build gate on flow H
 
 The build gate runs as on any flow when `gates.build` is set. When it is not set, a flow H run logs a warning that `report.md` shows under `## Warnings`: `The build gate is not configured (gates.build).`

@@ -232,26 +232,6 @@ describe('factory run build stage', () => {
     expect(order).toEqual([]);
   });
 
-  test('an approved plan with two parts is refused before the install (FAC-328)', async () => {
-    const state = arrange();
-    const part = (ac: number) => `  - title: Part ${ac}\n    goal: Do it.\n    allowed_paths: [src/app.ts]\n    criteria: [${ac}]\n`;
-    const run = join(state.runFolder, 'runs', 'run-1');
-    writeFileSync(join(run, 'plan.md'), PLAN_BODY.replace('open_questions: []\n', `parts:\n${part(1)}${part(2)}`));
-    writeFileSync(join(run, 'context', 'pack.json'), PACK.replace('}]', '},{"ac":2,"text":"Another"}]'));
-    injectApproval(state);
-
-    const { result, order } = await build(state, 'build-edit');
-
-    expectStop(result, {
-      exit: 2,
-      code: 'plan_parts_unsupported',
-      message: 'The plan of run run-1 has 2 parts, and factory builds a plan with one part only. Nothing was built.',
-      nextCommand: 'factory revise FE-123',
-    });
-    expect(order).toEqual([]);
-    expect(state.status()).toBe('awaiting_approval');
-  });
-
   test('a path protected after approval ends the run as breach', async () => {
     const state = arrange({ repoAppend: 'protected_globs:\n  - README.md\n' });
 

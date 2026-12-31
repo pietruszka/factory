@@ -121,9 +121,10 @@ function skipReason(run: Run, { config, writeScope }: RunExploringInput): string
   return 'The run has no mockup and no changed file matches ui.paths.';
 }
 
+/** An approval of an earlier plan part does not count. */
 export function lastReviewApproved(run: Run): boolean {
   const review = openRunHistory(run.context.reader, run.runId).latestReview();
-  return review !== undefined && readPayload(review, 'review').outcome === 'approve';
+  return review !== undefined && Number(review.id) > (run.part()?.id ?? 0) && readPayload(review, 'review').outcome === 'approve';
 }
 
 const latestExplorer = (run: Run) =>
