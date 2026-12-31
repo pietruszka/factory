@@ -1,5 +1,6 @@
 import type { Config } from '../config/schema.js';
 import { FactoryError } from '../platform/errors.js';
+import { formatUsd } from './format.js';
 import type { FlowCaps } from './types.js';
 
 export { checkCaps, spentUsdOf } from './budget.js';
@@ -23,6 +24,17 @@ function capsOf(caps: Config['caps'], flow: string): Config['caps'][keyof Config
 export function flowCaps(caps: Config['caps'], flow: string): FlowCaps {
   const { usd, minutes } = capsOf(caps, flow);
   return { usd, minutes };
+}
+
+/** The most a whole run may use: the flow's caps once per plan part. `line` is empty for a plan with one part. */
+export function planScope(caps: Config['caps'], flow: string, parts: number) {
+  const { usd, minutes } = flowCaps(caps, flow);
+  const data = { parts, max_cost_usd: usd * parts, max_minutes: minutes * parts };
+  const line =
+    parts === 1
+      ? ''
+      : `\nThe plan has ${parts} parts. The whole run may use at most ${formatUsd(data.max_cost_usd)} and ${data.max_minutes} minutes (${formatUsd(usd)} and ${minutes} minutes for each part).`;
+  return { data, line };
 }
 
 /** `caps.<flow>.fix_loops` from the merged config: how many fixes of each kind a run gets. */

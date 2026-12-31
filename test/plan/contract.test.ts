@@ -35,6 +35,10 @@ const PROMPT = [
   'deny_paths: a list of paths this plan must not change. An empty list is allowed.',
   'ac_checks: one entry for every acceptance criterion in the pack. An entry is { ac: <number>, test: "<file>::<name>" } or { ac: <number>, manual: "<note>" }, and not both.',
   'open_questions: a list of { question: "<text>", blocking: true } or { question: "<text>", blocking: false }. Omit blocking to mean false. A blocking question means the plan cannot be approved.',
+  'parts: an optional list of { title: "<text>", goal: "<text>", allowed_paths: [<paths>], criteria: [<numbers>] }. The parts are built one after another, in list order. Omit the key when the ticket is small: the plan is then one part.',
+  'Split a large ticket by function, not by layer or file type. Put shared foundations first. Each part must pass lint, typecheck and tests with only the parts before it.',
+  'Every criterion number belongs to exactly one part, and every part has at least one. The allowed_paths of a part stay inside the allowed_paths of the plan. Parts may share paths, but a test file in ac_checks belongs to one part only.',
+  'Never refuse or stop because the ticket is large. Split it into parts.',
   'An allowed_paths entry must not match a protected glob. Matching is the entry text against the glob. A wider entry such as src/** is not rejected for a protected path, and it does not excuse one.',
   'Every criterion number in the pack needs an ac_checks entry with that ac. Ask a blocking question instead of guessing.',
   '',
@@ -373,6 +377,67 @@ test('every flow H prompt says the existing tests are the spec, and no flow A pr
   expect(plannerPrompt('context/pack.json', 'A')).not.toContain(line);
 });
 
+describe('the parts of a plan (FAC-328)', () => {
+  const PATHS = 'allowed_paths:\n  - src/**\n';
+  const SPLIT = 'ac_checks:\n  - ac: 1\n    test: "test/one.test.ts::one"\n  - ac: 2\n    test: "test/two.test.ts::two"\n';
+  const part = (criteria: string, extra = 'allowed_paths: [src/todos.ts]') =>
+    `  - title: Part\n    goal: Do it.\n    criteria: ${criteria}\n    ${extra}\n`;
+  const parts = (list: string, { flow = 'A', checks = SPLIT } = {}) =>
+    validatePlan({ markdown: plan(PATHS, DENY_LINE, checks, `parts:\n${list}`), criteria: TWO, protectedGlobs: [], flow });
+
+  test('a plan without the key has one part that covers everything', () => {
+    expect(check(CANONICAL, TWO)).toMatchObject({ ok: true, plan: { parts: [{ allowed_paths: ['src/todos.ts'], criteria: [1, 2] }] } });
+  });
+
+  test('valid parts are kept in order and may share a path', () => {
+    expect(parts(part('[2]') + part('[1]'))).toMatchObject({
+      ok: true,
+      plan: {
+        parts: [
+          { title: 'Part', goal: 'Do it.', allowed_paths: ['src/todos.ts'], criteria: [2] },
+          { title: 'Part', goal: 'Do it.', allowed_paths: ['src/todos.ts'], criteria: [1] },
+        ],
+      },
+    });
+  });
+
+  test.each([
+    ['  []\n', 'plan.md front matter key parts must be a non-empty list.'],
+    [part('[1, 2]', 'files: []'), 'plan.md parts entry 1 has an unknown key files.'],
+    ['  - goal: Do it.\n', 'plan.md parts entry 1 must have a title.'],
+    ['  - title: Part\n', 'plan.md parts entry 1 must have a goal.'],
+    [part('[1, 2]', 'allowed_paths: []'), 'plan.md parts entry 1 key allowed_paths must be a non-empty list of strings.'],
+    [part('[1, 2]') + part('[]'), 'plan.md parts entry 2 key criteria must be a non-empty list of criterion numbers.'],
+    [part('[1]'), 'plan.md parts has no part for criterion 2 (Another criterion.).'],
+    [part('[1, 2]') + part('[2]'), 'plan.md parts names criterion 2 2 times. A criterion belongs to exactly one part.'],
+    [part('[1, 2, 3]'), 'plan.md parts entry 1 names criterion 3, which the ticket does not have.'],
+    [
+      part('[1]') + part('[2]', 'allowed_paths: [docs/a.md]'),
+      'plan.md parts entry 2 allowed_paths includes docs/a.md, which is outside the allowed_paths of the plan.',
+    ],
+    [
+      part('[1, 2]', 'allowed_paths: [src/../docs/a.md]'),
+      'plan.md parts entry 1 allowed_paths entry "src/../docs/a.md" has a ".." segment; write it relative to the worktree.',
+    ],
+  ])('refuses %j', (list, error) => {
+    expect(parts(list)).toEqual({ ok: false, error, approvable: false, questions: [] });
+  });
+
+  test('a test file shared by two parts is refused by name, also in another spelling', () => {
+    const error = 'plan.md ac_checks test file test/./one.test.ts is in parts 1 and 2. A test file belongs to one part only.';
+    const checks = SPLIT.replace('test/two.test.ts', 'test/./one.test.ts');
+    expect(parts(part('[1]') + part('[2]'), { checks })).toMatchObject({ ok: false, error });
+    expect(parts(part('[1, 2]'), { checks })).toMatchObject({ ok: true });
+  });
+
+  test('only flow A may have more than one part, and only its prompt names the key', () => {
+    const error = 'plan.md has 2 parts. Only a flow A plan may have more than one part.';
+    expect(parts(part('[1]') + part('[2]'), { flow: 'H' })).toMatchObject({ ok: false, error });
+    expect(parts(part('[1, 2]'), { flow: 'H' })).toMatchObject({ ok: true });
+    for (const flow of ['E', 'H']) expect(plannerPrompt('context/pack.json', flow)).not.toContain('parts:');
+  });
+});
+
 describe('plan contract docs', () => {
   test('plan contract docs state the keys, the pack, the retry and the protected limit', () => {
     const root = join(import.meta.dirname, '..', '..', 'docs');
@@ -384,6 +449,7 @@ describe('plan contract docs', () => {
       'deny_paths',
       'ac_checks',
       'open_questions',
+      'parts',
       'blocking: true',
       'plan.md front matter is missing allowed_paths.',
       'src/**',
@@ -400,7 +466,7 @@ describe('plan contract docs', () => {
     expect(cli).toContain('plan_invalid');
     expect(cli).toContain('approvable');
     const flow = readFileSync(join(root, 'flow.md'), 'utf8');
-    expect(flow).toContain('exactly four keys');
+    expect(flow).toContain('an optional fifth, parts');
     expect(flow).not.toContain('front matter (ticket, base commit)');
     expect(readFileSync(join(root, 'reference', 'run-folder.md'), 'utf8')).toContain('context/pack.json');
   });

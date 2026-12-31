@@ -180,7 +180,9 @@ Flows A, E, and H pause here. Flow F has no plan.
 
 There is one plan per ticket: `~/.factory/runs/<repo>/<ticket>/plan.md`. The planner writes it from a context pack kept in that run's `context/` directory.
 
-The plan holds the goal, allowed paths, deny list, steps, an acceptance-criteria-to-check map, open questions with answers, and assumptions. The plan is Markdown. Code reads a YAML front matter with exactly four keys: allowed_paths, deny_paths, ac_checks and open_questions. A flow E plan adds a fifth, repro: the new test that must fail on the base commit, how to trigger the bug, and the expected failure. The ticket and the base commit stay in the context pack and the run row. See [Plan contract](/reference/plan-contract). For every step the command takes, see [How factory plan runs](/reference/cli#how-factory-plan-runs).
+The plan holds the goal, allowed paths, deny list, steps, an acceptance-criteria-to-check map, open questions with answers, and assumptions. The plan is Markdown. Code reads a YAML front matter with four keys, allowed_paths, deny_paths, ac_checks and open_questions, and an optional fifth, parts. A flow E plan adds repro: the new test that must fail on the base commit, how to trigger the bug, and the expected failure. The ticket and the base commit stay in the context pack and the run row. See [Plan contract](/reference/plan-contract). For every step the command takes, see [How factory plan runs](/reference/cli#how-factory-plan-runs).
+
+A large flow A ticket still has one plan and one approval. Its `parts` divide the work by function, in build order, each with its own paths and criteria. The planner never refuses a ticket because of its size. The flow A cap applies per part, and `factory plan` shows the most the whole run may use. Building part by part is not implemented yet: `factory run` refuses a plan with more than one part.
 
 `revise` and hand edits change that same file in place. No version history is kept. The client shows the diff once, in chat or in CLI output, and does not store it.
 
@@ -403,7 +405,7 @@ The result is `review.md` in the run folder. Nothing is posted, approved, or pus
 | Dollar, turn, or wall-clock cap | Stop, keep the worktree, `exit_reason: budget` or `timeout` |
 | `plan.md` hash missing or stale | The build refuses and asks for approval again |
 
-Recommended per-run caps, still open questions and still estimates: flow A $5 and 30 minutes, E $6 and 45 minutes, F $2 and 15 minutes, H $2 and 15 minutes.
+Recommended per-run caps, still open questions and still estimates: flow A $5 and 30 minutes per plan part, E $6 and 45 minutes, F $2 and 15 minutes, H $2 and 15 minutes.
 
 <a id="run-folders-and-inspect"></a>
 

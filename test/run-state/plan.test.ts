@@ -51,6 +51,7 @@ describe('runPlan writes the plan and stops for approval', () => {
       status: 'awaiting_approval',
       next: 'Approve the plan with factory approve FE-123.',
       nextCommand: 'factory approve FE-123',
+      parts: 1,
     });
     expect(state.status()).toBe('awaiting_approval');
     expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8')).toBe(PLAN_BODY);
@@ -124,6 +125,7 @@ describe('runPlan puts the worktree plan.md back on every exit', () => {
       status: 'awaiting_approval',
       next: 'Approve the plan with factory approve FE-123.',
       nextCommand: 'factory approve FE-123',
+      parts: 1,
     });
     expect(readFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), 'utf8')).toBe(PLAN_BODY);
     expect(readFileSync(join(state.worktree, 'plan.md'), 'utf8')).toBe(PRIOR);

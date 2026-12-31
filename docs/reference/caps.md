@@ -19,6 +19,12 @@ The caps come from `config.caps[flow]` (see [Factory config](/reference/factory-
 
 A per-repo file replaces a flow's values for that repo only; other repos keep the defaults. `flowCaps(config.caps, flow)` returns `{ usd, minutes }`. An unknown flow is `unknown_flow`.
 
+## A plan with parts (FAC-328)
+
+The flow A cap applies to each [part of the plan](/reference/plan-contract#parts-of-a-plan-fac-328). `planScope` in `src/cost/caps.ts` multiplies the flow's dollars and minutes by the number of parts. `factory plan`, `factory revise` and a `factory resume` that ends in `awaiting_approval` return the result as `parts`, `max_cost_usd` and `max_minutes`, and the message states it when there is more than one part. Three parts with the default caps are at most $15.00 and 90 minutes. A cap raised on resume is not in that number.
+
+Nothing enforces a cap per part yet, because `factory run` refuses a plan with more than one part.
+
 ## cap_usd_effective
 
 `startRun(context, input, { caps })` stores `runs.cap_usd_effective` from the flow's `usd`. When the input already sets `cap_usd_effective`, that value is kept; this is how a later resume can use a raised cap. Without `caps`, nothing is stored and the run has no dollar cap. The wall-clock cap is not stored: the caller passes the flow's `minutes` in `cost.minutes`.

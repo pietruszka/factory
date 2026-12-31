@@ -5,7 +5,7 @@ description: The dollar and time caps, how cost is counted, and the config keys 
 
 # Costs and configuration
 
-A run has a dollar cap and a time cap. Flow A starts at $5 and 30 minutes. Those numbers come from `caps.A` in the config. A per-repo file can replace them for that repo only. Nothing raises a cap on its own. When the summed cost reaches the dollar cap the run stops as `budget`. When the active time reaches the minute cap it stops as `timeout`. Time spent stopped is not counted. Time spent in `awaiting_approval` is not counted toward that minute cap. Install time is, except while the run is still `awaiting_approval`. The worktree is kept either way. When the dollar cap or the wall-clock cap stops the run, factory rewrites `report.md` in `runs/<runId>/`. The run id in that file is the run that stopped.
+A run has a dollar cap and a time cap. Flow A starts at $5 and 30 minutes. Those numbers come from `caps.A` in the config. A per-repo file can replace them for that repo only. When a plan has several parts, the cap applies to each part, and `factory plan` shows the total. Nothing raises a cap on its own. When the summed cost reaches the dollar cap the run stops as `budget`. When the active time reaches the minute cap it stops as `timeout`. Time spent stopped is not counted. Time spent in `awaiting_approval` is not counted toward that minute cap. Install time is, except while the run is still `awaiting_approval`. The worktree is kept either way. When the dollar cap or the wall-clock cap stops the run, factory rewrites `report.md` in `runs/<runId>/`. The run id in that file is the run that stopped.
 
 Continue a `budget` run with an explicit raise. The shell treats `$` as special, so quote it:
 

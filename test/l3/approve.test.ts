@@ -297,6 +297,18 @@ describe('factory approve', () => {
     expect(approvals(state)).toHaveLength(1);
   });
 
+  test('a change to a part after approval voids the approval (FAC-328)', async () => {
+    const parts = 'open_questions: []\nparts:\n  - title: One\n    goal: Do it.\n    allowed_paths: [src/todos.ts]\n    criteria: [1]\n';
+    const plan = PLAN_BODY.replace('open_questions: []\n', parts);
+    const state = arrange({ plan });
+    expect((await approve(state)).exitCode).toBe(0);
+    writeFileSync(join(state.runFolder, 'runs', 'run-1', 'plan.md'), plan.replace('title: One', 'title: Two'));
+
+    const result = await resume(state, []);
+
+    expectRefusal(result, { code: 'plan_changed_since_approval', next_command: 'factory approve FE-123' });
+  });
+
   test('factory approve --client opencode records that client', async () => {
     const direct = arrange();
     const viaResume = arrange();

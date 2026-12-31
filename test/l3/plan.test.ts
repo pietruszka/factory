@@ -263,7 +263,7 @@ describe('factory plan at L3', () => {
     });
     const runId = (envelope.data as { run_id: string }).run_id;
     expect(runId).toMatch(/^run_/);
-    expect(envelope.data).toMatchObject({ approvable: true, open_questions: [] });
+    expect(envelope.data).toMatchObject({ approvable: true, open_questions: [], parts: 1, max_cost_usd: 5, max_minutes: 30 });
     expect(planEvents()).toEqual([{ valid: true, approvable: true, questions: [] }]);
 
     const env = process.env;
@@ -619,6 +619,46 @@ describe('factory plan content', () => {
       { ac: 1, text: 'Example criterion.' },
       { ac: 2, text: 'Another criterion.' },
     ]);
+  });
+
+  const THREE = { acceptanceCriteria: '* One.\n* Two.\n* Three.' };
+  const THREE_CHECKS = `ac_checks:\n${[1, 2, 3].map((ac) => `  - ac: ${ac}\n    test: "test/part-${ac}.test.ts::works"\n`).join('')}`;
+  const threeParts = (criteria: readonly string[], path = 'src/todos.ts'): string =>
+    `parts:\n${criteria.map((list, index) => `  - title: Part ${index + 1}\n    goal: Do it.\n    allowed_paths: [${path}]\n    criteria: ${list}\n`).join('')}`;
+
+  test('a plan with three parts waits for approval with the cost and time of the whole run (FAC-328)', async () => {
+    const run = await planWith({
+      scenario: writes(planBody({ checks: THREE_CHECKS, questions: threeParts(['[1]', '[2]', '[3]']) })),
+      ticket: THREE,
+    });
+
+    expect(run.planned.exitCode, run.planned.stderr).toBe(0);
+    const envelope = parseEnvelope(run.planned);
+    expect(envelope).toMatchObject({
+      next_command: 'factory approve FE-123',
+      data: { status: 'awaiting_approval', parts: 3, max_cost_usd: 15, max_minutes: 90 },
+    });
+    expect(envelope.message).toContain(
+      'The plan has 3 parts. The whole run may use at most $15.00 and 90 minutes ($5.00 and 30 minutes for each part).',
+    );
+  });
+
+  test.each([
+    ['a criterion in no part', threeParts(['[1]', '[2]']), 'plan.md parts has no part for criterion 3 (Three.).'],
+    ['a criterion in two parts', threeParts(['[1, 2]', '[2, 3]']), 'plan.md parts names criterion 2 2 times. A criterion belongs to exactly one part.'],
+    ['a part without a criterion', threeParts(['[1, 2, 3]', '[]']), 'plan.md parts entry 2 key criteria must be a non-empty list of criterion numbers.'],
+    [
+      'a part path outside the plan',
+      threeParts(['[1, 2, 3]'], 'src/other.ts'),
+      'plan.md parts entry 1 allowed_paths includes src/other.ts, which is outside the allowed_paths of the plan.',
+    ],
+  ])('%s is sent back once, then plan_invalid (FAC-328)', async (_name, parts, message) => {
+    const run = await planWith({ scenario: writes(planBody({ checks: THREE_CHECKS, questions: parts })), ticket: THREE });
+
+    expect(run.planned.exitCode).toBe(1);
+    expect(errorOf(run.planned).errors[0]).toMatchObject({ code: 'plan_invalid', message });
+    expect(run.requests).toHaveLength(2);
+    expect(run.requests[1]?.prompt).toContain(`The previous plan.md was rejected: ${message}`);
   });
 
   test('leaves a blocking question awaiting approval and not approvable', async () => {

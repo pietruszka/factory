@@ -41,3 +41,19 @@ export function globProblem(glob: string): string | undefined {
   const why = bad === '' ? 'an empty segment' : `a "${bad}" segment`;
   return `"${glob}" has ${why}; write it relative to the worktree`;
 }
+
+/**
+ * True when every path `glob` matches is also matched by one entry of `outer`. Each wildcard is tried empty and as long
+ * text no entry can spell out, so only a wildcard at least as wide covers it.
+ * shortcut: a glob that only several entries cover together is refused, upgrade when a real plan needs it.
+ */
+export function globInside(glob: string, outer: readonly string[]): boolean {
+  const pattern = glob.endsWith('/') ? `${glob}**` : glob;
+  const segment = '\0'.repeat(20);
+  const deep = `${segment}/`.repeat(20);
+  const samples = [
+    pattern.replaceAll('**/', deep).replaceAll('**', deep + segment).replaceAll('*', segment).replaceAll('?', '\0'),
+    pattern.replaceAll('**/', '').replaceAll('*', '').replaceAll('?', '\0'),
+  ];
+  return outer.some((entry) => samples.every((sample) => matchesAnyGlob(sample, [entry])));
+}

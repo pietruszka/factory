@@ -84,6 +84,8 @@ export interface PlanResult {
   error?: string;
   /** The blocking questions of a valid plan that cannot be approved yet. */
   questions?: readonly string[];
+  /** The number of parts of a valid plan. */
+  parts?: number;
 }
 
 /**
@@ -206,10 +208,11 @@ export async function runPlan(run: Run, input: PlanInput): Promise<PlanResult> {
     });
     if (!verdict.approvable) {
       stop(run, stopAt, { next: BLOCKING_NEXT });
-      return { status: stopAt, next: BLOCKING_NEXT, questions: verdict.questions };
+      return { status: stopAt, next: BLOCKING_NEXT, questions: verdict.questions, parts: verdict.plan.parts.length };
     }
     return {
       status: stopAt,
+      parts: verdict.plan.parts.length,
       next: `Approve the plan with factory approve ${run.ticket}.`,
       nextCommand: `factory approve ${run.ticket}`,
     };
