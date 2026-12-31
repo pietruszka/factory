@@ -39,6 +39,17 @@ const runSchema = z.object({
   pr: z.object({ number: z.number(), url: z.string().optional() }).nullable(),
   fix_loops: z.object({ count: z.number(), cap: z.number().nullable() }),
   totals: usageSchema,
+  /** Empty for a plan with one part. */
+  parts: z.array(z.object({
+    part: z.number(),
+    total: z.number(),
+    title: z.string(),
+    state: z.enum(['done', 'running', 'failed', 'stopped', 'pending']),
+    fix_loops: z.object({ count: z.number(), cap: z.number().nullable() }),
+    duration: z.string().nullable(),
+    usage: usageSchema,
+    pr: z.object({ number: z.number(), url: z.string().optional() }).nullable(),
+  })).default([]),
   steps: z.array(z.object({
     step: z.string(),
     attempt: z.number(),

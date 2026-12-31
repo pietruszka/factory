@@ -182,6 +182,17 @@ function readParts(raw: JsonValue | undefined): PlanPart[] | string {
   return parts;
 }
 
+/** The parts plan.md names, for a page that shows them. Empty when it names none, or when they cannot be read. */
+export function planParts(markdown: string): PlanPart[] {
+  try {
+    const front: unknown = parse(splitPlanFrontMatter(markdown).front_matter ?? '');
+    const parts = isJsonRecord(front) ? readParts(front.parts) : [];
+    return isError(parts) ? [] : parts;
+  } catch {
+    return [];
+  }
+}
+
 /** Why `parts` do not divide the plan, or undefined. Expects one check per criterion in `ac_checks`. */
 function partsProblem({ parts, allowed_paths, ac_checks }: PlanContract, criteria: readonly PlanCriterion[], flow: string): string | undefined {
   if (flow !== 'A' && parts.length > 1) return `plan.md has ${parts.length} parts. Only a flow A plan may have more than one part.`;

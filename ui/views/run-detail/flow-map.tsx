@@ -7,7 +7,7 @@ import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { hashEnds, span, splitCost, variant } from '../../format';
 import type { DetailRun } from '../../hooks/use-run-detail';
-import { edgesOf, STATE_MARKS, stateOfAll, stepTitle, type FlowView, type ShownStep } from '../../lib/flow';
+import { edgesOf, shownPart, STATE_MARKS, stateOfAll, stepTitle, type FlowView, type ShownStep } from '../../lib/flow';
 import { FlowArrows } from './flow-arrows';
 import {
   card, cardBody, cardFoot, cardLink, cardTitle, cards, foot, legend, legendLoop, map, mapBox, mark, note, panel, phaseLine, scroll, stage, stageHead, stageNumber, stageTitle, stageTone,
@@ -24,9 +24,13 @@ function toneOf(state: ShownStep['state'], run: DetailRun): Tone {
 
 const BADGE_TONES: Record<Tone, string> = { done: 'ok', running: 'live', waiting: 'human', amber: 'amber', attention: 'attention', idle: 'neutral' };
 
-/** Every stored attempt of the worker step behind a card. */
+/** Every stored attempt of the worker step behind a card, in the plan part the map shows. */
 function rowsOf(step: ShownStep, run: DetailRun): DetailRun['steps'] {
-  return step.kind === undefined ? [] : run.steps.filter((row) => parseStepName(row.step)?.kind === step.kind);
+  const part = shownPart(run)?.part;
+  return step.kind === undefined ? [] : run.steps.filter((row) => {
+    const id = parseStepName(row.step);
+    return id !== undefined && id.kind === step.kind && (id.part ?? part) === part;
+  });
 }
 
 /** What this run did in the step, or what the step is for. */
@@ -125,12 +129,13 @@ function footerOf(view: FlowView, run: DetailRun): string {
 export function FlowMap({ run, view }: { run: DetailRun; view: FlowView }) {
   const kept = run.worktree?.exists === true && !run.worktree.removed;
   const now = view.current?.state === 'waiting' ? 'waiting' : 'running';
+  const part = shownPart(run);
   const testId = `run-detail.flow-map.${run.run_id}`;
   return (
     <Panel as="section" className={panel}>
       <div data-testid={testId}>
         <SectionHeader title={`Flow ${view.flow} \u00b7 ${view.title}`}>
-          <p className={note} data-tone={view.stop === null ? undefined : toneOf('stopped', run)} data-testid={`${testId}.summary`}>{summaryOf(view)}</p>
+          <p className={note} data-tone={view.stop === null ? undefined : toneOf('stopped', run)} data-testid={`${testId}.summary`}>{`${summaryOf(view)}${part === undefined ? '' : ` \u00b7 part ${part.part} of ${part.total}`}`}</p>
           <p className={legend} aria-hidden="true">
             <span className={mark.done}>✓ done</span>
             {view.stop === null

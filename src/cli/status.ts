@@ -6,6 +6,7 @@ import { resolveFactoryPaths } from '../platform/paths.js';
 import { parseTicketKey } from '../platform/ticket-key.js';
 import { createPosixProcessTable, type ProcessTable } from '../ports/process-table.js';
 import { diskReport, measureDiskUse, renderDisk, type MeasureDisk } from '../retention/disk-usage.js';
+import { partText } from '../run-state/parts.js';
 import { listRuns, type ListRunsOptions, type StatusRow } from '../status/list-runs.js';
 import type { CommandDef } from './router.js';
 
@@ -77,6 +78,7 @@ export function createStatusCommand(options: Partial<StatusCommandOptions> = {})
           const line = `${row.ticket}  ${row.status}  rule: ${row.rule}`;
           return row.next === undefined ? line : `${line}\nNext: ${row.next}`;
         });
+      const parts = rows.flatMap((row) => (row.part === undefined ? [] : [`${row.ticket}  ${partText(row.part)}`]));
       const outcomes = rows
         .filter((row) => row.outcome !== undefined)
         .map((row) => `${row.ticket}  outcome: ${row.outcome}${row.outcome_reason === undefined ? '' : ` (${row.outcome_reason})`}`);
@@ -89,7 +91,7 @@ export function createStatusCommand(options: Partial<StatusCommandOptions> = {})
           ].join('\n'),
         );
       return {
-        message: [rows.length === 0 ? `No ${subject} recorded.` : renderRows(rows), ...notes, ...outcomes, ...verdicts, renderDisk(disk)].join('\n\n'),
+        message: [rows.length === 0 ? `No ${subject} recorded.` : renderRows(rows), ...parts, ...notes, ...outcomes, ...verdicts, renderDisk(disk)].join('\n\n'),
         data: { schema_version: 1, rows, disk },
       };
     },

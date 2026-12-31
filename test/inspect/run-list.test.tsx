@@ -24,7 +24,7 @@ import { EMPTY_TOTALS } from '../support/inspect-fixtures';
 import { DEFAULT_SERVER, mockRunDetail, mockRunList, server as mockServer } from '../support/msw';
 import { openAt } from '../support/render-routes';
 import { cleanupStatusTest, pointEnvAt } from '../support/status';
-import { text } from '../support/text';
+import { see, text } from '../support/text';
 import { matchesStatus } from '../../ui/views/run-list/display';
 import { routes } from '../../ui/routes';
 import { darkTheme, lightTheme } from '../../ui/theme.css';
@@ -549,6 +549,18 @@ test('FE-101 shows repo, tier, start, duration, fix loops and the draft PR', asy
   expect(screen.queryByTestId('run-list.card.FE-102.tier')).toBeNull();
   expect(screen.queryByTestId('run-list.card.FE-102.meta')).toBeNull();
   expect(screen.queryByTestId('run-list.card.FE-102.fix-loops')).toBeNull();
+});
+
+test('a run with several pull requests shows how many, and a search finds each', async () => {
+  renderAt(listPayload([
+    runCard({ ticket: 'FE-131', pr: { number: 214 }, prs: [212, 213, 214], fix_loops: { count: 3, cap: 2, per_part: true } }),
+    runCard({ run_id: 'run-2', ticket: 'FE-102', pr: { number: 9 } }),
+  ]));
+  expect(await see('run-list.card.FE-131.meta')).toBe('3 PRs');
+  expect(text('run-list.card.FE-131.fix-loops')).toBe('fix loops 3');
+  fireEvent.change(screen.getByTestId('run-list.filters.search'), { target: { value: 'PR #212' } });
+  expect(screen.queryByTestId('run-list.card.FE-102')).toBeNull();
+  expect(text('run-list.card.FE-131.title')).toBe('FE-131');
 });
 
 test('lane bar state is on the lane', async () => {

@@ -7,6 +7,7 @@ import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import type { ProcessTable } from '../ports/process-table.js';
+import { currentPart } from '../run-state/parts.js';
 import { pauseNext } from '../run-state/pre-approval-next.js';
 import { startsNewRun } from '../event-log/schema.js';
 import { ALL_PHASES } from '../run-state/transition.js';
@@ -20,6 +21,8 @@ export interface StatusRow {
   flow: string;
   status: string;
   current_step: string | null;
+  /** Set only when listing one ticket: the plan part an unfinished run is in, of a plan with several. */
+  part?: { part: number; total: number; title: string };
   cost_usd?: number;
   cost_source?: 'reported' | 'estimated';
   /** Set only when listing one ticket: the router's rule and the next action. */
@@ -45,6 +48,7 @@ const StatusRowSchema = z.strictObject({
   flow: z.string().min(1),
   status: z.string().min(1),
   current_step: z.string().min(1).nullable(),
+  part: z.strictObject({ part: z.number().int(), total: z.number().int(), title: z.string().min(1) }).optional(),
   cost_usd: z.number().finite().optional(),
   cost_source: z.enum(['reported', 'estimated']).optional(),
   rule: z.string().min(1).optional(),
@@ -213,6 +217,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
     const lastEventAt = String(run.last_event_at);
     const isActive = active.includes(run);
     const notes = nextForEnded(ticket, status, rowTicket, ticket === undefined ? {} : routeNotes(reader, runId, status));
+    const part = ticket === undefined || status === 'passed' ? undefined : currentPart(reader, runId);
     const shadow: ShadowFields = ticket === undefined ? {} : shadowNotes(reader, runId);
     const outcome: Pick<StatusRow, 'outcome' | 'outcome_reason'> = ticket === undefined ? {} : outcomeNotes(reader, runId);
     rows.push({
@@ -222,6 +227,7 @@ export async function listRuns(options: ListRunsOptions): Promise<StatusRow[]> {
       flow: String(run.flow),
       status,
       current_step: currentStepOf(steps.get(runId) ?? [])?.step ?? null,
+      ...(part && { part: { part: part.part, total: part.total, title: part.title } }),
       ...statusCost(costs.get(runId)),
       ...notes,
       ...shadow,

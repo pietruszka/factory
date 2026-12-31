@@ -7,7 +7,9 @@ import {
   HOUR,
   MINUTE,
   NOW,
+  pointEnvAt,
   seedThreeRuns,
+  statusCli,
   statusFixture,
   type StatusFixture,
 } from '../support/status.js';
@@ -299,5 +301,21 @@ describe('listRuns: one ticket', () => {
     seedThreeRuns(fx);
 
     expect(await list(fx, 'FE-999')).toEqual([]);
+  });
+});
+
+describe('listRuns: plan parts (FAC-331)', () => {
+  test('a building run names its part when one ticket is listed, and a run with one part has none', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-801', ticket: 'FE-801', status: 'building', lastEventAgoMs: MINUTE });
+    fx.addRun({ runId: 'run-802', ticket: 'FE-802', status: 'building', lastEventAgoMs: MINUTE });
+    for (const part of [1, 2]) fx.log.appendEvent({ run_id: 'run-801', type: 'part_started', payload: { part, total: 3, title: `Piece ${part}`, base_commit: 'abc1234' } });
+
+    expect((await list(fx, 'FE-801'))[0]?.part).toEqual({ part: 2, total: 3, title: 'Piece 2' });
+    expect((await list(fx, 'FE-802'))[0]).not.toHaveProperty('part');
+    expect((await list(fx)).every((row) => row.part === undefined)).toBe(true);
+
+    pointEnvAt(fx.sb);
+    expect((await statusCli(fx, ['FE-801'])).stdout).toContain('FE-801  part 2 of 3 (Piece 2)');
   });
 });

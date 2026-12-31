@@ -7,13 +7,17 @@ import { formatUsd } from '../cost/format.js';
 import { openRunHistory } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload, readPresentPayload } from '../event-log/payloads.js';
-import { ALL_PHASES } from '../event-log/schema.js';
+import { isPhase } from '../event-log/schema.js';
+import { GATE_ORDER } from '../gates/suite.js';
+import { planParts } from '../plan/contract.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
-import { draftPrs, stackText } from '../run-state/parts.js';
+import { partProgress } from '../run-state/part-progress.js';
+import { builtParts, stackText } from '../run-state/parts.js';
 import { runDuration } from '../run-state/run-duration.js';
+import { cellOf, storedChecks } from '../run-state/stored-checks.js';
 import { writeSecureFile } from './files.js';
 import { openRunFolder, PLAN_APPROVED_FILE } from './folder.js';
 import { runFolderInvalid } from './path.js';
@@ -48,6 +52,7 @@ const COST_LABELS = ['reported', 'estimated', 'unlabelled'] as const;
 const REQUIRED_LINE = /^- `([^`]+)` \(required\): (present|missing)$/;
 
 type Row = Record<string, SQLOutputValue>;
+type RunFolderRun = ReturnType<ReturnType<typeof openRunFolder>['run']>;
 
 function isFile(path: string): boolean {
   try {
@@ -205,17 +210,48 @@ function warningLines(log: EventLogReadOnly, runId: string): string[] {
   return ['## Warnings', '', ...rows.map((row) => `- ${readPayload(row, 'review_warning').message}`), ''];
 }
 
-/** The pull request of each plan part, and whether the host linked them. Empty for a plan with one part, and before the first one opens. */
-function stackLines(log: EventLogReadOnly, runId: string): string[] {
-  const { drafts } = draftPrs(log, runId);
-  if (drafts.every(({ part }) => part === undefined)) return [];
-  const row = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'pr_stack' ORDER BY id DESC LIMIT 1", runId)[0];
+/** The dollars of some events with where they come from, or "missing" when none has a cost. */
+function costOf(events: readonly Row[]): string {
+  const priced = events.filter((event) => event.cost_usd !== null);
+  if (priced.length === 0) return 'missing';
+  const sources = COST_LABELS.filter((label) => priced.some((event) => (asText(event.usage_source) ?? 'unlabelled') === label));
+  return `${formatUsd(priced.reduce((sum, event) => sum + Number(event.cost_usd), 0))} (${sources.join(' + ')})`;
+}
+
+/** One section per plan part, then the cost of the steps outside the parts and how the pull requests are linked. Empty for a plan with one part, and before the build. */
+function partLines(log: EventLogReadOnly, runId: string, run: Row, files: Pick<RunFolderRun, 'plan' | 'pack'>): string[] {
+  const events = log.query('SELECT id, type, step, started_at, ended_at, cost_usd, usage_source, payload_json FROM events WHERE run_id = ? ORDER BY id', runId);
+  const parts = partProgress({ events, status: String(run.status), endedAt: endOf(log, runId, run), planned: planParts(files.plan.read() ?? '') });
+  if (parts.length === 0) return [];
+  const spans = builtParts(log, runId);
+  const texts = new Map(files.pack.read()?.criteria.map(({ ac, text }) => [ac, text.replace(/\s+/g, ' ')]));
+  const stack = events.filter((event) => event.type === 'pr_stack').at(-1);
+  const outside = events.filter((event) => !parts.some((part) => part.events.includes(event)));
   return [
-    '## Pull requests',
-    '',
-    ...drafts.map(({ part, number, url }) => `- Part ${part}: #${number}${url === undefined ? '' : ` ${url}`}`),
-    '',
-    ...(row === undefined ? [] : [stackText(readPayload(row, 'pr_stack').number), '']),
+    ...parts.flatMap((part) => {
+      const span = spans.find((candidate) => candidate.part === part.part);
+      const checks = span === undefined ? [] : storedChecks(log, runId, span);
+      const latest = (item: string) => checks.filter((check) => check.item === item).at(-1);
+      const gates = GATE_ORDER.flatMap((name) => {
+        const row = latest(`gates.${name}`);
+        return row === undefined ? [] : [`${name} ${row.ok ? 'passed' : 'failed'}`];
+      });
+      return [
+        `## Part ${part.part} of ${part.total}: ${part.title}`,
+        '',
+        `- **Status:** ${part.state}`,
+        '- **Criteria:**',
+        ...part.criteria.map((ac) => `  - ${ac}. ${texts.get(ac) ?? 'text not recorded'}: ${span === undefined ? 'not checked' : cellOf(checks.filter((check) => check.gate === 'ac_check' && check.item === `ac-${ac}`).at(-1))}`),
+        `- **Gates:** ${gates.length === 0 ? 'not run' : gates.join(', ')}`,
+        `- **Fix loops:** ${part.fixLoops}`,
+        `- **Cost:** ${part.duration === undefined ? 'none' : costOf(part.events)}`,
+        `- **Duration:** ${part.duration ?? 'not started'}`,
+        `- **Pull request:** ${part.pr === undefined ? 'none' : `#${part.pr.number}${part.pr.url === undefined ? '' : ` ${part.pr.url}`}`}`,
+        '',
+      ];
+    }),
+    ...(outside.some((event) => event.cost_usd !== null) ? ['## Outside the parts', '', `- **Cost:** ${costOf(outside)}`, ''] : []),
+    ...(stack === undefined ? [] : ['## Pull requests', '', stackText(readPayload(stack, 'pr_stack').number), '']),
   ];
 }
 
@@ -249,13 +285,14 @@ function routeRule(log: EventLogReadOnly, runId: string): string {
 }
 
 /** `passed` needs the report first, so a run still in a phase ends at its last event; its `ended_at` is empty or from an earlier stop. */
+function endOf(log: EventLogReadOnly, runId: string, run: Row): string | null {
+  const last = isPhase(String(run.status)) ? log.query('SELECT started_at FROM events WHERE run_id = ? ORDER BY id DESC LIMIT 1', runId)[0] : undefined;
+  return asText(last?.started_at ?? run.ended_at) ?? null;
+}
+
 function activeDuration(log: EventLogReadOnly, runId: string, run: Row): string {
-  const startedAt = asText(run.started_at);
-  const inPhase = ALL_PHASES.some((phase) => phase === run.status);
-  const last = inPhase ? log.query('SELECT started_at FROM events WHERE run_id = ? ORDER BY id DESC LIMIT 1', runId)[0] : undefined;
-  const endedAt = asText(last?.started_at ?? run.ended_at);
   const statusRows = log.query('SELECT started_at, payload_json FROM events WHERE run_id = ? AND type = ? ORDER BY id', runId, 'run_status');
-  return runDuration(startedAt ?? null, endedAt ?? null, statusRows);
+  return runDuration(asText(run.started_at) ?? null, endOf(log, runId, run), statusRows);
 }
 
 function artifactLines(folder: string, flow: string): string[] {
@@ -278,7 +315,8 @@ function artifactLines(folder: string, flow: string): string[] {
   return [...requiredLines, ...optional.map((path) => `- \`${path}\` (optional): present`)];
 }
 
-function renderReport(run: Row, flow: string, folder: string, worktreePath: string, log: EventLogReadOnly, runId: string): string {
+function renderReport(run: Row, files: RunFolderRun, folder: string, worktreePath: string, log: EventLogReadOnly, runId: string): string {
+  const flow = String(run.flow);
   const hash = asText(run.config_hash) ?? '';
   const rootCause = rootCauseOf(log, runId);
   return [
@@ -302,6 +340,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     '',
     ...modelLines(log, runId),
     '',
+    ...partLines(log, runId, run, files),
     '## Cost and duration',
     '',
     ...costLines(log, runId),
@@ -316,7 +355,6 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     '',
     ...artifactLines(folder, flow),
     '',
-    ...stackLines(log, runId),
     ...mockupLines(log, runId, join(folder, 'context', 'mockup.png')),
     ...reproLines(log, runId),
     ...droppedLines(log, runId),
@@ -340,7 +378,7 @@ export function writeReport(options: WriteReportOptions): string {
   const scoped = openRunFolder(env, { repo: String(run.repo), ticket: String(run.ticket) }).run(runId);
   const folder = scoped.require();
   const path = scoped.report.path;
-  writeSecureFile(path, renderReport(run, String(run.flow), folder, worktreePath, log, runId));
+  writeSecureFile(path, renderReport(run, scoped, folder, worktreePath, log, runId));
   return path;
 }
 

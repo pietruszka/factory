@@ -10,10 +10,11 @@ import { isPhase, RUN_STATUSES, type RunStatus } from '../event-log/schema.js';
 import { isJsonRecord, jsonText } from '../platform/json.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
+import { countFixLoops } from '../run-state/fix-loops.js';
+import { draftPrsOf } from '../run-state/parts.js';
 import { runDuration } from '../run-state/run-duration.js';
 import { costByRun, hasLiveProcess, type RunCostTotals } from '../status/run-facts.js';
 import { costText } from './cost-text.js';
-import { countFixLoops } from './fix-loops.js';
 import { laneOf, type Lane } from './lanes.js';
 import { refinementLine } from './refinement.js';
 import { textCell } from './sql-cells.js';
@@ -49,7 +50,10 @@ interface ListRun {
   cap_usd_effective: number | null;
   spent_usd: number | null;
   pr: { number: number; url?: string } | null;
-  fix_loops: { count: number; cap: number | null };
+  /** Every pull request of the run, when it has more than one. */
+  prs?: number[];
+  /** `per_part` is set when the cap counts for each plan part. */
+  fix_loops: { count: number; cap: number | null; per_part?: true };
   lanes: Record<Lane, LaneState>;
 }
 
@@ -265,6 +269,7 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
     const history = runHistoryOfRows(eventRows);
     const stop = status === null ? undefined : readTolerantPayload(history.latestStop(status), 'run_stop');
     const snapshot = repo !== null && ticket !== null ? readTicketSnapshot({ env, repo, ticket, runId }) : undefined;
+    const prs = draftPrsOf(eventRows, readTolerantPayload).drafts.map((draft) => draft.number);
     listed.push({
       run_id: textCell(row.run_id),
       repo,
@@ -291,7 +296,12 @@ export async function readListView({ reader, env, nowMs, nowIso, processTable }:
       cap_usd_effective: asNumber(row.cap_usd_effective),
       spent_usd: stop?.spentUsd ?? null,
       pr: readTolerantPayload(history.latestDraftPr(), 'draft_pr') ?? null,
-      fix_loops: { count: countFixLoops(eventRows.filter((event) => textCell(event.type) === 'loop')), cap: fixLoopCap(env, flow) },
+      ...(prs.length > 1 && { prs }),
+      fix_loops: {
+        count: countFixLoops(eventRows.filter((event) => textCell(event.type) === 'loop')),
+        cap: fixLoopCap(env, flow),
+        ...(latestOf(eventRows, 'part_started') !== undefined && { per_part: true }),
+      },
       lanes: lanesOf(eventRows, stepRows),
     });
     if (status !== null && isPhase(status)) phase.push({ status, ticket, runId });

@@ -30,7 +30,9 @@ const listRunSchema = z.object({
   cap_usd_effective: z.number().nullable(),
   spent_usd: z.number().nullable(),
   pr: z.object({ number: z.number(), url: z.string().optional() }).nullable(),
-  fix_loops: z.object({ count: z.number(), cap: z.number().nullable() }),
+  /** Empty for a run with one pull request, which is in `pr`. */
+  prs: z.array(z.number()).default([]),
+  fix_loops: z.object({ count: z.number(), cap: z.number().nullable(), per_part: z.boolean().default(false) }),
   lanes: z.object({
     router: laneState,
     planner: laneState,

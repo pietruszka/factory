@@ -248,6 +248,21 @@ export const total = style({
   fontWeight: 600,
 });
 
+export const partCell = style({
+  background: vars.color.panel2,
+  fontWeight: 600,
+});
+
+export const partName = style({
+  marginRight: vars.space.md,
+  color: vars.color.muted,
+});
+
+export const partTitle = style({
+  fontFamily: vars.font.text,
+  fontSize: vars.fontSize.body,
+});
+
 export const timeline = style({
   display: 'flex',
   flexDirection: 'column',

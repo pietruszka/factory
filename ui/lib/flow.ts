@@ -7,6 +7,11 @@ type StepState = FlowState['steps'][number]['state'];
 /** A step of the flow with where this run is in it. */
 export type ShownStep = Omit<FlowStep, 'by'> & { by: string } & Omit<FlowState['steps'][number], 'id'>;
 
+/** The plan part the map shows: the latest one that started. Undefined for a plan with one part. */
+export function shownPart(run: Pick<DetailRun, 'parts'>): DetailRun['parts'][number] | undefined {
+  return run.parts.filter((part) => part.state !== 'pending').at(-1);
+}
+
 export interface FlowView {
   flow: string;
   title: string;

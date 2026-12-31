@@ -7,8 +7,9 @@ import { TabBar, TabLink } from '../../components/tab-bar';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { DASH, fixLoopCount, runTicket, span, splitCost, tokenCount, variant } from '../../format';
 import { FlowBadge } from './flow-badge';
+import { PrLink } from './pr-link';
 import {
-  draft, page, prLink, reviewGood, reviewWarn, tiles,
+  draft, page, reviewGood, reviewWarn, tiles,
 } from './run-detail.css';
 
 /** `review-1 52s · filter-1 31s`, the latest attempt of each step. */
@@ -29,9 +30,12 @@ export function Header({ run }: { run: DetailRun }) {
   const ticket = runTicket(run);
   const summary = run.summary === null ? undefined
     : review?.pr_number == null ? run.summary : `Review PR #${review.pr_number} \u00b7 ${run.summary}`;
+  const { parts } = run;
+  const current = parts.find((part) => part.state !== 'done' && part.state !== 'pending');
+  const prs = parts.flatMap((part) => part.pr ?? []);
   const running = run.steps.find((step) => step.status === 'running');
   // The tile counts gate and verifier fixes, so a review fix is not one of its lines.
-  const loops = (run.flow_state?.steps ?? []).flatMap(({ id, used }) =>
+  const loops = (parts.length > 0 ? [] : run.flow_state?.steps ?? []).flatMap(({ id, used }) =>
     used !== null && used > 0 && (id === 'fix' || id === 'verify-fix') ? [`${used} used in ${id === 'fix' ? 'gating' : 'verifying'}`] : []);
   return (
     <header className={page}>
@@ -56,11 +60,20 @@ export function Header({ run }: { run: DetailRun }) {
             <span data-testid="run-detail.header.config">{run.config_hash ?? DASH}</span>
           </MetaItem>
         )}
-        {prNumber === null ? null : (
+        {current === undefined ? null : (
+          <MetaItem label="part">
+            <span data-testid="run-detail.header.part">{`${current.part} of ${current.total} \u00b7 ${current.title}`}</span>
+          </MetaItem>
+        )}
+        {prs.length < 2 ? null : (
+          <MetaItem label="PRs">
+            {prs.map((pr) => <PrLink key={pr.number} pr={pr} testId={`run-detail.header.pr.${pr.number}`}>{`#${pr.number}`}</PrLink>)}
+            <span className={draft}>draft</span>
+          </MetaItem>
+        )}
+        {prs.length > 1 || prNumber === null ? null : (
           <MetaItem>
-            {prUrl === undefined
-              ? <span data-testid="run-detail.header.pr">{`PR #${prNumber}`}</span>
-              : <a className={prLink} data-testid="run-detail.header.pr" href={prUrl}>{`PR #${prNumber}`}</a>}
+            <PrLink pr={{ url: prUrl }} testId="run-detail.header.pr">{`PR #${prNumber}`}</PrLink>
             {flowF ? null : <span className={draft}>draft</span>}
           </MetaItem>
         )}
@@ -102,7 +115,8 @@ export function Header({ run }: { run: DetailRun }) {
             <KpiSub variant="run" testId="run-detail.header.reasoning">{`reasoning ${tokenCount(run.totals.reasoning_tokens)}`}</KpiSub>
           )}
         </KpiTile>
-        <KpiTile variant="run" label="Fix loops" value={fixLoopCount(run.fix_loops)} valueTestId="run-detail.header.fix-loops">
+        <KpiTile variant="run" label="Fix loops" value={parts.length > 0 ? String(run.fix_loops.count) : fixLoopCount(run.fix_loops)} valueTestId="run-detail.header.fix-loops">
+          {parts.length > 0 ? <KpiSub variant="run" testId="run-detail.header.fix-loops-cap">{`max ${run.fix_loops.cap ?? DASH} per part`}</KpiSub> : null}
           {loops.map((line) => <KpiSub key={line} variant="run">{line}</KpiSub>)}
         </KpiTile>
         <KpiTile variant="run" label="Steps" value={`${run.steps.length} steps`} valueTestId="run-detail.header.steps">
