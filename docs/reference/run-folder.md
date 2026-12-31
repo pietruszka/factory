@@ -136,7 +136,7 @@ The run folder holds no checkout. No writer copies a worktree, a `.git` director
 | `## Outside the parts` | Only next to those sections: the cost of the steps that belong to no part, such as `plan` and `explore-1`. With it the part costs add up to the total below |
 | `## Pull requests` | Only next to those sections, once every draft is open: whether they are linked as a stack |
 | `## Cost and duration` | `Cost (reported)` and `Cost (estimated)` from `events.cost_usd` grouped by `usage_source`; `Cost (total)` when there is more than one group. When no cost was recorded the line is `Cost: missing`; the report never writes a zero total. `Duration` is active time from `runs.started_at` to `runs.ended_at` minus time spent stopped, for example `12m 30s` when there is no stop interval. Time in `awaiting_approval` is included. The report of a passing run is written just before `passed`, so its last event stands in for `runs.ended_at`. |
-| `## Workspace` | `Worktree` (the path passed in), `Base commit` (from `runs.base_commit`) |
+| `## Workspace` | `Worktree` (the path passed in), `Base commit` (the commit the worktree was created from, or `runs.base_commit` when the run has no worktree) |
 | `## Artifacts` | One line per required path, `present` or `missing`, then one line per optional path that exists |
 | `## Mockup` | Only after verifying has run: `mockup-vs-UI: skipped, no approved mockup`, or `pass` or `fail` with `vision: not run` when the run has a mockup |
 | `## Reproduction` | Only when the run has `repro` events: one line per attempt with its result and file |

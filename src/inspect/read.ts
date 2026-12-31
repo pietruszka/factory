@@ -581,7 +581,7 @@ function latestEvent(reader: EventLogReadOnly, runId: string, type: string): Sql
 /** Latest `worktree_created`, including after a later remove. A missing or rejected payload is null. */
 function worktreeOf(reader: EventLogReadOnly, runId: string): WorktreeJson | null {
   const found = openRunHistory(reader, runId).worktree(readTolerantPayload);
-  return found === undefined ? null : { ...found, exists: existsSync(found.path) };
+  return found === undefined ? null : { path: found.path, mode: found.mode, removed: found.removed, exists: existsSync(found.path) };
 }
 
 const ARTIFACT_FILES = ['plan.md', 'review.md', 'decisions.md', 'refined-acs.md', 'frozen-tests.json', 'mockup.figcraft', 'evidence/diff.patch'];
@@ -849,7 +849,7 @@ export async function readRun(options: {
       started_at: startedAt,
       ended_at: endedAt,
       tier: nullableCell(row.tier),
-      base_commit: nullableCell(row.base_commit),
+      base_commit: openRunHistory(reader, runId).worktree(readTolerantPayload)?.base_commit ?? nullableCell(row.base_commit),
       config_hash: nullableCell(row.config_hash),
       summary: snapshot?.ticket.summary ?? null,
       pr: readTolerantPayload(runHistoryOfRows(events).latestDraftPr(), 'draft_pr') ?? null,

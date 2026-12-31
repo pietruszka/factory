@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 
 import type { Config } from '../config/schema.js';
+import { openRunHistory } from '../event-log/history.js';
 import type { EventLog, EventLogReadOnly } from '../event-log/open.js';
 import { readPresentPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
@@ -59,10 +60,7 @@ interface BoundIds {
 function bind(ctx: WorktreeCtx, ids: BoundIds, path: string): Worktree {
   const { env, deps, log, reader, config } = ctx;
   const { repo, ticket, runId } = ids;
-  const startCommit = (): string | undefined => {
-    const made = reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'worktree_created' ORDER BY id DESC LIMIT 1", runId)[0];
-    return readPresentPayload(made, 'worktree_created')?.base_commit;
-  };
+  const startCommit = (): string | undefined => openRunHistory(reader, runId).worktree(readPresentPayload)?.base_commit;
   return {
     path,
     create(input) {

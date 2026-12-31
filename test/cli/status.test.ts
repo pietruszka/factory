@@ -314,7 +314,7 @@ describe('factory status is read-only and needs no preflight, CLI or network', (
     const fx = statusFixture();
     fx.addRun({ runId: 'run-breach', ticket: 'FE-123', status: 'breach', lastEventAgoMs: HOUR });
     fx.log.appendEvent({ run_id: 'run-breach', type: 'route', started_at: iso(NOW), payload: route });
-    fx.addRun({ runId: 'run-abandoned', ticket: 'FE-123', status: 'abandoned', lastEventAgoMs: 2 * HOUR });
+    fx.addRun({ runId: 'run-abandoned', ticket: 'FE-123', repo: 'example-other', status: 'abandoned', lastEventAgoMs: 2 * HOUR });
     fx.log.appendEvent({ run_id: 'run-abandoned', type: 'route', started_at: iso(NOW - HOUR), payload: route });
 
     const ended = await statusCli(fx, ['FE-123']);
@@ -332,6 +332,18 @@ describe('factory status is read-only and needs no preflight, CLI or network', (
 
     expect(done.exitCode, done.stderr).toBe(0);
     expect(done.stdout).not.toContain('Next:');
+  });
+
+  test('a run that a newer run of the ticket replaced has no next step (FAC-354)', async () => {
+    const fx = statusFixture();
+    fx.addRun({ runId: 'run-replaced', ticket: 'FE-123', status: 'abandoned', lastEventAgoMs: 2 * HOUR });
+    fx.log.appendEvent({ run_id: 'run-replaced', type: 'route', started_at: iso(NOW - HOUR), payload: APPROVE_ROUTE });
+    fx.addRun({ runId: 'run-passed', ticket: 'FE-123', status: 'passed', lastEventAgoMs: MINUTE });
+
+    const { stdout } = await statusCli(fx, ['FE-123']);
+
+    expect(stdout).toContain(`FE-123  abandoned  rule: ${APPROVE_ROUTE.rule}`);
+    expect(stdout).not.toContain('Next:');
   });
 });
 
