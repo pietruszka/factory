@@ -12,6 +12,9 @@ import { see, text } from '../support/text';
 const GATES = {
   schema_version: 1,
   gates: [{
+    round: 1,
+    started_at: null,
+    ended_at: null,
     id: 1,
     command: 'npm test',
     exit_code: 0,

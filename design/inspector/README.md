@@ -12,7 +12,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 | File | What it shows |
 | --- | --- |
-| `inspector.figcraft` | FigCraft source, 60 frames on one page. Open it in FigCraft. |
+| `inspector.figcraft` | FigCraft source, 64 frames on one page. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
@@ -21,7 +21,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `02b-worktree-missing.png` | FAC-238 state 3, dark theme: the worktree strip alone when the worktree was removed or is missing on disk. One row: `WORKTREE`, the historical path `~/.cache/factory/worktrees/example-frontend/run_0001` in muted text, and an amber `removed` badge. No `Copy` button and no `RUN APP` row. Built (FAC-237). 1440 × 120. |
 | `02c-worktree-light.png` | FAC-238 in the light theme (`07-run-list-light` tokens): the same worktree strip in its three states, stacked. Top: worktree present with `ui.dev_server` configured (path and command with `Copy` buttons, `http://localhost:5173 ↗`). Middle: worktree present, no `ui.dev_server`. Bottom: worktree removed, muted historical path and amber `removed` badge. Built (FAC-237). 1440 × 308. |
 | `03-step-detail.png` | Step detail (FE-145 `fix-1`): request and exact prompt (`prompts/fix-1.md`), outputs, plan slice, time, cost, token split, context window, worker process, identifiers. The step page is FAC-109. The steps-table link and an omitted attempt are FAC-113. The rest of the frame is not a filed AC. |
-| `04-gate-evidence-mockup-check.png` | Gate evidence (FE-147, gate round 3) on the `Gates & verifiers` run tab: gates with command, exit code, check row and log path; verifiers with check rows; a failed check and `inspected_nothing` as different states; the AC-to-test map. The tables and the two states are built (FAC-111). Round chips, the duration column, and the mockup-vs-UI panel stay later (FR-25, M4). |
+| `04-gate-evidence-mockup-check.png` | Gate evidence (FE-147, gate round 3) on the `Gates & verifiers` run tab: gates with command, exit code, check row and log path; verifiers with check rows; a failed check and `inspected_nothing` as different states; the AC-to-test map. The tables and the two states are built (FAC-111). Rounds and the duration column are built as on 29a (FAC-351). The mockup-vs-UI panel stays later (FR-25, M4). |
 | `05-live-run.png` | Live run (FE-148): the same page as 02 while a step runs, with the FAC-108 process row, an open bar for the running step and the event log. Live chip, cap lines and the `now` line are tagged **later**. |
 | `06-broken-events-gaps.png` | A run with gaps (FE-131): `steps.build.ended_at`, `events.4131.payload`, `events.4127.step`, a DB-vs-files mismatch and a missing prompt (`prompts/fix-1.md is not in the run folder.`). The page stays up and names every gap. Not built yet (INS-11). |
 | `07-run-list-light.png` | The run list in the light theme. |
@@ -75,6 +75,10 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `27a-run-page-stopped.png` | FAC-344: the run page of a stopped run (FE-145, `needs_human` in `gating`). A next-action box between the header and the tiles says where the run stopped and why, links the log, and has `factory resume FE-145` with `Copy` and `Copy worktree path`. The tab bar is below the tiles. `Run details` in the header opens the sheet of 27b. 1440 × 1480. |
 | `27b-run-page-details-sheet.png` | FAC-344: the same page with the `Run details` sheet open on the right: worktree path, run command with the app link, run, repo, base, config and plan values with `Copy`, and the process line. The build leaves out `moves to HEAD on resume`, because a resume no longer changes the saved base (FAC-354). 1440 × 900. |
 | `27c-next-action-box-states.png` | FAC-344: the next-action box in `awaiting_approval`, `building` with its process gone, and `passed`. A run that builds normally has no box. 1440 × 626. |
+| `28a-step-page-build.png` | FAC-350: the page of a finished `build` step. The outputs come first, with the review findings under the changed files, then the plan slice. `Request and prompt` is last and closed. 1440 × 1045. |
+| `28b-step-page-review.png` | FAC-350: the page of `review-1`. The verdict is followed by a row per criterion, the unmet one first, then the findings and the fix step. 1440 × 1193. |
+| `28c-step-page-failed.png` | FAC-350: the page of a failed `fix-2` step. The header says why it failed, and the outputs card has the stop reason and the next command. 1440 × 900. |
+| `29a-gates-criteria-first.png` | FAC-351: `Gates & verifiers` with the acceptance criteria on top and a line that counts them. The result is the second column of the gates, each round has a heading, the newest first, and the failures come first in a round. 1440 × 1436. |
 
 All frame PNGs are 1440 px wide at 1x, except the Outputs state variants (03a, 03b, 03c, 10a, 10b), the Conversation state variants (12a, 12b, 12c) and the Screenshots state variants (13b, 13c), which are 904 px wide. `00-overview.png` is 2760 × 1612.
 
@@ -211,7 +215,7 @@ The stories FAC-185 to FAC-189 build on these frames. FAC-205 builds on frames 1
 
 **Sample**, made up for the mockups: the synthetic tasks-page UI shown inside the screenshots (`01.png` unstyled → `05.png` polished), the screenshot count (5; attempt 1 has 2), the capture times, the file sizes (412 KB … 680 KB, 2.6 MB total).
 
-**Later** (tagged in the frames, no filed AC): on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the round chips, the duration column, and the mockup-vs-UI panel (FR-25, M4).
+**Later** (tagged in the frames, no filed AC): on 05 the live chip, the cost and wall-clock lines against the caps, and the `now` line; on 04 the mockup-vs-UI panel (FR-25, M4).
 
 ## Real data vs sample data
 

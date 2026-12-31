@@ -25,6 +25,9 @@ const gateSchema = z.object({
   schema_version: z.literal(1),
   gates: z.array(z.object({
     id: z.number().nullable(),
+    round: z.number(),
+    started_at: z.string().nullable(),
+    ended_at: z.string().nullable(),
     command: z.string().nullable(),
     exit_code: z.number().nullable(),
     timed_out: z.boolean().nullable(),
@@ -33,6 +36,7 @@ const gateSchema = z.object({
   })),
   verifiers: z.array(z.object({
     id: z.number().nullable(),
+    round: z.number(),
     verifier: z.string().nullable(),
     status: z.string().nullable(),
     checks: z.array(checkSchema),

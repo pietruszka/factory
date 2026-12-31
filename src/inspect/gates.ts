@@ -18,6 +18,10 @@ interface CheckJson {
 
 interface GateJson {
   id: number | null;
+  /** The gates run again from the first one after each fix. Starts at 1. */
+  round: number;
+  started_at: string | null;
+  ended_at: string | null;
   command: string | null;
   exit_code: number | null;
   timed_out: boolean | null;
@@ -27,6 +31,7 @@ interface GateJson {
 
 interface VerifierJson {
   id: number | null;
+  round: number;
   verifier: string | null;
   status: string | null;
   checks: CheckJson[];
@@ -169,6 +174,20 @@ function acMapOf(
   };
 }
 
+/** Numbers the rounds of events that come in order. A name that comes back starts the next round. */
+function roundCounter(): (name: string) => number {
+  let round = 1;
+  const seen = new Set<string>();
+  return (name) => {
+    if (seen.has(name)) {
+      round += 1;
+      seen.clear();
+    }
+    seen.add(name);
+    return round;
+  };
+}
+
 /** Gate commands, verifier rows, frozen test paths, and the AC-to-test map for one run. Reads only. */
 export function readGateEvidence(options: { reader: EventLogReadOnly; runId: string; env: NodeJS.ProcessEnv }): GatePage {
   const { reader, runId, env } = options;
@@ -176,11 +195,13 @@ export function readGateEvidence(options: { reader: EventLogReadOnly; runId: str
   if (run === undefined) return EMPTY;
   const checks = checksByEvent(reader, runId);
   const events = reader.query(
-    `SELECT id, type, payload_json FROM events
+    `SELECT id, type, started_at, ended_at, payload_json FROM events
       WHERE run_id = ? AND type IN ('gate', 'verifier', 'frozen_tests')
       ORDER BY id`,
     runId,
   );
+  const gateRound = roundCounter();
+  const verifierRound = roundCounter();
   const gates: GateJson[] = [];
   const verifiers: VerifierJson[] = [];
   const frozenPaths: string[] = [];
@@ -192,13 +213,17 @@ export function readGateEvidence(options: { reader: EventLogReadOnly; runId: str
     if (type.data === 'gate') {
       try {
         const payload = readPayload(event, 'gate');
+        const rows = id === null ? [] : checks.get(id) ?? [];
         gates.push({
           id,
+          round: gateRound(rows.find((row) => row.item.startsWith('gates.'))?.item ?? payload.command),
+          started_at: textCell(event.started_at),
+          ended_at: textCell(event.ended_at),
           command: payload.command,
           exit_code: payload.exit_code,
           timed_out: payload.timed_out,
           log_path: payload.log_path,
-          checks: id === null ? [] : checks.get(id) ?? [],
+          checks: rows,
         });
       } catch {
         // A bad gate payload stays out, the same way a bad mark stays out.
@@ -210,6 +235,7 @@ export function readGateEvidence(options: { reader: EventLogReadOnly; runId: str
         const payload = readPayload(event, 'verifier');
         verifiers.push({
           id,
+          round: verifierRound(payload.verifier),
           verifier: payload.verifier,
           status: payload.status,
           checks: id === null ? [] : checks.get(id) ?? [],
