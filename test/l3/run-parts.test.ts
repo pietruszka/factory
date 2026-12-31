@@ -179,6 +179,9 @@ const COMMITS = NUMBERS.map((n) => [`feat(FE-123): Piece ${n} (part ${n} of 3)`,
 const METHODS = ['push', 'push', 'push', 'openDraftPr', 'openDraftPr', 'openDraftPr', 'linkStack'];
 const stepsOf = (n: number): string[] => ['write_tests', 'build', 'review-1'].map((step) => `p${n}-${step}`);
 
+// Each test drives real git worktrees for three parts, which takes about 5 s on the macOS runner.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe('a plan with several parts (FAC-329)', () => {
   test('is built, reviewed and committed part by part', async () => {
     const state = arrange();
