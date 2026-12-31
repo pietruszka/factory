@@ -9,11 +9,9 @@ import { useServer } from '../../hooks/use-server';
 import { EventLog } from './event-log';
 import { Gaps } from './gaps';
 import { Header } from './header';
-import { LiveProcesses } from './process';
 import { RunTabs } from './run-tabs';
 import { Steps } from './steps';
 import { Timeline } from './timeline';
-import { WorktreeStrip } from './worktree';
 
 export function RunDetail() {
   const { runId = '' } = useParams();
@@ -28,7 +26,6 @@ export function RunDetail() {
       {() => (
         <EditorProvider editor={serverInfo.data?.server.editor} run={run}>
           <Header run={run} />
-          <WorktreeStrip run={run} />
           <RunTabs run={run} />
           <Outlet context={{ run } satisfies RunOutlet} />
         </EditorProvider>
@@ -44,7 +41,6 @@ export function RunTimeline() {
   return (
     <>
       <Gaps gaps={run.gaps} />
-      <LiveProcesses processes={run.processes} />
       <Timeline run={run} />
       <Steps run={run} />
     </>

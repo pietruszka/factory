@@ -6,8 +6,9 @@ import { DASH, fixLoopCount, runTicket, span, splitCost, tokenCount, variant } f
 import { FlowBadge } from './flow-badge';
 import { NextAction } from './next-action';
 import { PrLink } from './pr-link';
+import { RunDetails } from './run-details';
 import {
-  draft, page, reviewGood, reviewWarn, tiles,
+  draft, headerDetails, page, reviewGood, reviewWarn, tiles,
 } from './run-detail.css';
 
 /** `review-1 52s · filter-1 31s`, the latest attempt of each step. */
@@ -18,8 +19,6 @@ function stepSpans(steps: DetailRun['steps']): string {
 
 export function Header({ run }: { run: DetailRun }) {
   const cost = splitCost(run.totals.cost);
-  const latest = run.approvals[run.approvals.length - 1];
-  const planHash = run.status === 'awaiting_approval' ? latest?.plan_hash ?? null : null;
   const flowF = run.flow === 'F';
   const review = run.review;
   const prNumber = run.pr?.number ?? review?.pr_number ?? null;
@@ -40,28 +39,6 @@ export function Header({ run }: { run: DetailRun }) {
       <PageHeader title={ticket} titleTestId="run-detail.header.title" summary={summary} summaryTestId="run-detail.header.summary">
         <FlowBadge run={run} />
         <StatusBadge tone={variant(run.status)} size="detail" dot testId="run-detail.header.status">{run.status ?? DASH}</StatusBadge>
-        {run.status === 'awaiting_mockup_approval' ? <span data-testid="run-detail.header.pause">{'paused \u00b7 0 tokens'}</span> : null}
-        {run.status === 'changes_requested' ? <span data-testid="run-detail.header.pause">revising</span> : null}
-        {run.approved_line === null ? null : <span data-testid="run-detail.header.approved">{run.approved_line}</span>}
-        <MetaItem label="repo">
-          <span data-testid="run-detail.header.repo">{run.repo ?? DASH}</span>
-        </MetaItem>
-        <MetaItem label="run">
-          <span data-testid="run-detail.header.run">{run.run_id}</span>
-        </MetaItem>
-        <MetaItem label={flowF ? 'head' : 'base'}>
-          <span data-testid="run-detail.header.base">{(flowF ? run.base_commit?.slice(0, 7) : run.base_commit) ?? DASH}</span>
-        </MetaItem>
-        {flowF ? null : (
-          <MetaItem label="config">
-            <span data-testid="run-detail.header.config">{run.config_hash ?? DASH}</span>
-          </MetaItem>
-        )}
-        {current === undefined ? null : (
-          <MetaItem label="part">
-            <span data-testid="run-detail.header.part">{`${current.part} of ${current.total} \u00b7 ${current.title}`}</span>
-          </MetaItem>
-        )}
         {prs.length < 2 ? null : (
           <MetaItem label="PRs">
             {prs.map((pr) => <PrLink key={pr.number} pr={pr} testId={`run-detail.header.pr.${pr.number}`}>{`#${pr.number}`}</PrLink>)}
@@ -74,6 +51,14 @@ export function Header({ run }: { run: DetailRun }) {
             {flowF ? null : <span className={draft}>draft</span>}
           </MetaItem>
         )}
+        {run.status === 'awaiting_mockup_approval' ? <span data-testid="run-detail.header.pause">{'paused \u00b7 0 tokens'}</span> : null}
+        {run.status === 'changes_requested' ? <span data-testid="run-detail.header.pause">revising</span> : null}
+        {run.approved_line === null ? null : <span data-testid="run-detail.header.approved">{run.approved_line}</span>}
+        {current === undefined ? null : (
+          <MetaItem label="part">
+            <span data-testid="run-detail.header.part">{`${current.part} of ${current.total} \u00b7 ${current.title}`}</span>
+          </MetaItem>
+        )}
         {review?.verdict == null ? null : (
           <MetaItem label="suggested verdict">
             <span className={review.verdict === 'approve' ? reviewGood : reviewWarn} data-testid="run-detail.header.verdict">
@@ -81,7 +66,7 @@ export function Header({ run }: { run: DetailRun }) {
             </span>
           </MetaItem>
         )}
-        {planHash === null ? null : <span data-testid="run-detail.header.plan-hash">{planHash}</span>}
+        <span className={headerDetails}><RunDetails run={run} /></span>
       </PageHeader>
       <NextAction run={run} />
       <div className={tiles}>

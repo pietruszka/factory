@@ -53,7 +53,7 @@ function present(over: Record<string, unknown> = {}) {
   };
 }
 
-test('the worktree strip stays hidden when worktree is null', async () => {
+test('a run with no worktree has no path to copy', async () => {
   install();
   openAt('/runs/run-1');
   expect(await see('run-detail.header.title')).toBe('FE-123');
@@ -111,7 +111,7 @@ test('a removed or missing worktree shows the historical path, a removed badge, 
   expect(screen.queryByTestId('run-detail.worktree.url')).toBeNull();
 });
 
-test('the worktree strip stays on the gates and event log tabs', async () => {
+test('the sheet is on the gates and event log tabs too', async () => {
   install(present());
   openAt('/runs/run-1/gates');
   expect(await see('run-detail.worktree.path')).toBe(PATH);
@@ -119,4 +119,16 @@ test('the worktree strip stays on the gates and event log tabs', async () => {
   openAt('/runs/run-1/events');
   expect(await see('run-detail.worktree.path')).toBe(PATH);
   expect(text('run-detail.header.title')).toBe('FE-123');
+});
+
+test('Copy beside a short hash writes the full one, and a value that was not saved has no Copy', async () => {
+  const base = '6a4113a0c1d2e3f405162738495a6b7c8d9e0f12';
+  const written = install(present({ base_commit: base, config_hash: null }));
+  openAt('/runs/run-1');
+  expect(await see('run-detail.details.base')).toBe('6a4113a0\u20260f12');
+  click('run-detail.details.base-copy');
+  expect(written).toEqual([base]);
+  expect(text('run-detail.details.config')).toBe('\u2013');
+  expect(screen.queryByTestId('run-detail.details.config-copy')).toBeNull();
+  expect(text('run-detail.details.no-process')).toBe('No process is running for this run.');
 });

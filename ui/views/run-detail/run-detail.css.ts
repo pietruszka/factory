@@ -12,6 +12,7 @@ export const page = style({
   display: 'flex',
   flexDirection: 'column',
   gap: '18px',
+  marginBottom: '12px',
 });
 
 export const stepLink = style({
@@ -723,28 +724,6 @@ export const note = style({
   pointerEvents: 'none',
 });
 
-export const processLine = style({
-  display: 'flex',
-  alignItems: 'baseline',
-  flexWrap: 'wrap',
-  gap: '8px 14px',
-  margin: 0,
-  padding: '10px 14px',
-  border: `1px solid ${vars.color.border}`,
-  borderRadius: vars.radius.chip,
-  background: vars.color.panel,
-  color: vars.color.text,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.mono,
-});
-
-export const processLabel = style({
-  color: vars.color.muted,
-  fontSize: vars.fontSize.micro,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
-});
-
 export const namedGaps = style({
   display: 'flex',
   flexDirection: 'column',
@@ -761,67 +740,47 @@ export const namedGap = style({
   fontSize: '13px',
 });
 
-export const worktreeStrip = style({
+export const headerDetails = style({ marginLeft: 'auto' });
+
+export const detailsBlock = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: vars.space.sm,
-  marginTop: '18px',
-  marginBottom: '18px',
+  gap: '8px',
+  paddingTop: '20px',
 });
 
-export const worktreeRow = style({
-  display: 'flex',
-  alignItems: 'center',
-  flexWrap: 'wrap',
-  gap: vars.space.md,
-  minWidth: 0,
-});
+export const detailsHead = style({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: '26px' });
 
-export const worktreeLabel = style([microLabel, {
-  flexShrink: 0,
-  width: '64px',
-  fontFamily: vars.font.mono,
-}]);
+export const detailsLabel = style([microLabel, { margin: 0, fontFamily: vars.font.mono, fontWeight: 400 }]);
 
-export const worktreeCode = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  minWidth: 0,
-  maxWidth: '100%',
-  minHeight: '28px',
-  padding: '4px 10px',
-  overflow: 'hidden',
+export const detailsCode = style({
+  padding: '10px 12px',
   borderRadius: vars.radius.chip,
   border: `1px solid ${vars.color.border}`,
   background: vars.color.codeBg,
   color: vars.color.codeText,
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.mono,
+  lineHeight: 1.5,
   overflowWrap: 'anywhere',
 });
 
-export const worktreeCodeMuted = style({
-  color: vars.color.muted,
-});
+export const detailsMuted = style({ color: vars.color.muted });
 
-export const worktreeHint = style({ color: vars.color.text2, fontSize: '13px' });
+export const detailsLine = style({ margin: 0, color: vars.color.text2, fontSize: '13px', overflowWrap: 'anywhere' });
 
-export const worktreeUrl = style({
-  display: 'inline-flex',
+export const detailsWrap = style({ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontFamily: vars.font.mono });
+
+export const detailsRow = style({
+  display: 'grid',
+  gridTemplateColumns: '80px 1fr auto',
   alignItems: 'center',
-  flexShrink: 0,
-  height: '24px',
-  padding: '0 10px',
-  borderRadius: vars.radius.table,
-  border: `1px solid ${vars.color.accentBorder}`,
-  background: vars.color.accentSoft,
-  color: vars.color.accentText,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.sm,
-  fontWeight: 500,
-  textDecoration: 'none',
-  whiteSpace: 'nowrap',
+  minHeight: '30px',
+  color: vars.color.text2,
+  fontSize: '13px',
 });
+
+export const detailsValue = style({ color: vars.color.text, fontFamily: vars.font.mono, fontSize: vars.fontSize.mono, overflowWrap: 'anywhere' });
 
 export const reviewTab = style({
   display: 'flex',
