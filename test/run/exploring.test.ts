@@ -182,6 +182,14 @@ describe('the explorer', () => {
     expect(box.leftOver()).toEqual([]);
   });
 
+  test('a limit that leaves less than explorer.usd under the cap of the run names a raise', async () => {
+    const box = arrange({ capUsd: 0.3, config: { explorer: { rounds: 1, usd: 0.25 } }, replies: [seen(1)] });
+
+    await expect(box.explore()).rejects.toMatchObject({ code: 'explore_stopped', nextCommand: "factory resume FE-123 --cap '+$2'" });
+
+    expect(box.payloads('run_stop')).toMatchObject([{ next: expect.stringContaining("Only $0.20 is left under the cap. If that is worth the same limits once more, then run factory resume FE-123 --cap '+$2'. To open") }]);
+  });
+
   test('the wall-clock cap of the run stops the run', async () => {
     const box = arrange({
       minutes: 2,

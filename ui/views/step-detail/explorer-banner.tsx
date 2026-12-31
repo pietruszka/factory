@@ -16,10 +16,11 @@ const TRIGGERS = [
 ];
 
 /** The rest of the stored next step. The commands in it are shown under the text, so the text ends before them. */
-function nextStep(next: string | null, resume: string): { text: string; commands: boolean } | null {
+function nextStep(next: string | null): { text: string; command: string | null } | null {
   if (next === null) return null;
-  const cut = next.indexOf(`, then run ${resume}`);
-  return cut === -1 ? { text: next, commands: false } : { text: `${next.slice(0, cut)}, then run:`, commands: true };
+  // The command can have a flag, such as `--cap '+$2'`.
+  const [, text, command] = /^(.*, then run) (factory resume .+?)\. To open the draft PR/.exec(next) ?? [];
+  return text === undefined || command === undefined ? { text: next, command: null } : { text: `${text}:`, command };
 }
 
 function limitBanner({ check, criteria, ...explorer }: ExplorerBody, status: string) {
@@ -79,14 +80,14 @@ export function ExplorerBanner({ run, explorer }: { run: DetailRun; explorer: Ex
   const banner = bannerOf(explorer, run.status ?? DASH);
   if (banner === null) return null;
   const resume = `factory resume ${runTicket(run)}`;
-  const next = nextStep(explorer.next, resume);
+  const next = nextStep(explorer.next);
   return (
     <aside className={stateBanner} data-variant={banner.tone} data-testid="step-detail.explorer.banner">
       <p className={bannerTitle} data-testid="step-detail.explorer.banner.title">{banner.title}</p>
       {[...banner.lines, ...(next === null ? [] : [next.text])].map((line) => <p key={line} className={bannerLine}><SourceText text={line} /></p>)}
-      {next?.commands !== true ? null : (
+      {next === null || next.command === null ? null : (
         <p className={note} data-testid="step-detail.explorer.banner.commands">
-          <code className={bannerCommand}>{resume}</code>
+          <code className={bannerCommand}>{next.command}</code>
           {` or skip the open checks: ${resume} --skip-explorer`}
         </p>
       )}

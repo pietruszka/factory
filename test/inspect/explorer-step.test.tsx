@@ -242,10 +242,10 @@ test('a reached limit is named, and a real "not seen" stays apart from a criteri
 });
 
 test('a run that waits at a limit shows both commands', async () => {
-  const next = `The explorer reached its limit of $1.50 (explorer.usd) with 1 criterion open. If that is worth the same limits once more, then run ${RESUME}. To open the draft PR without the open checks, run ${RESUME} --skip-explorer.`;
+  const next = `The explorer reached its limit of $1.50 (explorer.usd) with 1 criterion open. Only $0.41 is left under the cap. If that is worth the same limits once more, then run ${RESUME} --cap '+$2'. To open the draft PR without the open checks, run ${RESUME} --skip-explorer.`;
   open(() => ({ state: 'limit', next, check: { ...CHECK, limit_hit: 'usd' }, criteria: [criterion(1, 'seen'), { ...criterion(2, 'seen', '', false), verdict: null }] }), { status: () => 'needs_human' });
   expect(await see(`${E}.banner`)).toContain('If that is worth the same limits once more, then run:');
-  expect(text(`${E}.banner.commands`)).toBe(`${RESUME} or skip the open checks: ${RESUME} --skip-explorer`);
+  expect(text(`${E}.banner.commands`)).toBe(`${RESUME} --cap '+$2' or skip the open checks: ${RESUME} --skip-explorer`);
   expect(text(`${E}.status`)).toBe('needs_human · limit reached');
   expect(verdicts('open')).toEqual(['not checked · limit']);
   expect(screen.queryByTestId(`${E}.criterion.2.stored`)).toBeNull();

@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import { z } from 'zod';
 
 import type { Config } from '../config/schema.js';
-import type { Budget } from '../cost/budget.js';
+import { capFlag, capLeftUsd, type Budget } from '../cost/budget.js';
 import { formatUsdCents } from '../cost/format.js';
 import { normaliseUsage, sumUsage } from '../cost/usage.js';
 import { openRunHistory } from '../event-log/history.js';
@@ -521,14 +521,14 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
   const latestAttempt = () => openRunHistory(reader, runId).latestAttempt(STEP);
   const worktree = requireWorktree(run.context, runId, ticket);
   const resume = `factory resume ${ticket}`;
-  const stopExplorer = (status: RunStatus, problem?: string, todo = 'Fix the cause'): never =>
+  const stopExplorer = (status: RunStatus, problem?: string, todo = 'Fix the cause', flags = ''): never =>
     stopStage(run, status, {
       code: 'explore',
       name: STEP,
       where: STEP,
       ...(problem !== undefined && {
         detail: ` ${problem}`,
-        next: { next: `${problem} ${todo}, then run ${resume}. To open the draft PR without the open checks, run ${resume} --skip-explorer.`, nextCommand: resume },
+        next: { next: `${problem} ${todo}, then run ${resume}${flags}. To open the draft PR without the open checks, run ${resume} --skip-explorer.`, nextCommand: `${resume}${flags}` },
       }),
     });
   assertNothingUnseen(run, input.writeScope, input.skip);
@@ -574,7 +574,13 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
         }
       }
     }
-    if (!explorer.finished()) stopExplorer('needs_human', explorer.limitReached(), 'If that is worth the same limits once more');
+    if (!explorer.finished()) {
+      // The explorer's cost counts against the cap too, so a plain resume could stop there first.
+      const left = capLeftUsd(reader, runId);
+      const short = left !== undefined && left < limits.usd;
+      const about = short ? ` Only ${formatUsdCents(left)} is left under the cap.` : '';
+      stopExplorer('needs_human', `${explorer.limitReached()}${about}`, 'If that is worth the same limits once more', short ? ` ${capFlag(reader, runId)}` : '');
+    }
   };
   // Before the step starts, so that the wait takes none of the explorer's own minutes. It covers the start of a login wait too.
   if (!input.skip && !explorer.finished()) await withPort(run, { port: ui.port, budget: input.budget, step: STEP, code: 'explore' }, check);
