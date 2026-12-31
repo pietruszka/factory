@@ -50,12 +50,22 @@ interface FlowStateInput {
 /** What the log says about a step. `none` when it says nothing yet. */
 type Evidence = 'ok' | 'bad' | 'skipped' | 'none';
 
-function exitCodeOf(status: string): number | null {
+export function exitCodeOf(status: string): number | null {
   if (status === 'refused' || status === 'config_drift') return EXIT_CODES.refused;
   if (status === 'breach') return EXIT_CODES.breach;
   // Another command ended the run, so the run itself has no exit code.
   if (status === 'killed' || status === 'interrupted' || status === 'abandoned') return null;
   return EXIT_CODES.needsAttention;
+}
+
+/** Why a stopped run stopped: the router's words, the last try of a reproduction, or the exit reason of the last step. */
+export function reasonOf(status: string, events: readonly Row[], steps: readonly { status: string; exit_reason: string | null }[]): string | null {
+  const latest = (type: string) => events.filter((event) => event.type === type).at(-1);
+  const route = readTolerantPayload(latest('route'), 'route');
+  if (route !== undefined && route.decision !== 'accept') return route.reason;
+  if (status === 'cannot_reproduce') return readTolerantPayload(latest('repro'), 'repro')?.result ?? null;
+  const last = steps.at(-1);
+  return last?.status === 'failed' ? last.exit_reason : null;
 }
 
 /** Where a run is in its flow, from its log. Null for a flow with no definition. */
@@ -154,13 +164,6 @@ export function flowStateOf({ flow, status, events, steps: rows, approved, fixLo
 
   const route = readTolerantPayload(ofType('route').at(-1), 'route') ?? null;
 
-  function reasonOf(): string | null {
-    if (route !== null && route.decision !== 'accept') return route.reason;
-    if (status === 'cannot_reproduce') return readTolerantPayload(ofType('repro').at(-1), 'repro')?.result ?? null;
-    const last = rows.at(-1);
-    return last?.status === 'failed' ? last.exit_reason : null;
-  }
-
   return {
     phase,
     current: current?.id ?? null,
@@ -170,7 +173,7 @@ export function flowStateOf({ flow, status, events, steps: rows, approved, fixLo
     }),
     stop: status === null || !stopped ? null : {
       status,
-      reason: reasonOf(),
+      reason: reasonOf(status, events, rows),
       next: readTolerantPayload(runHistoryOfRows(events).latestStop(status), 'run_stop')?.next ?? null,
       exit_code: exitCodeOf(status),
     },

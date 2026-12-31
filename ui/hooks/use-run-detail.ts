@@ -161,6 +161,16 @@ const runSchema = z.object({
     filtered: z.boolean(),
   }).nullable().default(null),
   flow_state: flowStateSchema,
+  /** Null while the run works normally, and when nothing is left to do. */
+  next_action: z.object({
+    kind: z.enum(['stopped', 'approval', 'approved', 'mockup', 'gone', 'passed']),
+    phase: z.string(),
+    reason: z.string().nullable(),
+    gate: z.object({ command: z.string(), log_path: z.string() }).nullable(),
+    note: z.string().nullable(),
+    commands: z.array(z.string()),
+    exit_code: z.number().nullable(),
+  }).nullable().default(null),
 });
 
 const runDetailSchema = z.object({

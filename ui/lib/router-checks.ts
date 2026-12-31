@@ -10,7 +10,7 @@ export interface RouterCheck {
 }
 
 /** The router step that refused an old flow B run. The router no longer gives flow B. The tier was checked before the flow. */
-export function decidedAt(route: RouteDecision): number {
+function decidedAt(route: RouteDecision): number {
   return route.tier === 'T2' ? 6 : 7;
 }
 

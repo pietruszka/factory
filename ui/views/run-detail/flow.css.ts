@@ -12,36 +12,6 @@ export const flowTab = style({
   marginTop: vars.space.xl,
 });
 
-export const stopBox = style({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '10px 24px',
-  padding: '12px 20px',
-  borderRadius: vars.radius.table,
-  border: `1px solid ${soft(vars.color.err)}`,
-  background: vars.color.errSoft,
-  color: vars.color.err,
-  selectors: {
-    '&[data-tone="amber"]': { borderColor: soft(vars.color.warn), background: vars.color.warnSoft, color: vars.color.warn },
-  },
-});
-
-export const stopTitle = style({
-  margin: 0,
-  fontFamily: vars.font.mono,
-  fontSize: vars.fontSize.micro,
-  fontWeight: 700,
-  textTransform: 'uppercase',
-});
-
-export const stopReason = style({
-  margin: '6px 0 0',
-  color: vars.color.text2,
-  fontSize: '13px',
-});
-
 export const stopNext = style({
   maxWidth: '640px',
   margin: 0,

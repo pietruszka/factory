@@ -90,7 +90,6 @@ test('a live run shows the active phase, the fix loop it used, and the running s
   expect(text('run-detail.flow-step.verify-fix.foot')).toBe('not needed');
   expect(text('run-detail.flow-loop.fix')).toBe('fix 1/2');
   expect(text('run-detail.flow-map.run-1.footer')).toBe('Live run · current phase: reviewing (step review-1) · caps.A.fix_loops = 2 (1 used in gating, 0 used in verifying, 0 used in reviewing)');
-  expect(screen.queryByTestId('run-detail.flow-stop.run-1')).toBeNull();
 });
 
 const partOf = (part: number, state: string, over: Record<string, unknown> = {}) => ({
@@ -137,11 +136,10 @@ test('a part that did not start cannot be opened by its address, and a one-part 
   expect(screen.queryByTestId('run-detail.flow-part.1')).toBeNull();
 });
 
-test('an earlier part of a stopped run keeps the stop box and is not stopped itself', async () => {
+test('an earlier part of a stopped run is not stopped itself', async () => {
   const stop = { status: 'needs_human', reason: null, next: 'factory resume FE-123', exit_code: 1 };
   open('/runs/run-1/flow?part=1', { ...IN_PARTS, status: 'needs_human', parts: [partOf(1, 'done', { flow_state: FIRST }), partOf(2, 'failed')], flow_state: { ...LIVE.flow_state, stop } });
-  expect(await see('run-detail.flow-stop.run-1.title')).toBe('Stopped in reviewing · needs_human (exit 1)');
-  expect(text('run-detail.flow-map.run-1.summary')).toBe('9 phases · part 1 finished');
+  expect(await see('run-detail.flow-map.run-1.summary')).toBe('9 phases · part 1 finished');
   expect(text('run-detail.flow-part.2.facts')).toBe('failed · 1m 0s · $1.50');
 });
 
@@ -153,12 +151,9 @@ test('a finished step opens its step page, and a running or code step is not a l
   expect(router.state.location.pathname).toBe('/runs/run-1/steps/fix-1/1');
 });
 
-test('a stopped run shows where, why and the next command, and the steps it did not reach', async () => {
+test('a stopped run shows the steps it did not reach', async () => {
   open('/runs/run-1/flow', STOPPED);
-  expect(await see('run-detail.flow-stop.run-1.title')).toBe('Stopped in reproducing · cannot_reproduce (exit 1)');
-  expect(text('run-detail.flow-stop.run-1.reason')).toBe('the test did not fail');
-  expect(text('run-detail.flow-stop.run-1.next')).toBe('Next: factory abandon FE-123');
-  expect(text('run-detail.flow-map.run-1.summary')).toBe('10 phases · stopped at phase 5 (reproducing)');
+  expect(await see('run-detail.flow-map.run-1.summary')).toBe('10 phases · stopped at phase 5 (reproducing)');
   expect(text('run-detail.flow-loop.write-repro')).toBe('retry 3/3');
   expect(text('run-detail.flow-loop.cannot-reproduce')).toBe('> limit');
   expect(text('run-detail.flow-step.build.foot')).toBe('not reached');
@@ -186,14 +181,11 @@ test('View full flow opens the Flow tab and closes the popover', async () => {
   expect(screen.queryByTestId('run-detail.flow-popover.run-1')).toBeNull();
 });
 
-test('a refused run opens on Timeline, and its Flow tab says why it stopped', async () => {
+test('a refused run opens on Timeline', async () => {
   const router = open('/runs/run-1', REFUSED);
   expect(await see('run-detail.steps.heading')).toBe('Steps');
   expect(router.state.location.pathname).toBe('/runs/run-1');
   expect(screen.getByTestId('run-detail.tabs.timeline').getAttribute('aria-current')).toBe('page');
-  click('run-detail.tabs.flow');
-  expect(await see('run-detail.flow-stop.run-1.title')).toBe('Refused at router step 7 · route_refused (exit 2)');
-  expect(text('run-detail.flow-stop.run-1.next')).toBe('Next: Do this next');
 });
 
 test('the router ladder of a refused flow B run marks the step that decided', async () => {
@@ -209,8 +201,7 @@ test('the router ladder of a refused flow B run marks the step that decided', as
 
 test('a flow B run at tier T2 was refused by the tier check', async () => {
   open('/runs/run-1/flow', { ...REFUSED, flow_state: { ...REFUSED.flow_state, route: { ...REFUSED.flow_state.route, tier: 'T2', rule: 'label:flow-b+tier:T2' } } });
-  expect(await see('run-detail.flow-stop.run-1.title')).toBe('Refused at router step 6 · route_refused (exit 2)');
-  expect(screen.getByTestId('run-detail.router-step.6').dataset.state).toBe('stopped');
+  expect((await screen.findByTestId('run-detail.router-step.6')).dataset.state).toBe('stopped');
   expect(screen.getByTestId('run-detail.router-step.7').dataset.state).toBe('pending');
 });
 

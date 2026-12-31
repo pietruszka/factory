@@ -10,6 +10,7 @@ import { EventLog } from './event-log';
 import { Gaps } from './gaps';
 import { Header } from './header';
 import { LiveProcesses } from './process';
+import { RunTabs } from './run-tabs';
 import { Steps } from './steps';
 import { Timeline } from './timeline';
 import { WorktreeStrip } from './worktree';
@@ -25,13 +26,12 @@ export function RunDetail() {
   return (
     <QueryGate query={runDetail} what="run" testId="run-detail.error">
       {() => (
-        <>
+        <EditorProvider editor={serverInfo.data?.server.editor} run={run}>
           <Header run={run} />
           <WorktreeStrip run={run} />
-          <EditorProvider editor={serverInfo.data?.server.editor} run={run}>
-            <Outlet context={{ run } satisfies RunOutlet} />
-          </EditorProvider>
-        </>
+          <RunTabs run={run} />
+          <Outlet context={{ run } satisfies RunOutlet} />
+        </EditorProvider>
       )}
     </QueryGate>
   );
