@@ -53,7 +53,7 @@ parts:
 
 The flow A prompt asks for a split by function, not by layer or file type, with shared foundations first, where each part passes lint, typecheck and tests with only the parts before it. A small ticket gets one part. The planner does not refuse a ticket because of its size. A change to a part voids the approval, like any other change to the front matter.
 
-`factory plan` shows [the most the whole run may use](/reference/caps#a-plan-with-parts-fac-328). `factory run` does not build part by part yet. It refuses a plan with more than one part as `plan_parts_unsupported` (exit 2) before the install, and the run stays `awaiting_approval`.
+`factory plan` shows [the most the whole run may use](/reference/caps#a-plan-with-parts-fac-328). `factory run` builds the plan [part by part](/reference/run-state#a-plan-with-several-parts-fac-329).
 
 ## The repro block of a flow E plan
 

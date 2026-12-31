@@ -1,12 +1,12 @@
 import { EXIT_CODES } from '../cli/exit-codes.js';
-import { capFlag, spentUsdOf } from '../cost/budget.js';
+import { capFlag, cappedUsdOf } from '../cost/budget.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonNumber } from '../platform/json.js';
 import { writeReport } from '../run-folder/report.js';
 import type { RunStatus } from '../run-state/context.js';
 import { abandonThenPlan, recoveryOf } from '../run-state/pre-approval-next.js';
 import { refusalSuffix } from '../run-state/step-runner.js';
-import { hasRunStop, stop, type Run } from '../session/run.js';
+import { hasRunStop, stop, workName, type Run } from '../session/run.js';
 import { recordedWorktree } from '../worktree/recorded.js';
 
 interface StageStop {
@@ -31,7 +31,7 @@ function defaultNext(run: Run, status: RunStatus): string {
   if (recoveryOf({ env, reader, runId, repo, ticket, status }).abandon) return abandonThenPlan(ticket).next;
   if (status !== 'timeout') return `factory resume ${ticket}`;
   const cap = jsonNumber.safeParse(reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', runId)[0]?.cap);
-  if (cap.success && Number.isFinite(cap.data) && spentUsdOf(reader, runId) >= cap.data) return `factory resume ${ticket} --minutes +15 ${capFlag(reader, runId)}`;
+  if (cap.success && Number.isFinite(cap.data) && cappedUsdOf(reader, runId) >= cap.data) return `factory resume ${ticket} --minutes +15 ${capFlag(reader, runId)}`;
   return `factory resume ${ticket} --minutes +15`;
 }
 
@@ -52,7 +52,7 @@ export function stopStage(run: Run, status: RunStatus, stage: StageStop): never 
   };
   throw new FactoryError({
     code: `${stage.code}_${breach ? 'breach' : 'stopped'}`,
-    message: `The ${stage.name} step for ${stage.subject ?? ticket} stopped as ${status}.${stage.detail ?? ''}${refusalSuffix(reader, runId)}`,
+    message: `The ${stage.name} step for ${stage.subject ?? workName(run)} stopped as ${status}.${stage.detail ?? ''}${refusalSuffix(reader, runId)}`,
     where: stage.where,
     next,
     nextCommand,

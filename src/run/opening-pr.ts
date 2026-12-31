@@ -17,6 +17,7 @@ import { assertNotKilled } from '../run-state/transition.js';
 import { stop as stopRun, type Run } from '../session/run.js';
 import { runGit } from '../worktree/git.js';
 import { requireWorktree } from '../worktree/handle.js';
+import { commitLastPart } from './part-commit.js';
 
 interface OpenedPullRequestData {
   run_id: string;
@@ -210,7 +211,7 @@ function pullRequestBody(run: Run, checks: readonly AcCheck[], planPath: string,
 }
 
 /**
- * Commits the worktree, pushes `factory/<ticket>-<run-id>` (the whole run id) to the work repo's origin and opens one draft pull request, then
+ * Commits the worktree (with several plan parts: the last one, since the others are committed), pushes `factory/<ticket>-<run-id>` (the whole run id) to the work repo's origin and opens one draft pull request, then
  * records `draft_pr`, writes the report and moves the run to `passed`. A failed commit, a missing origin, a failed
  * push or a failed open moves the run to `needs_human` and throws; nothing later than the failure is attempted, and a
  * resume does the steps again: a commit, a push or a pull request that is already there is kept. A run
@@ -249,7 +250,8 @@ export async function runOpeningPr(run: Run, input: RunOpeningPrInput): Promise<
 
   const type = run.flow === 'E' ? 'fix' : run.flow === 'H' ? 'chore' : undefined;
   assertNotKilled(run.context, runId);
-  const committed = tree.commitAll(`${type ?? 'feat'}(${ticket}): ${summary}`);
+  commitLastPart(run);
+  const committed = run.part() !== undefined ? ({ ok: true } as const) : tree.commitAll(`${type ?? 'feat'}(${ticket}): ${summary}`);
   if (!committed.ok) {
     const command = committed.step === 'add' ? 'git add' : 'git commit';
     stop('pr_commit_failed', `${command} failed for ${ticket} on ${branch}: ${committed.stderr}`, 'commit');

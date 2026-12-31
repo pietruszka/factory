@@ -1,4 +1,5 @@
 import type { RunStateContext } from './context.js';
+import { currentPart } from './parts.js';
 import { transition } from './transition.js';
 
 export type LoopKind = 'fix' | 'verify_fail' | 'revision' | 'review';
@@ -11,14 +12,15 @@ export interface LoopDecision {
 
 const EVENT_TYPE = 'loop';
 
-/** How many loops of this kind the run has entered. */
+/** How many loops of this kind the run has entered. Those of the current part only, when the plan has several. */
 export function loopsEntered({ reader }: Pick<RunStateContext, 'reader'>, runId: string, kind: LoopKind): number {
   return Number(
     reader.query(
-      "SELECT COUNT(*) AS n FROM events WHERE run_id = ? AND type = ? AND json_extract(payload_json, '$.kind') = ?",
+      "SELECT COUNT(*) AS n FROM events WHERE run_id = ? AND type = ? AND json_extract(payload_json, '$.kind') = ? AND json_extract(payload_json, '$.part') IS ?",
       runId,
       EVENT_TYPE,
       kind,
+      currentPart(reader, runId)?.part ?? null,
     )[0]?.n ?? 0,
   );
 }
@@ -33,6 +35,7 @@ export function enterLoop(context: RunStateContext, runId: string, kind: LoopKin
     transition(context, runId, 'needs_human');
     return { allowed: false, count };
   }
-  context.log.appendEvent({ run_id: runId, type: EVENT_TYPE, payload: { kind } });
+  const part = currentPart(context.reader, runId)?.part;
+  context.log.appendEvent({ run_id: runId, type: EVENT_TYPE, payload: part === undefined ? { kind } : { kind, part } });
   return { allowed: true, count };
 }

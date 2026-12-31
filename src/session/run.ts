@@ -2,6 +2,7 @@ import { writeReport } from '../run-folder/report.js';
 import { readRun, type RunStateContext, type RunStatus } from '../run-state/context.js';
 import { findLatestRun, findOpenRun } from '../run-state/find-run.js';
 import { enterLoop, type LoopDecision, type LoopKind } from '../run-state/loops.js';
+import { currentPart, partText, type CurrentPart } from '../run-state/parts.js';
 import { phasesOf, transition, type TransitionOptions } from '../run-state/transition.js';
 
 export interface Run {
@@ -12,6 +13,8 @@ export interface Run {
   readonly context: RunStateContext;
   status(): RunStatus;
   baseCommit(): string;
+  /** The plan part the run works on. Undefined for a plan with one part. */
+  part(): CurrentPart | undefined;
   transition(to: RunStatus, options?: TransitionOptions): void;
   enterLoop(kind: LoopKind, limit: number): LoopDecision;
 }
@@ -38,6 +41,9 @@ function bindRun(context: RunStateContext, ids: BoundRun): Run {
       // String() matches the call sites this replaced: a null column becomes "null".
       return String(context.reader.query('SELECT base_commit FROM runs WHERE run_id = ?', runId)[0]?.base_commit);
     },
+    part() {
+      return currentPart(context.reader, runId);
+    },
     transition(to, options) {
       transition(context, runId, to, options);
     },
@@ -61,6 +67,12 @@ export function advanceRunTo(run: Run, target: RunStatus): void {
   for (const phase of phases.slice(from + 1, to + 1)) run.transition(phase);
 }
 
+/** The ticket as a message names it, with the plan part when there are several: `FE-1 part 2 of 3 (Delete a todo)`. Not a Run member. */
+export function workName(run: Run): string {
+  const part = run.part();
+  return part === undefined ? run.ticket : `${run.ticket} ${partText(part)}`;
+}
+
 /** One read of `runs.tier` for the shadow verdict. Not a Run member. */
 export function tierOf(run: Run): string {
   const tier = run.context.reader.query('SELECT tier FROM runs WHERE run_id = ?', run.runId)[0]?.tier;
@@ -73,14 +85,15 @@ export interface StopOptions {
   worktreePath?: string;
 }
 
-/** Status, then `run_stop`, then the report when `worktreePath` is set. Not a Run member. */
+/** Status, then `run_stop` (its `next` names the plan part when there are several), then the report when `worktreePath` is set. Not a Run member. */
 export function stop(run: Run, to: RunStatus, options: StopOptions): void {
   run.transition(to);
+  const part = run.part();
   run.context.log.appendEvent({
     run_id: run.runId,
     type: 'run_stop',
     status: to,
-    payload: { next: options.next },
+    payload: { next: part === undefined ? options.next : `Stopped in ${partText(part)}. ${options.next}` },
   });
   if (options.worktreePath !== undefined) {
     writeReport({

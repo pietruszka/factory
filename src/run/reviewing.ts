@@ -3,7 +3,7 @@ import type { Config } from '../config/schema.js';
 import type { Budget } from '../cost/budget.js';
 import { openRunHistory } from '../event-log/history.js';
 import type { CheckRowInput } from '../event-log/schema.js';
-import { parseStepName, stepName } from '../event-log/step-id.js';
+import { inPart, parseStepName, stepName } from '../event-log/step-id.js';
 import type { GateRunner } from '../gates/gate.js';
 import { FactoryError, internal } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, type JsonRecord, type JsonValue } from '../platform/json.js';
@@ -14,8 +14,9 @@ import { writeSecureFile } from '../run-folder/files.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import type { UiPorts } from '../ports/ui-browser.js';
 import type { ApprovedPlan } from '../run-state/approved-plan.js';
+import { partText, planOfPart, type CurrentPart } from '../run-state/parts.js';
 import { runSteps, type StepSpec } from '../run-state/step-runner.js';
-import { stop, type Run } from '../session/run.js';
+import { stop, workName, type Run } from '../session/run.js';
 import type { StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { requireWorktree } from '../worktree/handle.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
@@ -24,6 +25,7 @@ import { explorerStarted, runExploring } from './exploring.js';
 import { stopStage } from './stage-stop.js';
 import { runFixLoop } from './fix-loop.js';
 import { runOpeningPr, type OpenedPullRequest } from './opening-pr.js';
+import { nextPart } from './part-commit.js';
 import { recheckAfterFix } from './verifying.js';
 
 interface RunReviewingInput {
@@ -100,11 +102,12 @@ const REVIEW_OUTPUT_SCHEMA = reviewSchema({});
 /** Flow F: each criterion may name the file and line that show it. */
 export const EVIDENCE_REVIEW_OUTPUT_SCHEMA = reviewSchema({ file: { type: 'string' }, line: { type: 'integer', minimum: 1 } });
 
-function reviewPrompt(planPath: string, diffPath: string, shown: readonly ReviewCriterion[], repro: string | undefined): string {
+function reviewPrompt(planPath: string, diffPath: string, shown: readonly ReviewCriterion[], repro: string | undefined, part: CurrentPart | undefined): string {
   const lines = [
     `Read the approved plan at ${planPath}. It is outside the worktree.`,
     `Read the diff at ${diffPath}. It is outside the worktree.`,
     'Review only. Change no file.',
+    ...(part === undefined ? [] : [`The diff is ${partText(part)} of the plan. Review only this part. The parts before it are already committed, and the later ones are not built yet.`]),
     ...(repro === undefined ? [] : [`This is a bug fix. The reproduction test ${repro} failed before the change and passes now. Check that the change fixes the cause.`]),
     'Acceptance criteria:',
   ];
@@ -290,25 +293,30 @@ export function storeReview(
  * fix, in this phase. A refusal past the limit leaves the run `needs_human` and throws `review_failed`. After a consistent
  * approve the explorer checks the criteria in the running app (`runExploring`), then the run moves to `opening_pr`, commits, pushes `factory/<ticket>-<run-id>` (the whole run id), opens one draft pull request and
  * returns it with the run `passed`. A resume whose explorer had already started on the approved diff goes on there, without a review.
+ * With several plan parts it reviews the diff and the criteria of the current one. Undefined when that was not the last part:
+ * it is committed and the run is back in `building` for the next. The explorer runs once, after the last part.
  */
-export async function runReviewing(run: Run, input: RunReviewingInput): Promise<OpenedPullRequest> {
+export async function runReviewing(run: Run, input: RunReviewingInput): Promise<OpenedPullRequest | undefined> {
   const { writeScope, budget } = input;
   const folder = openRunFolder(run.context.env, { repo: run.repo, ticket: run.ticket }).run(run.runId);
   folder.require();
   const diffPath = folder.diff.path;
   const tree = requireWorktree(run.context, run.runId, run.ticket);
-  const shown: ReviewCriterion[] = input.plan.checks.map((check) => ({
+  const part = run.part();
+  const { checks } = planOfPart(input.plan, part);
+  const criteriaOf = (list: ApprovedPlan['checks']): ReviewCriterion[] => list.map((check) => ({
     ac: check.ac,
     text: input.plan.pack.criteria.find((criterion) => criterion.ac === check.ac)?.text ?? '',
     check: acCheckText(check),
   }));
+  const shown = criteriaOf(checks);
   const next = `Check the run with \`factory status ${run.ticket}\`.`;
 
   function stopFailed(round: ReviewRound): never {
     stop(run, 'needs_human', { next: FAILED_NEXT, worktreePath: tree.path });
     throw new FactoryError({
       code: 'review_failed',
-      message: `Review of ${run.ticket} needs a human: ${round.detail}.`,
+      message: `Review of ${workName(run)} needs a human: ${round.detail}.`,
       where: round.where,
       next: FAILED_NEXT,
       nextCommand: `factory status ${run.ticket}`,
@@ -318,19 +326,19 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
 
   /** The verdict is stored as an event, a row per plan criterion, and `review.md`. */
   function record(stepId: string, verdict: ReviewVerdict, check: ReviewCheck): void {
-    storeReview(run, stepId, verdict, check, input.plan.checks);
+    storeReview(run, stepId, verdict, check, checks);
     writeSecureFile(folder.review.path, reviewMarkdown(verdict, check, shown));
   }
 
   /** One review step. Undefined for a consistent approve; otherwise the round that sends the work back. */
   async function oneReview(round: number): Promise<ReviewRound | undefined> {
-    const stepId = stepName('review', round);
+    const stepId = inPart(stepName('review', round), part);
     const stored: ReviewVerdict[] = [];
     const step: StepSpec = {
       stepId,
       role: 'reviewer',
       model: input.reviewerModel,
-      prompt: reviewPrompt(input.plan.path, diffPath, shown, input.plan.repro?.test),
+      prompt: reviewPrompt(input.plan.path, diffPath, shown, input.plan.repro?.test, part),
       readOnly: true,
       outputSchema: REVIEW_OUTPUT_SCHEMA,
     };
@@ -359,7 +367,7 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
         next,
       });
     }
-    const check = checkReview(verdict, input.plan.checks);
+    const check = checkReview(verdict, checks);
     record(stepId, verdict, check);
     if (check.outcome === 'approve') return undefined;
     return { prompt: fixPrompt(verdict, check), detail: detailOf(verdict, check), where: stepId };
@@ -403,17 +411,23 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
       stopFailed,
     });
   }
+  if (part !== undefined && part.part < part.total) {
+    nextPart(run, input);
+    return undefined;
+  }
   await runExploring(run, {
     config: input.config,
     model: input.config.models.explorer?.model ?? input.reviewerModel,
     runtime: input.runtime,
     ui: input.ui,
-    criteria: shown,
+    criteria: criteriaOf(input.plan.checks),
     writeScope,
     budget,
     resumed,
     skip: input.skipExplorer,
   });
+  // The reviews saw one part each. The run folder keeps the diff of the whole run.
+  if (part !== undefined) saveEvidence(run, writeScope, tree.startCommit());
   run.transition('opening_pr');
   return runOpeningPr(run, {
     config: input.config,

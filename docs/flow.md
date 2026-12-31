@@ -182,7 +182,7 @@ There is one plan per ticket: `~/.factory/runs/<repo>/<ticket>/plan.md`. The pla
 
 The plan holds the goal, allowed paths, deny list, steps, an acceptance-criteria-to-check map, open questions with answers, and assumptions. The plan is Markdown. Code reads a YAML front matter with four keys, allowed_paths, deny_paths, ac_checks and open_questions, and an optional fifth, parts. A flow E plan adds repro: the new test that must fail on the base commit, how to trigger the bug, and the expected failure. The ticket and the base commit stay in the context pack and the run row. See [Plan contract](/reference/plan-contract). For every step the command takes, see [How factory plan runs](/reference/cli#how-factory-plan-runs).
 
-A large flow A ticket still has one plan and one approval. Its `parts` divide the work by function, in build order, each with its own paths and criteria. The planner never refuses a ticket because of its size. The flow A cap applies per part, and `factory plan` shows the most the whole run may use. Building part by part is not implemented yet: `factory run` refuses a plan with more than one part.
+A large flow A ticket still has one plan and one approval. Its `parts` divide the work by function, in build order, each with its own paths and criteria. The planner never refuses a ticket because of its size. The flow A cap applies per part, and `factory plan` shows the most the whole run may use. `factory run` builds the parts [one after another](#build-and-verify).
 
 `revise` and hand edits change that same file in place. No version history is kept. The client shows the diff once, in chat or in CLI output, and does not store it.
 
@@ -241,6 +241,8 @@ After approval, tests are written before the builder starts. Flow H skips that s
 | A | Frozen acceptance-criteria tests exist. The builder cannot edit them |
 | E | A failing test that reproduces the bug is confirmed on the base commit. If it cannot be reproduced within the cap, the run stops as `cannot_reproduce` and records the attempts. The reproduction file is not modified after that confirmation |
 | H | No separate test-authoring step. Existing tests are the spec |
+
+A plan with several parts goes through tests, build, gates, verifiers and review once per part, in plan order and in one worktree. Each part is one commit, made after its review approves, and it does not change later. The last part also answers for the whole plan: every criterion and the mockup are checked before it is committed. A part that fails stops the run, the commits of the parts before it stay in the worktree, and no pull request opens. The run ends with one draft pull request with one commit per part. See [Run state](/reference/run-state#a-plan-with-several-parts-fac-329).
 
 The builder works in one git worktree per run, from a pinned base commit, through the CLI adapter. The Developer's working copy is never modified. The worktree path and the base commit are in the run report.
 

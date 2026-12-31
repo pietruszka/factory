@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { parseStepName } from '../../../src/event-log/step-id';
 import { outputLayout } from './output-layout';
 
 export type StepTab = 'overview' | 'conversation' | 'screenshots' | 'mockups';
@@ -9,7 +10,7 @@ const SHOT_NAME = /^\d{2,}\.png$/;
 
 /** The tab with this step's pictures. Null for a step that saves none. */
 function picturesTab(step: string): 'screenshots' | 'mockups' | null {
-  if (step === 'build') return 'screenshots';
+  if (parseStepName(step)?.kind === 'build') return 'screenshots';
   return outputLayout(step) === 'mockup' ? 'mockups' : null;
 }
 

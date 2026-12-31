@@ -9,10 +9,9 @@ function evidenceNext(ticket: string): string {
   return `evidence/diff.patch was not saved. The worktree keeps what the builder changed. Fix the cause, then run factory resume ${ticket}.`;
 }
 
-/** Writes `evidence/diff.patch` from the worktree. A failure stops the run `needs_human` as `evidence_diff_failed`. */
-export function saveEvidence(run: Run, writeScope: WriteScopeOptions): void {
+/** Writes `evidence/diff.patch` from the worktree: the changes since `baseCommit`, by default those of the run or of its current plan part. A failure stops the run `needs_human` as `evidence_diff_failed`. */
+export function saveEvidence(run: Run, writeScope: WriteScopeOptions, baseCommit = run.part()?.base_commit ?? run.baseCommit()): void {
   const next = evidenceNext(run.ticket);
-  const baseCommit = run.baseCommit();
   try {
     writeEvidenceDiff({
       env: run.context.env,

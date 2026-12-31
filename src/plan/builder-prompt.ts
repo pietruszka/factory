@@ -1,4 +1,4 @@
-import { evidenceLines, type PlanEvidence, type PlanRepro } from './contract.js';
+import { acCheckText, evidenceLines, type AcCheck, type PlanEvidence, type PlanRepro } from './contract.js';
 
 interface BuilderPromptOptions {
   planPath: string;
@@ -8,6 +8,14 @@ interface BuilderPromptOptions {
   frozenTests?: readonly string[];
   /** Flow E: the confirmed reproduction. `path` holds the command and the failing output. */
   failing?: { test: string; path: string } | undefined;
+  part?: PromptPart | undefined;
+}
+
+/** The part to build, when the plan has several. */
+interface PromptPart {
+  part: number;
+  parts: ReadonlyArray<{ title: string; goal: string }>;
+  checks: readonly AcCheck[];
 }
 
 interface TestsPromptCriterion {
@@ -33,6 +41,19 @@ interface ReproPromptOptions {
   evidence?: PlanEvidence | undefined;
 }
 
+/** What the current part is, and that the others are not this step's work. */
+function partLines({ part, parts, checks }: PromptPart): string[] {
+  const own = parts[part - 1];
+  const done = parts.slice(0, part - 1).map(({ title }, index) => `${index + 1}. ${title}`);
+  return [
+    `Build only part ${part} of ${parts.length}: ${own?.title}. Goal: ${own?.goal}`,
+    'Criteria of this part:',
+    ...checks.map((check) => `criterion ${check.ac}: ${acCheckText(check)}`),
+    done.length === 0 ? 'No part is committed yet.' : `Already built and committed: ${done.join('; ')}.`,
+    ...(part < parts.length ? ['Do not start the later parts. Each has its own step.'] : []),
+  ];
+}
+
 /** The builder's one prompt. The plan file is the run-folder `plan.md`, outside the worktree. */
 export function builderPrompt(options: BuilderPromptOptions): string {
   const lines = [
@@ -41,6 +62,7 @@ export function builderPrompt(options: BuilderPromptOptions): string {
     `Allowed paths: ${options.allowedPaths.join(', ')}.`,
     `Denied paths: ${options.denyPaths.length === 0 ? 'none' : options.denyPaths.join(', ')}.`,
   ];
+  if (options.part !== undefined) lines.push(...partLines(options.part));
   const frozen = options.frozenTests ?? [];
   if (frozen.length > 0) lines.push(`Frozen tests (read-only, make them pass): ${frozen.join(', ')}.`);
   if (options.failing !== undefined) {

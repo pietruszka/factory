@@ -32,3 +32,15 @@ describe('every retry or loop has a hard limit: loops', () => {
     expect(state.status()).toBe('needs_human');
   });
 });
+
+test('with several plan parts the loops of an earlier part do not count (FAC-329)', () => {
+  const state = runStateFixture();
+  const start = (part: number) =>
+    state.fx.log.appendEvent({ run_id: 'run-1', type: 'part_started', payload: { part, total: 2, title: 'Piece', base_commit: 'abc' } });
+  state.arrange('gating');
+  start(1);
+  expect(enterLoop(state.context, 'run-1', 'fix', 1)).toEqual({ allowed: true, count: 1 });
+  start(2);
+  expect(enterLoop(state.context, 'run-1', 'fix', 1)).toEqual({ allowed: true, count: 1 });
+  expect(enterLoop(state.context, 'run-1', 'fix', 1)).toEqual({ allowed: false, count: 2 });
+});

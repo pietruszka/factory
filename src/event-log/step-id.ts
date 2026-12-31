@@ -24,6 +24,13 @@ export interface StepId {
   round: number;
   /** The `1` of `mockup-v2-fix1`, otherwise 0. */
   redraw: number;
+  /** The `3` of `p3-build`. Absent for a plan with one part. */
+  part?: number;
+}
+
+/** The name of a step or check of one plan part: `p3-build`. The name itself when there is no part. */
+export function inPart(name: string, part: { part: number } | undefined): string {
+  return part === undefined ? name : `p${part.part}-${name}`;
 }
 
 /** The stored name. `redraw` belongs to a mockup only. */
@@ -47,8 +54,15 @@ export function stepName(kind: StepKind, round = 1, redraw = 0): string {
 
 const NUMBERED = /^(.*?)(?:-v?([1-9]\d*)(?:-fix([1-9]\d*))?)?$/;
 
-/** Undefined for a name `stepName` cannot build. */
+const PART = /^p([1-9]\d*)-(.+)$/;
+
+/** Undefined for a name `stepName` and `inPart` cannot build. */
 export function parseStepName(name: string): StepId | undefined {
+  const [, part, own] = PART.exec(name) ?? [];
+  if (part !== undefined && own !== undefined) {
+    const id = parseStepName(own);
+    return id === undefined || id.part !== undefined ? undefined : { ...id, part: Number(part) };
+  }
   const [, kind = '', round = '1', redraw = '0'] = NUMBERED.exec(name) ?? [];
   if (!Object.hasOwn(ROLES, kind)) return undefined;
   // SAFETY: the line above proves `kind` is a key of ROLES.

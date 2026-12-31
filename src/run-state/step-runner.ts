@@ -4,6 +4,7 @@ import { permissionRefusal, refusalParts } from '../adapters/permission-refusal.
 import type { Budget } from '../cost/budget.js';
 import { openRunHistory } from '../event-log/history.js';
 import { readPayload } from '../event-log/payloads.js';
+import { parseStepName } from '../event-log/step-id.js';
 import { jsonText } from '../platform/json.js';
 import { collectSecretValues, redactText } from '../redaction/redact.js';
 import { openConversation } from '../run-folder/conversation.js';
@@ -163,7 +164,7 @@ async function startAttempt(
           spec.stepId,
           attempt,
         ).stem;
-        if (captures && spec.stepId === 'build') {
+        if (captures && parseStepName(spec.stepId)?.kind === 'build') {
           shots = openScreenshots({ env: run.context.env, repo, ticket, runId, step, deps: run.context.deps });
           // The inbox is outside the worktree, so chrome-devtools can write it and write-scope does not see it.
           if (runtime.id === 'cursor-agent') {

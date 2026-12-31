@@ -12,6 +12,8 @@ export { ALL_PHASES, phasesOf };
 export interface TransitionOptions {
   /** Set only when the user asked to continue the run. */
   resume?: boolean;
+  /** Set only when a plan part was committed and the next one is built: `reviewing` goes back to `building`. */
+  nextPart?: boolean;
 }
 
 const EVENT_TYPE = 'run_status';
@@ -112,7 +114,8 @@ export function transition(context: RunStateContext, runId: string, to: RunStatu
   }
   if (run.status === 'killed' && to !== 'abandoned' && options.resume !== true) throw runKilled(runId, run.ticket);
   const stoppedAndResumable = !isPhase(run.status) && !isFinal(run.status);
-  const targets = legalTargets(run.status, stoppedAndResumable ? openRunHistory(context.reader, runId).phaseLeft(run.status) : undefined, run.flow);
+  const forward = legalTargets(run.status, stoppedAndResumable ? openRunHistory(context.reader, runId).phaseLeft(run.status) : undefined, run.flow);
+  const targets: readonly RunStatus[] = options.nextPart === true && run.status === 'reviewing' ? ['building', ...forward] : forward;
   if (!targets.includes(to)) {
     throw illegal(runId, run.status, to, targets);
   }

@@ -44,9 +44,9 @@ export interface Worktree {
   originUrl(): string | undefined;
   /**
    * git add -A, then git commit -m message. Does not transition the run. With nothing left to commit it is ok when
-   * the worktree already has a commit of its own.
+   * the worktree already has a commit of its own. With `onto`, every commit since that one is folded into this one.
    */
-  commitAll(message: string): { ok: true } | { ok: false; step: 'add' | 'commit'; stderr: string };
+  commitAll(message: string, onto?: string): { ok: true } | { ok: false; step: 'add' | 'commit'; stderr: string };
   remove(input: { repoPath: string }): void;
 }
 
@@ -109,12 +109,16 @@ function bind(ctx: WorktreeCtx, ids: BoundIds, path: string): Worktree {
     originUrl() {
       return worktreeOriginUrl(env, path);
     },
-    commitAll(message) {
+    commitAll(message, onto) {
+      if (onto !== undefined) {
+        const reset = runGit(env, path, ['reset', '--soft', onto], { profile: 'user' });
+        if (!reset.ok) return { ok: false, step: 'commit', stderr: reset.stderr };
+      }
       const added = runGit(env, path, ['add', '-A'], { profile: 'user' });
       if (!added.ok) return { ok: false, step: 'add', stderr: added.stderr };
       const clean = runGit(env, path, ['diff', '--cached', '--quiet'], { profile: 'user' }).ok;
       const base = startCommit();
-      if (clean && base !== undefined && runGit(env, path, ['rev-parse', 'HEAD'], { profile: 'user' }).stdout !== base) return { ok: true };
+      if (onto === undefined && clean && base !== undefined && runGit(env, path, ['rev-parse', 'HEAD'], { profile: 'user' }).stdout !== base) return { ok: true };
       const committed = runGit(env, path, ['commit', '-m', message], { profile: 'user' });
       if (!committed.ok) return { ok: false, step: 'commit', stderr: committed.stderr };
       return { ok: true };

@@ -8,7 +8,7 @@ import { runHistoryOfRows } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { readPayload } from '../event-log/payloads.js';
 import { isPhase } from '../event-log/schema.js';
-import { changesCode, parseStepName, stepName } from '../event-log/step-id.js';
+import { changesCode, inPart, parseStepName, stepName } from '../event-log/step-id.js';
 import { readContextPack } from '../plan/context-pack.js';
 import { acCheckText, splitPlanFrontMatter, validatePlan, type AcCheck } from '../plan/contract.js';
 import { openRunFolder } from '../run-folder/folder.js';
@@ -457,7 +457,7 @@ function frozenFiles(events: readonly LogEvent[]): FrozenFileView[] | null {
 }
 
 function testOutputs(reader: EventLogReadOnly, runId: string, step: string, attempt: number, state: StepOutputs['state']): TestOutputs | null {
-  if (state !== null || step !== 'write_tests') return null;
+  if (state !== null || parseStepName(step)?.kind !== 'write_tests') return null;
   const events = eventsOf(reader, runId);
   return { frozen: frozenFiles(events), files: attemptFiles(events, step, attempt) };
 }
@@ -607,8 +607,10 @@ function matchReview(parsed: readonly ParsedReview[], step: string, attempt: num
   const loose = parsed.filter((row) => row.step === step && row.attempt === null).at(-1);
   if (loose !== undefined) return loose;
   if (parsed.some((row) => row.step === step)) return undefined;
+  const part = parseStepName(step)?.part;
+  const of = part === undefined ? undefined : { part };
   const slots = [1, 2, 3].flatMap((round) => {
-    const slot = stepName('review', round);
+    const slot = inPart(stepName('review', round), of);
     return parsed.some((row) => row.step === slot) ? [] : [slot];
   });
   const index = slots.indexOf(step);
@@ -640,7 +642,7 @@ function criteriaOf(reader: EventLogReadOnly, eventId: number): ReviewCriterionJ
 function fixOf(reader: EventLogReadOnly, runId: string, step: string): FixStep {
   const id = parseStepName(step);
   if (id?.kind !== 'review') return { fix_step: null, fix_attempt: null };
-  const fixStep = stepName('review-fix', id.round);
+  const fixStep = inPart(stepName('review-fix', id.round), id.part === undefined ? undefined : { part: id.part });
   const attempt = numberCell(reader.query(
     'SELECT MAX(attempt) AS n FROM steps WHERE run_id = ? AND step = ?',
     runId,

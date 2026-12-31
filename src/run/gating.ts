@@ -4,7 +4,7 @@ import type { Budget } from '../cost/budget.js';
 import type { GateRunner } from '../gates/gate.js';
 import { openGateSuite, type FailedGate } from '../gates/suite.js';
 import { FactoryError } from '../platform/errors.js';
-import { stop, type Run } from '../session/run.js';
+import { stop, workName, type Run } from '../session/run.js';
 import type { WorkerRuntime } from '../worker-runtime/types.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import { runFixLoop } from './fix-loop.js';
@@ -44,7 +44,7 @@ export async function runGating(run: Run, input: RunGatingInput): Promise<void> 
     stop(run, 'needs_human', { next, worktreePath: worktree });
     throw new FactoryError({
       code: 'gates_failed',
-      message: `Gates for ${run.ticket} failed on gates.${failed.name}: ${failed.note}.`,
+      message: `Gates for ${workName(run)} failed on gates.${failed.name}: ${failed.note}.`,
       where: `gates.${failed.name}`,
       next,
       nextCommand: `factory status ${run.ticket}`,

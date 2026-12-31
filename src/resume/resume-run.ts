@@ -18,6 +18,7 @@ import type { RunStatus } from '../run-state/context.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { openApprovedPlan } from '../run-state/approved-plan.js';
 import { claimRun } from '../run-state/claim.js';
+import { partText } from '../run-state/parts.js';
 import { abandonThenPlan, pauseNext } from '../run-state/pre-approval-next.js';
 import { refusalSuffix } from '../run-state/step-runner.js';
 import { phasesOf, phaseToResume } from '../run-state/transition.js';
@@ -101,7 +102,7 @@ function unknownFrom(from: string): FactoryError {
  * Continues a stopped run of `repo` and `ticket` from its checkpoints, in its existing worktree.
  *
  * Refused (exit 2) before anything is changed: no such run, a run that is `passed`, `approved`, `refused`, `breach` or `abandoned`,
- * a flow C run (`refine_not_resumable`), a run still in `preflight`, `routing` or `planning`, or a stop that left `preflight` or `routing` (`plan_not_started`), an unknown `from`, a `from` in a phase the run already left, `from` as `explore` when the last review did not approve (`review_not_approved`), a missing worktree, a missing approval, allowed paths that a building run holds (`worktree_overlap`) or two other building runs (`worktree_busy`), or a
+ * a flow C run (`refine_not_resumable`), a run still in `preflight`, `routing` or `planning`, or a stop that left `preflight` or `routing` (`plan_not_started`), an unknown `from`, a `from` in a phase the run already left, `from` as `explore` when the last review did not approve (`review_not_approved`), `from` as `explore` or `opening_pr` before the last plan part has an approved review (`parts_unfinished`), a missing worktree, a missing approval, allowed paths that a building run holds (`worktree_overlap`) or two other building runs (`worktree_busy`), or a
  * run whose spend already reaches its dollar cap (unless `capIncrementUsd` lifts it), a `timeout` run resumed
  * without `minutesIncrement` (`minutes_required`; `capIncrementUsd` does not count), and a `minutesIncrement`
  * that still leaves the active time at or over the wall-clock cap (`minutes_reached`).
@@ -196,6 +197,18 @@ export async function resumeRun(run: Run, input: ResumeRunOptions): Promise<Cont
       next: `Run factory resume ${ticket}. The explorer starts once the review approves.`,
       nextCommand: `factory resume ${ticket}`,
     });
+  }
+  if ((from === 'explore' || from === 'opening_pr') && !stoppedRevise && left !== 'planning' && openApprovedPlan(run).parts.length > 1) {
+    const part = run.part();
+    if (part === undefined || part.part < part.total || !lastReviewApproved(run)) {
+      throw refused({
+        code: 'parts_unfinished',
+        message: `${from} comes after the last part of the plan, and run ${runId} is ${part === undefined ? 'before the first one' : `in ${partText(part)}`}. Nothing was started.`,
+        where: '--from',
+        next: `Run factory resume ${ticket}. It goes on with the current part, then with the ones after it.`,
+        nextCommand: `factory resume ${ticket}`,
+      });
+    }
   }
   if (previousStatus === 'timeout' && input.minutesIncrement === undefined && !stoppedRevise) {
     throw refused({

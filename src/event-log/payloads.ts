@@ -42,7 +42,18 @@ export const EVENT_PAYLOAD_SCHEMAS = {
   }),
   loop: z.strictObject({
     kind: z.enum(['fix', 'verify_fail', 'revision', 'review']),
+    /** The part it belongs to. Absent for a plan with one part. */
+    part: z.number().int().min(1).optional(),
   }),
+  /** Only for a plan with several parts. The latest one names the part the run works on; its diff starts at `base_commit`. */
+  part_started: z.strictObject({
+    part: z.number().int().min(1),
+    total: z.number().int().min(2),
+    title: text,
+    base_commit: text,
+  }),
+  /** One per part, once its commit is in the worktree. */
+  part_committed: z.strictObject({ part: z.number().int().min(1), title: text, commit: text }),
   run_stop: z.strictObject({
     next: text,
     fields: z.array(z.string()).optional(),
