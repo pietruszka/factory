@@ -3,7 +3,7 @@ import { EditorLink } from '../../components/editor-link';
 import { SectionHeader } from '../../components/section-header';
 import { DASH } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
-import { acCol, criterion, criterionCol, evidence, foot, mapResult, mapResultCol, note, section, testCol } from './gate-evidence.css';
+import { acCol, criterion, criterionCol, evidence, foot, mapResult, mapResultCol, note, section, testCol, wraps } from './gate-evidence.css';
 
 const cell = cellVar.gate;
 
@@ -27,6 +27,13 @@ function checkText(row: GateResponse['ac_map'][number]): string {
   return DASH;
 }
 
+/** `2 of 3 pass · AC-3 fail`. A run that has not verified yet has no failure to name. */
+function summaryOf(acMap: GateResponse['ac_map']): string {
+  const passed = acMap.filter((row) => row.result === 'pass').length;
+  const failed = acMap.filter((row) => row.result === 'fail').map((row) => ` \u00b7 AC-${row.ac} fail`);
+  return `${passed} of ${acMap.length} pass${failed.join('')}`;
+}
+
 export function AcMap({
   acMap,
   gaps,
@@ -40,8 +47,8 @@ export function AcMap({
 }) {
   return (
     <section className={section}>
-      <SectionHeader title="AC-to-test map" variant="gate">
-        <p className={note}>ac_check rows · frozen_tests paths</p>
+      <SectionHeader title="Acceptance criteria" variant="gate">
+        {acMap.length === 0 ? null : <p className={note} data-testid="gate-evidence.map.summary">{summaryOf(acMap)}</p>}
       </SectionHeader>
       {gaps.map((gap) => <p key={gap} className={note} data-testid="gate-evidence.map.gap">{gap}</p>)}
       <DataTable density="gate">
@@ -58,11 +65,11 @@ export function AcMap({
               return (
                 <tr key={row.ac}>
                   <td className={cell} data-testid={id}>{`AC-${row.ac}`}</td>
-                  <td className={`${cell} ${criterion}`} data-testid={`${id}.text`}>{row.text}</td>
-                  <td className={cell}>
+                  <td className={`${cell} ${criterion} ${wraps}`} data-testid={`${id}.text`}>{row.text}</td>
+                  <td className={`${cell} ${wraps}`}>
                     <span className={row.path !== null ? evidence : undefined} data-testid={`${id}.check`}>{row.path === null ? checkText(row) : <EditorLink root="worktree" path={row.path}>{checkText(row)}</EditorLink>}</span>
                   </td>
-                  <td className={cell}>
+                  <td className={`${cell} ${wraps}`}>
                     <span className={mapResult} data-tone={toneOf(row.result)} data-testid={`${id}.result`}>{row.result}</span>
                     {row.note === null ? null : ' '}
                     {row.note === null ? null : <span data-testid={`${id}.note`}>{row.note}</span>}

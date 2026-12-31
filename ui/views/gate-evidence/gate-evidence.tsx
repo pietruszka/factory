@@ -4,7 +4,7 @@ import { useRun } from '../../hooks/use-run';
 import { AcMap } from './ac-map';
 import type { Shown } from './check-lines';
 import { CodeGates } from './code-gates';
-import { pair, stack } from './gate-evidence.css';
+import { stack } from './gate-evidence.css';
 import { Verifiers } from './verifiers';
 
 // Event row status is `failed` for inspected_nothing; the payload status and the rows decide the word.
@@ -21,14 +21,12 @@ export function GateEvidence() {
     <QueryGate query={gateEvidence} what="gates" testId="gate-evidence.error">
       {(page) => (
         <div className={stack}>
+          <AcMap acMap={page.ac_map} gaps={page.gaps} verifiers={page.verifiers} frozen={page.frozen_paths} />
           <CodeGates gates={page.gates.map((gate) => ({
             ...gate,
             shown: stateOf(gate.checks.filter((check) => check.item.startsWith('gates.')), null),
           }))} />
-          <div className={pair}>
-            <Verifiers verifiers={page.verifiers.map((verifier) => ({ ...verifier, shown: stateOf(verifier.checks, verifier.status) }))} />
-            <AcMap acMap={page.ac_map} gaps={page.gaps} verifiers={page.verifiers} frozen={page.frozen_paths} />
-          </div>
+          <Verifiers verifiers={page.verifiers.map((verifier) => ({ ...verifier, shown: stateOf(verifier.checks, verifier.status) }))} />
         </div>
       )}
     </QueryGate>

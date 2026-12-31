@@ -2,10 +2,11 @@ import { cell as cellVar, DataTable, TableHead } from '../../components/data-tab
 import { EditorLink } from '../../components/editor-link';
 import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
-import { DASH } from '../../format';
+import { DASH, span } from '../../format';
 import type { GateResponse } from '../../hooks/use-gate-evidence';
 import { CheckLines, type Shown } from './check-lines';
-import { checkCol, command, commandCol, durationCol, evidence, evidenceCol, exitCol, gateCol, note, prompt, quiet, resultCol, section } from './gate-evidence.css';
+import { checkCol, command, commandCol, durationCol, evidence, evidenceCol, gateCol, note, prompt, quiet, resultCol, section } from './gate-evidence.css';
+import { Rounds } from './rounds';
 
 const cell = cellVar.gate;
 
@@ -18,25 +19,27 @@ export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number
   return (
     <section className={section}>
       <SectionHeader title="Code gates" variant="gate">
-        <p className={note}>in config order, the first failure stops the round</p>
+        <p className={note}>the first failure stops the round, and the next round starts from the first gate</p>
       </SectionHeader>
       <DataTable density="gate">
           <colgroup>
             <col className={gateCol} />
+            <col className={resultCol} />
             <col className={commandCol} />
-            <col className={exitCol} />
             <col className={checkCol} />
             <col className={durationCol} />
             <col className={evidenceCol} />
-            <col className={resultCol} />
           </colgroup>
-          <TableHead density="gate" columns={['Gate', 'Command', 'Exit', 'Check row', 'Duration', 'Evidence', 'Result']} />
-          <tbody>
-            {gates.map((gate) => {
+          <TableHead density="gate" columns={['Gate', 'Result', 'Command', 'Check row', 'Duration', 'Evidence']} />
+          <Rounds rows={gates} columns={6} testId="gate-evidence.gates">
+            {(gate) => {
               const id = gate.id === null ? 'unknown' : String(gate.id);
               return (
-                <tr key={id}>
+                <tr>
                   <td className={cell}>{gateName(gate.checks)}</td>
+                  <td className={cell}>
+                    <StatusBadge tone={gate.shown.data} size="gate" dot stateAttr="state" testId={`gate-evidence.gate.${id}.state`}>{gate.shown.text}</StatusBadge>
+                  </td>
                   <td className={`${cell} ${command}`}>
                     {gate.command === null ? DASH : (
                       <>
@@ -45,21 +48,17 @@ export function CodeGates({ gates }: { gates: Array<GateResponse['gates'][number
                       </>
                     )}
                   </td>
-                  <td className={cell} data-testid={`gate-evidence.gate.${id}.exit`}>{gate.exit_code === null ? DASH : String(gate.exit_code)}</td>
                   <td className={cell}>
-                    {gate.checks.length === 0 ? DASH : <CheckLines checks={gate.checks} testId={`gate-evidence.gate.${id}`} />}
+                    {gate.checks.length === 0 ? gate.exit_code === null ? DASH : `exit ${gate.exit_code}` : <CheckLines checks={gate.checks} testId={`gate-evidence.gate.${id}`} />}
                   </td>
-                  <td className={`${cell} ${quiet}`}>{DASH}</td>
+                  <td className={`${cell} ${quiet}`} data-testid={`gate-evidence.gate.${id}.duration`}>{span(gate.started_at, gate.ended_at)}</td>
                   <td className={cell}>
                     <span className={gate.log_path === null ? undefined : evidence} data-testid={`gate-evidence.gate.${id}.log`}>{gate.log_path === null ? DASH : <EditorLink root="run" path={gate.log_path}>{gate.log_path}</EditorLink>}</span>
                   </td>
-                  <td className={cell}>
-                    <StatusBadge tone={gate.shown.data} size="gate" dot stateAttr="state" testId={`gate-evidence.gate.${id}.state`}>{gate.shown.text}</StatusBadge>
-                  </td>
                 </tr>
               );
-            })}
-          </tbody>
+            }}
+          </Rounds>
       </DataTable>
     </section>
   );

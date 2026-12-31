@@ -27,7 +27,7 @@ const REFINEMENT = {
   mockup: { version_name: 'FE-123 v1', version_id: 'version-1', file: 'mockup.figcraft', pngs: [{ file: 'v1-1-list.png', url: PNG, width: 1440, height: 900 }] },
   approval: null,
 };
-const gate = (id: number, log_path: string | null) => ({ id, command: 'npm run lint', exit_code: 0, timed_out: false, log_path, checks: [] });
+const gate = (id: number, log_path: string | null) => ({ id, round: 1, started_at: null, ended_at: null, command: 'npm run lint', exit_code: 0, timed_out: false, log_path, checks: [] });
 const ac = (number: number, check: string | null, path: string | null, manual: boolean) => ({ ac: number, text: 'It works.', check, path, manual, result: 'pass', note: null });
 const GATES = {
   schema_version: 1, verifiers: [], frozen_paths: [], gaps: [],

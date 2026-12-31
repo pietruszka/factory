@@ -264,7 +264,7 @@ function verifierId(body: GateBody): string {
   return String(id);
 }
 
-test('a passing gate shows the command, the exit code, the row, and the note', async () => {
+test('a passing gate shows the command, the row, and the note', async () => {
   const body = await openGates((log) => {
     const event = log.appendEvent({
       run_id: RUN,
@@ -277,7 +277,6 @@ test('a passing gate shows the command, the exit code, the row, and the note', a
   });
   const id = gateId(body);
   expect(await see(`gate-evidence.gate.${id}.command`)).toBe('npm test');
-  expect(await see(`gate-evidence.gate.${id}.exit`)).toBe('0');
   expect(await see(`gate-evidence.gate.${id}.row.gates.test`)).toBe('gates.test');
   expect(await see(`gate-evidence.gate.${id}.row.gates.test.note`)).toBe('exit 0');
   expect(await see(`gate-evidence.gate.${id}.state`)).toBe('pass');
@@ -297,6 +296,32 @@ test('a verifier that inspected nothing says inspected_nothing', async () => {
   expect(await see(`gate-evidence.verifier.${id}.state`)).toBe('inspected_nothing');
   expect(await see(`gate-evidence.verifier.${id}.count`)).toBe('0');
   expect(await see(`gate-evidence.verifier.${id}.name`)).toBe('plan_conformance');
+});
+
+test('a gate that failed and passed after a fix shows under two rounds, the newest and the failures first', async () => {
+  const body = await openGates((log) => {
+    const gate = (name: string, ok: boolean, seconds: number): void => {
+      const event = log.appendEvent({
+        run_id: RUN,
+        type: 'gate',
+        started_at: AT,
+        ended_at: new Date(Date.parse(AT) + seconds * 1000).toISOString(),
+        status: ok ? 'ok' : 'failed',
+        payload: { command: `npm run ${name}`, exit_code: ok ? 0 : 1, timed_out: false, log_path: GATE_LOG },
+      });
+      log.appendCheckRows(event.id, [{ gate: name, item: `gates.${name}`, ok, note: ok ? 'exit 0' : 'exit 1' }]);
+    };
+    gate('lint', true, 4);
+    gate('test', false, 18);
+    gate('lint', true, 3);
+    gate('test', true, 9);
+  });
+  const [lint1, test1, lint2, test2] = body.gates.map((gate) => `gate-evidence.gate.${gate.id}`);
+  expect(await see('gate-evidence.gates.round.2')).toBe('Round 2 \u00b7 latest \u00b7 passed');
+  expect(text('gate-evidence.gates.round.1')).toBe('Round 1 \u00b7 1 not passed');
+  const order = screen.getAllByTestId(/^gate-evidence\.gate\.\d+\.state$/).map((node) => node.dataset.testid);
+  expect(order).toEqual([lint2, test2, test1, lint1].map((id) => `${id}.state`));
+  expect(text(`${test1}.duration`)).toBe('18s');
 });
 
 test('a failed row is a failed check', async () => {
