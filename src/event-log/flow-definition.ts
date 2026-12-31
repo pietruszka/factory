@@ -26,6 +26,10 @@ export interface FlowStep {
   detour?: true;
   /** A run can finish without it. */
   optional?: true;
+  /** In a plan with several parts it runs again for each part. Any other step runs once. */
+  perPart?: true;
+  /** `about` in a plan with several parts. */
+  aboutParts?: string;
 }
 
 interface FlowStage {
@@ -70,6 +74,7 @@ const SETUP: FlowStep = {
   // The status changes to building only after the install.
   during: ['awaiting_approval'],
   event: 'worktree_install',
+  aboutParts: 'Checks that the ticket did not change, then installs in the worktree. Runs once, before part 1.',
 };
 const BUILD: FlowStep = {
   id: 'build',
@@ -78,6 +83,7 @@ const BUILD: FlowStep = {
   about: 'Implements the plan inside allowed_paths. Saves diff.patch.',
   during: ['building'],
   kind: 'build',
+  perPart: true,
 };
 const GATES: FlowStep = {
   id: 'gates',
@@ -86,6 +92,7 @@ const GATES: FlowStep = {
   about: 'Runs the configured gates from lint.',
   during: ['gating'],
   event: 'gate',
+  perPart: true,
 };
 const FIX: FlowStep = {
   id: 'fix',
@@ -97,6 +104,7 @@ const FIX: FlowStep = {
   loop: 'fix',
   backTo: 'gates',
   detour: true,
+  perPart: true,
 };
 const VERIFIERS: FlowStep = {
   id: 'verifiers',
@@ -105,6 +113,7 @@ const VERIFIERS: FlowStep = {
   about: 'Checks the diff against the plan and the acceptance criteria.',
   during: ['verifying'],
   event: 'verifier',
+  perPart: true,
 };
 const VERIFY_FIX: FlowStep = {
   id: 'verify-fix',
@@ -116,6 +125,7 @@ const VERIFY_FIX: FlowStep = {
   loop: 'verify_fail',
   backTo: 'verifiers',
   detour: true,
+  perPart: true,
 };
 const REVIEW: FlowStep = {
   id: 'review',
@@ -124,6 +134,7 @@ const REVIEW: FlowStep = {
   about: 'A read-only second model checks the plan, the diff and the criteria.',
   during: ['reviewing'],
   kind: 'review',
+  perPart: true,
 };
 const VERDICT: FlowStep = {
   id: 'verdict',
@@ -132,6 +143,8 @@ const VERDICT: FlowStep = {
   about: 'An approval has no blocking finding and no unmet criterion.',
   during: ['reviewing'],
   event: 'review',
+  perPart: true,
+  aboutParts: 'An approval has no blocking finding and no unmet criterion. Then code commits the part.',
 };
 const REVIEW_FIX: FlowStep = {
   id: 'review-fix',
@@ -143,6 +156,7 @@ const REVIEW_FIX: FlowStep = {
   loop: 'review',
   backTo: 'review',
   detour: true,
+  perPart: true,
 };
 const EXPLORE: FlowStep = {
   id: 'explore',
@@ -153,6 +167,7 @@ const EXPLORE: FlowStep = {
   kind: 'explore',
   event: 'explorer',
   optional: true,
+  aboutParts: 'Looks for each criterion in the running app. Runs once, after the last part.',
 };
 const OPEN_PR: FlowStep = {
   id: 'draft-pr',
@@ -161,6 +176,7 @@ const OPEN_PR: FlowStep = {
   about: 'Commits, pushes the branch and opens a draft PR.',
   during: ['opening_pr'],
   event: 'draft_pr',
+  aboutParts: 'Pushes a branch and opens a draft PR for each part.',
 };
 const PASSED: FlowStep = {
   id: 'passed',
@@ -175,6 +191,7 @@ const MERGE: FlowStep = {
   by: 'human',
   about: 'The owner reviews the diff and merges the draft PR.',
   during: [],
+  aboutParts: 'The owner reviews and merges the draft PRs.',
 };
 
 const PLAN_STAGE: FlowStage = {
@@ -206,6 +223,7 @@ export const FLOWS = {
             kind: 'write_tests',
             event: 'frozen_tests',
             optional: true,
+            perPart: true,
           },
           BUILD,
         ],

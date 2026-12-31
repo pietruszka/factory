@@ -12,7 +12,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 | File | What it shows |
 | --- | --- |
-| `inspector.figcraft` | FigCraft source, 54 frames on one page. Open it in FigCraft. |
+| `inspector.figcraft` | FigCraft source, 57 frames on one page. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
@@ -69,6 +69,9 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `25b-run-detail-parts-building.png` | The same run while it builds part 2: the header says `part 2 of 3`, part 3 is `pending`, and there is no pull request. 1440 × 1444. |
 | `25c-run-detail-parts-failed.png` | A run that failed in part 3: two parts done, one failed, no pull request links. 1440 × 1768. |
 | `25d-run-list-pr-count.png` | Run list: `3 PRs` on the card of a run with three pull requests, and its fix loops without a cap. 1440 × 620. |
+| `26a-run-detail-flow-parts-passed.png` | FAC-356: the `Flow` tab of a passed run with three plan parts, with part 1 opened (`?part=1`). A tile per part has its time, cost and pull request. The line above Build, Gates and Review names the part that is shown. 1440 × 1301. |
+| `26b-run-detail-flow-parts-building.png` | The same run while it builds part 2: the page opens on part 2, and part 3 is `not started` and cannot be opened. 1440 × 1287. |
+| `26c-run-detail-flow-parts-paused.png` | The same run paused in the explorer (`needs_human`): every part is done, and `explore-1` is the stopped step. 1440 × 1394. |
 
 All frame PNGs are 1440 px wide at 1x, except the Outputs state variants (03a, 03b, 03c, 10a, 10b), the Conversation state variants (12a, 12b, 12c) and the Screenshots state variants (13b, 13c), which are 904 px wide. `00-overview.png` is 2760 × 1612.
 
