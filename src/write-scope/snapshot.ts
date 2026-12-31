@@ -1,4 +1,5 @@
 import { FactoryError } from '../platform/errors.js';
+import { NO_DS_STORE } from '../worktree/git.js';
 import { git, withTempIndex } from './temp-index.js';
 import type { WriteScopeConfig } from './types.js';
 
@@ -38,12 +39,12 @@ function ignorePathspec(glob: string): string {
 
 /**
  * The id of a git tree of the worktree: tracked and untracked files, also those a `.gitignore` hides,
- * minus `snapshotIgnore`. It is built in a temporary index file under `tempDir`, which is removed again,
+ * minus `snapshotIgnore` and `.DS_Store`. It is built in a temporary index file under `tempDir`, which is removed again,
  * so neither HEAD nor the worktree's real index changes.
  */
 export function takeSnapshot({ env, cwd, snapshotIgnore, tempDir }: SnapshotOptions): string {
   return withTempIndex(tempDir, (index) => {
-    git(env, cwd, 'add the worktree to a temporary index', ['add', '--all', '--force', '--', '.', ...snapshotIgnore.map(ignorePathspec)], index);
+    git(env, cwd, 'add the worktree to a temporary index', ['add', '--all', '--force', '--', '.', NO_DS_STORE, ...snapshotIgnore.map(ignorePathspec)], index);
     return git(env, cwd, 'write the snapshot tree', ['write-tree'], index);
   });
 }

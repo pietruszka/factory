@@ -25,7 +25,7 @@ const PACK =
   '{"criteria":[{"ac":1,"text":"First criterion"},{"ac":2,"text":"Second criterion"}],"protected_globs":[]}\n';
 const OPENED = 'Opened draft PR #1 for FE-123 (run run-1) on factory/FE-123-run-1: https://example.invalid/example.invalid/example-org/example-frontend/pull/1.';
 const STATUS = 'factory status FE-123';
-const TESTS_BREACH = 'The write_tests step for FE-123 stopped as breach.';
+const TESTS_BREACH = 'The write_tests step for FE-123 stopped as breach. It changed src/app.ts.';
 const CHECK_NEXT = 'Check the run with `factory status FE-123`.';
 const MISSING_B = 'The write_tests step for FE-123 did not leave a regular file for criterion 2 (test/b.test.ts).';
 const BUILD_BREACH = 'The build step for FE-123 stopped as breach. It changed test/a.test.ts.';

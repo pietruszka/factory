@@ -339,7 +339,7 @@ describe('factory run review', () => {
     expectStop(result, {
       exit: 3,
       code: 'review_fix_breach',
-      message: 'The review fix step for FE-123 stopped as breach.',
+      message: 'The review fix step for FE-123 stopped as breach. It changed README.md.',
       nextCommand: STATUS,
     });
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'review-fix-1', next: CHECK_NEXT });
@@ -478,7 +478,7 @@ describe('factory run review', () => {
     expectStop(result, {
       exit: 3,
       code: 'review_breach',
-      message: 'The review step for FE-123 stopped as breach.',
+      message: 'The review step for FE-123 stopped as breach. It changed src/app.ts.',
       nextCommand: STATUS,
     });
     expect(parseEnvelope(result).errors[0]).toMatchObject({ where: 'review-1', next: CHECK_NEXT });

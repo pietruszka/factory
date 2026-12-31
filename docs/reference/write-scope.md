@@ -12,7 +12,7 @@ A role may only change the worktree files it is allowed to. The factory checks t
 `takeSnapshot({ env, cwd, snapshotIgnore, tempDir })` returns the id of a git tree of the worktree.
 
 - It is built through a temporary index file (`GIT_INDEX_FILE`) in `tempDir`, with the existing `runGit` helper. The file is removed once the tree is written, so `tempDir` is empty again.
-- It includes untracked files, and also files a `.gitignore` hides. Nothing is left out except what `snapshot_ignore` lists.
+- It includes untracked files, and also files a `.gitignore` hides. Nothing is left out except what `snapshot_ignore` lists and `.DS_Store` at any depth. macOS writes that file by itself, so it is not an edit of the step. `NO_DS_STORE` in `src/worktree/git.ts` keeps it out of `evidence/diff.patch` and of the commit too.
 - HEAD and the worktree's real index are not changed. Git runs only in the worktree under the cache folder.
 
 ## Ignore list
@@ -81,7 +81,7 @@ The check cannot tell who made an edit. A protected file that you change by hand
 
 ## Breach
 
-When a path is out of scope, the step is recorded as `failed` with `exit_reason` `breach`, whatever the worker reported. The run moves to `breach` through `transition` and `runSteps` returns. `breach` is not resumable, and the process exit code for it is 3. A verifier step that changes nothing does not cause a breach.
+When a path is out of scope, the step is recorded as `failed` with `exit_reason` `breach`, whatever the worker reported. The run moves to `breach` through `transition` and `runSteps` returns. `breach` is not resumable, and the process exit code for it is 3. The message names the paths, for example `The write_tests step for FE-123 stopped as breach. It changed src/app.ts.` A verifier step that changes nothing does not cause a breach.
 
 A run with `--evidence` also protects `package.json`, `package-lock.json`, `pnpm-lock.yaml` and `yarn.lock` at any depth, from the plan to the last fix. A replay that adds a package is a breach.
 

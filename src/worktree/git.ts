@@ -9,6 +9,9 @@ export interface GitResult {
   stderr: string;
 }
 
+/** Leaves `.DS_Store` out of a `git add`, at any depth. macOS writes that file by itself, so it is never work of a run. */
+export const NO_DS_STORE = ':(exclude,glob)**/.DS_Store';
+
 /** How much of the user's git config the command may see. */
 type GitProfile = 'user' | 'isolated';
 
