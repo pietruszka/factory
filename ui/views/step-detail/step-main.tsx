@@ -52,11 +52,11 @@ function clockOf(value: string): string {
   return /^\d{2}:\d{2}:\d{2}$/.test(clock) ? clock : value;
 }
 
-function approvalNode(outputs: PlanOutputs) {
+function approvalNode(outputs: PlanOutputs, status: DetailRun['status']) {
   if (outputs.approval === 'approved') {
     return (
       <>
-        <StatusBadge tone="ok" size="step" dot>approved</StatusBadge>{` · next: factory run ${outputs.ticket ?? ''}`}
+        <StatusBadge tone="ok" size="step" dot>approved</StatusBadge>{status === 'awaiting_approval' ? ` · next: factory run ${outputs.ticket ?? ''}` : null}
       </>
     );
   }
@@ -80,7 +80,7 @@ function approvalMeta(outputs: PlanOutputs): string {
   return [approved, now].filter((part) => part !== '').join(' · ');
 }
 
-function PlanCard({ outputs }: { outputs: PlanOutputs }) {
+function PlanCard({ outputs, status }: { outputs: PlanOutputs; status: DetailRun['status'] }) {
   return (
     <>
       {outputs.gap ? <p className={code} data-testid="step-detail.outputs.gap">plan.md</p> : (
@@ -104,7 +104,7 @@ function PlanCard({ outputs }: { outputs: PlanOutputs }) {
         </LabelRow>
       )}
       <LabelRow label="Approval">
-        <span className={rowValue} data-testid="step-detail.outputs.approval">{approvalNode(outputs)}</span>
+        <span className={rowValue} data-testid="step-detail.outputs.approval">{approvalNode(outputs, status)}</span>
         <span className={rowAside} data-testid="step-detail.outputs.approval.meta">{approvalMeta(outputs)}</span>
       </LabelRow>
       <div className={planRule} />
@@ -284,7 +284,7 @@ function outputsCard({ run, row, files, onViewShots, onOpenShot }: StepMainProps
   if (outputs.state === 'stopped') return marked('no outputs', <StoppedOutputs outputs={outputs} />);
   if (outputs.state === 'no_changes') return marked(DIFF_PATCH, <NoChanges />);
   const layout = outputLayout(step);
-  if (layout === 'plan' && plan_outputs !== null) return marked(<>{PLAN_MD}{' \u00b7 approvals'}</>, <PlanCard outputs={plan_outputs} />);
+  if (layout === 'plan' && plan_outputs !== null) return marked(<>{PLAN_MD}{' \u00b7 approvals'}</>, <PlanCard outputs={plan_outputs} status={run.status} />);
   if (layout === 'review' && review_outputs !== null) return marked('review event \u00b7 review.md', <ReviewOutputs outputs={review_outputs} runId={runId} />);
   if (layout === 'filter' && filter_outputs !== null) return marked('review_filter event', <FilterOutputs outputs={filter_outputs} runId={runId} />);
   if (layout === 'grill' && grill_outputs !== null) return marked('grill.json', <GrillOutputs outputs={grill_outputs} runId={runId} />);

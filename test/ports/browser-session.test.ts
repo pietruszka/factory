@@ -66,10 +66,11 @@ describe('a browser session', () => {
     expect(await session.snapshot()).toBe('- button "Add" [ref=e2]');
     await session.click('e2');
     await session.type('e2', 'milk');
+    await session.press('e2', 'Enter');
 
     expect(spawner.requests[0]?.args).toEqual(expect.arrayContaining(['--headless', '--remote-debugging-port=0', '--disable-features=BackForwardCache']));
     expect(rows).toHaveLength(1);
-    expect(driver.actions).toEqual([`goto ${URL_HOME}`, 'click e2', 'type e2 milk']);
+    expect(driver.actions).toEqual([`goto ${URL_HOME}`, 'click e2', 'type e2 milk', 'press e2 Enter']);
     await session.close();
   });
 
@@ -87,11 +88,13 @@ describe('a browser session', () => {
     expect(existsSync(folder)).toBe(false);
   });
 
-  test('a ref that is not a snapshot ref is refused before it reaches the page', async () => {
+  test('a ref that is not a snapshot ref, or a key that is not listed, is refused before it reaches the page', async () => {
     const { session, driver } = await open();
 
     await expect(session.click('e2 >> css=a')).rejects.toMatchObject({ code: 'ui_action_failed' });
     await expect(session.type('button', 'x')).rejects.toMatchObject({ code: 'ui_action_failed' });
+    await expect(session.press('button', 'Enter')).rejects.toMatchObject({ code: 'ui_action_failed' });
+    await expect(session.press('e2', 'Control+W')).rejects.toMatchObject({ code: 'ui_action_failed', message: expect.stringContaining('is not one of Enter, Escape') });
     expect(driver.actions).toEqual([]);
     await session.close();
   });

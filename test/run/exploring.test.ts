@@ -73,7 +73,7 @@ describe('the explorer', () => {
     const box = arrange({
       pages,
       replies: [
-        { actions: [{ action: 'type', ref: 'e3', text: 'milk' }, { action: 'click', ref: 'e2' }, { action: 'click', ref: '#bad' }, { action: 'click', ref: 'e9' }], verdicts: [] },
+        { actions: [{ action: 'type', ref: 'e3', text: 'milk' }, { action: 'press', ref: 'e3', key: 'Enter' }, { action: 'click', ref: 'e2' }, { action: 'click', ref: '#bad' }, { action: 'click', ref: 'e9' }], verdicts: [] },
         { actions: [], verdicts: [{ ac: 1, verdict: 'seen', note: 'milk  is\nlisted' }] },
         { actions: [], verdicts: [{ ac: 2, verdict: 'broken', note: 'stays at 0' }] },
       ],
@@ -81,11 +81,11 @@ describe('the explorer', () => {
 
     await box.explore();
 
-    expect(pages.actions).toEqual([`goto ${HOME}`, 'type e3 milk', 'click e2']);
+    expect(pages.actions).toEqual([`goto ${HOME}`, 'type e3 milk', 'press e3 Enter', 'click e2']);
     const [first, second, third] = [0, 1, 2].map(box.prompt);
     expect(first).toContain('ac-1: Adding an item lists it\nac-2: The count goes up');
     expect(first).toContain('- button "Add" [ref=e2]');
-    expect(second).toContain('type "milk" into e3: done\nclick e2: done\nclick #bad: Clicking #bad failed: "#bad" is not a ref.\n');
+    expect(second).toContain('type "milk" into e3: done\npress Enter on e3: done\nclick e2: done\nclick #bad: Clicking #bad failed: "#bad" is not a ref.\n');
     expect(second).toContain('- text: 1 item');
     expect(third).not.toContain('ac-1:');
     // An argument shows in `ps` and in processes.command, so it holds no page text and no typed text.
