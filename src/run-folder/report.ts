@@ -12,6 +12,7 @@ import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { draftPrs, stackText } from '../run-state/parts.js';
 import { runDuration } from '../run-state/run-duration.js';
 import { writeSecureFile } from './files.js';
 import { openRunFolder, PLAN_APPROVED_FILE } from './folder.js';
@@ -204,6 +205,20 @@ function warningLines(log: EventLogReadOnly, runId: string): string[] {
   return ['## Warnings', '', ...rows.map((row) => `- ${readPayload(row, 'review_warning').message}`), ''];
 }
 
+/** The pull request of each plan part, and whether the host linked them. Empty for a plan with one part, and before the first one opens. */
+function stackLines(log: EventLogReadOnly, runId: string): string[] {
+  const { drafts } = draftPrs(log, runId);
+  if (drafts.every(({ part }) => part === undefined)) return [];
+  const row = log.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'pr_stack' ORDER BY id DESC LIMIT 1", runId)[0];
+  return [
+    '## Pull requests',
+    '',
+    ...drafts.map(({ part, number, url }) => `- Part ${part}: #${number}${url === undefined ? '' : ` ${url}`}`),
+    '',
+    ...(row === undefined ? [] : [stackText(readPayload(row, 'pr_stack').number), '']),
+  ];
+}
+
 /** The mockup verifier's latest result, once verifying has run. */
 function mockupLines(log: EventLogReadOnly, runId: string, mockup: string): string[] {
   const verified = log
@@ -301,6 +316,7 @@ function renderReport(run: Row, flow: string, folder: string, worktreePath: stri
     '',
     ...artifactLines(folder, flow),
     '',
+    ...stackLines(log, runId),
     ...mockupLines(log, runId, join(folder, 'context', 'mockup.png')),
     ...reproLines(log, runId),
     ...droppedLines(log, runId),

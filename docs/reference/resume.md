@@ -65,7 +65,7 @@ A `resumed` event carries `from`, `step`, `base_commit`, `cap_usd_effective`, `p
 
 A run only goes forward: `--from` for a step in a phase the run already left is refused as `from_behind`. No backward move was added to `transition`, so to repeat an earlier phase, start from a run that stopped in or before it.
 
-With several [plan parts](/reference/run-state#a-plan-with-several-parts-fac-329), a resume goes on in the part that stopped and does not repeat the parts that are committed. `--from` names a step or phase of that part, without the `p2-` prefix. `--from explore` and `--from opening_pr` are refused as `parts_unfinished` until the last part has an approved review. `--cap` and `--minutes` raise the caps of that part only.
+With several [plan parts](/reference/run-state#a-plan-with-several-parts-fac-329), a resume goes on in the part that stopped and does not repeat the parts that are committed. `--from` names a step or phase of that part, without the `p2-` prefix. `--from explore` and `--from opening_pr` are refused as `parts_unfinished` until the last part has an approved review. `--cap` and `--minutes` raise the caps of that part only. A run that stopped while it opened its pull requests opens [only the missing ones](/reference/review#a-stack-with-one-draft-per-plan-part-fac-330).
 
 ## A stop in the explorer
 

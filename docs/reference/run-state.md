@@ -87,7 +87,7 @@ flowchart LR
   T["p2-write_tests"] --> B["p2-build"] --> G["gating"] --> V["verifying"] --> R["reviewing"]
   R -->|"not the last part"| N["nextPart: commit,\npart_committed, part_started"]
   N -->|"building"| T
-  R -->|"last part"| E["explorer"] --> O["opening_pr: commit the last part,\npush, one draft PR"]
+  R -->|"last part"| E["explorer"] --> O["opening_pr: commit the last part,\npush, one draft PR per part"]
 ```
 
 Each part has its own tests, builder session, fix loops, caps and commit. The run goes back from `reviewing` to `building` only when `nextPart` has committed a part.
@@ -97,6 +97,7 @@ Each part has its own tests, builder session, fix loops, caps and commit. The ru
 - `planOfPart` in `src/run-state/parts.ts` narrows the approved plan to the paths and checks of the part. The builder's prompt names the part, its goal, criteria and paths, and the parts already committed.
 - The commit of a part, the start of the next and the move to `building` are saved in one transaction. When the process dies between the git commit and that save, the resume replaces the commit, so a part never has two.
 - The last part is committed in `opening_pr`, after the check of the whole plan. No commit of a part changes after it is made.
+- Then every part gets its own branch and draft pull request, [linked as a stack](/reference/review#a-stack-with-one-draft-per-plan-part-fac-330). `builtParts` and `draftPrs` in `src/run-state/parts.ts` read the parts with their commits and event ids, and the saved drafts.
 - Every stop names the part, for example `Stopped in part 2 of 3 (Delete a todo).`. A commit that git refuses stops the run `needs_human` as `part_commit_failed`.
 
 ## Legal transitions
@@ -119,7 +120,7 @@ Each part has its own tests, builder session, fix loops, caps and commit. The ru
 
 ### `passed` and the report
 
-`passed` is allowed only from the last phase of that flow (`opening_pr`, or `drafting` on F), and only when `canPassFromReport(runFolder)` is true: the `report.md` in the run folder names a flow with a defined required list, lists every required artifact as present, and each of them is still a file on disk (see [Run folder](/reference/run-folder)). Flow A also needs a `review` event whose `outcome` is `approve` and a `draft_pr` event. Otherwise `transition` throws `passed_refused` (exit 2, with a next action) and the status stays `opening_pr`.
+`passed` is allowed only from the last phase of that flow (`opening_pr`, or `drafting` on F), and only when `canPassFromReport(runFolder)` is true: the `report.md` in the run folder names a flow with a defined required list, lists every required artifact as present, and each of them is still a file on disk (see [Run folder](/reference/run-folder)). Flow A also needs a `review` event whose `outcome` is `approve` and a `draft_pr` event, one for each plan part. Otherwise `transition` throws `passed_refused` (exit 2, with a next action) and the status stays `opening_pr`.
 
 ## Steps and checkpoints
 

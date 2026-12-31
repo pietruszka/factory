@@ -24,7 +24,6 @@ interface StepAttempt {
 export interface RunHistory {
   /** The latest `run_stop` saved with this status. */
   latestStop(status: string): Row | undefined;
-  latestDraftPr(): Row | undefined;
   latestReview(): Row | undefined;
   /** The phase a run with this status sits in, or the phase its stop left. Undefined when `transition` did not write that stop. */
   phaseLeft<S extends string>(status: S): S | RunStatus | undefined;
@@ -55,7 +54,6 @@ export function openRunHistory(reader: HistoryReader, runId: string): RunHistory
     )[0];
   return {
     latestStop: (status) => latest('run_stop', status),
-    latestDraftPr: () => latest('draft_pr'),
     latestReview: () => latest('review'),
     phaseLeft(status) {
       if (isPhase(status)) return status;

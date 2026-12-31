@@ -2,13 +2,12 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import { normaliseOrigin } from '../config/origin.js';
-import { openRunHistory } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPresentPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
 import { jsonText } from '../platform/json.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
+import { draftPrs } from '../run-state/parts.js';
 import { ALL_PHASES } from '../run-state/transition.js';
 import { draftBranch } from '../run/opening-pr.js';
 import { openRecordedWorktree, openWorktreeAt } from '../worktree/handle.js';
@@ -42,11 +41,6 @@ function abandonedAt(reader: EventLogReadOnly, runId: string): string | undefine
   return row?.outcome === 'abandoned' ? String(row.recorded_at) : undefined;
 }
 
-/** The number of the run's latest `draft_pr` event, when it has a valid one. */
-function pullRequestNumber(reader: EventLogReadOnly, runId: string): number | undefined {
-  return readPresentPayload(openRunHistory(reader, runId).latestDraftPr(), 'draft_pr')?.number;
-}
-
 type Verdict = { due: true } | { due: false; skip?: { reason: string; next: string } };
 
 function recordedCtx(options: ApplyCleanOptions) {
@@ -62,7 +56,7 @@ function codeHostRepo(options: ApplyCleanOptions, runId: string, path: string, f
 
 /**
  * Whether the run's worktree is eligible: status is `breach` or `refused` and `ended_at` is set, the latest
- * outcome is `abandoned`, or the pull request has a parseable merge time. A `needs_human` run with open process rows
+ * outcome is `abandoned`, or every plan part has a pull request and each of them has a parseable merge time. A `needs_human` run with open process rows
  * waits for a login, so its dev server still uses the worktree. No file time is read.
  */
 async function worktreeDue(options: ApplyCleanOptions, run: RetentionRun, path: string): Promise<Verdict> {
@@ -79,25 +73,28 @@ async function worktreeDue(options: ApplyCleanOptions, run: RetentionRun, path: 
     };
   }
 
-  const number = pullRequestNumber(reader, run.run_id);
-  if (number === undefined) return { due: false };
+  const { drafts, complete } = draftPrs(reader, run.run_id);
+  if (!complete) return { due: false };
   // The run stores a bare repo name. gh needs host/owner/name, which is the worktree's origin.
   const repo = codeHostRepo(options, run.run_id, path, run.repo);
-  try {
-    const { mergedAt } = await codeHost.fetchPullRequest(repo, number);
-    const merged = jsonText.safeParse(mergedAt);
-    return merged.success && Number.isFinite(Date.parse(merged.data)) ? { due: true } : { due: false };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const fallback = 'Check access to the code host, then run `factory clean` again. The worktree was left in place.';
-    return {
-      due: false,
-      skip: {
-        reason: `The merge time of pull request #${number} could not be read: ${message}`,
-        next: error instanceof FactoryError ? error.next : fallback,
-      },
-    };
+  for (const { number } of drafts) {
+    try {
+      const { mergedAt } = await codeHost.fetchPullRequest(repo, number);
+      const merged = jsonText.safeParse(mergedAt);
+      if (!merged.success || !Number.isFinite(Date.parse(merged.data))) return { due: false };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const fallback = 'Check access to the code host, then run `factory clean` again. The worktree was left in place.';
+      return {
+        due: false,
+        skip: {
+          reason: `The merge time of pull request #${number} could not be read: ${message}`,
+          next: error instanceof FactoryError ? error.next : fallback,
+        },
+      };
+    }
   }
+  return { due: true };
 }
 
 /** The work-repo checkout a worktree was made from, or a reason it cannot be found. */
@@ -142,24 +139,29 @@ async function newerNeedsWorktree(options: ApplyCleanOptions, path: string, newe
   return false;
 }
 
-/** Deletes this run's draft branch when the worktree origin is a code-host URL. No draft, or no such origin, does nothing. */
-async function deletePublishedBranch(options: ApplyCleanOptions, run: RetentionRun, path: string): Promise<void> {
-  if (pullRequestNumber(options.reader, run.run_id) === undefined) return;
+/** Deletes the branch of each of this run's drafts when the worktree origin is a code-host URL, and returns the deletes that failed. No draft, or no such origin, does nothing. */
+async function deletePublishedBranches(options: ApplyCleanOptions, run: RetentionRun, path: string): Promise<RetentionSkip[]> {
+  const { drafts } = draftPrs(options.reader, run.run_id);
+  if (drafts.length === 0) return [];
   const origin = openWorktreeAt({ ...recordedCtx(options), runId: run.run_id }, path).originUrl();
-  if (origin === undefined) return;
+  if (origin === undefined) return [];
   const repo = normaliseOrigin(origin);
-  if (repo === undefined) return;
-  await options.codeHost.deleteBranch({
-    repo,
-    branch: draftBranch(run.ticket, run.run_id),
-    remote: origin,
-    worktree: path,
-  });
+  if (repo === undefined) return [];
+  const failed: RetentionSkip[] = [];
+  for (const { part } of drafts) {
+    try {
+      await options.codeHost.deleteBranch({ repo, branch: draftBranch(run.ticket, run.run_id, part), remote: origin, worktree: path });
+    } catch (error) {
+      if (!(error instanceof FactoryError)) throw error;
+      failed.push({ run_id: run.run_id, path, reason: error.message, next: error.next });
+    }
+  }
+  return failed;
 }
 
 /**
  * Removes the run's worktree when it is eligible, through `removeWorktree`, and deletes that run's draft
- * branch when the origin is a code-host URL. A failed delete is skipped and the worktree is still removed.
+ * branches when the origin is a code-host URL. A failed delete is skipped and the worktree is still removed.
  * Never deletes by hand: a worktree that cannot be removed that way is reported as skipped, with what to do next.
  * A run in a phase, and a path a newer run still needs, are left with no skip line and no branch delete.
  */
@@ -190,13 +192,7 @@ export async function retainWorktree(options: ApplyCleanOptions, run: RetentionR
   if ('missing' in checkout) {
     return skip(checkout.missing, 'Restore the work-repo checkout, or run `git worktree prune` there, then run `factory clean` again.');
   }
-  const skipped: RetentionSkip[] = [];
-  try {
-    await deletePublishedBranch(options, run, path);
-  } catch (error) {
-    if (!(error instanceof FactoryError)) throw error;
-    skipped.push({ run_id: run.run_id, path, reason: error.message, next: error.next });
-  }
+  const skipped = await deletePublishedBranches(options, run, path);
   try {
     openWorktreeAt({ ...recordedCtx(options), runId: run.run_id }, realPath).remove({ repoPath: checkout.repoPath });
   } catch (error) {

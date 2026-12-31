@@ -8,7 +8,7 @@ import { createRunCommand } from '../../src/cli/run.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import type { GateRunner } from '../../src/gates/gate.js';
 import { createFakeBrowserDriver } from '../../src/ports/browser-session.js';
-import { createRecordingCodeHost } from '../../src/ports/code-host.js';
+import { createRecordingCodeHost, type DraftPrInput, type PullRequest, type RecordingCodeHost } from '../../src/ports/code-host.js';
 import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
 import { createFakeUiBrowser } from '../../src/ports/ui-browser.js';
@@ -133,12 +133,15 @@ const gateRun: GateRunner = (command, { cwd }) => {
   return Promise.resolve({ exitCode: present.every(passes) ? 0 : 1, output: '', timedOut: false });
 };
 
+function writableHost(options: Parameters<typeof createRecordingCodeHost>[0] = {}): RecordingCodeHost {
+  const host = createRecordingCodeHost(options);
+  for (const method of ['push', 'openDraftPr', 'linkStack'] as const) host.allow(method);
+  return host;
+}
+
 /** `factory run FE-123`, or `factory resume FE-123` with `args`. */
-async function drive(state: RunStateFixture, script: Script = () => undefined, resume?: readonly string[], shots: readonly Buffer[] = [BLANK]) {
+async function drive(state: RunStateFixture, script: Script = () => undefined, resume?: readonly string[], shots: readonly Buffer[] = [BLANK], codeHost = writableHost()) {
   const { runtime, requests } = scripted(script);
-  const codeHost = createRecordingCodeHost({});
-  codeHost.allow('push');
-  codeHost.allow('openDraftPr');
   let shot = 0;
   const browser = createFakeUiBrowser({ write: (path) => writeFileSync(path, shots[Math.min(shot++, shots.length - 1)] ?? BLANK) });
   const pages = createFakeBrowserDriver();
@@ -169,10 +172,11 @@ const commits = (state: RunStateFixture): string[][] => {
   return ids.map((id) => git(state.worktree, 'show', '--name-only', '--format=%s', id).split('\n').filter((line) => line !== ''));
 };
 const COMMITS = NUMBERS.map((n) => [`feat(FE-123): Piece ${n} (part ${n} of 3)`, `src/p${n}.ts`, `test/p${n}.test.ts`]);
+const METHODS = ['push', 'push', 'push', 'openDraftPr', 'openDraftPr', 'openDraftPr', 'linkStack'];
 const stepsOf = (n: number): string[] => ['write_tests', 'build', 'review-1'].map((step) => `p${n}-${step}`);
 
 describe('a plan with several parts (FAC-329)', () => {
-  test('is built, reviewed and committed part by part, and opens one draft pull request', async () => {
+  test('is built, reviewed and committed part by part', async () => {
     const state = arrange();
     const seen: string[][] = [];
 
@@ -188,7 +192,7 @@ describe('a plan with several parts (FAC-329)', () => {
     expect(seen).toEqual([['test/p1.test.ts'], ['test/p1.test.ts', 'test/p2.test.ts'], TESTS]);
     const ids = git(state.worktree, 'rev-list', '--reverse', '-3', 'HEAD').split('\n');
     expect(payloads(state, 'part_committed')).toEqual(NUMBERS.map((n, index) => ({ part: n, title: `Piece ${n}`, commit: ids[index] })));
-    expect(codeHost.calls.map(({ method }) => method)).toEqual(['push', 'openDraftPr']);
+    expect(codeHost.calls.map(({ method }) => method)).toEqual(METHODS);
 
     const second = requests.find(({ stepId }) => stepId === 'p2-build');
     expect(second?.resumeSessionId).toBeUndefined();
@@ -374,5 +378,118 @@ describe('a plan with several parts (FAC-329)', () => {
     expect(result.exitCode, result.stderr).toBe(0);
     expect(steps).toEqual(['p2-review-1', ...stepsOf(3)]);
     expect(commits(state)).toEqual(COMMITS);
+  });
+});
+
+describe('the stack of pull requests of a plan with several parts (FAC-330)', () => {
+  const SLUG = 'example.invalid/example-org/example-frontend';
+  const branch = (n: number): string => `factory/FE-123-run-1-part-${n}`;
+  const url = (n: number): string => `https://example.invalid/${SLUG}/pull/${n}`;
+  const report = (state: RunStateFixture): string => readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8');
+  const argsOf = (host: RecordingCodeHost, method: string): unknown[] => host.calls.filter((call) => call.method === method).map(({ args }) => args);
+  /** `host`, whose `openDraftPr` fails once for part `n`. */
+  function failingOpen(host: RecordingCodeHost, n: number): RecordingCodeHost {
+    let failed = false;
+    const openDraftPr = (input: DraftPrInput): Promise<PullRequest> => {
+      if (failed || input.branch !== branch(n)) return host.openDraftPr(input);
+      failed = true;
+      return Promise.reject(new Error('host down'));
+    };
+    return { ...host, openDraftPr };
+  }
+
+  test('one draft per part opens in order, each on the branch of the part before it, and one call links them', async () => {
+    const state = arrange();
+
+    const { result, codeHost } = await drive(state);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(state.status()).toBe('passed');
+    expect(codeHost.calls.map(({ method }) => method)).toEqual(METHODS);
+    const ids = git(state.worktree, 'rev-list', '--reverse', '-3', 'HEAD').split('\n');
+    // The last part is pushed from HEAD, which is its commit.
+    expect(argsOf(codeHost, 'push')).toMatchObject([{ branch: branch(1), commit: ids[0] }, { branch: branch(2), commit: ids[1] }, { branch: branch(3) }]);
+    expect(argsOf(codeHost, 'openDraftPr')).toMatchObject([
+      { branch: branch(1), base: 'main', title: 'FE-123: Piece 1 (part 1 of 3)' },
+      { branch: branch(2), base: branch(1), title: 'FE-123: Piece 2 (part 2 of 3)' },
+      { branch: branch(3), base: branch(2), title: 'FE-123: Piece 3 (part 3 of 3)' },
+    ]);
+    expect(argsOf(codeHost, 'linkStack')).toEqual([{ repo: SLUG, pullRequests: NUMBERS }]);
+
+    const { body } = argsOf(codeHost, 'openDraftPr')[1] as DraftPrInput;
+    expect(body).toContain('## Part 2 of 3: Piece 2\n\nMake 2 work.\n');
+    expect(body).toContain('1. Piece 1 (#1)\n2. Piece 2 (this pull request)\n3. Piece 3\n');
+    expect(body.match(/^\| \d \| .*$/gm)).toEqual(['| 2 | test/p2.test.ts::works | met | met | skipped |']);
+
+    expect(payloads(state, 'draft_pr')).toEqual(NUMBERS.map((n) => ({ number: n, url: url(n), part: n })));
+    expect(payloads(state, 'pr_stack')).toEqual([{ number: 1 }]);
+    expect(report(state)).toContain(`- Part 3: #3 ${url(3)}\n\nThey are linked as stack 1.\n`);
+    expect(parseEnvelope(result).data).toMatchObject({
+      number: 3,
+      branch: branch(3),
+      stacked: true,
+      pull_requests: NUMBERS.map((n) => ({ part: n, title: `Piece ${n}`, number: n, url: url(n), branch: branch(n) })),
+    });
+  });
+
+  test('a host without stacks does not stop the run, and the output and the report say it', async () => {
+    const state = arrange();
+    const unlinked = 'They are not linked as a stack, because the code host has no stacks for this repository.';
+
+    const { result } = await drive(state, undefined, undefined, undefined, writableHost({ stacks: false }));
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(state.status()).toBe('passed');
+    expect(payloads(state, 'pr_stack')).toEqual([{ number: null }]);
+    expect(report(state)).toContain(unlinked);
+    expect(parseEnvelope(result).data).toMatchObject({ stacked: false });
+    expect(JSON.stringify(parseEnvelope(result))).toContain(unlinked);
+  });
+
+  test('when the second one fails to open, a resume opens only the ones that are missing', async () => {
+    const state = arrange();
+    const host = failingOpen(writableHost(), 2);
+
+    const stopped = await drive(state, undefined, undefined, undefined, host);
+
+    expect(state.status()).toBe('needs_human');
+    expect(errorOf(stopped.result)).toMatchObject({
+      code: 'pr_open_failed',
+      message: `Opened 1 of 3 draft PRs for FE-123: push of ${branch(2)} succeeded, then open failed (error): host down`,
+    });
+    expect(payloads(state, 'draft_pr')).toEqual([{ number: 1, url: url(1), part: 1 }]);
+    expect(argsOf(host, 'linkStack')).toEqual([]);
+
+    const resumed = await drive(state, undefined, [], undefined, host);
+
+    expect(resumed.result.exitCode, resumed.result.stderr).toBe(0);
+    expect(resumed.steps).toEqual([]);
+    expect(state.status()).toBe('passed');
+    expect((argsOf(host, 'openDraftPr') as DraftPrInput[]).map((input) => input.branch)).toEqual([branch(1), branch(2), branch(3)]);
+    expect((argsOf(host, 'openDraftPr')[1] as DraftPrInput).body).toContain('1. Piece 1 (#1)\n');
+    expect(argsOf(host, 'linkStack')).toEqual([{ repo: SLUG, pullRequests: NUMBERS }]);
+  });
+
+  test('a failed link stops the run, and a resume links without opening again, with a fix made by hand in the last branch', async () => {
+    const state = arrange();
+    const host = createRecordingCodeHost({});
+    host.allow('push');
+    host.allow('openDraftPr');
+
+    const stopped = await drive(state, undefined, undefined, undefined, host);
+
+    expect(state.status()).toBe('needs_human');
+    expect(errorOf(stopped.result)).toMatchObject({ code: 'pr_link_failed' });
+    expect(errorOf(stopped.result)?.message).toContain('Opened #1, #2, #3 for FE-123, then linking them as a stack failed (write_not_allowed)');
+
+    writeFileSync(join(state.worktree, 'src', 'p3.ts'), 'ok, by hand\n');
+    host.allow('linkStack');
+    const resumed = await drive(state, undefined, [], undefined, host);
+
+    expect(resumed.result.exitCode, resumed.result.stderr).toBe(0);
+    expect(argsOf(host, 'openDraftPr')).toHaveLength(3);
+    expect(git(state.worktree, 'show', 'HEAD:src/p3.ts')).toBe('ok, by hand');
+    expect(commits(state).slice(0, 3)).toEqual(COMMITS);
+    expect(commits(state)[3]).toEqual([COMMITS[2]?.[0], 'src/p3.ts']);
   });
 });

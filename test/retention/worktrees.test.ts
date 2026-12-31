@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { parseEnvelope } from '../support/cli-harness.js';
 import { dataOf, DAY, retentionFixture } from '../support/retention.js';
+import { git } from '../support/work-repo.js';
 import { cleanupStatusTest } from '../support/status.js';
 import { makeTempHome } from '../support/temp-home.js';
 import { eventsOf } from '../support/worktree-fixture.js';
@@ -58,6 +59,34 @@ describe('worktree clean: a merge, an abandon, a breach or a refusal is eligible
     expect(result.worktrees_removed).toEqual([]);
     expect(existsSync(open.worktree)).toBe(true);
     expect(existsSync(absent.worktree)).toBe(true);
+  });
+
+  test('a run with several plan parts keeps its worktree until the pull request of every part is merged', async () => {
+    const fx = retentionFixture();
+    const run = fx.seed({ runId: 'run-a', ticket: 'FE-201' });
+    git(run.worktree, 'remote', 'add', 'origin', 'https://example.invalid/example-org/example-frontend.git');
+    const merged = fx.deps.toIso(fx.deps.now());
+    const open = (part: number): void => {
+      fx.log.appendEvent({ run_id: 'run-a', type: 'draft_pr', payload: { number: 40 + part, part } });
+      fx.codeHost.script(40 + part, merged);
+    };
+    fx.log.appendEvent({ run_id: 'run-a', type: 'part_started', payload: { part: 3, total: 3, title: 'Piece 3', base_commit: fx.repo.baseCommit } });
+    open(1);
+    open(2);
+
+    // The third one never opened.
+    expect((await fx.clean()).worktrees_removed).toEqual([]);
+
+    open(3);
+    fx.codeHost.script(43, null);
+    expect((await fx.clean()).worktrees_removed).toEqual([]);
+    expect(existsSync(run.worktree)).toBe(true);
+
+    fx.codeHost.script(43, merged);
+    expect((await fx.clean()).worktrees_removed).toEqual([{ run_id: 'run-a', path: run.worktree }]);
+    expect(existsSync(run.worktree)).toBe(false);
+    const deleted = fx.codeHost.calls.flatMap(({ method, args }) => (method === 'deleteBranch' ? [(args as { branch: string }).branch] : []));
+    expect(deleted).toEqual([1, 2, 3].map((part) => `factory/FE-201-run-a-part-${part}`));
   });
 
   test('a merged run with no draft_pr event is never fetched and keeps its worktree', async () => {

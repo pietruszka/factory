@@ -63,6 +63,14 @@ describe('gh code host: writes', () => {
     expect(args).not.toContain('refs/heads/main');
   });
 
+  test('git push sends the named commit instead of HEAD', async () => {
+    const { run, calls } = scriptedRun([{}]);
+
+    await createGhCodeHost({ run }).push({ ...pushInput(), commit: 'abc1234' });
+
+    expect(calls[0]?.args.at(-1)).toBe('abc1234:refs/heads/factory/FE-123');
+  });
+
   test('gh pr create args are a draft and the body is stdin', async () => {
     const { run, calls } = scriptedRun([{ stdout: `${PULL_URL}\n` }]);
 
@@ -91,7 +99,7 @@ describe('gh code host: writes', () => {
   test('the host has no merge, review, comment, or approve method', () => {
     const { run } = scriptedRun([]);
 
-    expect(Object.keys(createGhCodeHost({ run })).sort()).toEqual(['deleteBranch', 'fetchPullRequest', 'openDraftPr', 'push']);
+    expect(Object.keys(createGhCodeHost({ run })).sort()).toEqual(['deleteBranch', 'fetchPullRequest', 'linkStack', 'openDraftPr', 'push']);
   });
 
   test('push reports a missing git and starts nothing further', async () => {
@@ -144,5 +152,50 @@ describe('gh code host: writes', () => {
 
     expect(error.code).toBe('code_host_failed');
     expect(error.message).toContain('exited 2');
+  });
+});
+
+describe('gh code host: stacks', () => {
+  const http = (status: string, body: unknown): string => `HTTP/2.0 ${status}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(body)}`;
+  const stack = (number: number, ...numbers: number[]) => ({ number, pull_requests: numbers.map((item) => ({ number: item })) });
+  const PATH = 'repos/example-org/example-frontend/stacks';
+  const link = (replies: Reply[]) => {
+    const { run, calls } = scriptedRun(replies);
+    return { linked: createGhCodeHost({ run }).linkStack({ repo: SLUG, pullRequests: [17, 18, 19] }), calls };
+  };
+
+  test('asks for the stack of the first pull request, then creates one, bottom first', async () => {
+    const { linked, calls } = link([{ stdout: http('200 OK', []) }, { stdout: http('201 Created', stack(7, 17, 18, 19)) }]);
+
+    expect(await linked).toBe(7);
+    expect(calls).toEqual([
+      { command: 'gh', args: ['api', '--include', '--hostname', 'example.invalid', `${PATH}?pull_request=17`], input: undefined },
+      { command: 'gh', args: ['api', '--include', '--hostname', 'example.invalid', '--method', 'POST', '--input', '-', PATH], input: '{"pull_requests":[17,18,19]}' },
+    ]);
+  });
+
+  test('keeps a stack that already holds them all', async () => {
+    const { linked, calls } = link([{ stdout: http('200 OK', [stack(7, 17, 18, 19)]) }]);
+
+    expect(await linked).toBe(7);
+    expect(calls).toHaveLength(1);
+  });
+
+  test('a 404 means that the host has no stacks for the repository', async () => {
+    const { linked } = link([{ stdout: http('404 Not Found', { message: 'Not Found' }), exitCode: 1 }]);
+
+    expect(await linked).toBeUndefined();
+  });
+
+  test.each([
+    [{ stdout: http('422 Unprocessable Entity', {}), exitCode: 1 }, 'code_host_failed', 'the host answered HTTP 422'],
+    [{ exitCode: 1 }, 'code_host_failed', 'gh exited 1'],
+    [{ exitCode: 4 }, 'code_host_unauthenticated', 'gh is not signed in'],
+    [{ exitCode: 127, errorCode: 'ENOENT' }, 'code_host_missing', 'gh is not installed'],
+  ])('any other failure of the create is refused: %o', async (reply, code, text) => {
+    const error = await refusal(link([{ stdout: http('200 OK', []) }, reply]).linked);
+
+    expect(error.code).toBe(code);
+    expect(error.message).toBe(`${text}, so factory cannot link the pull requests as a stack in ${SLUG}.`);
   });
 });

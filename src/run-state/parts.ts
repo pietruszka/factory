@@ -1,5 +1,5 @@
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload, type EventPayload } from '../event-log/payloads.js';
+import { readPayload, readPresentPayload, type EventPayload } from '../event-log/payloads.js';
 import type { ApprovedPlan } from './approved-plan.js';
 
 /** The part a run works on. `id` and `startedAt` are those of its `part_started` event, so what came before belongs to an earlier part. */
@@ -13,6 +13,52 @@ export function currentPart(reader: EventLogReadOnly, runId: string): CurrentPar
   const row = reader.query("SELECT id, started_at, payload_json FROM events WHERE run_id = ? AND type = 'part_started' ORDER BY id DESC LIMIT 1", runId)[0];
   return row === undefined ? undefined : { ...readPayload(row, 'part_started'), id: Number(row.id), startedAt: String(row.started_at) };
 }
+
+export interface BuiltPart extends EventPayload<'part_started'> {
+  /** Undefined until the part is committed. */
+  commit: string | undefined;
+  /** The events of this part have an id above `from` and below `until`. */
+  from: number;
+  until: number;
+}
+
+/** The parts the run has started, in build order. Empty for a plan with one part. */
+export function builtParts(reader: EventLogReadOnly, runId: string): BuiltPart[] {
+  const parts: BuiltPart[] = [];
+  for (const row of reader.query("SELECT id, type, payload_json FROM events WHERE run_id = ? AND type IN ('part_started', 'part_committed') ORDER BY id", runId)) {
+    const last = parts.at(-1);
+    if (row.type === 'part_started') {
+      if (last !== undefined) last.until = Number(row.id);
+      parts.push({ ...readPayload(row, 'part_started'), commit: undefined, from: Number(row.id), until: Number.MAX_SAFE_INTEGER });
+    } else if (last !== undefined) {
+      last.commit = readPayload(row, 'part_committed').commit;
+    }
+  }
+  return parts;
+}
+
+interface SavedDrafts {
+  /** The latest one per part, in the order they opened. */
+  drafts: EventPayload<'draft_pr'>[];
+  /** Whether every part has one. */
+  complete: boolean;
+}
+
+/** The saved draft pull requests of a run. */
+export function draftPrs(reader: EventLogReadOnly, runId: string): SavedDrafts {
+  const byPart = new Map<number, EventPayload<'draft_pr'>>();
+  for (const row of reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'draft_pr' ORDER BY id", runId)) {
+    const draft = readPresentPayload(row, 'draft_pr');
+    if (draft !== undefined) byPart.set(draft.part ?? 1, draft);
+  }
+  return { drafts: [...byPart.values()], complete: byPart.size >= (currentPart(reader, runId)?.total ?? 1) };
+}
+
+/** Whether the pull requests are linked, from the `number` of the `pr_stack` event. */
+export const stackText = (stack: number | null): string =>
+  stack === null
+    ? 'They are not linked as a stack, because the code host has no stacks for this repository. Each one targets the branch of the one before it.'
+    : `They are linked as stack ${stack}.`;
 
 /** `part 2 of 3 (Delete a todo)` */
 export const partText = ({ part, total, title }: Pick<CurrentPart, 'part' | 'total' | 'title'>): string => `part ${part} of ${total} (${title})`;

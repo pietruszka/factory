@@ -6,6 +6,7 @@ import { FactoryError } from '../platform/errors.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { canPassFromReport } from '../run-folder/report.js';
 import { isoNow, readRun, type RunStateContext, type RunStatus } from './context.js';
+import { draftPrs } from './parts.js';
 
 export { ALL_PHASES, phasesOf };
 
@@ -104,7 +105,7 @@ export function assertNotKilled(context: Pick<RunStateContext, 'reader'>, runId:
 /**
  * Moves a run to `to`. The only production writer of `runs.status`: it refuses an illegal move as
  * `illegal_transition` and leaves the stored status unchanged. `passed` also needs `canPassFromReport`.
- * Flow A also needs an approving `review` event and a `draft_pr` event. Moving to the status the run already has changes nothing.
+ * Flow A also needs an approving `review` event and a `draft_pr` event, one for each plan part. Moving to the status the run already has changes nothing.
  * `killed` is left only by `abandoned` or with `resume`, so the command that was working on the run cannot take it back.
  */
 export function transition(context: RunStateContext, runId: string, to: RunStatus, options: TransitionOptions = {}): void {
@@ -126,7 +127,7 @@ export function transition(context: RunStateContext, runId: string, to: RunStatu
     }
     if (run.flow === 'A') {
       if (!approvingReview(context, runId)) throw cannotPass(runId, folder, 'review');
-      if (openRunHistory(context.reader, runId).latestDraftPr() === undefined) throw cannotPass(runId, folder, 'draft_pr');
+      if (!draftPrs(context.reader, runId).complete) throw cannotPass(runId, folder, 'draft_pr');
     }
   }
   context.log.updateRunStatus(runId, to, isPhase(to) ? undefined : isoNow(context), run.status !== 'killed' && to !== 'killed');
