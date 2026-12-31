@@ -1,5 +1,7 @@
+import type { SQLOutputValue } from 'node:sqlite';
+
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPayload, readPresentPayload, type EventPayload } from '../event-log/payloads.js';
+import { readPayload, readPresentPayload, readTolerantPayload, type EventPayload } from '../event-log/payloads.js';
 import type { ApprovedPlan } from './approved-plan.js';
 
 /** The part a run works on. `id` and `startedAt` are those of its `part_started` event, so what came before belongs to an earlier part. */
@@ -22,19 +24,33 @@ export interface BuiltPart extends EventPayload<'part_started'> {
   until: number;
 }
 
-/** The parts the run has started, in build order. Empty for a plan with one part. */
-export function builtParts(reader: EventLogReadOnly, runId: string): BuiltPart[] {
+type EventRow = Record<string, SQLOutputValue>;
+/** `readPayload` refuses a damaged event. `readTolerantPayload` leaves it out. */
+type ReadPayload = typeof readPayload | typeof readTolerantPayload;
+
+/** `builtParts` over the events of one run in id order. */
+export function builtPartsOf(rows: readonly EventRow[], read: ReadPayload): BuiltPart[] {
   const parts: BuiltPart[] = [];
-  for (const row of reader.query("SELECT id, type, payload_json FROM events WHERE run_id = ? AND type IN ('part_started', 'part_committed') ORDER BY id", runId)) {
+  for (const row of rows) {
     const last = parts.at(-1);
     if (row.type === 'part_started') {
+      const started = read(row, 'part_started');
+      if (started === undefined) continue;
       if (last !== undefined) last.until = Number(row.id);
-      parts.push({ ...readPayload(row, 'part_started'), commit: undefined, from: Number(row.id), until: Number.MAX_SAFE_INTEGER });
-    } else if (last !== undefined) {
-      last.commit = readPayload(row, 'part_committed').commit;
+      parts.push({ ...started, commit: undefined, from: Number(row.id), until: Number.MAX_SAFE_INTEGER });
+    } else if (row.type === 'part_committed' && last !== undefined) {
+      last.commit = read(row, 'part_committed')?.commit;
     }
   }
   return parts;
+}
+
+/** The parts the run has started, in build order. Empty for a plan with one part. */
+export function builtParts(reader: EventLogReadOnly, runId: string): BuiltPart[] {
+  return builtPartsOf(
+    reader.query("SELECT id, type, payload_json FROM events WHERE run_id = ? AND type IN ('part_started', 'part_committed') ORDER BY id", runId),
+    readPayload,
+  );
 }
 
 interface SavedDrafts {
@@ -44,14 +60,24 @@ interface SavedDrafts {
   complete: boolean;
 }
 
-/** The saved draft pull requests of a run. */
-export function draftPrs(reader: EventLogReadOnly, runId: string): SavedDrafts {
+/** `draftPrs` over the events of one run in id order. */
+export function draftPrsOf(rows: readonly EventRow[], read: typeof readPresentPayload | typeof readTolerantPayload): SavedDrafts {
   const byPart = new Map<number, EventPayload<'draft_pr'>>();
-  for (const row of reader.query("SELECT payload_json FROM events WHERE run_id = ? AND type = 'draft_pr' ORDER BY id", runId)) {
-    const draft = readPresentPayload(row, 'draft_pr');
+  let total = 1;
+  for (const row of rows) {
+    if (row.type === 'part_started') total = read(row, 'part_started')?.total ?? total;
+    const draft = row.type === 'draft_pr' ? read(row, 'draft_pr') : undefined;
     if (draft !== undefined) byPart.set(draft.part ?? 1, draft);
   }
-  return { drafts: [...byPart.values()], complete: byPart.size >= (currentPart(reader, runId)?.total ?? 1) };
+  return { drafts: [...byPart.values()], complete: byPart.size >= total };
+}
+
+/** The saved draft pull requests of a run. */
+export function draftPrs(reader: EventLogReadOnly, runId: string): SavedDrafts {
+  return draftPrsOf(
+    reader.query("SELECT type, payload_json FROM events WHERE run_id = ? AND type IN ('part_started', 'draft_pr') ORDER BY id", runId),
+    readPresentPayload,
+  );
 }
 
 /** Whether the pull requests are linked, from the `number` of the `pr_stack` event. */

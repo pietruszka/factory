@@ -46,6 +46,10 @@ When there is nothing to list, the text is `No runs recorded.` (or `No runs of F
 
 With a ticket, a run that has a route shows a note after the table: the ticket, the status, the rule, and a `Next:` line when one applies. The latest `run_stop` whose status is still the run's status supplies that line. `awaiting_approval` with no such stop keeps the route's next step (`factory approve <ticket>` for an accepted Flow A route). `planning` says `Wait for the plan step to finish.` `needs_human` with no such stop says `Read why the run stopped, then factory abandon <ticket> or factory plan <ticket>`. A plan step that exits non-zero writes `The plan step failed (<exit_reason>).` A plan step that ends without `plan.md` writes `The plan step ended without a plan.md.` `passed` keeps the rule line and has no `Next:` line. An `approved` flow C run says `Next: factory plan <ticket>`. One in `awaiting_mockup_approval` names `factory resume <ticket> --approve` and `--changes --note "..."`. `refused`, `breach` and `abandoned` say `Next: factory run <ticket>`. Any other status with no matching `run_stop` keeps the rule and has no `Next:` line, so a route that says `factory approve` is not shown for `timeout`, `budget`, `cost_missing`, `killed`, `config_drift` or `interrupted`. A planning `timeout` with no `plan.md` likewise does not say `factory approve`; a stored wall-clock `run_stop` names `factory resume <ticket> --minutes +15`. A planning `budget` or `cost_missing` `run_stop` names `factory abandon <ticket>`, then `factory plan <ticket>`. Any step after approval that stops `needs_human` (build, tests, reproduction, a fix, a review) writes `run_stop` with next `factory resume <ticket>`, and that becomes the Next line. One that hits its own time limit writes `factory resume <ticket> --minutes +15`, and adds `--cap '+$2'` when spend is already at or over the dollar cap. A wall-clock `timeout`, a `budget` stop, or `cost_missing` already has its `run_stop`, and the stage does not replace it. A second stop after a resume writes its own. A listing with no ticket shows neither the rule nor the next step.
 
+### Plan part
+
+With a ticket, a run whose plan has several parts shows the part it is in under the table, for example `FE-123  part 2 of 3 (Delete a todo)`. That is the latest part that started. A stopped run names the part it stopped in. A `passed` run, a plan with one part and a run whose build has not started show no such line.
+
 ### Current step
 
 The current step follows the latest attempt of each step, as `isStepDone` does ([Run state](/reference/run-state)): it is the first step whose latest attempt is not `done`, in the order the steps were first recorded. When every step's latest attempt is `done`, it is the last of them. A run with no `steps` rows has none. An older `done` attempt never hides a newer attempt of the same step that is still open or failed. Step ids are whatever the `steps` table holds.
@@ -98,6 +102,7 @@ With `--json`, the [envelope](/reference/cli#json) carries `data`:
 | `rows[].run_id`, `ticket`, `repo`, `flow` | string | Identity of the run. |
 | `rows[].status` | string | The stored status. |
 | `rows[].current_step` | string or null | See above. |
+| `rows[].part` | object, optional | `part`, `total` and `title` of the [plan part](#plan-part). Only when one ticket is listed. |
 | `rows[].cost_usd` | number | Present only when an event has a cost. |
 | `rows[].cost_source` | `reported` or `estimated` | Present with `cost_usd`. |
 | `rows[].last_event_at` | ISO text | `started_at` of the latest event of the run (the run's own `started_at` when it has no event). |

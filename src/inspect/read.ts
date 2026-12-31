@@ -14,6 +14,7 @@ import { isKnownEventType, readPayload, readTolerantPayload } from '../event-log
 import { FactoryError } from '../platform/errors.js';
 import { isJsonRecord, isJsonValue, jsonText, type JsonValue } from '../platform/json.js';
 import { durationWords } from '../platform/duration.js';
+import { planParts } from '../plan/contract.js';
 import { isWithinOrSamePath, resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
 import { readTicketSnapshot } from '../run-folder/intake.js';
@@ -23,12 +24,14 @@ import { isSlug } from '../run-folder/path.js';
 import { readPlanApproval } from '../run-state/approval.js';
 import { laneOf, type Lane } from './lanes.js';
 import { costText } from './cost-text.js';
-import { countFixLoops } from './fix-loops.js';
 import { flowStateOf, type FlowStateJson } from './flow-state.js';
 import { textCell, wholeNumber } from './sql-cells.js';
 import type { ProcessTable } from '../ports/process-table.js';
+import { countFixLoops } from '../run-state/fix-loops.js';
+import { partProgress, type PartProgress } from '../run-state/part-progress.js';
 import { runDuration } from '../run-state/run-duration.js';
 import { isPhase } from '../event-log/schema.js';
+import { parseStepName } from '../event-log/step-id.js';
 import { SKIPPED } from '../run/explore-progress.js';
 import { costByRun, hasLiveProcess } from '../status/run-facts.js';
 
@@ -173,6 +176,8 @@ interface RunDetail extends RunSummary {
   summary: string | null;
   pr: { number: number; url?: string } | null;
   fix_loops: { count: number; cap: number | null };
+  /** Only for a plan with several parts, once the first one started. */
+  parts?: PartJson[];
   duration: string;
   approval_wait: string | null;
   approval_from: string | null;
@@ -191,6 +196,14 @@ interface RunDetail extends RunSummary {
   app_run: AppRunJson | null;
   review: ReviewJson | null;
   flow_state: FlowStateJson | null;
+}
+
+interface PartJson extends Pick<PartProgress, 'part' | 'total' | 'title' | 'state'> {
+  fix_loops: { count: number; cap: number | null };
+  /** Null for a part that did not start. */
+  duration: string | null;
+  usage: UsageJson;
+  pr: { number: number; url?: string } | null;
 }
 
 interface WorktreeJson {
@@ -817,6 +830,17 @@ export async function readRun(options: {
   const live = processes.filter((process) => process.ended_at === null);
   const loops = events.filter((event) => nullableCell(event.type) === 'loop');
   const fixLoops = fixLoopCap(env, summary.flow);
+  const endOrNow = summary.status !== null && isPhase(summary.status) ? nowIso : endedAt;
+  const starts = events.filter((event) => event.type === 'part_started').map((event) => Number(event.id));
+  const { repo, ticket } = summary;
+  const plan = starts.length === 0 || repo === null || ticket === null || folderOf(env, repo, ticket) === undefined
+    ? undefined
+    : openRunFolder(env, { repo, ticket }).run(runId).plan.read();
+  const parts = partProgress({ events, status: summary.status, endedAt: endOrNow, planned: planParts(plan ?? '') });
+  // The flow map shows one round of build and checks: that of the latest part, not one mixed with earlier parts.
+  const current = parts.filter((part) => part.state !== 'pending').at(-1)?.part;
+  const flowEvents = events.filter((event) => Number(event.id) < (starts[0] ?? Infinity) || Number(event.id) >= (starts.at(-1) ?? 0));
+  const flowSteps = steps.filter((step) => (parseStepName(step.step)?.part ?? current) === current);
   return {
     schema_version: 1,
     run: {
@@ -829,9 +853,14 @@ export async function readRun(options: {
       summary: snapshot?.ticket.summary ?? null,
       pr: readTolerantPayload(runHistoryOfRows(events).latestDraftPr(), 'draft_pr') ?? null,
       fix_loops: { count: countFixLoops(loops), cap: fixLoops },
+      ...(parts.length > 0 && {
+        parts: parts.map(({ part, total, title, state, fixLoops: count, duration, pr, events: own }) => ({
+          part, total, title, state, fix_loops: { count, cap: fixLoops }, duration: duration ?? null, usage: usageOf(own), pr: pr ?? null,
+        })),
+      }),
       duration: runDuration(
         startedAt,
-        summary.status !== null && isPhase(summary.status) ? nowIso : endedAt,
+        endOrNow,
         events.filter((event) => nullableCell(event.type) === 'run_status'),
       ),
       approval_wait: approvalWait(waitFrom, approvedAt),
@@ -852,7 +881,7 @@ export async function readRun(options: {
       run_folder: runFolderOf(env, runId, summary.repo, summary.ticket),
       app_run: appRunOf(env, summary.repo),
       review: summary.flow === 'F' ? reviewPageOf(env, reader, runId, summary.repo, summary.ticket) : null,
-      flow_state: flowStateOf({ flow: summary.flow, status: summary.status, events, steps, approved: approvedAt !== null, fixLoops }),
+      flow_state: flowStateOf({ flow: summary.flow, status: summary.status, events: flowEvents, steps: flowSteps, approved: approvedAt !== null, fixLoops }),
     },
   };
 }

@@ -46,6 +46,28 @@ On `GET /api/list` each run has `refinement_line`: `paused · 0 tokens · FE-123
 
 The mockups route serves a PNG only for the drawing that exported it, only when that version's event names it, and only from inside the run folder.
 
+## Plan parts
+
+`GET /api/runs/<id>` has `parts` only for a plan with several parts whose build has started. A run with one part, and any older run, has no such key and its page has no part rows.
+
+```mermaid
+flowchart LR
+  events["part_started, part_committed, draft_pr"] --> progress["partProgress in src/run-state/part-progress.ts"]
+  plan["parts of plan.md"] --> progress
+  progress --> read["readRun parts"]
+  progress --> report["report.md"]
+  read --> hook["useRunDetail"]
+  hook --> steps["Steps table and header"]
+```
+
+The page and `report.md` read the same rows, so their part costs match. Each entry has `part`, `total`, `title`, `state`, `fix_loops`, `duration`, `usage` and `pr`:
+
+- `state` is `done` once the review approved the part, `running` while the run is in a phase, `failed` for `needs_human` and `breach`, `stopped` for any other stop, and `pending` for a part that did not start. The title of a pending part comes from `plan.md`.
+- `usage` and `duration` cover the work of the part. A step for the whole ticket, such as `explore-1`, is not in the last part. `duration` is null for a pending part.
+- `pr` is the draft of that part, or null.
+
+The Steps table puts a row with these figures above the steps of each part (`p2-build` belongs to part 2). Steps after the last part are under `Whole ticket`. The header names the part a run is in or stopped in, links every pull request, and shows the fix loops of all parts with `max <cap> per part`. On `GET /api/list` a run with more than one pull request has `prs`, every number, and the card says `3 PRs`. The search finds each number. `fix_loops.per_part` is `true` when the cap counts per part, and the card then leaves the cap out.
+
 ## Editor links
 
 A file name on the page is a link that the browser hands to VS Code or Cursor on the same computer. The server has no route for it: a click sends no request and starts no process.
@@ -125,7 +147,7 @@ A missing `factory.db` still answers `{"schema_version":1,"runs":[],"active":{"c
 | `stop` | `status`, `reason`, `next` (from `run_stop`) and `exit_code`, or null when the run did not stop. `exit_code` is null when another command ended the run |
 | `route` | The payload of the `route` event, with the rule, the decision and the reason, or null |
 
-`state` is `done`, `failed` (a check that sent the run back), `running`, `waiting` (for a person), `stopped`, `skipped` or `pending`. `used` counts the `loop` events of a fix step against `caps.<flow>.fix_loops`, and the attempts of the flow E red run against one more than that. Both are null for any other step. `Owner merges PR` stays `pending`, because the merge is outside the run.
+`state` is `done`, `failed` (a check that sent the run back), `running`, `waiting` (for a person), `stopped`, `skipped` or `pending`. `used` counts the `loop` events of a fix step against `caps.<flow>.fix_loops`, and the attempts of the flow E red run against one more than that. Both are null for any other step. `Owner merges PR` stays `pending`, because the merge is outside the run. With several plan parts the state is that of the latest part that started, so its loops and checks are not mixed with those of an earlier part.
 
 ```mermaid
 flowchart LR
@@ -534,7 +556,7 @@ An expanded Conversation `success.diff` body is the patch text inside `Highlight
 
 `GET /api/list` is read-only. It does not call `listRuns`, and it does not read `src/inspect/read.ts`. It does not write, it reads the global config file only, and it does not run git. A missing `factory.db` returns `runs: []`, `active: { "count": 0 }`, `week: { "count": 0, "cost": "–" }`, and creates nothing. Document `schema_version` stays `1`. Each run is `run_id`, `repo`, `tier`, `ticket`, `flow`, `status`, `summary`, `cost`, `duration`, `tokens`, `step`, `attempt`, `next`, `last_event_at`, `started_at`, `stale`, `reason`, `cap_usd_effective`, `spent_usd`, `pr`, `fix_loops` and `lanes`, newest `last_event_at` first. `summary` is `ticket.summary` from `ticket.json`, or null when that file is missing. `cost` is text. The figure is the same sum as [`factory status`](/reference/status): events with a `cost_usd`. The words differ. Every priced event `reported` is `$1.50 reported`. A mix is `$1.25 reported + est.`. Priced events and none of them `reported` is `$0.25 est.`. The figure is rounded half up to whole cents (`$0.326072` is `$0.33`), after the raw values are added. `detail`, step, event and cap figures round the same way. A stored `0` that is `reported` is `$0.00 reported`. No priced event is `–` (U+2013), never `$0.00`. When the run also has an event with no `cost_usd`, the text gains a `≥ ` prefix, for example `≥ $1.00 reported`. `factory status` still prints `reported`, `estimated`, and `-`. `active` counts runs whose status is a phase, and adds `status`, `step` and `ticket` only when that count is 1. `week` counts runs whose `last_event_at` is inside the last 7 days of the server clock. `week.cost` is the merged cost text of those runs, or `–` when none of them has a priced event. `tokens` is the trunc sum of `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` and `reasoning_tokens`, or `–` (U+2013) when every one is null.
 
-`started_at` is the stored ISO string, or null. `duration` is active time, the same rule as `GET /api/runs/<id>`. A phase uses the server clock as the end even when `ended_at` is set. Any other status uses `ended_at` and ignores the clock. Stopped intervals are subtracted. A missing start stays `not finished (no end time recorded)`. An unparseable start stays `unknown (the start and end times do not form a duration)`. `attempt` is the latest attempt of the step `step` names, or null. `stale` is true only for a phase whose un-ended process rows are not live. The stored status is not written. `reason` is the latest `route` event's `reason`, or null. `cap_usd_effective` is the `runs` column, or null. `spent_usd` is `spentUsd` on the latest `run_stop` whose status equals the run status, or null. `pr` is the latest `draft_pr` (`number`, and `url` when the payload has one), or null. `fix_loops` is `{ "count", "cap" }`. `count` is the `loop` events of kind `fix` or of kind `verify_fail`, whichever has more. `revision` and `review` are not counted. A payload that does not parse is not counted. `cap` is still the per-kind `caps.<flow>.fix_loops` from the built-in defaults (`A`, `E`, `F` and `H` are 2), overridden by the global file, so a run that used both kinds can show a count above the cap. Any other flow, or a null flow, has `cap` null.
+`started_at` is the stored ISO string, or null. `duration` is active time, the same rule as `GET /api/runs/<id>`. A phase uses the server clock as the end even when `ended_at` is set. Any other status uses `ended_at` and ignores the clock. Stopped intervals are subtracted. A missing start stays `not finished (no end time recorded)`. An unparseable start stays `unknown (the start and end times do not form a duration)`. `attempt` is the latest attempt of the step `step` names, or null. `stale` is true only for a phase whose un-ended process rows are not live. The stored status is not written. `reason` is the latest `route` event's `reason`, or null. `cap_usd_effective` is the `runs` column, or null. `spent_usd` is `spentUsd` on the latest `run_stop` whose status equals the run status, or null. `pr` is the latest `draft_pr` (`number`, and `url` when the payload has one), or null. `fix_loops` is `{ "count", "cap" }`. `count` is the `loop` events of kind `fix` or of kind `verify_fail`, whichever has more, added up over the plan parts. `revision` and `review` are not counted. A payload that does not parse is not counted. `cap` is still the per-kind `caps.<flow>.fix_loops` from the built-in defaults (`A`, `E`, `F` and `H` are 2), overridden by the global file, so a run that used both kinds can show a count above the cap. Any other flow, or a null flow, has `cap` null.
 
 `lanes` is an object with the six keys `router`, `planner`, `builder`, `gates`, `verifiers` and `reviewer`. Each value is `pending`, `running`, `done` or `failed`. This object is not the `lanes` array on `GET /api/runs/<id>`, and `laneOf` is unchanged. A step maps by `role`. An event maps by `type`, `role` and, for a `loop`, the parsed `kind`. An unknown type or role maps to no lane and stays in the database. The latest mapped row on a lane wins, ordered by `started_at`. A missing `started_at` sorts first. At the same `started_at`, a step beats an event; two events use the higher `id`; two steps use the higher `rowid`. Only a `route`, `draft_pr`, `gate`, `verifier`, `review` or `loop` event sets a lane. `usage` and `write_scope` do not, whether the status is `ok`, `breach` or missing. A mapped event whose row `status` is `failed` contributes `failed`. Any other mapped event of those types, including `ok` and null, contributes `done`. The payload `status` is not read. A mapped step contributes its step status. No mapped row leaves the lane `pending`.
 

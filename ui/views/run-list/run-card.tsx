@@ -67,7 +67,7 @@ function RunCard({ run }: { run: ListRun }) {
         {clock !== null ? <p className={meta} data-testid={`${id}.meta`}>{clock}</p> : null}
       </div>
       <div className={laneBlock}>
-        {run.fix_loops.cap !== null ? <p className={fixLoops} data-testid={`${id}.fix-loops`}>fix loops {run.fix_loops.count}/{run.fix_loops.cap}</p> : null}
+        {run.fix_loops.cap !== null ? <p className={fixLoops} data-testid={`${id}.fix-loops`}>{`fix loops ${run.fix_loops.count}${run.fix_loops.per_part ? '' : `/${run.fix_loops.cap}`}`}</p> : null}
         <ul className={lanes}>
           {LANES.map((name) => (
             <li key={name} className={lane} data-state={run.lanes[name]} data-testid={`${id}.lane.${name}`}>

@@ -78,7 +78,7 @@ export function metaLine(run: ListRun): string | null {
   const trail = run.flow === 'F' && run.pr !== null && run.ticket !== null
     ? `ticket ${run.ticket}`
     : run.flow !== 'F' && run.pr !== null
-      ? `PR #${run.pr.number}`
+      ? run.prs.length > 1 ? `${run.prs.length} PRs` : `PR #${run.pr.number}`
       : null;
   const clock = started === null ? null : `started ${started}`;
   if (clock === null) return trail;
@@ -111,5 +111,5 @@ export function matchesSearch(run: ListRun, query: string): boolean {
   if (query === '') return true;
   if (run.ticket === query) return true;
   if (run.pr === null) return false;
-  return query === `PR #${run.pr.number}` || query === String(run.pr.number);
+  return [run.pr.number, ...run.prs].some((number) => query === `PR #${number}` || query === String(number));
 }

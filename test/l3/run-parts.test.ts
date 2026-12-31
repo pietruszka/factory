@@ -5,8 +5,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { createResumeCommand } from '../../src/cli/resume.js';
 import { createRunCommand } from '../../src/cli/run.js';
+import { createStatusCommand } from '../../src/cli/status.js';
 import { renderModelsSectionYaml } from '../../src/config/models.js';
 import type { GateRunner } from '../../src/gates/gate.js';
+import { readListView } from '../../src/inspect/list-view.js';
+import { readRun } from '../../src/inspect/read.js';
+import { createFakeProcessTable } from '../../src/ports/process-table.js';
 import { createFakeBrowserDriver } from '../../src/ports/browser-session.js';
 import { createRecordingCodeHost, type DraftPrInput, type PullRequest, type RecordingCodeHost } from '../../src/ports/code-host.js';
 import { createFakeSpawner } from '../../src/ports/spawner.js';
@@ -174,6 +178,9 @@ const commits = (state: RunStateFixture): string[][] => {
 const COMMITS = NUMBERS.map((n) => [`feat(FE-123): Piece ${n} (part ${n} of 3)`, `src/p${n}.ts`, `test/p${n}.test.ts`]);
 const METHODS = ['push', 'push', 'push', 'openDraftPr', 'openDraftPr', 'openDraftPr', 'linkStack'];
 const stepsOf = (n: number): string[] => ['write_tests', 'build', 'review-1'].map((step) => `p${n}-${step}`);
+
+// Each test drives real git worktrees for three parts, which takes about 5 s on the macOS runner.
+vi.setConfig({ testTimeout: 30_000 });
 
 describe('a plan with several parts (FAC-329)', () => {
   test('is built, reviewed and committed part by part', async () => {
@@ -423,7 +430,8 @@ describe('the stack of pull requests of a plan with several parts (FAC-330)', ()
 
     expect(payloads(state, 'draft_pr')).toEqual(NUMBERS.map((n) => ({ number: n, url: url(n), part: n })));
     expect(payloads(state, 'pr_stack')).toEqual([{ number: 1 }]);
-    expect(report(state)).toContain(`- Part 3: #3 ${url(3)}\n\nThey are linked as stack 1.\n`);
+    expect(report(state)).toContain(`- **Pull request:** #3 ${url(3)}\n`);
+    expect(report(state)).toContain('## Pull requests\n\nThey are linked as stack 1.\n');
     expect(parseEnvelope(result).data).toMatchObject({
       number: 3,
       branch: branch(3),
@@ -491,5 +499,74 @@ describe('the stack of pull requests of a plan with several parts (FAC-330)', ()
     expect(git(state.worktree, 'show', 'HEAD:src/p3.ts')).toBe('ok, by hand');
     expect(commits(state).slice(0, 3)).toEqual(COMMITS);
     expect(commits(state)[3]).toEqual([COMMITS[2]?.[0], 'src/p3.ts']);
+  });
+});
+
+describe('a plan with several parts in status, report and inspector (FAC-331)', () => {
+  /** What the inspector pages read. */
+  async function pages(state: RunStateFixture) {
+    const common = { reader: state.fx.reader, env: state.fx.sb.env, processTable: createFakeProcessTable(), nowMs: state.fx.deps.now(), nowIso: new Date(state.fx.deps.now()).toISOString() };
+    const [detail, list] = await Promise.all([readRun({ ...common, runId: 'run-1' }), readListView(common)]);
+    return { run: detail.run, card: list.runs[0] };
+  }
+  const report = (state: RunStateFixture): string => readFileSync(join(state.runFolder, 'runs', 'run-1', 'report.md'), 'utf8');
+  const status = () => runCapture(['status', 'FE-123'], { commands: { status: createStatusCommand({ processTable: createFakeProcessTable() }) } });
+
+  test('a passed run lists each part with its cost and pull request, and the costs add up', async () => {
+    const state = arrange();
+    const host = writableHost();
+    const linkStack: RecordingCodeHost['linkStack'] = (...args) => {
+      state.fx.deps.advance(13_000);
+      return host.linkStack(...args);
+    };
+
+    await drive(state, undefined, undefined, undefined, { ...host, linkStack });
+
+    const text = report(state);
+    expect(text).toContain('## Part 2 of 3: Piece 2\n\n- **Status:** done\n- **Criteria:**\n  - 2. Criterion 2: met\n- **Gates:** lint passed, typecheck passed, test passed\n- **Fix loops:** 0\n- **Cost:** $1.50 (reported)\n');
+    const costs = [...text.matchAll(/^- \*\*Cost.*\$(\d+\.\d+)/gm)].map((match) => Number(match[1]));
+    expect(costs).toEqual([1.5, 1.5, 1.5, 4.5]);
+
+    const { run, card } = await pages(state);
+    // The time it takes to open the pull requests is not the last part's.
+    expect(run?.parts?.map(({ duration }) => duration)).toEqual([...text.matchAll(/^- \*\*Duration:\*\* (.+)$/gm)].slice(0, 3).map((match) => match[1]));
+    expect(run?.parts?.map(({ title, state: at, usage, pr }) => [title, at, usage.cost, pr?.number])).toEqual(NUMBERS.map((n) => [`Piece ${n}`, 'done', '$1.50 reported', n]));
+    expect(card).toMatchObject({ prs: NUMBERS, fix_loops: { per_part: true } });
+    // Done, so there is no part the run is in.
+    expect((await status()).stdout).not.toContain('part 3 of 3');
+  });
+
+  test('a run that failed in the third part shows two finished parts, one failed part and no pull request', async () => {
+    const state = arrange();
+
+    await drive(state, ({ stepId }, put) => {
+      if (stepId === 'p1-build') put('src/p1.ts', 'no\n');
+      else if (stepId === 'p1-fix-1') put('src/p1.ts', 'ok\n');
+      else if (/^p3-(build|fix)/.test(stepId)) put('src/p3.ts', `not yet ${stepId}\n`);
+      else return undefined;
+      return {};
+    });
+
+    const { run, card } = await pages(state);
+    expect(run?.parts?.map(({ state: at, fix_loops: loops, pr }) => [at, loops.count, pr])).toEqual([['done', 1, null], ['done', 0, null], ['failed', 2, null]]);
+    expect(run?.fix_loops.count).toBe(3);
+    // The flow map counts the loops of the part it shows.
+    expect(run?.flow_state?.steps.find(({ id }) => id === 'fix')).toMatchObject({ step: 'p3-fix-2', used: 2, cap: 2 });
+    expect(card?.prs).toBeUndefined();
+    expect(report(state)).toContain('## Part 3 of 3: Piece 3\n\n- **Status:** failed\n- **Criteria:**\n  - 3. Criterion 3: not checked\n');
+    expect((await status()).stdout).toContain('FE-123  part 3 of 3 (Piece 3)\n');
+  });
+
+  test('a part that did not start has the title from the plan, and the explorer is not part of the last part', async () => {
+    const state = arrange({ mockup: true });
+    await drive(state, ({ stepId }) => (stepId === 'p2-build' ? { exitReason: 'exit_nonzero' } : undefined));
+
+    expect((await pages(state)).run?.parts).toMatchObject([{ state: 'done' }, { state: 'failed' }, { title: 'Piece 3', state: 'pending', duration: null }]);
+    expect(report(state)).toContain('- **Status:** pending\n- **Criteria:**\n  - 3. Criterion 3: not checked\n- **Gates:** not run\n');
+
+    await drive(state, ({ stepId }) => (stepId === 'explore-1' ? { parsed: { actions: [], verdicts: NUMBERS.map((ac) => ({ ac, verdict: 'seen', note: '' })) } } : undefined), []);
+
+    expect((await pages(state)).run?.parts?.at(-1)?.usage.reported_usd).toBe(1.5);
+    expect(report(state)).toContain('## Outside the parts\n\n- **Cost:** $0.50 (reported)\n');
   });
 });

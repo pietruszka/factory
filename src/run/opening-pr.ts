@@ -15,6 +15,7 @@ import { readTicketSnapshot } from '../run-folder/intake.js';
 import { rootCauseOf, writeReport } from '../run-folder/report.js';
 import type { ApprovedPlan } from '../run-state/approved-plan.js';
 import { builtParts, draftPrs, stackText, type BuiltPart } from '../run-state/parts.js';
+import { cellOf, storedChecks, WHOLE_RUN, type Span, type StoredCheck } from '../run-state/stored-checks.js';
 import { assertNotKilled } from '../run-state/transition.js';
 import { stop as stopRun, type Run } from '../session/run.js';
 import { runGit } from '../worktree/git.js';
@@ -46,14 +47,6 @@ interface RunOpeningPrInput {
   plan: Pick<ApprovedPlan, 'checks' | 'parts'>;
 }
 
-/** One stored check row. `note` is undefined when the row has none. */
-interface StoredCheck {
-  gate: string;
-  item: string;
-  ok: boolean;
-  note: string | undefined;
-}
-
 /** The draft branch of one run, or of one part of its plan. The whole run id, so two runs of one ticket do not share a ref. */
 export function draftBranch(ticket: string, runId: string, part?: number): string {
   return `factory/${ticket}-${runId}${part === undefined ? '' : `-part-${part}`}`;
@@ -68,32 +61,6 @@ function planSummary(markdown: string, fallback: string): string {
     .map((part) => part.trim())
     .find((part) => part !== '' && !part.startsWith('#'));
   return block ?? fallback;
-}
-
-/** The event ids a pull request speaks for: those of its plan part, or all of them. */
-type Span = Pick<BuiltPart, 'from' | 'until'>;
-const WHOLE_RUN: Span = { from: 0, until: Number.MAX_SAFE_INTEGER };
-
-function storedChecks(reader: EventLogReadOnly, runId: string, { from, until }: Span): StoredCheck[] {
-  return reader
-    .query(
-      'SELECT c.gate, c.item, c.ok, c.note FROM check_rows c JOIN events e ON e.id = c.event_id WHERE e.run_id = ? AND e.id > ? AND e.id < ? ORDER BY c.id',
-      runId,
-      from,
-      until,
-    )
-    .map((row) => ({
-      gate: String(row.gate),
-      item: String(row.item),
-      ok: Number(row.ok) === 1,
-      note: row.note === null ? undefined : String(row.note),
-    }));
-}
-
-/** The latest row's verdict: `missing` with no row, `met` when ok, else its note or `unmet`. */
-function cellOf(row: StoredCheck | undefined): string {
-  if (row === undefined) return 'missing';
-  return row.ok ? 'met' : (row.note ?? 'unmet');
 }
 
 function reviewLines(reader: EventLogReadOnly, runId: string, { from, until }: Span): string[] {
