@@ -39,12 +39,13 @@ const repoConfigYaml = (sandboxPath: string): string =>
       // What the sample's own scripts write. A planner that runs the test gate is not a breach.
       snapshot_ignore: ['coverage/**', 'dist/**'],
       risk_tiers: STARTER_RISK_TIERS,
-      // For a run with `--mockup`. The sample's mockup is 480x320.
+      // For a run with `--mockup`, and for the explorer when a page file changed. The sample's mockup is 480x320.
       ui: {
         dev_server: 'npm run dev -- --host 127.0.0.1 --port "$PORT" --strictPort',
         url: 'http://127.0.0.1:5199',
         port: 5199,
         viewports: [{ name: 'mockup', width: 480, height: 320 }],
+        paths: ['src/**/*.tsx', 'src/**/*.css'],
       },
     }),
   ].join('\n');

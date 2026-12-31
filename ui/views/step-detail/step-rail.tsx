@@ -62,7 +62,7 @@ export function StepRail({ run, row, step, children }: { run: DetailRun; row: De
         <div className={kvList}>
           <KeyValueRow name="started" testId="step-detail.rail.started">{localClock(row.started_at, viewerZone())}</KeyValueRow>
           <KeyValueRow name="ended" testId="step-detail.rail.ended">{localClock(row.ended_at, viewerZone())}</KeyValueRow>
-          <KeyValueRow name="duration">{span(row.started_at, row.ended_at)}</KeyValueRow>
+          <KeyValueRow name="duration" testId="step-detail.rail.duration">{span(row.started_at, row.ended_at)}</KeyValueRow>
           <KeyValueRow name="offset in run">{offsetInRun(run.started_at, row.started_at)}</KeyValueRow>
         </div>
       </RailCard>
