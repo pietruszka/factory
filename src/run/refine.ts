@@ -178,19 +178,10 @@ async function refine(options: RefineOptions, session: Session) {
   const baseCommit = head.stdout;
 
   const fetched = await options.source.fetchTicket(ticket);
-  const routed = route(fetched, config.risk_tiers);
-  // Refused before a run starts, so a ticket that is ready to plan keeps its one active slot free.
+  const routed = route(fetched, config.risk_tiers, { refine: true });
+  // Refused before a run starts, so the ticket keeps its one active slot free.
   if (routed.rule === 'risk_tiers_missing') {
     throw refused({ code: 'route_refused', message: routed.reason, where: 'routing', next: routed.next, nextCommand: FACTORY_INIT_COMMAND });
-  }
-  if (routed.flow !== 'C') {
-    throw refused({
-      code: 'refine_not_needed',
-      message: `${ticket} does not need refinement. It is routed as flow ${routed.flow}.`,
-      where: 'routing',
-      next: `Run factory plan ${ticket}, or label the ticket refinement to refine it anyway.`,
-      nextCommand: `factory plan ${ticket}`,
-    });
   }
 
   const { run, folder, prepare } = await openRunIntake(session, options, {

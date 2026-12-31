@@ -5,7 +5,7 @@ description: The flow C phases, the local files in the run folder, FigCraft root
 
 # Flow C refinement (FAC-254 to FAC-259)
 
-Flow C turns a ticket that is not ready to build into something a person can approve. `factory refine <ticket>` questions the ticket against the repo and writes `grill.json` and three markdown files to the run folder. For a UI ticket it also draws a FigCraft mockup. The run then waits, with no process and no tokens, until `factory resume <ticket> --approve` or `--changes` answers it. `factory plan <ticket>` then plans from the approved files. The router rules that send a ticket here are in [the router](/reference/router#flow-c-refinement-fac-254).
+Flow C turns a ticket into something a person can approve before it is built. `factory refine <ticket>` takes any readable ticket, also a clear one, one at tier T2 and an epic (FAC-327): how big the work is comes out of the refinement and is not a condition for it. It questions the ticket against the repo and writes `grill.json` and three markdown files to the run folder. For a UI ticket it also draws a FigCraft mockup. The run then waits, with no process and no tokens, until `factory resume <ticket> --approve` or `--changes` answers it. `factory plan <ticket>` then plans from the approved files. The router rules that send a ticket here from `factory plan` are in [the router](/reference/router#flow-c-refinement-fac-254).
 
 ## Phases
 
@@ -26,7 +26,7 @@ stateDiagram-v2
 | Status | Meaning |
 | --- | --- |
 | `preflight` | Config and tools are checked, as for every flow. |
-| `routing` | The ticket is routed. A ticket that is not flow C is refused as `refine_not_needed` and starts no run. |
+| `routing` | The ticket is routed as flow C. The `route` event keeps the router's own flow C rule, or says `command:refine`. An unreadable ticket and incomplete `risk_tiers` stop before a run starts. |
 | `context` | `ticket.json` and `context/pack.json` are written. A worktree is made at the checkout's HEAD. Nothing is installed. |
 | `grilling` | One read-only model step answers what the repo can and lists the open questions. It writes no file itself. |
 | `mockup` | A ticket with UI gets a FigCraft mockup. A ticket without UI passes through with no drawing. |
@@ -91,7 +91,7 @@ Flow C reads the ticket once. `TicketSource` has no write method, so nothing in 
 
 ## Handoff to plan
 
-With an `approved` flow C run, `factory plan <ticket>` takes the criteria from `grill.json`, and hands the planner `decisions.md`, `refined-acs.md`, the approved PNGs and the accepted answers from the run folder. It writes nothing to Jira. A hand edit of `refined-acs.md` does not change the criteria: ask for a change with `factory resume <ticket> --changes --note "..."`. It refuses with exit 2 when the run is not approved (`refinement_not_approved`), when the ticket changed since the run read it (`ticket_changed`), or when an approved file is missing or `grill.json` is missing or invalid (`refinement_incomplete`). A run approved before `grill.json` existed is refused the same way: refine the ticket again. The mockup check still needs `--mockup <file>`. The ticket may name no file: the plan is then refused if its allowed paths reach T2. See [Planning from an approved run](/reference/router#planning-from-an-approved-run-fac-259).
+With an `approved` flow C run, `factory plan <ticket>` takes the criteria from `grill.json`, and hands the planner `decisions.md`, `refined-acs.md`, the approved PNGs and the accepted answers from the run folder. It writes nothing to Jira. A hand edit of `refined-acs.md` does not change the criteria: ask for a change with `factory resume <ticket> --changes --note "..."`. It refuses with exit 2 when the run is not approved (`refinement_not_approved`), when the ticket changed since the run read it (`ticket_changed`), or when an approved file is missing or `grill.json` is missing or invalid (`refinement_incomplete`). A run approved before `grill.json` existed is refused the same way: refine the ticket again. The mockup check still needs `--mockup <file>`. The ticket may name no file: the plan is then refused if its allowed paths reach T2. A ticket that names a T2 path, or has the `epic` label, can be refined and approved, but `factory plan` still refuses it. See [Planning from an approved run](/reference/router#planning-from-an-approved-run-fac-259).
 
 ## Related
 

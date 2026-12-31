@@ -9,13 +9,13 @@ This page shows how the router classifies a ticket and how each implemented flow
 
 The FigCraft source lives in `design/flows/flows.figcraft`. Each section pairs the exported PNG with a compact Mermaid equivalent so the flow stays accessible and diffable in version control.
 
-Flows **B**, **D**, and **G** are not built yet and are refused by the router; see [Flows planned for later](#flows-planned-for-later). The read-only explorer step is not yet merged on `main` and is not shown here.
+Flows **D** and **G** are not built yet and are refused by the router; see [Flows planned for later](#flows-planned-for-later). The read-only explorer step is not yet merged on `main` and is not shown here.
 
 ---
 
 ## Router overview
 
-`route(ticket, riskTiers, { evidence, mockup, refined })` in `src/router/route.ts` is a pure function called once by `factory plan <ticket>` before preflight, run folder creation, or worktree setup. It checks that `risk_tiers` (`T0`, `T1`, `T2`) are configured, classifies the flow (labels first, then keywords, then default `A`) and the highest matching risk tier, and evaluates steps 3–10 in strict order. A refused or `needs_human` decision writes `run_stop` and creates no worktree or worker; `factory review <PR>` bypasses router acceptance and records flow `F` directly.
+`route(ticket, riskTiers, { evidence, mockup, refined, refine })` in `src/router/route.ts` is a pure function called once by `factory plan <ticket>` before preflight, run folder creation, or worktree setup. It checks that `risk_tiers` (`T0`, `T1`, `T2`) are configured, classifies the flow (labels first, then keywords, then default `A`) and the highest matching risk tier, and evaluates steps 3–10 in strict order. A refused or `needs_human` decision writes `run_stop` and creates no worktree or worker. A ticket with the `epic` label is refused at step 2. `factory refine` gets flow `C` for every ticket, and `factory review <PR>` bypasses router acceptance and records flow `F` directly.
 
 ![Router overview diagram showing ticket input, risk_tiers guard, flow and tier classification, decision order steps 3 through 10, and outcomes](/flows/00-router-overview.png)
 
@@ -24,13 +24,14 @@ flowchart LR
   T["Ticket FE-123"] --> G1["1. risk_tiers non-empty?"]
   G1 -- missing --> R1["refused (exit 2)"]
   G1 -- ok --> CLS["2. Classify flow & tier<br/>src/router/route.ts"]
+  CLS -- "label epic" --> R2
   CLS --> D3["3. Flow E deployed-only<br/>without evidence?"]
   D3 -- yes --> NH["needs_human (exit 1)"]
   D3 -- no --> D4["4. Flow C unapproved?"]
   D4 -- yes --> FC["Accept as Flow C<br/>(factory refine)"]
   D4 -- no --> D5["5. Empty ACs?"]
   D5 -- yes --> NH
-  D5 -- no --> D6["6-9. T2 / B,D,G / F / H@T1?"]
+  D5 -- no --> D6["6-9. T2 / D,G / F / H@T1?"]
   D6 -- yes --> R2["refused (exit 2)"]
   D6 -- no --> OK["10. Accept A/E (T0,T1) or H (T0)<br/>-> planning"]
 ```
@@ -66,13 +67,13 @@ Flow A requires an approving `review` event, a `draft_pr` event, and a complete 
 
 ## Flow C — Refinement and mockup approval
 
-Flow C turns a vague ticket or a UI ticket without a mockup into approved local specifications via `factory refine <ticket>`, with zero writes to Jira. After `context` writes `ticket.json` and `context/pack.json`, the read-only `grill-1` step answers what the repo can and writes local markdown files under `runs/run_0001/` (mode `0600`). For UI tickets, `mockup` draws a FigCraft mockup and pauses in `awaiting_mockup_approval` at zero cost until the owner runs `factory resume --approve` (terminal state `approved`) or `--changes` (loops through `changes_requested` for `v2`).
+Flow C turns any readable ticket into approved local specifications via `factory refine <ticket>`, with zero writes to Jira. After `context` writes `ticket.json` and `context/pack.json`, the read-only `grill-1` step answers what the repo can and writes local markdown files under `runs/run_0001/` (mode `0600`). For UI tickets, `mockup` draws a FigCraft mockup and pauses in `awaiting_mockup_approval` at zero cost until the owner runs `factory resume --approve` (terminal state `approved`) or `--changes` (loops through `changes_requested` for `v2`).
 
 ![Flow C diagram showing preflight and routing, context and grill-1, conditional FigCraft mockup, awaiting_mockup_approval with changes_requested loop, and approved handoff to factory plan](/flows/02-flow-c.png)
 
 ```mermaid
 flowchart LR
-  R["preflight -> routing<br/>factory refine FE-123"] -- "not Flow C" --> REF["refused (exit 2)<br/>refine_not_needed"]
+  R["preflight -> routing<br/>factory refine FE-123"] -- "risk_tiers missing" --> REF["refused (exit 2)<br/>route_refused"]
   R -- "Flow C" --> CTX["context -> grilling<br/>step: grill-1 (planner)"]
   CTX --> M["mockup<br/>UI: FigCraft v1 · non-UI: skip"]
   M --> W["awaiting_mockup_approval<br/>human: $0 pause"]
@@ -155,6 +156,5 @@ These flows are recognised by the router and refused at step 7 (no diagram yet):
 
 | Flow | Planned role | Current router behaviour |
 | --- | --- | --- |
-| **B** | Large story split into child slices / parallel worktrees | Refused (`Later`) |
 | **D** | API contract with a backend (always `T2`) | Refused (`Later`) |
 | **G** | Spike or prototype | Refused (`Later`) |

@@ -47,7 +47,7 @@ For a UI ticket with an approved mockup, add `--mockup <file>` to `factory plan`
 
 ## Flow C refinement
 
-A ticket with empty or vague acceptance criteria, an open question, or a UI change without an approved mockup is refused by `factory plan` as `route_refused`. Its next command is `factory refine <ticket>`. Run it, then read `questions.md` and `decisions.md` in the run folder, and tell the user what they say. Add `--ref <file>` for a reference image, if the user gives one. Refine writes nothing to the ticket.
+A ticket with empty or vague acceptance criteria, an open question, or a UI change without an approved mockup is refused by `factory plan` as `route_refused`. Its next command is `factory refine <ticket>`. The user can also ask to refine any other ticket. `factory plan` refuses a ticket labelled `epic`, because epics are not supported yet. Run refine, then read `questions.md` and `decisions.md` in the run folder, and tell the user what they say. Add `--ref <file>` for a reference image, if the user gives one. Refine writes nothing to the ticket.
 
 When refine exits 0 with `next_command` set, the run is waiting in `awaiting_mockup_approval`. Relay the command. Do not run it yourself unless the user asks. `factory resume <ticket> --approve` approves the mockup, and only when the user explicitly says to, with `--client <your client name in lowercase>`. `factory resume <ticket> --changes --note "<text>"` makes the next version from the note and the open FigCraft comments, then waits again. A plain `factory resume` on a flow C run is refused as `refine_not_resumable`.
 

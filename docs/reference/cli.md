@@ -21,7 +21,7 @@ factory <command> [arguments] [--json]
 | `abandon <ticket>` | Ends the open run of a ticket, keeps its worktree and frees its slot. See [factory abandon](#factory-abandon-ticket). | yes |
 | `kill <ticket>` | Stops the run of a ticket in the current checkout and keeps its worktree. See [factory kill](/reference/kill). | yes |
 | `plan <ticket>` | Classifies the ticket, then for flow A or E at T0 or T1 runs preflight, reads the ticket into a snapshot, makes a new worktree folder named after the run id and runs the plan step, and stops at `awaiting_approval`. Flow F is refused and the next action names `factory review <PR>`. `--replace` first abandons an open run of that ticket, then plans. `--evidence <file>` attaches what was seen on a deployed app (flow E). `--mockup <file>` attaches the approved mockup PNG. Installs nothing and builds nothing. See [factory plan](#factory-plan-ticket). | yes |
-| `refine <ticket>` | Questions an unclear ticket once against the repo (flow C) and writes `decisions.md`, `refined-acs.md` and `questions.md` to the run folder, and for a UI ticket a FigCraft mockup with PNG exports (`--ref <file>` adds reference images). Writes nothing to the ticket. See [factory refine](#factory-refine-ticket). | yes |
+| `refine <ticket>` | Questions any readable ticket once against the repo (flow C) and writes `decisions.md`, `refined-acs.md` and `questions.md` to the run folder, and for a UI ticket a FigCraft mockup with PNG exports (`--ref <file>` adds reference images). Writes nothing to the ticket. See [factory refine](#factory-refine-ticket). | yes |
 | `run <ticket>` | Plans a ticket that has no run. On an `awaiting_approval` run it checks the approval, re-reads the ticket, runs preflight, installs once and runs one builder step, then stops `needs_human`. A `passed` run is refused with its draft PR number. Takes `--evidence <file>` and `--mockup <file>` too. See [factory run](#factory-run-ticket). | yes |
 | `review <url>` | Reads a GitHub pull request and its ticket runs the gates on the PR head and checks the ticket's criteria with the reviewer and filters its findings with a second model, then drafts `review.md` and copies it to the clipboard (flow F). It writes nothing to any host. See [factory review](#factory-review-url). | yes |
 | `approve <ticket>` | Records an approval of the current `plan.md` of a run that is `awaiting_approval`, bound to the plan hash. Takes `--client <name>` (default `cli`). Does not build. See [Approval integrity](/reference/run-folder#approval-integrity). | yes |
@@ -241,9 +241,9 @@ factory refine FE-123
 factory refine FE-123 --ref screenshot.png --ref sketch.jpg
 ```
 
-Flow C, for a ticket the [router](/reference/router#flow-c-refinement-fac-254) says is not ready to build. In order, it:
+Flow C, for any readable ticket. The [router](/reference/router#flow-c-refinement-fac-254) sends a ticket that is not ready to build here, and you can also [ask for it yourself](/reference/router#asked-for-with-factory-refine-fac-327). In order, it:
 
-1. Reads the ticket and routes it. A ticket that is not flow C is refused as `refine_not_needed` (exit 2) and starts no run.
+1. Reads the ticket and routes it as flow C, whatever its labels, words, criteria or tier say. Incomplete `risk_tiers` are refused as `route_refused` (exit 2) and start no run.
 2. Starts a flow C run under `caps.C`, runs preflight, and in `context` writes `ticket.json` and `context/pack.json` and makes a worktree at the checkout's HEAD. It installs nothing.
 3. In `grilling`, runs one read-only step, `grill`, with `models.planner`. Any file it writes ends the run as `breach` (exit 3). A malformed reply is asked for once more; the second stops the run `needs_human` (exit 1, `refine_stopped`) and no file is written. A citation the base commit does not hold, or a UI ticket whose criteria miss the empty, loading or error state, is treated the same way and stops as `refine_unverified` ([verifier](/reference/flow-c#verifier-fac-256)).
 4. Checks the reply, numbers it and writes three files to `runs/<runId>/`.
@@ -450,7 +450,6 @@ A command stopped by a signal prints no envelope and exits 130 (`SIGINT`, Ctrl-C
 | `ticket_unreadable` | 2 | The `acli` response was not a ticket factory can map; nothing was started | check that `acli` can show the ticket, then run `factory plan <ticket>` again |
 | `refinement_not_approved` | 2 | `plan` while the flow C run of the ticket is not approved; nothing was started | `factory resume <ticket> --approve`, or `factory status <ticket>` |
 | `refinement_incomplete` | 2 | `plan` found a file of the approved flow C run gone; nothing was started | `factory refine <ticket>` |
-| `refine_not_needed` | 2 | `refine` on a ticket that is not flow C; nothing was started | `factory plan <ticket>` |
 | `refine_stopped` | 1 | The `grill` or a `mockup` step did not finish, or its reply was malformed twice | `factory abandon <ticket>`, then `factory refine <ticket>` |
 | `refine_unverified` | 1 | The `grill` reply failed the citation or UI-state check twice | `factory abandon <ticket>`, then `factory refine <ticket>` |
 | `refine_breach` | 3 | The `grill` or a `mockup` step wrote a file | `factory status <ticket>` |
@@ -458,7 +457,7 @@ A command stopped by a signal prints no envelope and exits 130 (`SIGINT`, Ctrl-C
 | `figcraft_unavailable` | 1 | `figcraft-cli` could not be started; the run is `needs_human` | set `figcraft.command`, `factory abandon <ticket>`, then refine again |
 | `figcraft_failed` | 1 | FigCraft refused a call, exited or did not answer in 120 seconds; the run is `needs_human` | `factory abandon <ticket>`, then refine again |
 | `mockup_overlap` | 1 | The third drawing still had overlapping layers; the run is `needs_human` and nothing was exported | `factory abandon <ticket>`, then refine again |
-| `route_refused` | 2 | `plan` refused the route: `risk_tiers` is empty or missing, tier T2, a flow M2 does not run, or a ticket that [needs flow C first](/reference/router#flow-c-refinement-fac-254); no worktree was made | the line in `next`; for `risk_tiers`, run `factory init` |
+| `route_refused` | 2 | `plan` refused the route: `risk_tiers` is empty or missing (`refine` refuses this too), tier T2, a ticket labelled `epic`, a flow M2 does not run, or a ticket that [needs flow C first](/reference/router#flow-c-refinement-fac-254); no worktree was made | the line in `next`; for `risk_tiers`, run `factory init` |
 | `route_questions` | 1 | `plan` found empty acceptance criteria on a flow H, F or G ticket; the message holds three questions | answer them on the ticket, then plan again |
 | `route_deployed_only` | 1 | `plan` found a bug that needs a deployed app or other repositories; no worktree was made | `factory plan <ticket> --replace --evidence <file>`, or handle the bug by hand and `factory abandon <ticket>` |
 | `base_unreadable` | 2 | git could not read the reproduction test file of a flow E plan at the base commit, during `plan`, `run`, `revise` or `approve` | check that the base commit is still in the repo, then run the command again |

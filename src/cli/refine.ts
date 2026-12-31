@@ -7,10 +7,10 @@ import { enterRefine } from '../run/refine.js';
 import { ticketEnterOptions, type PlanCommandOptions } from './plan.js';
 import type { CommandDef } from './router.js';
 
-/** `factory refine <ticket>`: flow C. Questions an unclear ticket once and writes only to the run folder. */
+/** `factory refine <ticket>`: flow C. Questions a ticket once and writes only to the run folder. */
 export function createRefineCommand(options: PlanCommandOptions & { cost?: CostOptions } = {}): CommandDef {
   return {
-    description: 'Refine an unclear ticket: answer what the repo can, list the open questions.',
+    description: 'Refine a ticket: answer what the repo can, list the open questions.',
     positionals: ['ticket'],
     options: { ref: { type: 'string', multiple: true } },
     run: ({ positionals, values, cwd, packageVersion }) => {

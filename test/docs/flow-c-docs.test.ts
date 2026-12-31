@@ -12,7 +12,7 @@ const HANDBOOK = read('docs', 'handbook', 'flow-c.md');
 
 /** Written out here, not read from the code, so a changed name fails this test. */
 const PHASES = ['preflight', 'routing', 'context', 'grilling', 'mockup', 'awaiting_mockup_approval', 'changes_requested', 'approved'];
-const REFUSALS = ['refine_not_resumable', 'refine_not_needed', 'not_awaiting_mockup_approval', 'refinement_not_approved', 'ticket_changed', 'refinement_incomplete'];
+const REFUSALS = ['refine_not_resumable', 'not_awaiting_mockup_approval', 'refinement_not_approved', 'ticket_changed', 'refinement_incomplete'];
 const COMMANDS = ['factory refine <ticket>', 'factory resume <ticket> --approve', 'factory resume <ticket> --changes --note', 'factory plan <ticket>'];
 
 describe('flow C docs', () => {
@@ -27,6 +27,7 @@ describe('flow C docs', () => {
   test('the reference page lists every phase and the refusals a person can see', () => {
     for (const phase of PHASES) expect(REFERENCE).toContain(`\`${phase}\``);
     for (const refusal of REFUSALS) expect(REFERENCE).toContain(refusal);
+    for (const page of [REFERENCE, HANDBOOK, SKILL, read('docs', 'reference', 'cli.md'), read('docs', 'reference', 'flows.md')]) expect(page).not.toContain('refine_not_needed');
   });
 
   test('the reference page says flow C writes nothing to Jira and confines FigCraft to the run folder', () => {
