@@ -5,7 +5,7 @@ description: How factory plan classifies a ticket into a flow and a tier, which 
 
 # Router
 
-`route(ticket, riskTiers, { evidence, mockup, refined })` in `src/router/route.ts` is a pure function: no I/O, no git, no model call. `factory plan` calls it once after the ticket is read and before any preflight, run folder or worktree. It records the flow and tier on the run and writes one `route` event (flow, tier, size, clarity, `ui_involvement`, `contract_need`, rule, decision, reason, next, paths). See [factory plan](/reference/cli#factory-plan-ticket).
+`route(ticket, riskTiers, { evidence, mockup, refined, refine })` in `src/router/route.ts` is a pure function: no I/O, no git, no model call. `factory plan` calls it once after the ticket is read and before any preflight, run folder or worktree. It records the flow and tier on the run and writes one `route` event (flow, tier, size, clarity, `ui_involvement`, `contract_need`, rule, decision, reason, next, paths). See [factory plan](/reference/cli#factory-plan-ticket).
 
 The Developer confirms the route by approving the plan. There is no separate confirmation step.
 
@@ -23,12 +23,11 @@ The next action is: Run `factory init` from the work-repo checkout to write star
 
 ## Flow
 
-Labels first (trimmed, lower-case, array order, the first known one wins), then keywords, then flow A. Flows C, D, B, A and E [stack](#flow-c-refinement-fac-254): when the first hit is one of them, the hit that comes first in that order wins. The rule is `<flow rule>+tier:<T0, T1, T2, unmatched or refined>`.
+Labels first (trimmed, lower-case, array order, the first known one wins), then keywords, then flow A. Flows C, D, A and E [stack](#flow-c-refinement-fac-254): when the first hit is one of them, the hit that comes first in that order wins. The rule is `<flow rule>+tier:<T0, T1, T2, unmatched or refined>`.
 
 | Label | Flow | Flow rule |
 | --- | --- | --- |
 | `flow-a` | A | `label:flow-a` |
-| `flow-b` | B | `label:flow-b` |
 | `flow-c` | C | `label:flow-c` |
 | `flow-d` | D | `label:flow-d` |
 | `flow-e` | E | `label:flow-e` |
@@ -42,14 +41,15 @@ Labels first (trimmed, lower-case, array order, the first known one wins), then 
 | `spike` | G | `label:spike` |
 | `contract` | D | `label:contract` |
 | `refinement` | C | `label:refinement` |
-| `epic` | B | `label:epic` |
+
+The label `epic` is not a flow. `factory plan` and `factory run` refuse such a ticket with `Epics are not supported yet.` and the rule `label:epic+tier:<tier>`, whatever else it says. The refused run is recorded as flow A. [`factory refine`](#asked-for-with-factory-refine-fac-327) takes it.
+
+There is no flow B. A `flow-b` label or a phrase such as `large story` is not a signal, and the size of a ticket is never a reason to refuse it. Old runs recorded as flow B still open in `factory status` and `factory inspect`.
 
 Keywords are case-insensitive phrases with a non-alphanumeric boundary. Table order is priority, not the order in the text.
 
 | Phrase | Flow | Flow rule |
 | --- | --- | --- |
-| `large story` | B | `keyword:large story` |
-| `parallel worktrees` | B | `keyword:parallel worktrees` |
 | `refinement` | C | `keyword:refinement` |
 | `api contract` | D | `keyword:api contract` |
 | `regression` | E | `keyword:regression` |
@@ -79,7 +79,7 @@ The router reads only the ticket, not the manifest. A bump of a package that is 
 
 ## Flow C refinement (FAC-254)
 
-A ticket that is not ready to build goes to flow C first. The flows stack in the order C, D, B, then A or E, so flow C wins over any of the others, whatever the label says. Flows F, G and H are not checked. The router looks for, in this order:
+A ticket that is not ready to build goes to flow C first. The flows stack in the order C, D, then A or E, so flow C wins over any of the others, whatever the label says. Flows F, G and H are not checked. The router looks for, in this order:
 
 | Signal | Rule |
 | --- | --- |
@@ -106,6 +106,10 @@ flowchart LR
 ```
 
 A ticket with an `approved` flow C run, or a UI ticket with its mockup attached, is routed as if the signal were not there. [`factory refine <ticket>`](/reference/cli#factory-refine-ticket) starts the flow C run, and the refusal names it as `next_command`. [`factory resume <ticket> --approve`](/reference/resume#mockup-pause-flow-c) approves it. The next action also says how to fix the ticket yourself.
+
+### Asked for with factory refine (FAC-327)
+
+`factory refine` passes `refine`, so every readable ticket is accepted as flow C: a clear one, one at T2, an epic, a chore, a review and a deployed-only bug too. A signal from the table above keeps its own rule. Any other ticket gets the rule `command:refine+tier:<tier>`. Incomplete `risk_tiers` still stop it. After approval, `factory plan` checks the tier, the chore rules and the `epic` label as usual.
 
 ### Planning from an approved run (FAC-259)
 
@@ -147,13 +151,15 @@ A run with [`--evidence`](/reference/cli#factory-plan-ticket) skips this check. 
 
 ## Decision order
 
+This is the order for `factory plan` and `factory run`. With `factory refine`, only step 1 can refuse.
+
 1. Incomplete `risk_tiers`: refused.
-2. Classify the flow and the tier.
+2. Classify the flow and the tier. A ticket with the `epic` label is refused here.
 3. Flow E with a deployed-only signal and no evidence: `needs_human`.
 4. Flow C, by a label, a keyword or a [signal](#flow-c-refinement-fac-254), with no approved flow C run: accepted as flow C, which `factory plan` refuses to build.
 5. Empty acceptance criteria (whitespace counts as empty) of any other ticket: `needs_human`, with three questions. This comes before T2 and before the flow refusals.
 6. Tier T2: refused.
-7. Flow B, D or G: refused. For flow B the next action is `Split into smaller flow A tickets or remove the flow-b label`, also when an `epic` label or a phrase chose the flow.
+7. Flow D or G: refused.
 8. Flow F: refused. The next action is `factory review <PR>`. That command does not ask the router to accept: it records flow F with rule `command:review` and keeps the tier the ticket gives ([factory review](/reference/cli#factory-review-url)).
 9. Flow H at T1: refused with `H runs only at T0.`
 10. Flow A or E at T0 or T1, or flow H at T0: accepted.

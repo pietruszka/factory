@@ -109,8 +109,8 @@ describe('route: path extraction', () => {
 
 describe('route: flow', () => {
   test('a label beats a keyword', () => {
-    const labelled = route(at('src/todos.ts', { description: '`src/todos.ts` api contract', labels: ['flow-b'] }), STARTER_RISK_TIERS);
-    expect(labelled).toMatchObject({ flow: 'B', rule: 'label:flow-b+tier:T1', decision: 'refused', reason: 'Flow B is refused.', next: 'Split into smaller flow A tickets or remove the flow-b label' });
+    const labelled = route(at('src/todos.ts', { description: '`src/todos.ts` api contract', labels: ['bug'] }), STARTER_RISK_TIERS);
+    expect(labelled).toMatchObject({ flow: 'E', rule: 'label:bug+tier:T1' });
     const keyword = route(ticket({ description: '`src/todos.ts` api contract' }), STARTER_RISK_TIERS);
     expect(keyword).toMatchObject({ flow: 'D', rule: 'keyword:api contract+tier:T1', contractNeed: 'contract' });
   });
@@ -118,10 +118,37 @@ describe('route: flow', () => {
   test('label order, keyword table order and the default', () => {
     const in1 = (labels: string[], description = '`src/todos.ts`') =>
       route(ticket({ description, labels }), STARTER_RISK_TIERS);
-    expect(in1(['chore', 'flow-b']).flow).toBe('H');
-    expect(in1(['m2', 'flow-b']).flow).toBe('B');
-    expect(in1([], '`src/todos.ts` spike for a large story')).toMatchObject({ flow: 'B', rule: 'keyword:large story+tier:T1' });
+    expect(in1(['chore', 'flow-d']).flow).toBe('H');
+    expect(in1(['m2', 'flow-d']).flow).toBe('D');
+    expect(in1([], '`src/todos.ts` prototype for a spike')).toMatchObject({ flow: 'G', rule: 'keyword:spike+tier:T1' });
     expect(in1([], '`src/todos.ts` fix the bug in review')).toMatchObject({ flow: 'A', rule: 'default:A+tier:T1' });
+  });
+
+  test('flow B is gone: its label and phrases leave the other signals to decide (FAC-327)', () => {
+    const of = (overrides: Partial<Ticket>) => route(at('src/todos.ts', overrides), STARTER_RISK_TIERS);
+    const accepted = { flow: 'A', rule: 'default:A+tier:T1', decision: 'accept' };
+    expect(of({ labels: ['flow-b'] })).toMatchObject(accepted);
+    expect(of({ summary: 'A large story in parallel worktrees' })).toMatchObject(accepted);
+    expect(of({ labels: ['flow-b', 'bug'] })).toMatchObject({ flow: 'E', rule: 'label:bug+tier:T1' });
+  });
+
+  test.each<Partial<Ticket>>([
+    {},
+    { labels: [' Epic ', 'bug', 'needs-env'] },
+    { labels: ['refinement', 'epic'] },
+    { acceptanceCriteria: '' },
+    { description: '`package.json`' },
+  ])('an epic is refused before any other signal (%o)', (overrides) => {
+    for (const refined of [false, true]) {
+      const result = route(at('src/todos.ts', { labels: ['epic'], ...overrides }), STARTER_RISK_TIERS, { refined });
+      expect(result).toMatchObject({
+        flow: 'A',
+        decision: 'refused',
+        reason: 'Epics are not supported yet.',
+        next: 'Run factory plan on a ticket of the epic, or remove the epic label from FE-123.',
+      });
+      expect(result.rule).toMatch(/^label:epic\+tier:/);
+    }
   });
 
   test.each([
@@ -239,7 +266,7 @@ describe('route: order of the decisions', () => {
       { high: ['src/**'] },
     ];
     for (const tiers of incomplete) {
-      const result = route(at('src/todos.ts', { labels: ['flow-b'], acceptanceCriteria: '' }), tiers);
+      const result = route(at('src/todos.ts', { labels: ['epic'], acceptanceCriteria: '' }), tiers);
       expect(result).toMatchObject({
         flow: 'A',
         tier: 'T2',
@@ -342,11 +369,23 @@ describe('route: flow C (FAC-254)', () => {
     expect(of('Show loading/empty/error.', false)).toMatchObject({ tier: 'T2', decision: 'refused', checkPlanTier: false });
   });
 
-  test('stacked flows come in the order C, D, B, then A or E', () => {
+  test.each<[Partial<Ticket>, string]>([
+    [{}, 'command:refine+tier:T1'],
+    [{ description: '`package.json`' }, 'command:refine+tier:T2'],
+    [{ labels: ['epic'] }, 'command:refine+tier:T1'],
+    [{ labels: ['chore'] }, 'command:refine+tier:T1'],
+    [{ labels: ['review'], acceptanceCriteria: '' }, 'command:refine+tier:T1'],
+    [{ labels: ['bug', 'needs-env'] }, 'command:refine+tier:T1'],
+    [{ labels: ['refinement'] }, 'label:refinement+tier:T1'],
+    [{ labels: ['epic'], acceptanceCriteria: 'tbd' }, 'flow-c:vague:tbd+tier:T1'],
+  ])('factory refine gets flow C for %o, with the rule %s (FAC-327)', (overrides, rule) => {
+    expect(route(at('src/todos.ts', overrides), STARTER_RISK_TIERS, { refine: true })).toMatchObject({ flow: 'C', decision: 'accept', rule });
+  });
+
+  test('stacked flows come in the order C, D, then A or E', () => {
     const flowOf = (labels: string[], overrides: Partial<Ticket> = {}) => route(at('src/todos.ts', { labels, ...overrides }), STARTER_RISK_TIERS).flow;
-    expect(flowOf(['bug', 'epic', 'contract', 'refinement'])).toBe('C');
-    expect(flowOf(['bug', 'epic', 'contract'])).toBe('D');
-    expect(flowOf(['bug', 'epic'])).toBe('B');
+    expect(flowOf(['bug', 'contract', 'refinement'])).toBe('C');
+    expect(flowOf(['bug', 'contract'])).toBe('D');
     expect(flowOf(['bug', 'flow-a'])).toBe('E');
     expect(flowOf(['contract'], { acceptanceCriteria: 'tbd' })).toBe('C');
     expect(flowOf(['chore', 'refinement'])).toBe('H');
@@ -365,7 +404,7 @@ describe('router docs', () => {
       'T2 > T1 > T0',
       'tier:unmatched',
       '`chore`',
-      'large story',
+      '`epic`',
       'api contract',
       INIT_NEXT,
       'The Developer confirms the route by approving the plan. There is no separate confirmation step.',

@@ -104,7 +104,7 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
     mockup: options.mockup !== undefined,
     refined: handoff !== undefined,
   });
-  // This command builds, so a ticket that still needs flow C stops here (C -> D -> B -> A/E).
+  // This command builds, so a ticket that still needs flow C stops here (C -> D -> A/E).
   const result =
     routed.flow === 'C' && routed.decision === 'accept'
       ? { ...routed, decision: 'refused' as const, reason: `${ticket} needs an approved Flow C run before it is built. ${routed.reason}` }

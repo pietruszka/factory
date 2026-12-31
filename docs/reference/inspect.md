@@ -412,7 +412,7 @@ flowchart LR
 
 `flowView` joins the fixed list of steps with the state the server sent, and three components draw it. A stopped run also has a box (`run-detail.flow-stop.<run_id>`) with the phase, the status, the exit code, the reason and the stored next action. A stopped run still opens on Timeline. A run of flow D or G has no map, and the tab says so (`run-detail.flow.empty`).
 
-A refused flow B run shows the ten steps of the router's [decision order](/reference/router#decision-order) in place of the map (`run-detail.router-step.<n>`). The step that decided is red: step 6 for tier T2, else step 7. Beside it are the stored `route` event (`run-detail.route-event.<field>`) and the command for the changed ticket. `ui/lib/router-checks.ts` holds the words of the steps.
+The router no longer gives flow B, but old runs keep it. A refused flow B run shows the ten steps the router had then in place of the map (`run-detail.router-step.<n>`). The step that decided is red: step 6 for tier T2, else step 7. Beside it are the stored `route` event (`run-detail.route-event.<field>`) and the command for the changed ticket. `ui/lib/router-checks.ts` holds the words of the steps.
 
 The `flow A · T1` badge in the header is a button (`run-detail.header.flow-badge`). It opens the phases in one row (`run-detail.flow-popover.<run_id>`) with a link to the tab. Escape or a click outside closes it. With no `flow_state` the badge is plain text.
 

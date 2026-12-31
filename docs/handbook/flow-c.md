@@ -1,11 +1,11 @@
 ---
 title: Flow C refinement
-description: How to refine an unclear ticket with factory refine, approve or change its mockup with factory resume, and plan from the approved files.
+description: How to refine a ticket with factory refine, approve or change its mockup with factory resume, and plan from the approved files.
 ---
 
 # Flow C refinement
 
-Use flow C when a ticket is not ready to build: its acceptance criteria are empty or vague, a question is open, or a UI change has no approved mockup. `factory plan` refuses such a ticket and names `factory refine <ticket>` as the next command. Flow C asks the questions the repo can answer, lists the rest for you, and writes only to the run folder. It writes nothing to the ticket in Jira.
+Use flow C when a ticket is not ready to build: its acceptance criteria are empty or vague, a question is open, or a UI change has no approved mockup. `factory plan` refuses such a ticket and names `factory refine <ticket>` as the next command. You can also run `factory refine` on any other ticket you want to think through first, such as a clear one, a large one or an epic. Flow C asks the questions the repo can answer, lists the rest for you, and writes only to the run folder. It writes nothing to the ticket in Jira.
 
 ```mermaid
 flowchart LR
@@ -40,7 +40,7 @@ To stop a paused run, use `factory abandon FE-123`, then start again with `facto
 
 ## What it will not do
 
-- Refine a ticket that is ready to build. That is refused as `refine_not_needed`, and `factory plan` is the next step.
+- Make every ticket buildable. `factory plan` still refuses an approved ticket that names a T2 path, a chore above T0, and a ticket with the `epic` label.
 - Keep a citation the repo does not hold, or a UI ticket whose criteria leave out the empty, loading or error state. The model gets one retry, then the run stops and names what is wrong. Run `factory abandon FE-123`, then `factory refine FE-123` again.
 - Plan from a run that is not approved, or from a ticket that changed since the refinement. Both are refused with exit 2. The next action says to resume the run or to run `factory refine` again.
 - Write to Jira. Read the [reference page](/reference/flow-c) for the phases, the local files and the FigCraft limits, which keep the mockup inside the run folder.

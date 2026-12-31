@@ -215,6 +215,7 @@ export const FLOWS = {
       PR_STAGE,
     ],
   },
+  // No ticket is routed to B any more. Kept for old runs.
   B: {
     title: 'Large story',
     stages: [{ title: 'Route', phases: ['preflight', 'routing'], steps: [ROUTE] }],

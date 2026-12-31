@@ -1,11 +1,10 @@
 import { afterEach, expect, test } from 'vitest';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect.js';
-import { createPlanCommand } from '../../src/cli/plan.js';
 import type { FlowStateJson } from '../../src/inspect/flow-state.js';
-import { createRecordingTicketSource } from '../../src/ports/ticket-source.js';
+import { stop } from '../../src/session/run.js';
+import { openSession } from '../../src/session/session.js';
 import { PASS, query, RED, useFlowE, WRITE } from '../support/flow-e.js';
-import { catalogSpy, probe } from '../support/preflight.js';
 
 const { cli, deps, run } = useFlowE();
 const FIX = { edits: [{ path: 'src/todos.ts', content: 'export {};\n' }], final: { json: { root_cause: 'The index was off by one.' } }, costUsd: 0 };
@@ -99,30 +98,38 @@ test('a failed gate counts one fix while the gates run again, and a stopped veri
   expect(ended.stop).toEqual({ status: 'needs_human', reason: 'exit_nonzero', next: 'factory resume FE-123', exit_code: 1 });
 });
 
-test('a refused flow B run has the router decision and no further step', async () => {
-  const plan = createPlanCommand({
-    deps: deps(),
-    source: createRecordingTicketSource({
-      tickets: {
-        'FE-200': {
-          key: 'FE-200',
-          summary: 'Example summary',
-          description: '`src/todos.ts`',
-          acceptanceCriteria: 'Example criteria',
-          status: 'To Do',
-          labels: ['flow-b'],
-        },
+test('an old run recorded as flow B still opens in status and in the inspector (FAC-327)', async () => {
+  const reason = 'Flow B is refused.';
+  const next = 'Split into smaller flow A tickets or remove the flow-b label';
+  const session = openSession({ env: process.env, deps: deps(), factoryVersion: '0.0.0-test', create: true });
+  try {
+    const old = session.startRun({ repo: 'todo-app', ticket: 'FE-200', flow: 'B', tier: 'T1', base_commit: 'abc', config_hash: 'abc', factory_version: '0.0.0-test' }, {});
+    session.log.appendEvent({
+      run_id: old.runId,
+      type: 'route',
+      payload: {
+        flow: 'B',
+        tier: 'T1',
+        size: 'S',
+        clarity: 'clear',
+        ui_involvement: 'none',
+        contract_need: 'none',
+        rule: 'label:flow-b+tier:T1',
+        decision: 'refused',
+        reason,
+        next,
+        paths: ['src/todos.ts'],
       },
-    }),
-    runtime: () => {
-      throw new Error('a refused run starts no worker');
-    },
-    model: 'test-model',
-    probe: probe(),
-    loadCatalog: catalogSpy().loadCatalog,
-  });
-  expect((await cli(['plan', 'FE-200'], { plan })).exitCode).toBe(2);
+    });
+    old.transition('routing');
+    stop(old, 'refused', { next });
+  } finally {
+    session.close();
+  }
 
+  const shown = await cli(['status', 'FE-200'], {});
+  expect(shown.exitCode, shown.stderr).toBe(0);
+  expect(shown.stdout).toContain('label:flow-b+tier:T1');
   expect(await flowState()).toEqual({
     phase: 'routing',
     current: 'route',

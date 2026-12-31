@@ -2,6 +2,7 @@ import { ROUTE_REFUSED_RISK_TIERS_NEXT } from '../config/init-next.js';
 import type { Ticket } from '../ports/ticket-source.js';
 import { matchesAnyGlob } from '../write-scope/glob.js';
 
+/** The flows a run can be recorded as. B is no longer routed, but old event logs hold it. */
 export const FLOW_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
 type FlowId = (typeof FLOW_IDS)[number];
 export const TIER_IDS = ['T0', 'T1', 'T2'] as const;
@@ -34,13 +35,15 @@ export interface RouteContext {
   mockup?: boolean;
   /** The ticket has an `approved` flow C run, so flow C is not asked for again, and it may name no path. */
   refined?: boolean;
+  /** `factory refine`: a person asked for flow C, so every ticket gets it. */
+  refine?: boolean;
 }
 
-/** FAC-254: a ticket that asks for several of these gets the lowest first, C -> D -> B -> A/E. F, G and H stand alone. */
-const STACK_ORDER: Partial<Record<FlowId, number>> = { C: 0, D: 1, B: 2, A: 3, E: 3 };
+/** FAC-254: a ticket that asks for several of these gets the lowest first, C -> D -> A/E. F, G and H stand alone. */
+const STACK_ORDER: Partial<Record<FlowId, number>> = { C: 0, D: 1, A: 2, E: 2 };
 
 const LABEL_FLOWS = new Map<string, FlowId>([
-  ...FLOW_IDS.map((flow): [string, FlowId] => [`flow-${flow.toLowerCase()}`, flow]),
+  ...FLOW_IDS.flatMap((flow): [string, FlowId][] => (flow === 'B' ? [] : [[`flow-${flow.toLowerCase()}`, flow]])),
   ['bug', 'E'],
   ['regression', 'E'],
   ['review', 'F'],
@@ -48,13 +51,10 @@ const LABEL_FLOWS = new Map<string, FlowId>([
   ['spike', 'G'],
   ['contract', 'D'],
   ['refinement', 'C'],
-  ['epic', 'B'],
 ]);
 
 /** Table order is priority. Bare `bug`, `review`, `chore`, `lint`, `split` and `contract` are labels only. */
 const KEYWORD_FLOWS: ReadonlyArray<readonly [string, FlowId]> = [
-  ['large story', 'B'],
-  ['parallel worktrees', 'B'],
   ['refinement', 'C'],
   ['api contract', 'D'],
   ['regression', 'E'],
@@ -181,6 +181,9 @@ interface Refinement {
   next: string;
 }
 
+/** The command is the route when the ticket itself gives no flow C signal. */
+const ASKED: Refinement = { rule: 'command:refine', reason: 'factory refine starts flow C.', next: 'Question the ticket.' };
+
 /** Why the ticket needs flow C before it is built, or undefined. A bug fix restores a known look, so it needs no mockup. */
 function refinementNeed(ticket: Ticket, text: string, { flow, rule }: Classified, uiWithoutMockup: boolean): Refinement | undefined {
   const refine = `Run factory refine ${ticket.key}`;
@@ -282,7 +285,6 @@ function decide(
   if (chore !== undefined) return refusal(CHORE_REASONS[chore], 'Handle this change by hand: flow H runs only patch or minor dev dependency bumps and lint autofixes.');
   if (flow === 'H' && tier === 'T1') return refusal('H runs only at T0.', 'Handle this change by hand, or narrow the ticket to T0 paths.');
   if (tier === 'T2') return refusal('Tier T2 is refused.', 'M2 accepts flow A or E at T0 or T1 only.');
-  if (flow === 'B') return refusal('Flow B is refused.', 'Split into smaller flow A tickets or remove the flow-b label');
   if ('DG'.includes(flow)) return refusal(`Flow ${flow} is refused.`, 'M2 does not run this flow.');
   if (flow === 'F') return refusal('Flow F is refused.', 'factory review <PR>');
   return { decision: 'accept', reason: `Flow ${flow} at ${tier}.`, next: `factory approve ${key}` };
@@ -313,13 +315,15 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, known: R
   const found = extractPaths(text);
   const paths = known.refined === true ? found.filter((path) => !isSlashText(path, riskTiers)) : found;
   const uiInvolvement = paths.some((path) => UI_EXTENSION.test(path)) ? 'ui' : 'none';
-  const classified = classify(ticket, text, known.refined === true);
+  // `factory refine` takes an epic, but nothing builds one.
+  const epic = known.refine !== true && (ticket.labels ?? []).some((label) => label.trim().toLowerCase() === 'epic');
+  const classified: Classified = epic ? { flow: 'A', rule: 'label:epic' } : classify(ticket, text, known.refined === true);
   // Before the empty-criteria and T2 checks: such a ticket often has no path, and the signal is the real blocker.
-  const signal = classified.flow === 'E' && known.evidence !== true ? deployedSignal(ticket, text) : undefined;
+  const signal = classified.flow === 'E' && known.evidence !== true && known.refine !== true ? deployedSignal(ticket, text) : undefined;
   const refinement =
-    known.refined === true || signal !== undefined
+    epic || known.refined === true || signal !== undefined
       ? undefined
-      : refinementNeed(ticket, text, classified, uiInvolvement === 'ui' && known.mockup !== true);
+      : (refinementNeed(ticket, text, classified, uiInvolvement === 'ui' && known.mockup !== true) ?? (known.refine === true ? ASKED : undefined));
   const flow = refinement === undefined ? classified.flow : 'C';
   const rule = refinement?.rule ?? classified.rule;
   const chore = flow === 'H' ? choreSignal(text) : undefined;
@@ -333,9 +337,11 @@ export function route(ticket: Ticket, riskTiers: RiskTiers | undefined, known: R
           : tierOf(paths, riskTiers);
   // Any tier: flow C writes only to the run folder, and a vague ticket often names no path.
   const decided =
-    refinement === undefined
-      ? decide(ticket.key, flow, tier, clear, chore)
-      : { decision: 'accept' as const, reason: refinement.reason, next: refinement.next };
+    refinement !== undefined
+      ? { decision: 'accept' as const, reason: refinement.reason, next: refinement.next }
+      : epic
+        ? refusal('Epics are not supported yet.', `Run factory plan on a ticket of the epic, or remove the epic label from ${ticket.key}.`)
+        : decide(ticket.key, flow, tier, clear, chore);
   return {
     flow,
     tier,

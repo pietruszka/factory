@@ -160,8 +160,7 @@ The router records the route and the rule that chose it. The Developer confirms 
 | E | In | Bug or regression. A failing reproduction test comes before the fix |
 | F | In | Review a teammate's PR. Read-only |
 | H | Limited | T0 chores only: a patch or minor dev-dependency bump, or a lint autofix. Existing tests are the spec |
-| B | Later | Large story split into parallel worktrees |
-| C | In | Refinement via `factory refine`: a grilling round, optional FigCraft mockups, and an approval wait before `factory plan` |
+| C | In | Refinement via `factory refine`, for any readable ticket: a grilling round, optional FigCraft mockups, and an approval wait before `factory plan` |
 | D | Later | API contract with a backend. Always T2 |
 | G | Later | Spike or prototype |
 
@@ -171,7 +170,7 @@ The router records the route and the rule that chose it. The Developer confirms 
 | T1 | Together with T0, the small stories flow A can accept |
 | T2 | Unknown tier, or work the MVP refuses. Unknown tier means T2 |
 
-A refusal is one line. The router refuses tier T2 and flows B, D, and G (and accepts flow C for `factory refine`, which `factory plan` refuses to build until approved). A major version bump, a runtime dependency, or a new package is T2 and is refused.
+A refusal is one line. The router refuses tier T2, tickets with the `epic` label, and flows D and G. It accepts flow C for `factory refine`, and `factory plan` refuses to build such a ticket until it is approved. The size of a ticket is never a reason to refuse it. A major version bump, a runtime dependency, or a new package is T2 and is refused.
 
 <a id="plan-and-approval"></a>
 
@@ -534,8 +533,7 @@ flowchart TB
 | E | In | Bug or regression. Failing reproduction test before the fix |
 | F | In | Review a teammate's PR. Read-only. Local `review.md` |
 | H | Limited | T0 chore: patch or minor dev-dependency bump, or lint autofix |
-| B | Later | Large story split into parallel worktrees |
-| C | Later | Refinement, grilling, FigCraft mockups, approval wait |
+| C | In | Refinement, grilling, FigCraft mockups, approval wait |
 | D | Later | API contract with a backend. Always T2 |
 | G | Later | Spike or prototype |
 

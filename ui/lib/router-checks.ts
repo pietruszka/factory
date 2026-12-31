@@ -9,12 +9,12 @@ export interface RouterCheck {
   text: string;
 }
 
-/** The step of `route` in `src/router/route.ts` that refused a flow B ticket. The tier is checked before the flow. */
+/** The router step that refused an old flow B run. The router no longer gives flow B. The tier was checked before the flow. */
 export function decidedAt(route: RouteDecision): number {
   return route.tier === 'T2' ? 6 : 7;
 }
 
-/** The ten steps of `docs/reference/router.md`, Decision order, for a refused flow B ticket. */
+/** The ten steps of the router when flow B was still refused, for an old flow B run. */
 export function routerChecks(route: RouteDecision): RouterCheck[] {
   const at = decidedAt(route);
   const paths = route.paths.length === 0 ? 'No path in the ticket.' : `Paths: ${route.paths.join(', ')}.`;

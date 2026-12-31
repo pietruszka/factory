@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
+import { parse, stringify } from 'yaml';
 
 import { createInspectCommand, openInspectServers } from '../../src/cli/inspect.js';
 import { runCli } from '../../src/cli/main.js';
@@ -134,6 +135,8 @@ function query(sql: string): Array<Record<string, unknown>> {
 interface RefineSetup {
   acceptanceCriteria?: string;
   description?: string;
+  /** The key on the command line. The ticket system only has FE-123. */
+  ticket?: string;
   /** Replies of the mockup steps, one per step in order. */
   drawings?: readonly unknown[];
   /** Runs after the sample is unpacked, before the command. */
@@ -145,7 +148,7 @@ const FAKE_FIGCRAFT = join(import.meta.dirname, '..', 'support', 'fake-figcraft-
 
 async function refine(
   scenario: WorkerScenario,
-  { acceptanceCriteria = 'It works well.', description = 'Example `src/todos.ts`.', drawings = [], arrange, argv = [] }: RefineSetup = {},
+  { acceptanceCriteria = 'It works well.', description = 'Example `src/todos.ts`.', ticket = 'FE-123', drawings = [], arrange, argv = [] }: RefineSetup = {},
 ) {
   const factoryHome = realpathSync.native(mkdtempSync(join(tmpdir(), 'factory-refine-l3-')));
   createdHomes.push(factoryHome);
@@ -165,7 +168,7 @@ async function refine(
       'FE-123': { key: 'FE-123', summary: 'Empty list', description, acceptanceCriteria, status: 'To Do' },
     },
   });
-  const result = await capture(['refine', 'FE-123', ...argv, '--json'], join(factoryHome, 'cache', 'sandbox', 'todo-app'), {
+  const result = await capture(['refine', ticket, ...argv, '--json'], join(factoryHome, 'cache', 'sandbox', 'todo-app'), {
     refine: createRefineCommand({
       deps,
       source,
@@ -593,12 +596,49 @@ describe('factory refine at L3 (FAC-255)', () => {
     expect(payloads('run_stop')).toEqual([{ next: 'Move the checkout out of the run folder, then run the command again.' }]);
   });
 
-  test('a ticket that is ready to plan is refused and starts no run', async () => {
-    const { result, requests } = await refine({ final: { json: GRILL } }, { acceptanceCriteria: 'An empty list shows the text No todos yet.' });
+  const CLEAR = { acceptanceCriteria: 'An empty list shows the text No todos yet.' };
 
+  test('a ticket that is ready to plan is refined too, and the route names the command (FAC-327)', async () => {
+    const { result } = await refine({ final: { json: GRILL } }, CLEAR);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(query('SELECT flow, tier, status FROM runs')).toEqual([{ flow: 'C', tier: 'T1', status: 'awaiting_mockup_approval' }]);
+    expect(payloads('route')).toMatchObject([{ flow: 'C', rule: 'command:refine+tier:T1', decision: 'accept' }]);
+  });
+
+  test('a clear ticket that names a T2 path is refined, and factory plan still refuses it after approval (FAC-327)', async () => {
+    const t2 = { ...CLEAR, description: 'Example `package.json`.' };
+    const refined = await refine({ final: { json: GRILL } }, t2);
+    expect(refined.result.exitCode, refined.result.stderr).toBe(0);
+    expect(payloads('route')).toMatchObject([{ flow: 'C', tier: 'T2', rule: 'command:refine+tier:T2' }]);
+    expect((await resume(refined, ['--approve'])).result.exitCode).toBe(0);
+
+    const { result, requests } = await plan(refined, t2);
     expect(result.exitCode).toBe(2);
-    expect(parseEnvelope(result)).toMatchObject({ next_command: 'factory plan FE-123', errors: [{ code: 'refine_not_needed' }] });
+    expect(parseEnvelope(result)).toMatchObject({ errors: [{ code: 'route_refused', message: 'Tier T2 is refused.' }] });
     expect(requests).toEqual([]);
+  });
+
+  test('a ticket with its own flow C signal keeps that rule (FAC-327)', async () => {
+    await refine({ final: { json: GRILL } });
+    expect(payloads('route')).toMatchObject([{ rule: 'flow-c:vague:works well+tier:T1', reason: 'The acceptance criteria are vague (`works well`).' }]);
+  });
+
+  test('incomplete risk_tiers and an unreadable ticket stop before a run and a model step (FAC-327)', async () => {
+    const arrange = () => {
+      const path = join(String(process.env.FACTORY_HOME), 'repos', 'todo-app.yaml');
+      writeFileSync(path, stringify({ ...(parse(readFileSync(path, 'utf8')) as object), risk_tiers: {} }));
+    };
+    const untiered = await refine({ final: { json: GRILL } }, { ...CLEAR, arrange });
+    expect(untiered.result.exitCode).toBe(2);
+    expect(parseEnvelope(untiered.result)).toMatchObject({ next_command: 'factory init', errors: [{ code: 'route_refused' }] });
+    expect(untiered.requests).toEqual([]);
+    expect(query('SELECT run_id FROM runs')).toEqual([]);
+
+    const unread = await refine({ final: { json: GRILL } }, { ticket: 'FE-999' });
+    expect(unread.result.exitCode).not.toBe(0);
+    expect(unread.source.calls).toEqual([{ method: 'fetchTicket', key: 'FE-999' }]);
+    expect(unread.requests).toEqual([]);
     expect(query('SELECT run_id FROM runs')).toEqual([]);
   });
 });

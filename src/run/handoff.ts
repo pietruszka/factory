@@ -56,7 +56,7 @@ export function readHandoff(input: HandoffInput): Handoff | undefined {
   const runId = findApprovedRefinement(reader, repo, ticket);
   if (runId === undefined) return undefined;
 
-  const again = `Run factory refine ${ticket} again. If it says no refinement is needed, label the ticket refinement first.`;
+  const again = `Run factory refine ${ticket} again.`;
   const refuse = (code: string, message: string) =>
     refused({ code, message: `${message} ${again}`, where: `flow C run ${runId}`, next: again, nextCommand: `factory refine ${ticket}` });
 

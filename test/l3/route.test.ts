@@ -275,9 +275,9 @@ describe('factory plan routes before planning', () => {
     expectNoWorktreeOrWorker(box, 'FE-123');
   });
 
-  test('flows B, D and G are refused by letter', async () => {
+  test('flows D and G are refused by letter', async () => {
     const box = await arrangeBox();
-    const letters = ['B', 'D', 'G'];
+    const letters = ['D', 'G'];
     const tickets = letters.map((letter, index) =>
       ticket(`FE-30${index + 1}`, { labels: [`flow-${letter.toLowerCase()}`] }),
     );
@@ -289,8 +289,23 @@ describe('factory plan routes before planning', () => {
       expect(errorOf(planned).errors[0]).toMatchObject({ code: 'route_refused', message: `Flow ${letter} is refused.` });
       expect(runRow(key)).toMatchObject({ flow: letter, status: 'refused' });
     }
-    expect(routePayload('FE-302').contract_need).toBe('contract');
+    expect(routePayload('FE-301').contract_need).toBe('contract');
     expectNoWorktreeOrWorker(box, 'FE-301');
+  });
+
+  test('an epic is refused, and a large story or a flow-b label is planned as flow A (FAC-327)', async () => {
+    const box = await arrangeBox();
+    const refused = await plan(box, [ticket('FE-123', { labels: ['epic'] })], 'FE-123');
+    expect(refused.exitCode).toBe(2);
+    expect(errorOf(refused).errors[0]).toMatchObject({ code: 'route_refused', message: 'Epics are not supported yet.' });
+    expect(routePayload('FE-123')).toMatchObject({ rule: 'label:epic+tier:T1', decision: 'refused' });
+    expectNoWorktreeOrWorker(box, 'FE-123');
+
+    const large = { summary: 'A large story', labels: ['flow-b'] };
+    const planned = await plan(box, [ticket('FE-124', large)], 'FE-124');
+    expect(planned.exitCode, planned.stderr).toBe(0);
+    expect(runRow('FE-124')).toMatchObject({ flow: 'A', status: 'awaiting_approval' });
+    expect(routePayload('FE-124')).toMatchObject({ rule: 'default:A+tier:T1', decision: 'accept' });
   });
 
   test('flow E at T1 plans and reaches awaiting_approval', async () => {
