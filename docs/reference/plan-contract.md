@@ -51,7 +51,7 @@ parts:
 - A test file named in `ac_checks` belongs to one part only: `plan.md ac_checks test file test/todos.test.ts is in parts 1 and 2. A test file belongs to one part only.`
 - Only a flow A plan may have more than one part.
 
-The flow A prompt asks for a split by function, not by layer or file type, with shared foundations first, where each part passes lint, typecheck and tests with only the parts before it. A small ticket gets one part. The planner does not refuse a ticket because of its size. A change to a part voids the approval, like any other change to the front matter.
+The flow A prompt asks for one part for each feature that a user could use on its own, even when each is small. A ticket with one feature is one part, also when it changes many files, unless it needs more than about 600 changed lines. The split is by function, not by layer or file type, with shared foundations first, where each part passes lint, typecheck and tests with only the parts before it. The planner does not refuse a ticket because of its size. A change to a part voids the approval, like any other change to the front matter.
 
 `factory plan` shows [the most the whole run may use](/reference/caps#a-plan-with-parts-fac-328). `factory run` builds the plan [part by part](/reference/run-state#a-plan-with-several-parts-fac-329).
 
