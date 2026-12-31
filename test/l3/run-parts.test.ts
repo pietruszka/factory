@@ -546,7 +546,7 @@ describe('a plan with several parts in status, report and inspector (FAC-331)', 
     // The flow map counts the loops of the part it shows.
     expect(run?.flow_state?.steps.find(({ id }) => id === 'fix')).toMatchObject({ step: 'p3-fix-2', used: 2, cap: 2 });
     expect(card?.prs).toBeUndefined();
-    expect(report(state)).toContain('## Part 3 of 3: Piece 3\n\n- **Status:** failed\n');
+    expect(report(state)).toContain('## Part 3 of 3: Piece 3\n\n- **Status:** failed\n- **Criteria:**\n  - 3. Criterion 3: not checked\n');
     expect((await status()).stdout).toContain('FE-123  part 3 of 3 (Piece 3)\n');
   });
 

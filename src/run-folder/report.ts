@@ -241,7 +241,10 @@ function partLines(log: EventLogReadOnly, runId: string, run: Row, files: Pick<R
         '',
         `- **Status:** ${part.state}`,
         '- **Criteria:**',
-        ...part.criteria.map((ac) => `  - ${ac}. ${texts.get(ac) ?? 'text not recorded'}: ${span === undefined ? 'not checked' : cellOf(checks.filter((check) => check.gate === 'ac_check' && check.item === `ac-${ac}`).at(-1))}`),
+        ...part.criteria.map((ac) => {
+          const check = checks.filter(({ gate, item }) => gate === 'ac_check' && item === `ac-${ac}`).at(-1);
+          return `  - ${ac}. ${texts.get(ac) ?? 'text not recorded'}: ${check === undefined ? 'not checked' : cellOf(check)}`;
+        }),
         `- **Gates:** ${gates.length === 0 ? 'not run' : gates.join(', ')}`,
         `- **Fix loops:** ${part.fixLoops}`,
         `- **Cost:** ${part.duration === undefined ? 'none' : costOf(part.events)}`,
