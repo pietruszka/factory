@@ -22,7 +22,7 @@ function nextStep(next: string | null, resume: string): { text: string; commands
   return cut === -1 ? { text: next, commands: false } : { text: `${next.slice(0, cut)}, then run:`, commands: true };
 }
 
-function limitBanner({ check, criteria, ...explorer }: ExplorerBody) {
+function limitBanner({ check, criteria, ...explorer }: ExplorerBody, status: string) {
   const open = criteria.filter(({ own }) => !own).length;
   const hit = usageOf({ check, criteria, ...explorer }).find(({ id }) => id === check?.limit_hit);
   return {
@@ -30,7 +30,7 @@ function limitBanner({ check, criteria, ...explorer }: ExplorerBody) {
     title: hit === undefined ? 'LIMIT REACHED' : `LIMIT REACHED \u00b7 ${hit.id === 'rounds' ? 'MODEL CALLS' : hit.label.toUpperCase()} ${hit.used} ${hit.limit?.replace(' rounds', '') ?? ''} (explorer.${hit.id})`,
     lines: [
       `The explorer stopped${check === null ? '' : ` after ${durationWords(check.duration_ms)} and ${check.cost_usd === null ? DASH : formatUsdCents(check.cost_usd)}`}. ${open === 1 ? '1 criterion was' : `${open} criteria were`} never checked.`,
-      'They are greyed below and stored as \u201cnot seen: limit reached\u201d, which is not a verdict of the explorer.',
+      ...(explorer.next === null ? [] : [`The run is paused (${status}).`]),
     ],
   };
 }
@@ -50,7 +50,7 @@ function failedBanner({ attempts, next }: ExplorerBody, status: string) {
 
 function bannerOf(explorer: ExplorerBody, status: string): { tone: string; title: string; lines: string[] } | null {
   switch (explorer.state) {
-    case 'limit': return limitBanner(explorer);
+    case 'limit': return limitBanner(explorer, status);
     case 'failed': return failedBanner(explorer, status);
     case 'login': return {
       tone: 'amber',

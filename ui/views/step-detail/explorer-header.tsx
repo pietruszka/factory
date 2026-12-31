@@ -9,9 +9,9 @@ import { WhyBox } from './why-ran';
 
 type State = ExplorerBody['state'];
 
-/** The badge of the last attempt. The step itself is `done` after a limit and while the run waits for a login. */
+/** The badge of the last attempt. The step itself is `done` while the run waits after a limit or for a login. */
 function badgeOf(row: DetailStep, state: State | undefined, runStatus: string): { tone: string; label: string } {
-  if (state === 'limit') return { tone: 'amber', label: `${row.status} \u00b7 limit reached` };
+  if (state === 'limit') return { tone: 'amber', label: `${runStatus} \u00b7 limit reached` };
   if (state === 'login') return { tone: 'amber', label: `${runStatus} \u00b7 login` };
   if (state === 'failed') return { tone: 'attention', label: `${row.status} \u00b7 ${runStatus}` };
   return { tone: stepTone(row.status), label: row.status };
@@ -19,7 +19,7 @@ function badgeOf(row: DetailStep, state: State | undefined, runStatus: string): 
 
 function aboutAttempts({ step, attempt: number }: DetailStep, explorer: ExplorerBody | null, runStatus: string): string {
   const check = explorer?.check;
-  if (explorer?.state === 'limit' && check?.limit_hit != null) return `stopped at the explorer.${check.limit_hit} limit \u00b7 the step still ended ok, because the verdicts are advisory`;
+  if (explorer?.state === 'limit' && check?.limit_hit != null) return `stopped at the explorer.${check.limit_hit} limit \u00b7 what was checked is saved`;
   if (explorer?.state === 'login') return 'paused for login \u00b7 partial progress saved';
   if (explorer?.state === 'failed') return `run stopped as ${runStatus} \u00b7 what was checked is saved`;
   return `attempts of ${step} only \u00b7 prompts in ${step}${number > 1 ? `-${number}` : ''}-round-<n>.md`;

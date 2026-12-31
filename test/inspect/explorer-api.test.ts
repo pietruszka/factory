@@ -104,12 +104,12 @@ describe('what the inspector reads about the explorer', () => {
     expect(page.actions).toEqual(savedProgress(box.state).actions);
   });
 
-  test('a limit keeps a "not seen" of the explorer apart from one that Factory filled in', async () => {
+  test('a limit pauses the run, and a "not seen" of the explorer stays apart from an open criterion', async () => {
     const box = arrange();
-    await box.explore({ explorer: { rounds: 1 }, replies: [{ actions: [], verdicts: [{ ac: 1, verdict: 'not seen', note: 'no list on the page' }] }] });
+    await expect(box.explore({ explorer: { rounds: 1 }, replies: [{ actions: [], verdicts: [{ ac: 1, verdict: 'not seen', note: 'no list on the page' }] }] })).rejects.toMatchObject({ code: 'explore_stopped' });
 
-    expect(box.page()).toMatchObject({ state: 'limit', check: { limit_hit: 'rounds', limits: { rounds: 1 } } });
-    expect(verdicts(box.page())).toEqual([[1, 'not seen', 'no list on the page', true], [2, 'not seen', 'limit reached', false]]);
+    expect(box.page()).toMatchObject({ state: 'limit', next: expect.stringContaining('--skip-explorer'), check: { limit_hit: 'rounds', limits: { rounds: 1 } } });
+    expect(verdicts(box.page())).toEqual([[1, 'not seen', 'no list on the page', true], [2, null, '', false]]);
   });
 
   test('a check that was skipped has its reason and nothing of an earlier check', async () => {

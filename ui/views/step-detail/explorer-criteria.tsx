@@ -32,7 +32,7 @@ const NOT_YET: Groups = { own: 'CHECKED SO FAR', ownAbout: <>saved in <StepsJson
 const GROUPS: Record<Exclude<ExplorerBody['state'], 'finished'>, Groups> = {
   running: NOT_YET,
   outdated: NOT_YET,
-  limit: { own: 'CHECKED BEFORE LIMIT', ownAbout: 'observed in the running app', open: 'NOT CHECKED \u00b7 LIMIT REACHED', openAbout: 'stored by Factory, not a verdict of the explorer', tone: 'amber', pill: 'not checked \u00b7 limit', count: 'not checked (limit reached)', why: 'The limit stopped the explorer before it gave a verdict for this criterion.' },
+  limit: { own: 'CHECKED BEFORE LIMIT', ownAbout: 'observed in the running app', open: 'NOT CHECKED \u00b7 LIMIT REACHED', openAbout: 'not a verdict of the explorer', tone: 'amber', pill: 'not checked \u00b7 limit', count: 'not checked (limit reached)', why: 'The limit stopped the explorer before it gave a verdict for this criterion.' },
   skipped: { own: 'CHECKED BEFORE THE SKIP', ownAbout: <>kept from <StepsJson /></>, open: 'SKIPPED', openAbout: 'not a verdict of the explorer', tone: 'neutral', pill: 'skipped', count: 'skipped', why: '' },
   login: { own: 'CHECKED BEFORE LOGIN', ownAbout: 'kept across resume', open: 'PENDING LOGIN', openAbout: 'no explorer event written yet', tone: 'amber', pill: 'pending \u00b7 login', count: 'pending login', why: 'Still open when the explorer asked for a login. It is checked after the resume.' },
   failed: { own: 'SAVED BEFORE FAILURE', ownAbout: <>kept in <StepsJson /> for the resume</>, open: 'UNVERIFIED', openAbout: 'the explorer stopped before a verdict', tone: 'attention', pill: 'unverified', count: 'unverified', why: 'The explorer stopped before it gave a verdict for this criterion.' },

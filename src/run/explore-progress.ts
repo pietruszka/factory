@@ -6,8 +6,9 @@ import { EXPLORER_VERDICTS } from '../event-log/payloads.js';
 
 export const verdictSchema = z.strictObject({ ac: z.int(), verdict: z.enum(EXPLORER_VERDICTS), note: z.string() });
 
-/** What a criterion without a verdict of the explorer gets in the `explorer` event. */
+/** Only in events from before a limit paused the run. */
 export const LIMIT_REACHED = { verdict: 'not seen', note: 'limit reached' } as const;
+/** What a criterion without a verdict of the explorer gets in the `explorer` event. */
 export const SKIPPED = { verdict: 'not checkable', note: 'skipped by --skip-explorer' } as const;
 
 export const NO_FFMPEG = 'ffmpeg not installed';

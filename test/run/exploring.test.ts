@@ -62,8 +62,6 @@ function arrange(options: { replies?: ModelReply[]; config?: Partial<Config>; pa
   };
 }
 
-const LIMIT = { verdict: 'not seen', note: 'limit reached' };
-
 describe('the explorer', () => {
   test('runs the actions of the model, shows it the result and stores one verdict per criterion', async () => {
     const pages = createFakeBrowserDriver({
@@ -155,11 +153,12 @@ describe('the explorer', () => {
   });
 
   test.each([
-    ['rounds', { rounds: 2 }, [seen(1), click('e1')]],
-    ['dollars', { usd: 0.2 }, [seen(1), click('e1')]],
-    ['dollars, when one call reported no usage', { usd: 0.1 }, [() => ({ parsed: seen(1), usage: undefined }), click('e1')]],
+    ['rounds', '2 model calls (explorer.rounds)', { rounds: 2 }, [seen(1), click('e1')]],
+    ['dollars', '$0.20 (explorer.usd)', { usd: 0.2 }, [seen(1), click('e1')]],
+    ['dollars, when one call reported no usage', '$0.10 (explorer.usd)', { usd: 0.1 }, [() => ({ parsed: seen(1), usage: undefined }), click('e1')]],
     [
       'minutes, which cut the call',
+      '1 minutes (explorer.minutes)',
       { minutes: 1 },
       [
         seen(1),
@@ -169,13 +168,16 @@ describe('the explorer', () => {
         },
       ],
     ],
-  ])('a limit on %s gives the criteria left "not seen" and the run goes on', async (_name, explorer, replies) => {
+  ])('a limit on %s with a criterion open stops the run and stores no event', async (_name, limit, explorer, replies) => {
     const box = arrange({ config: { explorer }, replies });
 
-    await box.explore();
+    await expect(box.explore()).rejects.toMatchObject({ code: 'explore_stopped', nextCommand: 'factory resume FE-123' });
 
     expect(box.requests).toHaveLength(2);
-    expect(box.verdicts()).toEqual([[{ ac: 1, verdict: 'seen', note: '' }, { ac: 2, ...LIMIT }]]);
+    expect(box.state.status()).toBe('needs_human');
+    expect(box.payloads('run_stop')).toMatchObject([{ next: `The explorer reached its limit of ${limit} with 1 criterion open. If that is worth the same limits once more, then run factory resume FE-123. To open the draft PR without the open checks, run factory resume FE-123 --skip-explorer.` }]);
+    expect(box.verdicts()).toEqual([]);
+    expect(savedProgress(box.state).verdicts).toEqual([{ ac: 1, verdict: 'seen', note: '' }]);
     expect(box.attempts()).toEqual([{ attempt: 1, exit_reason: 'ok' }]);
     expect(box.leftOver()).toEqual([]);
   });
@@ -223,7 +225,8 @@ describe('the explorer', () => {
   ])('saves the limits that were used and that the check stopped at %s', async (_name, limit, explorer, replies) => {
     const box = arrange({ config: { explorer }, replies });
 
-    await box.explore();
+    if (limit === null) await box.explore();
+    else await expect(box.explore()).rejects.toMatchObject({ code: 'explore_stopped' });
 
     expect(savedProgress(box.state).check).toMatchObject({ limit_hit: limit, limits: { rounds: 15, minutes: 10, usd: 1.5, ...explorer }, model_calls: 1 });
   });

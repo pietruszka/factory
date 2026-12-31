@@ -206,11 +206,27 @@ describe('factory resume after a stop in the explorer', () => {
     ]);
   });
 
+  test.each<[string, string[], ModelReply[], object[]]>([
+    ['a resume checks the open criterion with fresh limits', [], [seen(2)], seen(1, 2).verdicts],
+    ['--skip-explorer opens the draft PR without it', ['--skip-explorer'], [], [...seen(1).verdicts, { ac: 2, verdict: 'not checkable', note: 'skipped by --skip-explorer' }]],
+  ])('after a limit, %s', async (_name, args, replies, verdicts) => {
+    const box = arrange();
+    appendFileSync(box.repoConfig, 'explorer:\n  rounds: 1\n');
+    expect((await box.resume([], [seen(1)])).envelope.next_command).toBe('factory resume FE-123');
+    expect(box.state.status()).toBe('needs_human');
+
+    expect((await box.resume(args, replies)).exitCode).toBe(0);
+
+    expect(box.state.status()).toBe('passed');
+    expect(box.reviews()).toBe(1);
+    expect(box.events()).toMatchObject([{ verdicts }]);
+  });
+
   test('a retry that a limit ends before the browser opens has its own entry', async () => {
     const box = arrange();
     appendFileSync(box.repoConfig, 'explorer:\n  rounds: 1\n');
 
-    expect((await box.resume([], [{}])).exitCode).toBe(0);
+    expect((await box.resume([], [{}])).exitCode).toBe(1);
 
     expect(savedProgress(box.state).recordings).toMatchObject([{ attempt: 1, video: 'explore/video.webm' }, { attempt: 2, video: null, trace: null, no_video: null, failure: null }]);
   });
