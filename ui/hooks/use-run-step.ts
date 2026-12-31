@@ -5,6 +5,14 @@ import { isPhase } from '../../src/event-log/schema';
 import { POLL_OPTIONS, request, runUrl } from './request';
 import { usePollInterval } from './use-poll-interval';
 
+/** Null when the review recorded no findings. */
+const findingsSchema = z.array(z.object({
+  severity: z.enum(['blocking', 'minor']).nullable(),
+  text: z.string(),
+  file: z.string().nullable(),
+  line: z.number().nullable(),
+})).nullable();
+
 const stepSchema = z.object({
   schema_version: z.literal(1),
   step: z.object({
@@ -15,7 +23,7 @@ const stepSchema = z.object({
       text: z.string(),
       check: z.string(),
     })),
-    review: z.array(z.string()),
+    review: findingsSchema,
     gaps: z.array(z.string()),
     plan_md: z.object({
       state: z.enum(['ok', 'missing', 'unreadable', 'pending']),
@@ -42,12 +50,7 @@ const stepSchema = z.object({
     review_outputs: z.object({
       gap: z.enum(['missing', 'malformed']).nullable().default(null),
       outcome: z.enum(['approve', 'changes_requested']).nullable(),
-      findings: z.array(z.object({
-        severity: z.enum(['blocking', 'minor']).nullable(),
-        text: z.string(),
-        file: z.string().nullable(),
-        line: z.number().nullable(),
-      })).nullable(),
+      findings: findingsSchema,
       criteria: z.array(z.object({
         ac: z.number(),
         status: z.enum(['met', 'unmet', 'missing']),

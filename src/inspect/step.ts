@@ -138,7 +138,8 @@ interface StepFiles {
   prompt: string | null;
   diff: string | null;
   plan: PlanRow[];
-  review: string[];
+  /** What the review found that this step answers, or that came after it. Null when that review recorded no findings. */
+  review: ReviewFindingJson[] | null;
   gaps: string[];
   plan_md: PlanMd | null;
   plan_outputs: PlanOutputs | null;
@@ -259,20 +260,6 @@ function planOutputs(input: {
   };
 }
 
-function reviewOf(reader: EventLogReadOnly, runId: string): string[] {
-  const rows = reader.query(
-    `SELECT payload_json FROM events WHERE run_id = ? AND type = 'review' ORDER BY id`,
-    runId,
-  );
-  const last = rows[rows.length - 1];
-  if (last === undefined) return [];
-  try {
-    return [...readPayload(last, 'review').problems];
-  } catch {
-    return [];
-  }
-}
-
 function numberCell(value: SQLOutputValue | undefined): number | null {
   const asNumber = z.number().finite().safeParse(value);
   if (asNumber.success) return asNumber.data;
@@ -350,7 +337,7 @@ function explaining(events: LogEvent[], runStatus: string | null): LogEvent | un
     try {
       if (readPayload({ payload_json: event.payloadJson }, 'run_status').to === runStatus) found = event;
     } catch {
-      // A payload that does not parse is skipped, same as reviewOf.
+      // A payload that does not parse is skipped, so the page still opens.
     }
   }
   return found;
@@ -676,6 +663,21 @@ function reviewOutputs(input: {
   };
 }
 
+/** `review-fix-<n>` answers `review-<n>`. Any other step was checked by the first review after it, in the same plan part. */
+function reviewOf(reader: EventLogReadOnly, runId: string, step: string, attempt: number): ReviewFindingJson[] | null {
+  const id = parseStepName(step);
+  const rows = attemptsOf(reader, runId);
+  const answered = id?.kind === 'review-fix' ? inPart(stepName('review', id.round), id.part === undefined ? undefined : { part: id.part }) : undefined;
+  const mine = rows.findIndex((row) => row.step === step && row.attempt === attempt);
+  const review = answered === undefined
+    ? rows.slice(mine + 1).find((row) => parseStepName(row.step)?.kind === 'review' && parseStepName(row.step)?.part === id?.part)?.step
+    : answered;
+  if (review === undefined) return [];
+  const last = rows.filter((row) => row.step === review).at(-1)?.attempt ?? 1;
+  const matched = matchReview(reviewEvents(reader, runId), review, last);
+  return matched === undefined ? [] : findingsOf(matched);
+}
+
 function filterOutputs(reader: EventLogReadOnly, runId: string): FilterOutputs {
   const last = reader.query(
     `SELECT payload_json FROM events WHERE run_id = ? AND type = 'review_filter' ORDER BY id DESC LIMIT 1`,
@@ -748,7 +750,7 @@ function builderStarted(reader: EventLogReadOnly, runId: string): boolean {
   return reader.query("SELECT rowid FROM steps WHERE run_id = ? AND role = 'builder' LIMIT 1", runId).length > 0;
 }
 
-/** The prompt, diff line, plan slice and review problems for one step attempt. Reads only. */
+/** The prompt, diff line, plan slice and review findings for one step attempt. Reads only. */
 export function readStep(options: {
   reader: EventLogReadOnly;
   env: NodeJS.ProcessEnv;
@@ -812,7 +814,7 @@ export function readStep(options: {
       prompt,
       diff,
       plan,
-      review: reviewOf(reader, runId),
+      review: reviewOf(reader, runId, step, attemptNumber),
       gaps,
       plan_md: planMd,
       plan_outputs: step === 'plan'

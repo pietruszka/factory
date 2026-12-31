@@ -17,8 +17,8 @@ import { PlanViewer } from './plan-viewer';
 import { FilterOutputs } from './filter-outputs';
 import { GrillOutputs } from './grill-outputs';
 import { MockupOutputs } from './mockup-outputs';
-import { ReviewOutputs } from './review-outputs';
-import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, kicker, kickerInline, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, prose, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
+import { FindingsTable, ReviewOutputs } from './review-outputs';
+import { acCell, accentValue, code, countLine, countPair, criterion, deltaFigure, deltaRow, diffLine, kicker, kickerInline, liveDot, minus, minusInline, note, outputsBody, outputsCount, outputsLink, outputsMeta, outputsPad, pendingRow, pendingTitle, pendingWord, planCell, planRule, planStateAside, planStateRow, planStates, planTable, plus, plusInline, reviewScope, rowAside, rowValue, sinceLine, skeleton, stack, stoppedTitle } from './step-detail.css';
 
 type PlanOutputs = NonNullable<StepFiles['plan_outputs']>;
 type Outputs = StepFiles['outputs'];
@@ -199,18 +199,18 @@ function changedLine(count: number): string {
   return `${noun} changed in this step ·`;
 }
 
-function ReviewFindings({ review }: { review: readonly string[] }) {
-  if (review.length === 0) {
+function ReviewFindings({ review }: Pick<StepFiles, 'review'>) {
+  if (review === null || review.length === 0) {
     return (
       <LabelRow label="Review findings">
-        <span className={rowValue} data-testid="step-detail.review.gap">none</span>
+        <span className={rowValue} data-testid="step-detail.review.gap">{review === null ? 'not recorded' : 'none'}</span>
       </LabelRow>
     );
   }
   return (
     <>
       <p className={kicker}>Review findings</p>
-      <p className={prose} data-testid="step-detail.review.body">{review.join('\n')}</p>
+      <FindingsTable findings={review} testId="step-detail.review" />
     </>
   );
 }

@@ -135,7 +135,6 @@ async function openBuild(options: {
   deps?: FakeDeps;
   files?: Readonly<Record<string, string>>;
   usage?: Parameters<EventLog['appendEvent']>[0];
-  review?: string;
   plan?: boolean;
 } = {}): Promise<void> {
   const attempt = options.attempt ?? 1;
@@ -174,15 +173,6 @@ async function openBuild(options: {
     ended_at: '2026-12-01T00:02:00.000Z',
   });
   if (options.usage !== undefined) log.appendEvent(options.usage);
-  if (options.review !== undefined) {
-    log.appendEvent({
-      run_id: RUN,
-      type: 'review',
-      started_at: '2026-12-01T00:03:00.000Z',
-      status: 'failed',
-      payload: { verdict: 'changes_requested', outcome: 'changes_requested', problems: [options.review] },
-    });
-  }
   log.close();
   const port = await start(createFakeProcessTable(), options.deps);
   await show(`/runs/${RUN}/steps/build/${attempt}`, port);
@@ -323,11 +313,6 @@ test('the step shows the plan slice', async () => {
   expect(await see('step-detail.plan.1.ac')).toBe('AC-1');
   expect(text('step-detail.plan.1.text')).toBe('Show the list');
   expect(text('step-detail.plan.1.check')).toBe('test/list.test.ts::shows the list');
-});
-
-test('the step shows the latest review problem', async () => {
-  await openBuild({ review: 'The list ignores the query.' });
-  expect(await see('step-detail.review.body')).toBe('The list ignores the query.');
 });
 
 const PLAN = [
@@ -474,7 +459,7 @@ test('a plan step does not show the diff line or the review problems', async () 
   await openPlan();
   expect(await see('step-detail.outputs.none')).toBe('none for a plan step');
   expect(screen.queryByTestId('step-detail.diff')).toBeNull();
-  expect(screen.queryByTestId('step-detail.review.body')).toBeNull();
+  expect(screen.queryByTestId('step-detail.review.finding.1.text')).toBeNull();
 });
 
 test('the plan card says per-test verification is on', async () => {
@@ -651,12 +636,15 @@ async function openCase(options: {
     log.upsertStep(extraStep);
   }
   if (options.review !== undefined) {
+    log.upsertStep({ run_id: RUN, step: 'review-1', attempt: 1, role: 'reviewer', status: 'done', started_at: '2026-12-01T11:18:30.000Z', ended_at: '2026-12-01T11:19:00.000Z' });
     log.appendEvent({
       run_id: RUN,
+      step: 'review-1',
+      attempt: 1,
       type: 'review',
       started_at: '2026-12-01T11:19:00.000Z',
       status: 'failed',
-      payload: { verdict: 'changes_requested', outcome: 'changes_requested', problems: [options.review] },
+      payload: { verdict: 'changes_requested', outcome: 'changes_requested', problems: [], findings: [{ severity: 'blocking', text: options.review }] },
     });
   }
   for (const event of options.events ?? []) {
@@ -761,7 +749,7 @@ test('a running build shows outputs pending and hides the diff', async () => {
   expect(text('step-detail.outputs.note')).toBe('evidence/diff.patch');
   expect(text('step-detail.outputs.pending.diff')).toBe('pending');
   expect(text('step-detail.outputs.pending.summary')).toBe('pending');
-  absent('step-detail.diff', 'step-detail.review.gap', 'step-detail.review.body', 'step-detail.outputs.count');
+  absent('step-detail.diff', 'step-detail.review.gap', 'step-detail.review.finding.1.text', 'step-detail.outputs.count');
 });
 
 const USAGE = {
@@ -1361,6 +1349,37 @@ test('review-1 shows only its own findings when review-2 differs', async () => {
   expect(second.findings?.[0]?.text).toBe('The second review found something else.');
 });
 
+test('build and each review fix step show the findings of their own review', async () => {
+  const port = await openReview({
+    events: [
+      { ...CHANGES, problems: ['The verdict contradicts itself.'] },
+      { outcome: 'changes_requested', step: 'review-2', attempt: 1, findings: [{ severity: 'minor', file: 'src/app.ts', line: 4, text: 'The second review found something else.' }] },
+      { outcome: 'approve', step: 'review-3', attempt: 1, findings: [] },
+    ],
+    steps: [{ step: 'review-fix-1', attempt: 1 }, { step: 'review-fix-2', attempt: 1 }],
+  });
+  const findingsOf = async (step: string) =>
+    (await httpGet(port, `/api/runs/${RUN}/steps/${step}/1`) as { step: { review: { text: string }[] | null } }).step.review?.map((finding) => finding.text);
+  const first = FRAME.map((finding) => finding.text);
+  expect(await findingsOf('build')).toEqual(first);
+  expect(await findingsOf('review-fix-1')).toEqual(first);
+  expect(await findingsOf('review-fix-2')).toEqual(['The second review found something else.']);
+
+  await show(`/runs/${RUN}/steps/review-fix-2/1`, port);
+  expect(await see('step-detail.review.finding.1.severity')).toBe('minor');
+  expect(text('step-detail.review.finding.1.text')).toBe('The second review found something else.');
+  expect(text('step-detail.review.finding.1.place')).toBe('src/app.ts:4');
+  absent('step-detail.review.gap');
+});
+
+test.each([
+  ['none', 'after an approving review without findings', { outcome: 'approve', step: 'review-1', attempt: 1, findings: [] }],
+  ['not recorded', 'when the review stored no findings', { outcome: 'changes_requested', step: 'review-1', attempt: 1 }],
+] satisfies [string, string, ReviewEventSeed][])('a build step says findings %s %s', async (words, _when, event) => {
+  await show(`/runs/${RUN}/steps/build/1`, await openReview({ events: [event] }));
+  expect(await see('step-detail.review.gap')).toBe(words);
+});
+
 test('review-1 links FIX STEP to review-fix-1', async () => {
   const port = await openReview({
     events: [CHANGES],
@@ -1409,7 +1428,7 @@ test('a review step hides the run diff and says none for a review step', async (
   await show(`/runs/${RUN}/steps/review-1/1`, port);
   expect(await see('step-detail.outputs.diff')).toBe('none for a review step');
   expect(screen.queryByTestId('step-detail.diff')).toBeNull();
-  expect(screen.queryByTestId('step-detail.review.body')).toBeNull();
+  expect(screen.queryByTestId('step-detail.review.finding.1.text')).toBeNull();
   expect(screen.queryByTestId('step-detail.review.gap')).toBeNull();
   cleanup();
   await show(`/runs/${RUN}/steps/build/1`, port);
@@ -1651,7 +1670,7 @@ test('a build page with a review event does not show the diff line', async () =>
   await show(`/runs/${RUN}/steps/build/1`, port);
   expect(await see('step-detail.outputs.file.src/list.ts')).toBe('src/list.ts');
   expect(screen.queryByTestId('step-detail.diff')).toBeNull();
-  expect(text('step-detail.review.body')).toBe('The list ignores the query.');
+  expect(text('step-detail.review.finding.1.text')).toBe('The list ignores the query.');
 });
 
 test('a plan step of the same run does not use the builder layout', async () => {
@@ -1844,7 +1863,7 @@ test('a done write_tests step lists the current frozen files and the files it ch
   absent(
     'step-detail.outputs.frozen.test/old.test.ts',
     'step-detail.diff',
-    'step-detail.review.body',
+    'step-detail.review.finding.1.text',
     'step-detail.review.gap',
     'step-detail.outputs.total',
   );
@@ -1872,7 +1891,7 @@ test('a write_tests step with no frozen list stays up', async () => {
   expect(await see('step-detail.outputs.frozen.missing')).toBe('frozen list is missing');
   expect(text('step-detail.outputs.note')).toBe('frozen-tests.json');
   expect(text('step-detail.outputs.file.test/a.test.ts.kind')).toBe('added');
-  absent('step-detail.diff', 'step-detail.review.body');
+  absent('step-detail.diff', 'step-detail.review.finding.1.text');
 });
 
 test('a build step does not show the frozen list', async () => {
