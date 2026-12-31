@@ -135,6 +135,7 @@ The run folder holds no checkout. No writer copies a worktree, a `.git` director
 | `## Cost and duration` | `Cost (reported)` and `Cost (estimated)` from `events.cost_usd` grouped by `usage_source`; `Cost (total)` when there is more than one group. When no cost was recorded the line is `Cost: missing`; the report never writes a zero total. `Duration` is active time from `runs.started_at` to `runs.ended_at` minus time spent stopped, for example `12m 30s` when there is no stop interval. Time in `awaiting_approval` is included. The report of a passing run is written just before `passed`, so its last event stands in for `runs.ended_at`. |
 | `## Workspace` | `Worktree` (the path passed in), `Base commit` (from `runs.base_commit`) |
 | `## Artifacts` | One line per required path, `present` or `missing`, then one line per optional path that exists |
+| `## Pull requests` | Only for a plan with several parts, once the first draft opened: the pull request of each part, and whether they are linked as a stack |
 | `## Mockup` | Only after verifying has run: `mockup-vs-UI: skipped, no approved mockup`, or `pass` or `fail` with `vision: not run` when the run has a mockup |
 | `## Reproduction` | Only when the run has `repro` events: one line per attempt with its result and file |
 | `## Root cause` | Only when a flow E build gave one: the builder's paragraph |
@@ -157,7 +158,7 @@ The worktree path must be absolute and strictly inside the cache root, symlinks 
 
 Optional, listed when present and never required in this ticket: `ticket.json`, `frozen-tests.json`, `grill.json`, `decisions.md`, `refined-acs.md`, `questions.md`, `mockup.figcraft`, the `context/`, `evidence/gates/`, `evidence/repro/`, `mockup/`, `verify/` and `explore/` directories (even when empty), files under those folders, `evidence/input/` and `prompts/`, and the other flow's files. Paths are relative to `runs/<runId>/`. A later run that has not logged `frozen_tests` reads its own `frozen-tests.json` and does not see an earlier run's file. Resume of a run that has logged `frozen_tests` leaves that run's file.
 
-`canPassFromReport(runFolder)` takes the per-run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false. The function still sees only files. For flow A, `transition` also requires an approving `review` event and a `draft_pr` event.
+`canPassFromReport(runFolder)` takes the per-run folder. It is true only when `report.md` records a flow with a required list, lists every required path of that flow as `present`, and each of those files still exists. A missing or unreadable report, an unknown flow, a stale `missing` line or a deleted file gives false. This module has no function that sets `runs.status` to `passed`; the state machine must refuse `passed` when `canPassFromReport` is false. The function still sees only files. For flow A, `transition` also requires an approving `review` event and a `draft_pr` event for each plan part.
 
 ## Redaction
 

@@ -34,7 +34,7 @@ export interface RetentionResult {
  * outcome, or a `breach` / `refused` run with `ended_at`. There is no age wait. Event rows are never
  * deleted, and run folders are left alone.
  *
- * Each run is judged on its own latest outcome and latest `draft_pr`. A shared recorded worktree path
+ * Each run is judged on its own latest outcome and its `draft_pr` events, one per plan part. A shared recorded worktree path
  * is left when a newer run still needs it. Newer is later in `started_at`, `rowid` order. A run in a
  * phase keeps its own worktree.
  */

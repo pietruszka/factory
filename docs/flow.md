@@ -242,7 +242,7 @@ After approval, tests are written before the builder starts. Flow H skips that s
 | E | A failing test that reproduces the bug is confirmed on the base commit. If it cannot be reproduced within the cap, the run stops as `cannot_reproduce` and records the attempts. The reproduction file is not modified after that confirmation |
 | H | No separate test-authoring step. Existing tests are the spec |
 
-A plan with several parts goes through tests, build, gates, verifiers and review once per part, in plan order and in one worktree. Each part is one commit, made after its review approves, and it does not change later. The last part also answers for the whole plan: every criterion and the mockup are checked before it is committed. A part that fails stops the run, the commits of the parts before it stay in the worktree, and no pull request opens. The run ends with one draft pull request with one commit per part. See [Run state](/reference/run-state#a-plan-with-several-parts-fac-329).
+A plan with several parts goes through tests, build, gates, verifiers and review once per part, in plan order and in one worktree. Each part is one commit, made after its review approves, and it does not change later. The last part also answers for the whole plan: every criterion and the mockup are checked before it is committed. A part that fails stops the run, the commits of the parts before it stay in the worktree, and no pull request opens. The run ends with [one draft pull request per part](#_7-outputs). See [Run state](/reference/run-state#a-plan-with-several-parts-fac-329).
 
 The builder works in one git worktree per run, from a pinned base commit, through the CLI adapter. The Developer's working copy is never modified. The worktree path and the base commit are in the run report.
 
@@ -338,9 +338,11 @@ Flow H, the chore-specific steps. Plan approval still happens. A major bump, a r
 
 A draft PR opens only when the gates, the verifiers, and the reviewer pass. `factory run` then commits in the worktree, pushes only `factory/<ticket>-<run-id>` (the whole run id) to the work repo's origin, opens one draft pull request, records `draft_pr`, and moves the run to `passed`. A failed commit, push, or open stops `needs_human` and records no `draft_pr`.
 
+A plan with several parts opens one draft per part instead, so a large change can be reviewed in small steps. Each part has its own branch, `factory/<ticket>-<run-id>-part-<n>`. The first draft targets the base branch and each next one targets the branch of the part before it. Factory then links them as a GitHub stack. When the repository has no stacks, the drafts stay with those bases, and the output and `report.md` say that they are not linked. See [the stack](/reference/review#a-stack-with-one-draft-per-plan-part-fac-330).
+
 | Output | What the Developer gets |
 | --- | --- |
-| Pull request | Draft. It links the ticket and includes the run report. The factory never merges, never approves, and never pushes to other branches |
+| Pull request | Draft, one per plan part. It links the ticket and includes the run report. The factory never merges, never approves, and never pushes to other branches |
 | Merge | The Developer's. Every merge in the MVP is a human merge |
 | Flow E | The PR contains the regression test, the fix, and the root cause in one paragraph |
 | UI screenshots | The PR description shows the key images from `verify/` |
@@ -440,7 +442,7 @@ Project skills live in `SKILL.md`, readable by any runtime. Nothing from a run i
 
 Every event is a row in `factory.db` with run id, role, model, step, start, end, cost, tokens in, tokens out, and status. Gate events include the evidence: what was checked, the inputs, and the result. An event missing a required field fails that run's schema check.
 
-`factory clean` removes a worktree when its pull request merged, the run was abandoned, or a `breach` or `refused` run has `ended_at`. There is no age wait. Run folders and the event rows are kept. It takes no `--older-than` flag, and nothing runs it on a schedule: it applies that cleanup when you run it.
+`factory clean` removes a worktree when every pull request of the run merged, the run was abandoned, or a `breach` or `refused` run has `ended_at`. There is no age wait. Run folders and the event rows are kept. It takes no `--older-than` flag, and nothing runs it on a schedule: it applies that cleanup when you run it.
 
 `factory inspect` serves the UI from the factory install on `127.0.0.1`, answers GET and HEAD only, prints the URL it bound, and does not change a run, a file, a PR or Jira.
 

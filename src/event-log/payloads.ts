@@ -88,7 +88,11 @@ export const EVENT_PAYLOAD_SCHEMAS = {
   draft_pr: z.strictObject({
     number: z.number().int().min(1),
     url: text.optional(),
+    /** The plan part it holds. Absent for a plan with one part. */
+    part: z.number().int().min(1).optional(),
   }),
+  /** Only for a plan with several parts, once every part has its draft. `number` is null when the code host has no stacks for the repository. */
+  pr_stack: z.strictObject({ number: z.number().int().min(1).nullable() }),
   ticket_check: z.strictObject({
     ok: z.boolean(),
     changed: z.array(z.string()),

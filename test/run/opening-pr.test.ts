@@ -35,7 +35,7 @@ function arrange(...events: Array<EventPayload<'explorer'> | 'review'>) {
   const { config } = loadConfig({ env: state.fx.sb.env, repoPath: state.fx.repo.path });
   const checks = ['criterion 1', 'shows a | b\nand c', 'criterion 3'].map((manual, index) => ({ ac: index + 1, manual }));
 
-  return { state, codeHost, open: () => runOpeningPr(state.run, { config, checkout: state.fx.repo.path, codeHost, checks }) };
+  return { state, codeHost, open: () => runOpeningPr(state.run, { config, checkout: state.fx.repo.path, codeHost, plan: { checks, parts: [] } }) };
 }
 
 /** The body of the draft that such a run opens. */

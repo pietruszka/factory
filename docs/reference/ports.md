@@ -10,7 +10,7 @@ The core reaches outside systems only through ports: small interfaces in `src/po
 | Port | What it is for | Fake | Real implementation |
 | --- | --- | --- | --- |
 | `TicketSource` | Read a ticket: `fetchTicket(key)`. No write method. | `createRecordingTicketSource` | `createAcliTicketSource` |
-| `CodeHost` | `fetchPullRequest`, `push`, `openDraftPr`. | `createRecordingCodeHost` | `createGhCodeHost` (read, push, draft open) |
+| `CodeHost` | `fetchPullRequest`, `push`, `openDraftPr`, `linkStack`, `deleteBranch`. | `createRecordingCodeHost` | `createGhCodeHost` (read, push, draft open, stack link, branch delete) |
 | `Spawner` | Start a child in its own process group; kill that tree. | `createFakeSpawner` | `createPosixSpawner` |
 | `ProcessTable` | Record `{ pid, command, startedAt, startTime }`; say whether a pid is still that process. | `createFakeProcessTable` | `createPosixProcessTable` |
 | `Platform` | OS name, clipboard, keychain. | `createFakePlatform` | `createPlatform` → `createMacosPlatform` or `createLinuxPlatform` |
@@ -28,11 +28,11 @@ Each fake records every call in `calls`. Reads return what the test scripted.
 
 - `Ticket` has `key`, `summary`, `description`, `acceptanceCriteria` (one string) and `status`, plus optional `labels` and `links`.
 - `createRecordingTicketSource({ tickets })` returns the ticket for a key and records `{ method: 'fetchTicket', key }`. An unscripted key throws.
-- `createRecordingCodeHost({ pullRequests })` returns the pull request for `owner/repo#number`.
+- `createRecordingCodeHost({ pullRequests, stacks })` returns the pull request for `owner/repo#number`. Drafts it opens are numbered from 1. `linkStack` returns stack 1, or nothing with `stacks: false`.
 
 ### Write allow-list
 
-`push` and `openDraftPr` are writes. The default allow-list is empty, so a write is recorded and then throws `write_not_allowed` (exit 2). The test fails at the call. A test that expects a write calls `host.allow('push')` first. The call is recorded either way.
+`push`, `openDraftPr`, `linkStack` and `deleteBranch` are writes. The default allow-list is empty, so a write is recorded and then throws `write_not_allowed` (exit 2). The test fails at the call. A test that expects a write calls `host.allow('push')` first. The call is recorded either way.
 
 ```ts
 const host = createRecordingCodeHost({});
@@ -60,7 +60,9 @@ In the unpacked to-do sample, `factory plan`, `run` and `review` use `createSand
 
 The result carries `number`, `title`, `url`, `headBranch` and `mergedAt`. `mergedAt` is the merge time, or null when the pull request is not merged. The number in the response has to be the number that was asked for; anything else is `pull_request_unreadable` and the merge time is not used.
 
-`push` runs `git -C <worktree> push <remote> HEAD:refs/heads/<branch>` with no force flag. The factory passes `factory/<ticket>-<run-id>`, the whole run id. `deleteBranch` runs `git -C <worktree> push <remote> :refs/heads/<branch>` with no force flag. `openDraftPr` runs `gh pr create --repo <repo> --draft --head <branch> --base <base> --title <title> --body-file -` and sends the body on stdin. When that command exits 1, `gh pr list --repo <repo> --head <branch> --state open --json number,title,url` looks for a pull request the branch already has, and returns it, so a resume does not fail on its own earlier draft. The branch must start with `factory/`, or the call is refused as `code_host_branch_refused` before anything starts. There is no merge, review, comment or approve method.
+`push` runs `git -C <worktree> push <remote> HEAD:refs/heads/<branch>` with no force flag, or the given `commit` instead of `HEAD`. The factory passes `factory/<ticket>-<run-id>`, the whole run id, or that name with `-part-<n>`. `deleteBranch` runs `git -C <worktree> push <remote> :refs/heads/<branch>` with no force flag. `openDraftPr` runs `gh pr create --repo <repo> --draft --head <branch> --base <base> --title <title> --body-file -` and sends the body on stdin. When that command exits 1, `gh pr list --repo <repo> --head <branch> --state open --json number,title,url` looks for a pull request the branch already has, and returns it, so a resume does not fail on its own earlier draft. The branch must start with `factory/`, or the call is refused as `code_host_branch_refused` before anything starts. There is no merge, review, comment or approve method.
+
+`linkStack({ repo, pullRequests })` links open pull requests, bottom first, through GitHub's [Stacks API](https://docs.github.com/en/rest/pulls/stacks). It first asks `gh api --include repos/<owner>/<name>/stacks?pull_request=<first>`, and returns the number of a stack that already holds them all. Otherwise it sends `{ "pull_requests": [...] }` with `--method POST --input -`. A `host/owner/name` repo adds `--hostname <host>`. `gh` exits 1 for every HTTP error, so the status comes from the `HTTP/...` line that `--include` prints. A 404 returns nothing: the repository has no stacks. Any other failure is `code_host_failed`, `code_host_unauthenticated` or `code_host_missing`.
 
 `run` defaults to the real runner. Tests inject one, so nothing in `npm test` starts `gh`. The recording fake is unchanged: a write that is not on its allow-list still throws `write_not_allowed`.
 

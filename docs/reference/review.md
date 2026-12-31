@@ -96,6 +96,29 @@ On flow E the title and the commit are `fix(<ticket>): <summary>`, and the body 
 - **Root cause.** The `root_cause` from the builder's reply.
 - **Regression test.** The `repro.test` reference, the exit code and attempt when it failed on the base commit, and the result of `repro-green` with the fix.
 
+#### A stack with one draft per plan part (FAC-330)
+
+A plan with [several parts](/reference/run-state#a-plan-with-several-parts-fac-329) opens one draft per part, after the check of the whole plan (`runOpeningPr` in `src/run/opening-pr.ts`).
+
+```mermaid
+flowchart LR
+  P["push every part branch\n...-part-1, -part-2, -part-3"] --> O["openDraftPr, bottom first\ndraft_pr with its part"]
+  O --> L["linkStack\npr_stack"]
+  L -->|"linked, or no stacks (404)"| D["report.md, passed"]
+  P -->|"failed"| N["needs_human"]
+  O -->|"failed"| N
+  L -->|"failed"| N
+  N -->|"factory resume"| P
+```
+
+The diagram shows the order of the calls and where a failure stops. A resume starts at the push again and keeps what is there.
+
+- **Branches.** `factory/<ticket>-<run-id>-part-<n>` holds the commit of part `n` and the ones before it. Part 1 targets `base_branch`, and each next part targets the branch of the part before it.
+- **Title and body.** The title is `<ticket>: <part title> (part 2 of 3)`. The body adds the goal of the part and the list of all parts. The criteria, gates and review are those of that part. The UI screenshots are only in the last one, because the mockup is checked once.
+- **The link.** One `CodeHost.linkStack` call links them as a [GitHub stack](https://docs.github.com/en/pull-requests/how-tos/stacked-pull-requests). When the host answers that the repository has no stacks, the run still passes, and the command output and `report.md` say that the drafts are not linked.
+- **After a failure.** The run stops `needs_human`. `factory resume` opens only the drafts that are missing, and keeps a stack that already holds them all. What you changed by hand in the worktree goes into one more commit on the last branch.
+- **After that** factory leaves the stack alone: it does not merge, approve or rebase it.
+
 The build step of flow E must end its reply with JSON that holds `root_cause`: one paragraph, 1 to 600 characters, no line break. `rootCauseRuntime` (`src/run/root-cause.ts`) reads it. A missing or bad value sends the step back once. A second one stops the run `needs_human` as `root_cause_missing`, and `factory resume` asks again. A good value is stored as a `root_cause` event. A later fix step does not change it.
 
 `factory resume` re-enters the review when the run stopped in `reviewing`. See [factory resume](/reference/resume).

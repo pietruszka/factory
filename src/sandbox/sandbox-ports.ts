@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { refused } from '../platform/errors.js';
 import { resolveComparablePath } from '../platform/path-helpers.js';
 import { resolveFactoryPaths } from '../platform/paths.js';
-import type { CodeHost } from '../ports/code-host.js';
+import type { CodeHost, CodeHostWrite } from '../ports/code-host.js';
 import type { TicketSource } from '../ports/ticket-source.js';
 import { runGit } from '../worktree/git.js';
 import { checkoutFile, SAMPLE_INPUTS, SANDBOX_DIR } from './todo-sandbox.js';
@@ -45,7 +45,7 @@ export function createSandboxTicketSource(fallback: TicketSource): TicketSource 
 
 /** Reads the sample's one pull request from the local review branch. Every write is refused. */
 export function createSandboxCodeHost({ env, checkout }: { env: NodeJS.ProcessEnv; checkout: string }): CodeHost {
-  const refuse = (method: 'push' | 'openDraftPr' | 'deleteBranch') =>
+  const refuse = (method: CodeHostWrite) =>
     Promise.reject(
       refused({
         code: 'write_not_allowed',
@@ -81,6 +81,7 @@ export function createSandboxCodeHost({ env, checkout }: { env: NodeJS.ProcessEn
     },
     push: () => refuse('push'),
     openDraftPr: () => refuse('openDraftPr'),
+    linkStack: () => refuse('linkStack'),
     deleteBranch: () => refuse('deleteBranch'),
   };
 }

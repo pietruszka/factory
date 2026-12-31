@@ -103,7 +103,7 @@ describe('runOpeningPr', () => {
         config: ctxOf(fx).config,
         checkout: fx.repo.path,
         codeHost,
-        checks: [],
+        plan: { checks: [], parts: [] },
       });
     } catch (caught) {
       error = caught;

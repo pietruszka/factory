@@ -433,6 +433,6 @@ export async function runReviewing(run: Run, input: RunReviewingInput): Promise<
     config: input.config,
     checkout: input.checkout,
     codeHost: input.codeHost,
-    checks: input.plan.checks,
+    plan: input.plan,
   });
 }

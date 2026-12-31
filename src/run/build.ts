@@ -183,7 +183,7 @@ async function runTail(
       config: input.config,
       checkout: input.checkout,
       codeHost: input.codeHost,
-      checks: loaded.plan.checks,
+      plan: loaded.plan,
     });
   }
   const stage = {

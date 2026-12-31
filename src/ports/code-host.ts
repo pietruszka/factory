@@ -13,13 +13,15 @@ export interface PullRequest {
   mergedAt?: string | null;
 }
 
-type CodeHostWrite = 'push' | 'openDraftPr' | 'deleteBranch';
+export type CodeHostWrite = 'push' | 'openDraftPr' | 'linkStack' | 'deleteBranch';
 
 export interface PushInput {
   repo: string;
   branch: string;
   worktree: string;
   remote: string;
+  /** The commit to push. HEAD of the worktree when absent. `deleteBranch` does not read it. */
+  commit?: string;
 }
 
 export interface DraftPrInput {
@@ -30,10 +32,18 @@ export interface DraftPrInput {
   body: string;
 }
 
+interface StackInput {
+  repo: string;
+  /** The numbers of open pull requests, bottom first. Each one targets the branch of the one before it. */
+  pullRequests: readonly number[];
+}
+
 export interface CodeHost {
   fetchPullRequest(repo: string, number: number): Promise<PullRequest>;
   push(input: PushInput): Promise<void>;
   openDraftPr(input: DraftPrInput): Promise<PullRequest>;
+  /** Links the pull requests as one stack and returns its number. Undefined when the host has no stacks for the repository. */
+  linkStack(input: StackInput): Promise<number | undefined>;
   deleteBranch(input: PushInput): Promise<void>;
 }
 
@@ -50,17 +60,19 @@ export interface RecordingCodeHost extends CodeHost {
 
 interface RecordingCodeHostOptions {
   pullRequests?: Record<string, PullRequest>;
+  /** False: the host has no stacks for any repository. */
+  stacks?: boolean;
 }
 
 /**
  * A CodeHost that records every call. A write throws `write_not_allowed` until the test allows it.
- * Reads return the scripted pull requests, keyed `owner/repo#number`.
+ * Reads return the scripted pull requests, keyed `owner/repo#number`. Opened drafts are numbered from 1.
  */
 export function createRecordingCodeHost(options: RecordingCodeHostOptions): RecordingCodeHost {
   const calls: CodeHostCall[] = [];
   const allowed = new Set<CodeHostWrite>();
 
-  const guardWrite = (method: CodeHostWrite, args: PushInput | DraftPrInput): void => {
+  const guardWrite = (method: CodeHostWrite, args: PushInput | DraftPrInput | StackInput): void => {
     calls.push({ method, args });
     if (allowed.has(method)) return;
     throw new FactoryError({
@@ -92,12 +104,18 @@ export function createRecordingCodeHost(options: RecordingCodeHostOptions): Reco
     openDraftPr: (input) =>
       Promise.resolve().then(() => {
         guardWrite('openDraftPr', input);
+        const number = calls.filter(({ method }) => method === 'openDraftPr').length;
         return {
-          number: 1,
+          number,
           title: input.title,
-          url: `https://example.invalid/${input.repo}/pull/1`,
+          url: `https://example.invalid/${input.repo}/pull/${number}`,
           headBranch: input.branch,
         };
+      }),
+    linkStack: (input) =>
+      Promise.resolve().then(() => {
+        guardWrite('linkStack', input);
+        return options.stacks === false ? undefined : 1;
       }),
     deleteBranch: (input) =>
       Promise.resolve().then(() => {

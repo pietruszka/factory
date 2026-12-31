@@ -1,9 +1,8 @@
 import type { SQLOutputValue } from 'node:sqlite';
 
-import { openRunHistory } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
-import { readPresentPayload } from '../event-log/payloads.js';
 import { jsonFinite } from '../platform/json.js';
+import { draftPrs } from '../run-state/parts.js';
 import { spentUsdOf } from './caps.js';
 import { overheadSummary } from './overhead.js';
 
@@ -21,8 +20,8 @@ function asNumber(value: SQLOutputValue | undefined): number {
 }
 
 export function draftOf(reader: EventLogReadOnly, runId: string): string {
-  const draft = readPresentPayload(openRunHistory(reader, runId).latestDraftPr(), 'draft_pr');
-  return draft === undefined ? 'none' : String(draft.number);
+  const { drafts } = draftPrs(reader, runId);
+  return drafts.length === 0 ? 'none' : drafts.map(({ number }) => number).join(', ');
 }
 
 /** Markdown for the M2 exit report. `smoke` is the OpenCode line, for example `not run`. */

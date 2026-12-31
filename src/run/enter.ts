@@ -10,8 +10,6 @@ import { openBudget } from '../cost/budget.js';
 import { planScope } from '../cost/caps.js';
 import type { CostOptions } from '../cost/types.js';
 import { prependUpgradeWarnings, type EventLog, type EventLogReadOnly } from '../event-log/open.js';
-import { openRunHistory } from '../event-log/history.js';
-import { readPresentPayload } from '../event-log/payloads.js';
 import type { Deps } from '../platform/deps.js';
 import { FactoryError, refused } from '../platform/errors.js';
 import type { TicketKey } from '../platform/ticket-key.js';
@@ -36,6 +34,7 @@ import type { MockupInput } from '../run-folder/mockup-input.js';
 import { openRunFolder } from '../run-folder/folder.js';
 import { openPlanApproval } from '../run-state/approval.js';
 import { claimRun } from '../run-state/claim.js';
+import { draftPrs } from '../run-state/parts.js';
 import { runPlan } from '../run-state/plan.js';
 import { abandonThenPlan, recoveryOf } from '../run-state/pre-approval-next.js';
 import { stop, type Run } from '../session/run.js';
@@ -221,12 +220,11 @@ async function planTicket(options: EnterTicketOptions, session: Session) {
   return commandResult;
 }
 
-/** The draft PR of a passed run, in the words of the refusal. The number and url come from the stored `draft_pr` row. */
+/** The draft PRs of a passed run, in the words of the refusal. The numbers and urls come from the stored `draft_pr` rows. */
 function draftPrText(reader: EventLogReadOnly, runId: string): string {
-  const draft = readPresentPayload(openRunHistory(reader, runId).latestDraftPr(), 'draft_pr');
-  if (draft === undefined) return 'There is no stored draft PR.';
-  const { number, url } = draft;
-  return `Draft PR #${number}${url === undefined ? '' : ` ${url}`}.`;
+  const { drafts } = draftPrs(reader, runId);
+  if (drafts.length === 0) return 'There is no stored draft PR.';
+  return `Draft PR${drafts.length === 1 ? '' : 's'} ${drafts.map(({ number, url }) => `#${number}${url === undefined ? '' : ` ${url}`}`).join(', ')}.`;
 }
 
 /** Re-reads the ticket and compares it with `ticket.json`. A change is named by field and recorded as `ticket_check`. */
