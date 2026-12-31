@@ -157,7 +157,9 @@ describe('the explorer', () => {
     expect(box.prompt(1)).not.toContain('zq9');
     // The session drops what is no ref.
     expect(kept).toEqual([[], ['e3'], [], [], [], []]);
-    expect(box.prompt(2)).not.toContain('before the next action');
+    // The pages of earlier replies stay, because a criterion can need them later.
+    expect(box.prompt(2)).toContain(`The page after click e2, before the next action:\n- button "Edit"`);
+    expect(box.prompt(2)).toContain('The last thing that Factory did: click e3. The page snapshot is from after that.');
   });
 
   test('pages that are too long together show what each action changed, and a cut one says so', async () => {
@@ -175,7 +177,7 @@ describe('the explorer', () => {
     const [earlier = '', last = ''] = box.prompt(1).split('Everything below is the page snapshot:\n');
     expect(earlier).toContain('What click e1 changed on the page, with - for a line that went and + for one that came:\n- - text: 3 left\n- - button "Edit"\n+ - text: 2 left\nWhat press Tab on e3 changed');
     expect(earlier).toContain('came:\nnothing\n');
-    expect(earlier.match(/\(The page goes on\.\)/g)).toHaveLength(1);
+    expect(earlier.match(/\(The page goes on\.\)/g)).toHaveLength(2);
     expect(earlier.length).toBeLessThan(70_000);
     expect(last).toBe(`${'q'.repeat(20_000)}\n(The page goes on.)`);
   });
@@ -191,7 +193,7 @@ describe('the explorer', () => {
         click: (ref) => (ref === 'button "Missing"' ? Promise.reject(new Error('the page has no such element')) : page.click(ref)),
       })),
       replies: [
-        { blocks: [{ title: 'Add an item', actions: [named('Add'), named('Missing'), named('Never')] }, { title: 'Edit an item', actions: [named('Edit', 2), { action: 'type', role: 'textbox', text: 'tea' }] }], verdicts: [] },
+        { blocks: [{ title: 'Add an item', actions: [named('Add'), named('Missing'), named('Never')] }, { title: 'Edit an item', actions: [named('Edit', 2), { action: 'type', role: 'textbox', text: 'tea' }] }] },
         seen(1, 2),
       ],
     });

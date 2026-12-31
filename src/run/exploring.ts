@@ -90,13 +90,14 @@ const actionSchema = z.discriminatedUnion('action', [
 const actionsSchema = z.array(actionSchema).max(10);
 // Only for the inspector, so a bad one does not cost another model call.
 const titleSchema = z.string().optional().catch(undefined);
-const replySchema = z.strictObject({
+// A model leaves out an empty list, so each has a default. An object without any field is still no reply.
+const replySchema = z.looseObject({}).refine((reply) => Object.keys(reply).length > 0).pipe(z.strictObject({
   blocks: z.array(z.strictObject({ title: titleSchema, actions: actionsSchema.min(1) })).default([]),
   actions: actionsSchema.default([]),
-  verdicts: z.array(verdictSchema),
+  verdicts: z.array(verdictSchema).default([]),
   login: z.boolean().optional(),
   title: titleSchema,
-});
+}));
 type Action = z.infer<typeof actionSchema>;
 type Reply = z.infer<typeof replySchema>;
 
@@ -132,7 +133,7 @@ const RULES = [
   'Each block starts by opening the start page. What the app saved before can still be there, or be gone, so let each block add its own items, with names that no other block uses. When an action fails, Factory skips the rest of its block and goes on with the next block.',
   'Name an element by its "role" and its whole "name", as the page snapshot writes them. So you can use an element that is not on the page yet. Leave out "name" when it has none. When several match, "nth" says which, counted from the top of the page from 1.',
   'To go on from the page below instead, give at most 10 "actions" next to or without blocks. Factory runs them first and stops at the first that fails. Only there, and only for an element of the page below, you can use "ref", such as e2, in place of role and name. Do so for an element inside an iframe or without a useful role.',
-  'Give at least one block, action or verdict. Do not send one action only to look at its result.',
+  'Give at least one block, action or verdict. Put a whole check in one reply instead of one step at a time.',
   'This file holds all that you need. Open no other file: no source code, no earlier prompt and no other file of the run.',
   'Give a "title" with each block, and with "actions": what it tries, in at most 6 plain words for a person who watches a video of the check, such as "Open the delete confirmation".',
   `"press" gives the element the focus and presses one key: ${KEYS.join(', ')}. "type" replaces the text of a field and presses no key.`,
@@ -251,7 +252,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
   let videoStart: number | null = null;
   /** The last page snapshot, which the refs of the next actions come from. */
   let page = '';
-  /** The page before and after each action of the last reply but its last, without refs, because those are of `page` only. */
+  /** The page before and after each action of this attempt but the last, without refs, because those are of `page` only. */
   let between: { after: string; before: string; text: string }[] = [];
   /** What the last reply said that its actions try. */
   let title = '';
@@ -330,13 +331,19 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     }
   }
 
+  const lastAction = (): string => {
+    const last = done.at(-1);
+    return `${last?.action ?? ''}${last?.result === 'done' ? '' : ', which failed'}`;
+  };
+
+  /** Adds the page after the last action to `between`. */
+  const keep = (text: string): void => void between.push({ after: lastAction(), before: between.at(-1)?.text ?? '', text: pageText(text) });
+
   /** Reads the page between two actions of a reply into `between`. False when that failed, which the model is told. */
   async function look(session: BrowserSession, rest: readonly Action[]): Promise<boolean> {
     const startedAt = deps.now();
     try {
-      const text = await session.snapshot(rest.flatMap((action) => (action.action === 'navigate' || action.ref === undefined ? [] : [action.ref])));
-      const last = done.at(-1);
-      between.push({ after: `${last?.action ?? ''}${last?.result === 'done' ? '' : ', which failed'}`, before: between.at(-1)?.text ?? pageText(page), text: pageText(text) });
+      keep(await session.snapshot(rest.flatMap((action) => (action.action === 'navigate' || action.ref === undefined ? [] : [action.ref]))));
       return true;
     } catch (error) {
       if (!(error instanceof FactoryError) || !TOLD.has(error.code)) throw error;
@@ -369,6 +376,7 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
       'Done so far:',
       ...done.map(({ action, result }) => `${action}: ${result}`),
       ...pagesBetween(),
+      `The last thing that Factory did: ${lastAction()}. The page snapshot is from after that.`,
       'Everything below is the page snapshot:',
       cut(clean(page), SNAPSHOT_CHARS),
     ].join('\n');
@@ -412,7 +420,8 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
 
     /** Runs what a reply asked for: its actions on the page as it is, then each block from the start page. */
     async function play(session: BrowserSession, { actions, blocks, title: about }: Reply, most: number): Promise<void> {
-      between = [];
+      // The next reply can need what this page showed.
+      if (actions.length + blocks.length > 0) keep(page);
       const start: Action = { action: 'navigate', url: ui.url };
       const parts = [{ title: about, actions }, ...blocks.slice(0, most).map((block) => ({ ...block, actions: [start, ...block.actions] }))];
       for (const [number, part] of parts.entries()) {
