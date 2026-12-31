@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, normalize, relative } from 'node:path';
 import type { SQLOutputValue } from 'node:sqlite';
 
 import { z } from 'zod';
@@ -229,6 +229,10 @@ interface RunFolderJson {
 
 interface AppRunJson {
   command: string;
+  /** `ui.port`. Factory sets `PORT` to it when it starts the command itself. */
+  port: number | null;
+  /** The folder of the command inside the worktree. Null for the top folder. */
+  cwd: string | null;
   url: string | null;
 }
 
@@ -633,10 +637,12 @@ const repoUi = z.object({
   ui: z.object({
     dev_server: z.string().min(1),
     url: z.string(),
+    port: z.number().optional(),
   }).optional(),
+  gates_cwd: z.string().optional(),
 });
 
-/** Repo yaml `ui` only. A missing, unreadable or invalid file is null; the run page still answers. */
+/** Repo yaml `ui` and `gates_cwd` only. A missing, unreadable or invalid file is null; the run page still answers. */
 function appRunOf(env: NodeJS.ProcessEnv, repo: string | null): AppRunJson | null {
   if (repo === null || !isSlug(repo)) return null;
   const file = join(resolveFactoryPaths(env).reposDir, `${repo}.yaml`);
@@ -646,8 +652,8 @@ function appRunOf(env: NodeJS.ProcessEnv, repo: string | null): AppRunJson | nul
     if (!RepoFileSchema.safeParse(raw).success) return null;
     const ui = repoUi.safeParse(raw);
     if (!ui.success || ui.data.ui === undefined) return null;
-    const url = ui.data.ui.url;
-    return { command: ui.data.ui.dev_server, url: APP_URL.test(url) ? url : null };
+    const { gates_cwd: folder = '.', ui: { url, port, dev_server: command } } = ui.data;
+    return { command, port: port ?? null, cwd: normalize(folder) === '.' ? null : normalize(folder), url: APP_URL.test(url) ? url : null };
   } catch {
     return null;
   }

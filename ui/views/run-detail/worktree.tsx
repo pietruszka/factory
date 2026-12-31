@@ -6,6 +6,7 @@ import { appRunCommand } from '../../format';
 import {
   worktreeCode,
   worktreeCodeMuted,
+  worktreeHint,
   worktreeLabel,
   worktreeRow,
   worktreeStrip,
@@ -16,7 +17,7 @@ export function WorktreeStrip({ run }: { run: DetailRun }) {
   const worktree = run.worktree;
   if (worktree === null) return null;
   const gone = worktree.removed || !worktree.exists;
-  const command = !gone && run.app_run !== null ? appRunCommand(worktree.path, run.app_run.command) : null;
+  const command = !gone && run.app_run !== null ? appRunCommand(worktree.path, run.app_run) : null;
   const url = !gone && run.app_run !== null ? run.app_run.url : null;
   return (
     <Panel as="section" pad="strip" className={worktreeStrip}>
@@ -33,7 +34,10 @@ export function WorktreeStrip({ run }: { run: DetailRun }) {
           <span className={worktreeCode} data-testid="run-detail.worktree.command">{command}</span>
           <CopyButton text={command} label="Copy" testId="run-detail.worktree.command-copy" />
           {url === null ? null : (
-            <a className={worktreeUrl} data-testid="run-detail.worktree.url" href={url}>{`${url} \u2197`}</a>
+            <>
+              <span className={worktreeHint}>After you start it, open</span>
+              <a className={worktreeUrl} data-testid="run-detail.worktree.url" href={url}>{`${url} \u2197`}</a>
+            </>
           )}
         </div>
       )}

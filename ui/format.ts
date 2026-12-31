@@ -149,8 +149,13 @@ function shellPath(path: string): string {
   return `'${path.replaceAll("'", `'\\''`)}'`;
 }
 
-export function appRunCommand(path: string, command: string): string {
-  return `cd ${shellPath(path)} && ${command}`;
+/**
+ * Starts the app of a worktree in a terminal. The shell expands `"$PORT"` in the command itself, so `PORT` is set before
+ * it. The brackets keep the folder and the variable out of the shell of the person who pastes it.
+ */
+export function appRunCommand(path: string, { command, port, cwd }: { command: string; port: number | null; cwd: string | null }): string {
+  const folder = shellPath(cwd === null ? path : `${path}/${cwd}`);
+  return `(cd ${folder} && ${port === null ? '' : `export PORT=${port} && `}${command})`;
 }
 
 /**

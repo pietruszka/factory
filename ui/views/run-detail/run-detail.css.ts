@@ -804,6 +804,8 @@ export const worktreeCodeMuted = style({
   color: vars.color.muted,
 });
 
+export const worktreeHint = style({ color: vars.color.text2, fontSize: '13px' });
+
 export const worktreeUrl = style({
   display: 'inline-flex',
   alignItems: 'center',
