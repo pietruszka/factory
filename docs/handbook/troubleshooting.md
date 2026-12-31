@@ -52,6 +52,8 @@ A ticket is refused, before any worktree, when it needs refinement first (flow C
 
 `explore_stopped` with `needs_human` means the explorer could not check the app twice, for example because the port was taken. The review stays approved. Fix the cause, then `factory resume <ticket>`, which goes on with the criteria that are left. If you edited the worktree, use `factory resume <ticket> --from review`. To open the draft without the check, run `factory resume <ticket> --skip-explorer`.
 
+The same code with "The explorer reached its limit" is not a failure either. `factory resume <ticket>` checks the criteria that are left, with the same limits once more. `factory resume <ticket> --skip-explorer` opens the draft without them.
+
 The same code with "The app asks for a login" is not a failure. Log in with a test account in the Chrome window that Factory opened, leave it open, then `factory resume <ticket>`. If the app asks again after you logged in, it keeps its login where Factory cannot save it: in sessionStorage, in IndexedDB or in the memory of the dev server. Use `--skip-explorer` then. If the port is needed for something else, `factory kill <ticket>` stops the dev server and the window, and the next resume opens them again. When the stop names files that changed during the wait, the dev server or you wrote them: put them back, or use `--from review`. See [A login](/reference/resume#a-login).
 
 Two limits are current, and they are not bugs to work around. Flow A or E at T0 or T1 can plan. Factory saves the prompt it sent and does not save the model's raw reply. `factory baseline` and `factory compare` are not commands.

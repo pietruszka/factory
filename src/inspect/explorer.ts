@@ -166,6 +166,7 @@ export function readExplorer(options: ReadExplorerOptions): ExplorerPage {
     if (status !== null && isPhase(status)) return 'running';
     // A cap can stop the run between the last verdict and the event.
     if (last?.status === 'done' && criteria.length > 0 && criteria.every(({ verdict }) => verdict !== null)) return 'finished';
+    if (status === 'needs_human' && last?.status === 'done' && saved?.check.limit_hit != null) return 'limit';
     const wait = reader.query("SELECT id, started_at FROM events WHERE run_id = ? AND type = 'login_wait' ORDER BY id DESC LIMIT 1", runId)[0];
     // The attempt that asked for a login ended well, and a later attempt starts after the wait.
     const waits = status === 'needs_human' && last?.status === 'done' && wait !== undefined && String(wait.started_at) >= String(last.started_at)
@@ -196,7 +197,7 @@ export function readExplorer(options: ReadExplorerOptions): ExplorerPage {
     explorer: {
       state,
       skipped,
-      next: state === 'login' || state === 'failed' ? readTolerantPayload(openRunHistory(reader, runId).latestStop(String(status)), 'run_stop')?.next ?? null : null,
+      next: state === 'login' || state === 'failed' || state === 'limit' ? readTolerantPayload(openRunHistory(reader, runId).latestStop(String(status)), 'run_stop')?.next ?? null : null,
       url: actions.find(({ action }) => action.startsWith('navigate '))?.action.slice('navigate '.length) ?? null,
       criteria,
       progress,

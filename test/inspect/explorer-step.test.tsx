@@ -241,6 +241,16 @@ test('a reached limit is named, and a real "not seen" stays apart from a criteri
   expect(text(`${E}.criterion.3.stored`)).toBe('not seen: limit reached');
 });
 
+test('a run that waits at a limit shows both commands', async () => {
+  const next = `The explorer reached its limit of $1.50 (explorer.usd) with 1 criterion open. Only $0.41 is left under the cap. If that is worth the same limits once more, then run ${RESUME} --cap '+$2'. To open the draft PR without the open checks, run ${RESUME} --skip-explorer.`;
+  open(() => ({ state: 'limit', next, check: { ...CHECK, limit_hit: 'usd' }, criteria: [criterion(1, 'seen'), { ...criterion(2, 'seen', '', false), verdict: null }] }), { status: () => 'needs_human' });
+  expect(await see(`${E}.banner`)).toContain('If that is worth the same limits once more, then run:');
+  expect(text(`${E}.banner.commands`)).toBe(`${RESUME} --cap '+$2' or skip the open checks: ${RESUME} --skip-explorer`);
+  expect(text(`${E}.status`)).toBe('needs_human · limit reached');
+  expect(verdicts('open')).toEqual(['not checked · limit']);
+  expect(screen.queryByTestId(`${E}.criterion.2.stored`)).toBeNull();
+});
+
 test('an explorer that never started is linked from run detail and shows its reason and nothing else', async () => {
   open(() => SKIPPED, { path: '', marks: [MARK] });
   expect(await see('run-detail.steps.explore-1-skipped.status')).toBe('skipped');

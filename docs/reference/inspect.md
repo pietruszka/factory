@@ -279,7 +279,7 @@ Verdicts come from the `explorer` event of the current check. Until there is one
 | --- | --- |
 | `running` | The run is in a phase and the current check has no event yet |
 | `finished` | The explorer gave a verdict for every criterion. A cap can still have stopped the run right after it, before the event |
-| `limit` | A limit stopped the check, so Factory filled in `not seen: limit reached` |
+| `limit` | A limit stopped the check with a criterion open, and the run waits for a resume. A run from before FAC-343 went on instead, with `not seen: limit reached` filled in |
 | `skipped` | The explorer did not run, `--skip-explorer` ended it, or the run went on to the draft PR without its result (`--from opening_pr`). `skipped` holds the reason |
 | `login` | The run waits for a person to log in, and was not resumed since |
 | `failed` | The run stopped while the explorer had a criterion open, or before its step ended, whatever stopped it |
@@ -288,7 +288,7 @@ Verdicts come from the `explorer` event of the current check. Until there is one
 - `criteria` is one `{ ac, text, verdict, note, own }` per criterion of the plan. `verdict` is null when there is none, and `own` is false when Factory filled it in.
 - `progress` is `ok`, `missing` or `invalid` for `steps.json`, or `none` when nothing that was saved belongs to this check. `check` and `actions` are the fields of [`steps.json`](/reference/run-folder#explore-steps-json).
 - `attempts` has the status, exit reason, `failure`, `no_video`, video and trace of each attempt of this check. A file is `{ path, bytes }`, and `bytes` is null when it is gone. A video also has its `url`.
-- `next` is what the stopped run asks for, in the states `login` and `failed`. `url` is the first address the explorer opened.
+- `next` is what the stopped run asks for, in the states `login`, `limit` and `failed`. `url` is the first address the explorer opened.
 - `explorer` is null for an unknown run and for one that never got to the explorer.
 
 The video route serves only the file that `steps.json` names for that attempt, and only when its real path is a file inside `runs/<runId>/`.

@@ -69,7 +69,7 @@ With several [plan parts](/reference/run-state#a-plan-with-several-parts-fac-329
 
 ## A stop in the explorer
 
-A stop in the [explorer](/reference/review#the-explorer) does not repeat the review. The resume reads the saved verdicts from `runs/<runId>/explore/steps.json` and goes on with the criteria that have none. When that file is missing or damaged, every criterion is checked again. The explorer gets its rounds, minutes and dollars afresh on each resume, because a few failed starts would otherwise end every criterion as `limit reached`. The run's own caps still hold.
+A stop in the [explorer](/reference/review#the-explorer) does not repeat the review. The resume reads the saved verdicts from `runs/<runId>/explore/steps.json` and goes on with the criteria that have none. When that file is missing or damaged, every criterion is checked again. The explorer gets its rounds, minutes and dollars afresh on each resume, so a run that stopped at one of these limits needs no other flag, unless the run's own cap has less than `explorer.usd` left. The next action then names a `--cap`. Each resume can spend them again; raise `explorer.usd`, `explorer.minutes` or `explorer.rounds` in the config for more at once. The run's own caps still hold.
 
 - **`--from review`** or `--from reviewing` reviews again, then checks every criterion again. Use it when you changed the worktree after the stop: a plain resume does not review your edit. When that review is stopped before its verdict, the next plain resume starts it again.
 - **`--from explore`** drops the saved verdicts and checks every criterion again, without a review. When the last review did not approve, it is refused as `review_not_approved`.

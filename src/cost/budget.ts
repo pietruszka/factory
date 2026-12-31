@@ -120,6 +120,12 @@ export function cappedUsdOf(reader: RunStateContext['reader'], runId: string): n
   );
 }
 
+/** The dollars left under the stored cap. Undefined when the run has none. */
+export function capLeftUsd(reader: RunStateContext['reader'], runId: string): number | undefined {
+  const cap = jsonNumber.safeParse(reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', runId)[0]?.cap);
+  return cap.success ? cap.data - cappedUsdOf(reader, runId) : undefined;
+}
+
 /** A `--cap` flag that a resume accepts: it lifts the stored cap above what the run spent, by at least $2. */
 export function capFlag(reader: RunStateContext['reader'], runId: string): string {
   const cap = jsonNumber.safeParse(reader.query('SELECT cap_usd_effective AS cap FROM runs WHERE run_id = ?', runId)[0]?.cap);

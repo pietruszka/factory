@@ -3,7 +3,8 @@ import { join, relative } from 'node:path';
 import { z } from 'zod';
 
 import type { Config } from '../config/schema.js';
-import type { Budget } from '../cost/budget.js';
+import { capFlag, capLeftUsd, type Budget } from '../cost/budget.js';
+import { formatUsdCents } from '../cost/format.js';
 import { normaliseUsage, sumUsage } from '../cost/usage.js';
 import { openRunHistory } from '../event-log/history.js';
 import { readPayload, type EventPayload } from '../event-log/payloads.js';
@@ -29,7 +30,7 @@ import { requireWorktree } from '../worktree/handle.js';
 import { matchesAnyGlob } from '../write-scope/glob.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import type { ReplyRead } from './checked-step.js';
-import { LIMIT_REACHED, NO_FFMPEG, readExploreProgress, SKIPPED, verdictSchema, VIDEO_NOT_SAVED, type ExploreCheck, type ExploreProgress, type ExploreRecording } from './explore-progress.js';
+import { NO_FFMPEG, readExploreProgress, SKIPPED, verdictSchema, VIDEO_NOT_SAVED, type ExploreCheck, type ExploreProgress, type ExploreRecording } from './explore-progress.js';
 import { replyValue } from './reviewing.js';
 import { stopStage } from './stage-stop.js';
 
@@ -465,6 +466,12 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     save,
     finished: () => open().length === 0,
     problem: () => problem,
+    /** Why a check that ended well left criteria open, unless it asked for a login. */
+    limitReached: () => {
+      const reached = { rounds: `${limits.rounds} model calls`, minutes: `${limits.minutes} minutes`, usd: formatUsdCents(limits.usd) };
+      const left = open().length;
+      return `The explorer reached its limit${check.limit_hit === null ? '' : ` of ${reached[check.limit_hit]} (explorer.${check.limit_hit})`} with ${left === 1 ? '1 criterion' : `${left} criteria`} open.`;
+    },
     /** The page to log in on, once the model said that the open criteria need it. */
     loginUrl: () => loginUrl,
     verdicts: (missing: Omit<Verdict, 'ac'>): Verdict[] => criteria.map(({ ac }) => verdicts.get(ac) ?? { ac, ...missing }),
@@ -502,7 +509,7 @@ async function openLogin(run: Run, { config, ui: ports }: RunExploringInput, ui:
 /**
  * Checks each acceptance criterion in the running app, read-only, as step `explore-1` in `reviewing`, once the review
  * approved. The verdicts are advisory: they are stored as one `explorer` event with a check row per criterion and never
- * stop the run. A run without a UI change is skipped with the reason in that event. An explorer that fails twice leaves
+ * stop the run. A limit that leaves a criterion open does: the run stops `needs_human`, and no event is stored. A run without a UI change is skipped with the reason in that event. An explorer that fails twice leaves
  * the run `needs_human` and throws `explore_stopped`. With `resumed` it goes on from the saved verdicts, with fresh limits,
  * and stores no second event when this check already has one. When the model needs a login, the run stops `needs_human`
  * with the dev server and a login window open, and no event is stored. Only runs of flows A, E and H get here.
@@ -514,14 +521,14 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
   const latestAttempt = () => openRunHistory(reader, runId).latestAttempt(STEP);
   const worktree = requireWorktree(run.context, runId, ticket);
   const resume = `factory resume ${ticket}`;
-  const stopExplorer = (status: RunStatus, problem?: string, todo = 'Fix the cause'): never =>
+  const stopExplorer = (status: RunStatus, problem?: string, todo = 'Fix the cause', flags = ''): never =>
     stopStage(run, status, {
       code: 'explore',
       name: STEP,
       where: STEP,
       ...(problem !== undefined && {
         detail: ` ${problem}`,
-        next: { next: `${problem} ${todo}, then run ${resume}. To open the draft PR without the open checks, run ${resume} --skip-explorer.`, nextCommand: resume },
+        next: { next: `${problem} ${todo}, then run ${resume}${flags}. To open the draft PR without the open checks, run ${resume} --skip-explorer.`, nextCommand: `${resume}${flags}` },
       }),
     });
   assertNothingUnseen(run, input.writeScope, input.skip);
@@ -567,13 +574,21 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
         }
       }
     }
+    if (!explorer.finished()) {
+      // The explorer's cost counts against the cap too, so a plain resume could stop there first.
+      const left = capLeftUsd(reader, runId);
+      const short = left !== undefined && left < limits.usd;
+      const about = short ? ` Only ${formatUsdCents(left)} is left under the cap.` : '';
+      stopExplorer('needs_human', `${explorer.limitReached()}${about}`, 'If that is worth the same limits once more', short ? ` ${capFlag(reader, runId)}` : '');
+    }
   };
   // Before the step starts, so that the wait takes none of the explorer's own minutes. It covers the start of a login wait too.
   if (!input.skip && !explorer.finished()) await withPort(run, { port: ui.port, budget: input.budget, step: STEP, code: 'explore' }, check);
   const last = latestAttempt();
   // A crash left it open, and no new attempt followed.
   if (last?.status === 'running') log.upsertStep({ run_id: runId, step: STEP, attempt: last.attempt, status: 'failed', exit_reason: 'killed', ended_at: isoNow(run.context) });
-  const verdicts = explorer.verdicts(input.skip ? SKIPPED : LIMIT_REACHED);
+  // Only `--skip-explorer` gets here with an open criterion.
+  const verdicts = explorer.verdicts(SKIPPED);
   const { id } = log.appendEvent({ run_id: runId, type: 'explorer', step: STEP, attempt: last?.attempt, status: 'ok', payload: { verdicts, evidence: explorer.evidence() } });
   log.appendCheckRows(
     id,

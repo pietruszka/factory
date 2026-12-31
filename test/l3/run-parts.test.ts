@@ -569,4 +569,22 @@ describe('a plan with several parts in status, report and inspector (FAC-331)', 
     expect((await pages(state)).run?.parts?.at(-1)?.usage.reported_usd).toBe(1.5);
     expect(report(state)).toContain('## Outside the parts\n\n- **Cost:** $0.50 (reported)\n');
   });
+
+  test('a pause at a limit of the explorer leaves every part done, and a resume opens the pull requests', async () => {
+    const state = arrange({ mockup: true });
+    appendFileSync(join(state.fx.sb.home, 'repos', 'example-frontend.yaml'), 'explorer:\n  rounds: 1\n');
+    const seen = (...acs: number[]): Script => ({ stepId }) => (stepId === 'explore-1' ? { parsed: { actions: [], verdicts: acs.map((ac) => ({ ac, verdict: 'seen', note: '' })) } } : undefined);
+    const { result, codeHost } = await drive(state, seen(1));
+
+    expect(errorOf(result)).toMatchObject({ code: 'explore_stopped', next: expect.stringContaining('with 2 criteria open') });
+    expect(codeHost.calls).toEqual([]);
+    expect((await pages(state)).run?.parts?.map((part) => part.state)).toEqual(['done', 'done', 'done']);
+
+    const second = await drive(state, seen(2, 3), []);
+
+    expect(second.result.exitCode, second.result.stderr).toBe(0);
+    expect(second.steps).toEqual(['explore-1']);
+    expect(second.codeHost.calls.map(({ method }) => method)).toEqual(METHODS);
+    expect(commits(state)).toEqual(COMMITS);
+  });
 });

@@ -16,13 +16,14 @@ const TRIGGERS = [
 ];
 
 /** The rest of the stored next step. The commands in it are shown under the text, so the text ends before them. */
-function nextStep(next: string | null, resume: string): { text: string; commands: boolean } | null {
+function nextStep(next: string | null): { text: string; command: string | null } | null {
   if (next === null) return null;
-  const cut = next.indexOf(`, then run ${resume}`);
-  return cut === -1 ? { text: next, commands: false } : { text: `${next.slice(0, cut)}, then run:`, commands: true };
+  // The command can have a flag, such as `--cap '+$2'`.
+  const [, text, command] = /^(.*, then run) (factory resume .+?)\. To open the draft PR/.exec(next) ?? [];
+  return text === undefined || command === undefined ? { text: next, command: null } : { text: `${text}:`, command };
 }
 
-function limitBanner({ check, criteria, ...explorer }: ExplorerBody) {
+function limitBanner({ check, criteria, ...explorer }: ExplorerBody, status: string) {
   const open = criteria.filter(({ own }) => !own).length;
   const hit = usageOf({ check, criteria, ...explorer }).find(({ id }) => id === check?.limit_hit);
   return {
@@ -30,7 +31,7 @@ function limitBanner({ check, criteria, ...explorer }: ExplorerBody) {
     title: hit === undefined ? 'LIMIT REACHED' : `LIMIT REACHED \u00b7 ${hit.id === 'rounds' ? 'MODEL CALLS' : hit.label.toUpperCase()} ${hit.used} ${hit.limit?.replace(' rounds', '') ?? ''} (explorer.${hit.id})`,
     lines: [
       `The explorer stopped${check === null ? '' : ` after ${durationWords(check.duration_ms)} and ${check.cost_usd === null ? DASH : formatUsdCents(check.cost_usd)}`}. ${open === 1 ? '1 criterion was' : `${open} criteria were`} never checked.`,
-      'They are greyed below and stored as \u201cnot seen: limit reached\u201d, which is not a verdict of the explorer.',
+      ...(explorer.next === null ? [] : [`The run is paused (${status}).`]),
     ],
   };
 }
@@ -50,7 +51,7 @@ function failedBanner({ attempts, next }: ExplorerBody, status: string) {
 
 function bannerOf(explorer: ExplorerBody, status: string): { tone: string; title: string; lines: string[] } | null {
   switch (explorer.state) {
-    case 'limit': return limitBanner(explorer);
+    case 'limit': return limitBanner(explorer, status);
     case 'failed': return failedBanner(explorer, status);
     case 'login': return {
       tone: 'amber',
@@ -79,14 +80,14 @@ export function ExplorerBanner({ run, explorer }: { run: DetailRun; explorer: Ex
   const banner = bannerOf(explorer, run.status ?? DASH);
   if (banner === null) return null;
   const resume = `factory resume ${runTicket(run)}`;
-  const next = nextStep(explorer.next, resume);
+  const next = nextStep(explorer.next);
   return (
     <aside className={stateBanner} data-variant={banner.tone} data-testid="step-detail.explorer.banner">
       <p className={bannerTitle} data-testid="step-detail.explorer.banner.title">{banner.title}</p>
       {[...banner.lines, ...(next === null ? [] : [next.text])].map((line) => <p key={line} className={bannerLine}><SourceText text={line} /></p>)}
-      {next?.commands !== true ? null : (
+      {next === null || next.command === null ? null : (
         <p className={note} data-testid="step-detail.explorer.banner.commands">
-          <code className={bannerCommand}>{resume}</code>
+          <code className={bannerCommand}>{next.command}</code>
           {` or skip the open checks: ${resume} --skip-explorer`}
         </p>
       )}
