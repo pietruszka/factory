@@ -203,7 +203,7 @@ describe('the explorer', () => {
     expect(earlier).toContain('click button "Missing": Clicking button "Missing" failed: the page has no such element');
     const pageAfter = (action: string, page: string) => `The page after ${action}, before the next action:\n${page}\n`;
     const start = pageAfter(`navigate ${HOME}`, '- text: start');
-    expect(earlier).toContain([start, pageAfter('click button "Add"', '- text: 1 item'), pageAfter('click button "Missing"', '- text: 1 item'), start, pageAfter('click button "Edit" (2)', '- textbox')].join(''));
+    expect(earlier).toContain([start, pageAfter('click button "Add"', '- text: 1 item'), pageAfter('click button "Missing", which failed', '- text: 1 item'), start, pageAfter('click button "Edit" (2)', '- textbox')].join(''));
     expect(last).toBe('- textbox [ref=e5]');
     expect(savedProgress(box.state).actions.map(({ round, title, action }) => [round, title, action])).toEqual([
       [0, undefined, `navigate ${HOME}`],

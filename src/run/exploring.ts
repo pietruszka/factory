@@ -129,7 +129,7 @@ const RULES = [
   '{"blocks":[{"title":"Add and edit milk","actions":[{"action":"type","role":"textbox","name":"New item","text":"milk"},{"action":"press","role":"textbox","name":"New item","key":"Enter"},{"action":"click","role":"button","name":"Edit","nth":1}]}],"verdicts":[]}',
   '{"verdicts":[{"ac":1,"verdict":"seen","note":"what you saw"}],"actions":[{"action":"click","ref":"e2"},{"action":"navigate","url":"/settings"}],"title":"Open the settings"}',
   'Plan the checks of all open criteria in your first reply, as "blocks". A block is one check of at most 10 actions, and it may cover several criteria. Send at most one block per open criterion. Factory runs the blocks in order without you, and then shows you the page after every action. Judge from those pages in your next reply, and send another block only for what failed or is still unclear.',
-  'Each block starts by opening the start page. What the app saved before is still there, so let each block add its own items, with names that no other block uses. When an action fails, Factory skips the rest of its block and goes on with the next block.',
+  'Each block starts by opening the start page. What the app saved before can still be there, or be gone, so let each block add its own items, with names that no other block uses. When an action fails, Factory skips the rest of its block and goes on with the next block.',
   'Name an element by its "role" and its whole "name", as the page snapshot writes them. So you can use an element that is not on the page yet. Leave out "name" when it has none. When several match, "nth" says which, counted from the top of the page from 1.',
   'To go on from the page below instead, give at most 10 "actions" next to or without blocks. Factory runs them first and stops at the first that fails. Only there, and only for an element of the page below, you can use "ref", such as e2, in place of role and name. Do so for an element inside an iframe or without a useful role.',
   'Give at least one block, action or verdict. Do not send one action only to look at its result.',
@@ -335,7 +335,8 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
     const startedAt = deps.now();
     try {
       const text = await session.snapshot(rest.flatMap((action) => (action.action === 'navigate' || action.ref === undefined ? [] : [action.ref])));
-      between.push({ after: done.at(-1)?.action ?? '', before: between.at(-1)?.text ?? pageText(page), text: pageText(text) });
+      const last = done.at(-1);
+      between.push({ after: `${last?.action ?? ''}${last?.result === 'done' ? '' : ', which failed'}`, before: between.at(-1)?.text ?? pageText(page), text: pageText(text) });
       return true;
     } catch (error) {
       if (!(error instanceof FactoryError) || !TOLD.has(error.code)) throw error;
