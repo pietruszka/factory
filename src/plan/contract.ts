@@ -454,10 +454,11 @@ const CHORE_PROMPT = [
 
 /** Flow A only: the other flows take one part, so their prompts do not name the key. */
 const PARTS_PROMPT = [
-  'parts: an optional list of { title: "<text>", goal: "<text>", allowed_paths: [<paths>], criteria: [<numbers>] }. The parts are built one after another, in list order. Omit the key when the ticket is small: the plan is then one part.',
-  'Split a large ticket by function, not by layer or file type. Put shared foundations first. Each part must pass lint, typecheck and tests with only the parts before it.',
+  'parts: an optional list of { title: "<text>", goal: "<text>", allowed_paths: [<paths>], criteria: [<numbers>] }. The parts are built one after another, in list order. Omit the key when the plan is one part.',
+  'Make one part for each feature that a user could use on its own: a ticket to search, archive and share notes is three parts, also when each is small. A ticket with one feature is one part, also when it changes many files, unless it needs more than about 600 changed lines.',
+  'Split by function, not by layer or file type. Put shared foundations first. Each part must pass lint, typecheck and tests with only the parts before it.',
   'Every criterion number belongs to exactly one part, and every part has at least one. The allowed_paths of a part stay inside the allowed_paths of the plan. Parts may share paths, but a test file in ac_checks belongs to one part only.',
-  'Never refuse or stop because the ticket is large. Split it into parts.',
+  'Never refuse or stop because the ticket is large.',
 ];
 
 const evidencePlanLines = (evidence: PlanEvidence): string[] => [
