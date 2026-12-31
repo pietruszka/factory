@@ -204,6 +204,7 @@ test('the corner of the video and a tip over the timeline name each round', asyn
     action(1, 20_500, 'type "milk" into e8', { target: 'textbox "New task"' }), action(1, 21_000, 'click e9', { target: 'button "Add"' }), action(1, 22_000, 'click e10'),
     action(2, 40_500, 'click e17', { target: 'button "Delete milk"', title: 'Open the delete confirmation' }),
     action(3, 60_500, 'click e4'),
+    action(4, 70_500, 'navigate /', { title: 'Add milk' }), action(4, 71_000, 'click button "Add"', { title: 'Add milk' }), action(4, 80_500, 'navigate /', { title: 'Edit tea' }),
   ] }));
   await see(`${E}.recording.time`);
   const scrub = screen.getByTestId(`${E}.recording.scrub`);
@@ -213,7 +214,7 @@ test('the corner of the video and a tip over the timeline name each round', asyn
     fireEvent.change(scrub, { target: { value } });
     return text(`${E}.recording.now`);
   };
-  expect(['0', '20', '40', '60'].map(nowAt)).toEqual(['round 0 · 0:00 · Open the app', 'round 1 · 0:20 · Type "milk" into New task, click Add', 'round 2 · 0:40 · Open the delete confirmation', 'round 3 · 1:00']);
+  expect(['0', '20', '70', '80', '40', '60'].map(nowAt)).toEqual(['round 0 · 0:00 · Open the app', 'round 1 · 0:20 · Type "milk" into New task, click Add', 'round 4 · 1:10 · Add milk', 'round 4 · 1:20 · Edit tea', 'round 2 · 0:40 · Open the delete confirmation', 'round 3 · 1:00']);
   expect(scrub.getAttribute('aria-valuetext')).toBe('round 3 · 1:00');
 
   // 1014 px wide, so 10 px is one second and the mark of round 2 is at 407 px.
@@ -224,7 +225,7 @@ test('the corner of the video and a tip over the timeline name each round', asyn
     fireEvent(row, new MouseEvent('pointermove', { bubbles: true, clientX }));
     return text(`${E}.recording.tip`);
   };
-  expect([402, 404, 5000].map(tipAt)).toEqual(['round 1 · 0:39 · Type "milk" into New task, click Add', 'round 2 · 0:39 · Open the delete confirmation', 'round 3 · 1:40']);
+  expect([402, 404, 5000].map(tipAt)).toEqual(['round 1 · 0:39 · Type "milk" into New task, click Add', 'round 2 · 0:39 · Open the delete confirmation', 'round 4 · 1:40 · Edit tea']);
   fireEvent.pointerLeave(row);
   expect(screen.queryByTestId(`${E}.recording.tip`)).toBeNull();
 });

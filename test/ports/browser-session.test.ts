@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { killRun } from '../../src/kill/kill-run.js';
 import { createFakeProcessTable } from '../../src/ports/process-table.js';
-import { createFakeBrowserDriver, NO_VIDEO, openBrowserSession } from '../../src/ports/browser-session.js';
+import { createFakeBrowserDriver, elementName, NO_VIDEO, openBrowserSession } from '../../src/ports/browser-session.js';
 import type { SavedSession } from '../../src/ports/saved-session.js';
 import { createFakeSpawner } from '../../src/ports/spawner.js';
 import { createFakeUiBrowser } from '../../src/ports/ui-browser.js';
@@ -71,6 +71,16 @@ describe('a browser session', () => {
     expect(spawner.requests[0]?.args).toEqual(expect.arrayContaining(['--headless', '--remote-debugging-port=0', '--disable-features=BackForwardCache']));
     expect(rows).toHaveLength(1);
     expect(driver.actions).toEqual([`goto ${URL_HOME}`, 'click e2', 'type e2 milk', 'press e2 Enter']);
+    await session.close();
+  });
+
+  test('acts on an element by role, name and position, and refuses a role that could be read as a selector', async () => {
+    const { session, driver } = await open({});
+
+    await session.click(elementName({ role: 'button', name: 'Edit "it"', nth: 2 }));
+    await expect(session.type(elementName({ role: 'textbox >> css=body' }), 'milk')).rejects.toMatchObject({ code: 'ui_action_failed' });
+
+    expect(driver.actions).toEqual(['click button "Edit \\"it\\"" (2)']);
     await session.close();
   });
 

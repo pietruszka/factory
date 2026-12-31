@@ -160,16 +160,82 @@ describe('the explorer', () => {
     expect(box.prompt(2)).not.toContain('before the next action');
   });
 
-  test('the pages between two actions share the length of one page, and a cut one says so', async () => {
+  test('pages that are too long together show what each action changed, and a cut one says so', async () => {
+    const rows = 'p'.repeat(25_000);
     const box = arrange({
-      pages: createFakeBrowserDriver({ snapshots: { [HOME]: 'p'.repeat(15_000) } }),
-      replies: [{ actions: Array(3).fill({ action: 'press', ref: 'e1', key: 'Tab' }), verdicts: [] }, seen(1, 2)],
+      pages: createFakeBrowserDriver({
+        links: { e1: `${HOME}one`, e2: `${HOME}two` },
+        snapshots: { [HOME]: `${rows}\n- text: 3 left\n- button "Edit"\n- button "Edit"`, [`${HOME}one`]: `${rows}\n- text: 2 left\n- button "Edit"`, [`${HOME}two`]: 'q'.repeat(25_000) },
+      }),
+      replies: [{ actions: [{ action: 'click', ref: 'e1' }, { action: 'press', ref: 'e3', key: 'Tab' }, { action: 'click', ref: 'e2' }, { action: 'press', ref: 'e3', key: 'Tab' }], verdicts: [] }, seen(1, 2)],
     });
 
     await box.explore();
 
-    expect(box.prompt(1).match(/p{1000,}/g)?.map(({ length }) => length)).toEqual([10_000, 10_000, 15_000]);
-    expect(box.prompt(1).match(/\(The page goes on\.\)/g)).toHaveLength(2);
+    const [earlier = '', last = ''] = box.prompt(1).split('Everything below is the page snapshot:\n');
+    expect(earlier).toContain('What click e1 changed on the page, with - for a line that went and + for one that came:\n- - text: 3 left\n- - button "Edit"\n+ - text: 2 left\nWhat press Tab on e3 changed');
+    expect(earlier).toContain('came:\nnothing\n');
+    expect(earlier.match(/\(The page goes on\.\)/g)).toHaveLength(1);
+    expect(earlier.length).toBeLessThan(70_000);
+    expect(last).toBe(`${'q'.repeat(20_000)}\n(The page goes on.)`);
+  });
+
+  test('a scenario runs block by block from the start page, and a failed block does not stop the next one', async () => {
+    const named = (name: string, nth?: number) => ({ action: 'click', role: 'button', name, nth });
+    const pages = createFakeBrowserDriver({
+      links: { 'button "Add"': `${HOME}added`, 'button "Edit" (2)': `${HOME}edit` },
+      snapshots: { [HOME]: '- text: start', [`${HOME}added`]: '- text: 1 item', [`${HOME}edit`]: '- textbox [ref=e5]' },
+    });
+    const box = arrange({
+      pages: withPage(pages, (page) => ({
+        click: (ref) => (ref === 'button "Missing"' ? Promise.reject(new Error('the page has no such element')) : page.click(ref)),
+      })),
+      replies: [
+        { blocks: [{ title: 'Add an item', actions: [named('Add'), named('Missing'), named('Never')] }, { title: 'Edit an item', actions: [named('Edit', 2), { action: 'type', role: 'textbox', text: 'tea' }] }], verdicts: [] },
+        seen(1, 2),
+      ],
+    });
+
+    await box.explore();
+
+    expect(pages.actions).toEqual([`goto ${HOME}`, `goto ${HOME}`, 'click button "Add"', `goto ${HOME}`, 'click button "Edit" (2)', 'type textbox (only) tea']);
+    const [earlier = '', last] = box.prompt(1).split('Everything below is the page snapshot:\n');
+    expect(earlier).toContain('click button "Missing": Clicking button "Missing" failed: the page has no such element');
+    const pageAfter = (action: string, page: string) => `The page after ${action}, before the next action:\n${page}\n`;
+    const start = pageAfter(`navigate ${HOME}`, '- text: start');
+    expect(earlier).toContain([start, pageAfter('click button "Add"', '- text: 1 item'), pageAfter('click button "Missing"', '- text: 1 item'), start, pageAfter('click button "Edit" (2)', '- textbox')].join(''));
+    expect(last).toBe('- textbox [ref=e5]');
+    expect(savedProgress(box.state).actions.map(({ round, title, action }) => [round, title, action])).toEqual([
+      [0, undefined, `navigate ${HOME}`],
+      [1, 'Add an item', `navigate ${HOME}`],
+      [1, 'Add an item', 'click button "Add"'],
+      [1, 'Add an item', 'click button "Missing"'],
+      [1, 'Edit an item', `navigate ${HOME}`],
+      [1, 'Edit an item', 'click button "Edit" (2)'],
+      [1, 'Edit an item', 'type "tea" into textbox (only)'],
+    ]);
+  });
+
+  test('no more blocks run than there are open criteria, and the model is told', async () => {
+    const block = (ref: string) => ({ actions: [{ action: 'click', ref }] });
+    const pages = createFakeBrowserDriver();
+    const box = arrange({ pages, replies: [seen(1), { ...click('e1'), blocks: [block('e2'), block('e3')] }, seen(2)] });
+
+    await box.explore();
+
+    expect(pages.actions).toEqual([`goto ${HOME}`, 'click e1', `goto ${HOME}`, 'click e2']);
+    expect(box.prompt(2)).toContain('skip 1 of 2 blocks: there can be one per open criterion');
+  });
+
+  test.each([
+    ['both a ref and a role', { action: 'click', ref: 'e1', role: 'button' }],
+    ['neither a ref nor a role', { action: 'click', name: 'Add' }],
+  ])('an action with %s is no valid reply', async (_name, action) => {
+    const box = arrange({ replies: [{ blocks: [{ actions: [action] }], verdicts: [] }, seen(1, 2)] });
+
+    await box.explore();
+
+    expect(box.prompt(1)).toContain('Your previous reply could not be used: it does not match the reply format.');
   });
 
   test('a page that cannot be read between two actions ends the reply, and the model is told', async () => {

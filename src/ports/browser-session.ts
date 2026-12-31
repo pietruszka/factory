@@ -2,7 +2,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync,
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
-import type { BrowserContextOptions, ElementHandle, Page } from 'playwright-core';
+import type { BrowserContextOptions, ElementHandle, Locator, Page } from 'playwright-core';
+import { z } from 'zod';
 
 import type { EventLog } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
@@ -14,6 +15,13 @@ import type { Spawner } from './spawner.js';
 /** What a session reports instead of a video path when there is none. */
 export const NO_VIDEO = 'no video';
 
+/**
+ * An element that need not be on the page yet when the snapshot is taken, for use in place of a ref: `button "Edit" (2)`.
+ * Without a name, every element with the role matches: `textbox (only)` or `textbox (1)`. `nth` counts from 1, from the top of the page, among those that match.
+ */
+export const elementName = ({ role, name, nth }: { role: string; name?: string; nth?: number }): string =>
+  `${role}${name === undefined ? '' : ` ${JSON.stringify(name)}`}${nth === undefined ? (name === undefined ? ' (only)' : '') : ` (${nth})`}`;
+
 /** The one page of a running Chrome. The session puts the origin rule around it. */
 export interface PageDriver {
   /** The URL of the main frame. */
@@ -22,6 +30,7 @@ export interface PageDriver {
   back(): Promise<void>;
   /** The accessibility tree, with refs such as `[ref=e2]`. Of the refs before it, only those in `keep` surely still work. */
   snapshot(keep: readonly string[]): Promise<string>;
+  /** `ref` is one of the last snapshot, or an `elementName`. */
   click(ref: string): Promise<void>;
   type(ref: string, text: string): Promise<void>;
   press(ref: string, key: string): Promise<void>;
@@ -65,6 +74,7 @@ export interface BrowserSession {
   navigate(url: string): Promise<void>;
   /** `keep` are refs of the snapshot before that must still work after this one. */
   snapshot(keep?: readonly string[]): Promise<string>;
+  /** `ref` is one of the last snapshot, or an `elementName`. */
   click(ref: string): Promise<void>;
   type(ref: string, text: string): Promise<void>;
   /** `key` is one of `KEYS`. */
@@ -124,6 +134,8 @@ const asError = <T>(thrown: T): Error => (thrown instanceof Error ? thrown : new
 
 /** A ref from `snapshot`. Anything else could be read as a selector. */
 const REF = /^(f\d+)?e\d+$/;
+/** What `elementName` gives. Never a role alone, which could be read as a selector. */
+const ELEMENT = /^([a-z]+)(?= )(?: ("(?:[^"\\]|\\.)*"))?(?: \((?:only|(\d+))\))?$/;
 
 /** No modifiers, so that a key works on the page and never on Chrome. */
 export const KEYS = ['Enter', 'Escape', 'Tab', 'Space', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
@@ -254,7 +266,7 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
   };
 
   const onRef = (what: string, ref: string, action: () => Promise<void>): Promise<void> => {
-    if (!REF.test(ref)) {
+    if (!REF.test(ref) && !ELEMENT.test(ref)) {
       return Promise.reject(sessionError('ui_action_failed', `${what} failed: "${ref}" is not a ref.`, 'Use a ref from the snapshot'));
     }
     return act(what, action);
@@ -431,6 +443,8 @@ export function createFakeBrowserDriver(
 /** How long Chrome has to write its DevTools port. */
 const PORT_MS = 30_000;
 const ACTION_MS = 10_000;
+/** How long a named element may take to appear. Shorter than an action, because the name can be a wrong guess. */
+const FIND_MS = 3_000;
 /** How long `connect` has, the wait for the port included, and how long writing the files has. */
 export const CONNECT_MS = 45_000;
 const FINISH_MS = 15_000;
@@ -551,7 +565,24 @@ export function createPlaywrightBrowserDriver(options: { executable: () => strin
       context.on('dialog', (dialog) => void dialog.accept().catch(() => undefined));
       // A new snapshot gives an element whose name changed a new ref, so what an old ref must still reach is held here.
       let held = new Map<string, ElementHandle>();
-      const byRef = (ref: string) => held.get(ref) ?? page.locator(`aria-ref=${ref}`);
+      const find = async (ref: string): Promise<Locator | ElementHandle> => {
+        if (REF.test(ref)) {
+          const element = held.get(ref) ?? (await page.locator(`aria-ref=${ref}`).elementHandles())[0];
+          if (element === undefined) throw new Error('the page has no element with this ref any more');
+          return element;
+        }
+        const [, role, name, nth] = ELEMENT.exec(ref) ?? [];
+        // shortcut: the main frame only; an element in a frame needs a ref. Search the frames when a UI needs it.
+        // SAFETY: the page has no element with an unknown role, so one is only not found.
+        const all = page.getByRole(role as Parameters<Page['getByRole']>[0], { name: name === undefined ? undefined : z.string().parse(JSON.parse(name)), exact: true });
+        const one = all.nth(Number(nth ?? 1) - 1);
+        await one.waitFor({ state: 'attached', timeout: FIND_MS }).catch(() => {
+          throw new Error('the page has no such element');
+        });
+        const count = await all.count();
+        if (nth === undefined && count > 1) throw new Error(`${count} elements match, so "nth" must say which`);
+        return one;
+      };
       return {
         url: () => page.url(),
         goto: async (url) => {
@@ -576,15 +607,15 @@ export function createPlaywrightBrowserDriver(options: { executable: () => strin
           return page.ariaSnapshot({ mode: 'ai' });
         },
         click: async (ref) => {
-          await byRef(ref).click();
+          await (await find(ref)).click();
           await settleLoad(page);
         },
         type: async (ref, text) => {
-          await byRef(ref).fill(text);
+          await (await find(ref)).fill(text);
           await settleLoad(page);
         },
         press: async (ref, key) => {
-          await byRef(ref).press(key);
+          await (await find(ref)).press(key);
           await settleLoad(page);
         },
         takeBlocked: () => {

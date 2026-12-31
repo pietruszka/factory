@@ -69,8 +69,8 @@ function Video({ url, player, several }: { url: string; player: Player; several:
           }}
         >
           {pointed === null ? null : <span className={playerTip} style={{ '--at': pointed.at } as CSSProperties} data-testid={`${ID}.tip`}>{momentOf(roundAt(pointed.near * end), pointed.at * end)}</span>}
-          {rounds.map(({ round: number, seconds }) => (
-            <span key={number} className={playerMark} data-testid={`${ID}.mark.${number}`} style={{ '--at': share(seconds) } as CSSProperties} />
+          {rounds.map(({ round: number, seconds }, index) => (
+            <span key={index} className={playerMark} data-testid={rounds[index - 1]?.round === number ? undefined : `${ID}.mark.${number}`} style={{ '--at': share(seconds) } as CSSProperties} />
           ))}
           <input
             type="range"
