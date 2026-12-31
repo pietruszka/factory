@@ -205,6 +205,16 @@ test('a matching approval shows approved and the next command factory run FE-123
   expect(await see('run-detail.timeline.band')).toBe('awaiting approval 4m 12s');
 });
 
+test('a run that went on after the approval names no next command', async () => {
+  const sb = home();
+  const log = openLog(sb);
+  insertRun(log, { run_id: 'run-done', ticket: 'FE-123', status: 'passed' });
+  log.appendApproval({ run_id: 'run-done', plan_hash: writePlan(sb, 'FE-123', 'run-done'), approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
+  log.close();
+  await show('/runs/run-done', await start(createFakeProcessTable()));
+  expect(await see('run-detail.header.approved')).toBe('approved');
+});
+
 test('a passed run with plan hash abc123 does not show it', async () => {
   const sb = home();
   const log = openLog(sb);

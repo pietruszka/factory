@@ -61,7 +61,7 @@ sequenceDiagram
     E->>B: snapshot
     E->>M: path of the prompt file: open criteria, what was done, page snapshot
     M-->>E: JSON with actions and verdicts
-    E->>B: click, type or navigate
+    E->>B: click, type, press a key or navigate
   end
   E->>B: close
   E->>D: stop

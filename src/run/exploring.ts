@@ -9,7 +9,7 @@ import { openRunHistory } from '../event-log/history.js';
 import { readPayload, type EventPayload } from '../event-log/payloads.js';
 import { stepName } from '../event-log/step-id.js';
 import { FactoryError } from '../platform/errors.js';
-import { NO_VIDEO, openBrowserSession, shown, type BrowserSession } from '../ports/browser-session.js';
+import { KEYS, NO_VIDEO, openBrowserSession, shown, type BrowserSession } from '../ports/browser-session.js';
 import { openLoginWindow } from '../ports/login-window.js';
 import { readSavedSession } from '../ports/saved-session.js';
 import type { UiPorts } from '../ports/ui-browser.js';
@@ -79,6 +79,7 @@ function elementOf(page: string, ref: string): string | undefined {
 const actionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('click'), ref: z.string() }),
   z.strictObject({ action: z.literal('type'), ref: z.string(), text: z.string() }),
+  z.strictObject({ action: z.literal('press'), ref: z.string(), key: z.string() }),
   z.strictObject({ action: z.literal('navigate'), url: z.string() }),
 ]);
 const replySchema = z.strictObject({
@@ -91,13 +92,24 @@ const replySchema = z.strictObject({
 type Action = z.infer<typeof actionSchema>;
 type Reply = z.infer<typeof replySchema>;
 
+/** How `steps.json` and the next prompt name an action. */
+function nameOf(action: Action): string {
+  switch (action.action) {
+    case 'navigate': return `navigate ${action.url}`;
+    case 'click': return `click ${action.ref}`;
+    case 'type': return `type "${action.text}" into ${action.ref}`;
+    case 'press': return `press ${action.key} on ${action.ref}`;
+  }
+}
+
 const RULES = [
   'Check in the running app whether each acceptance criterion below works. Factory drives the browser for you.',
   'Change no file. Start no server and no browser.',
   'Reply with JSON only:',
-  '{"actions":[{"action":"click","ref":"e2"},{"action":"type","ref":"e3","text":"milk"},{"action":"navigate","url":"/settings"}],"title":"Add milk to the list","verdicts":[{"ac":1,"verdict":"seen","note":"what you saw"}]}',
+  '{"actions":[{"action":"click","ref":"e2"},{"action":"type","ref":"e3","text":"milk"},{"action":"press","ref":"e3","key":"Enter"},{"action":"navigate","url":"/settings"}],"title":"Add milk to the list","verdicts":[{"ac":1,"verdict":"seen","note":"what you saw"}]}',
   'Give at most 10 actions, at least one action or verdict, and an empty list for the other. Factory runs the actions in order, stops at the first that fails, and shows you the page again.',
   'Give "title" with the actions: what they try, in at most 6 plain words for a person who watches a video of the check, such as "Open the delete confirmation".',
+  `"press" gives the element the focus and presses one key: ${KEYS.join(', ')}. "type" replaces the text of a field and presses no key.`,
   'Use only a ref from the page snapshot, such as e2. A ref can be stale once an earlier action changed the page.',
   'Give a verdict as soon as you know it. It is final. Use "seen" when you saw it work, "broken" when you saw it fail, "not seen" when you looked and could not tell, and "not checkable" when the app cannot show it.',
   'When the page asks to sign in, or the app sends you to a sign-in address, do not sign in and give no verdict for what is behind it. Check the other criteria first. Then, with the sign-in page open, add "login":true to a reply with no actions. Factory asks a person to sign in and goes on with the open criteria.',
@@ -259,12 +271,13 @@ function explorerRuntime(run: Run, input: RunExploringInput, ui: Ui, limits: typ
 
   /** False when it failed in a way the model is told about. */
   async function act(session: BrowserSession, action: Action): Promise<boolean> {
-    const name = line(action.action === 'navigate' ? `navigate ${action.url}` : action.action === 'click' ? `click ${action.ref}` : `type "${action.text}" into ${action.ref}`);
+    const name = line(nameOf(action));
     const target = action.action === 'navigate' ? undefined : elementOf(page, action.ref);
     const startedAt = deps.now();
     try {
       if (action.action === 'navigate') await session.navigate(action.url);
       else if (action.action === 'click') await session.click(action.ref);
+      else if (action.action === 'press') await session.press(action.ref, action.key);
       else await session.type(action.ref, action.text);
       note(name, 'done', startedAt, target);
       return true;

@@ -24,6 +24,7 @@ export interface PageDriver {
   snapshot(): Promise<string>;
   click(ref: string): Promise<void>;
   type(ref: string, text: string): Promise<void>;
+  press(ref: string, key: string): Promise<void>;
   /** A URL whose navigation was stopped since the last call. */
   takeBlocked(): string | undefined;
   /** Closes the new tabs opened since the last call and gives where the last one ended. */
@@ -65,6 +66,8 @@ export interface BrowserSession {
   snapshot(): Promise<string>;
   click(ref: string): Promise<void>;
   type(ref: string, text: string): Promise<void>;
+  /** `key` is one of `KEYS`. */
+  press(ref: string, key: string): Promise<void>;
   /** When the video begins, by `Deps`. Null when the session does not record. */
   videoStartedAt: number | null;
   /** Writes the files and stops Chrome. Safe when Chrome is already gone. */
@@ -120,6 +123,9 @@ const asError = <T>(thrown: T): Error => (thrown instanceof Error ? thrown : new
 
 /** A ref from `snapshot`. Anything else could be read as a selector. */
 const REF = /^(f\d+)?e\d+$/;
+
+/** No modifiers, so that a key works on the page and never on Chrome. */
+export const KEYS = ['Enter', 'Escape', 'Tab', 'Space', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 /**
  * Starts Chrome on `userDataDir` with a process row, so that `factory kill` stops it, and waits for `ready`. When this
@@ -272,6 +278,10 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
     },
     click: (ref) => onRef(`Clicking ${ref}`, ref, () => page.click(ref)),
     type: (ref, text) => onRef(`Typing into ${ref}`, ref, () => page.type(ref, text)),
+    press: async (ref, key) => {
+      if (!KEYS.includes(key)) throw sessionError('ui_action_failed', `Pressing "${key}" failed: it is not one of ${KEYS.join(', ')}.`, 'Use one of the listed keys');
+      await onRef(`Pressing ${key} on ${ref}`, ref, () => page.press(ref, key));
+    },
     close: async () => {
       try {
         const files = records ? { trace, video } : { trace };
@@ -389,6 +399,10 @@ export function createFakeBrowserDriver(
         },
         type: (ref, text) => {
           actions.push(`type ${ref} ${text}`);
+          return Promise.resolve();
+        },
+        press: (ref, key) => {
+          actions.push(`press ${ref} ${key}`);
           return Promise.resolve();
         },
         takeBlocked: () => {
@@ -556,6 +570,10 @@ export function createPlaywrightBrowserDriver(options: { executable: () => strin
         },
         type: async (ref, text) => {
           await byRef(ref).fill(text);
+          await settleLoad(page);
+        },
+        press: async (ref, key) => {
+          await byRef(ref).press(key);
           await settleLoad(page);
         },
         takeBlocked: () => {

@@ -445,10 +445,15 @@ test('a plan step shows the first 8 characters of the plan hash', async () => {
 test('a current approval shows approved, the approver, the client and the time', async () => {
   const { hash } = await openPlan();
   const short = `${hash.slice(0, 8)}..`;
-  expect(await see('step-detail.outputs.approval')).toBe('approved · next: factory run FE-123');
+  expect(await see('step-detail.outputs.approval')).toBe('approved');
   expect(text('step-detail.outputs.approval.meta')).toBe('operator · cli · 11:04:02');
   expect(text('step-detail.outputs.other.awaiting')).toBe(`no approval yet · plan_hash sha256 ${short}`);
   expect(text('step-detail.outputs.other.changed')).toBe(`approved sha256 ${short} · plan.md now sha256 ${short}`);
+});
+
+test('an approved plan that is not built yet names the next command', async () => {
+  await openPlan({ status: 'awaiting_approval' });
+  expect(await see('step-detail.outputs.approval')).toBe('approved · next: factory run FE-123');
 });
 
 test('a plan with no approval row shows awaiting approval', async () => {

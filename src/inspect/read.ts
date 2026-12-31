@@ -326,11 +326,12 @@ function matchingApproval(
   runId: string,
   repo: string | null,
   ticket: string | null,
+  status: string | null,
 ) {
   if (repo === null || ticket === null) return { line: null, endedAt: null };
   const matched = readPlanApproval({ env, reader, repo, ticket, runId }).matchingRow();
   if (matched?.approved_at == null) return { line: null, endedAt: null };
-  return { line: `approved \u00b7 next: factory run ${ticket}`, endedAt: matched.approved_at };
+  return { line: status === 'awaiting_approval' ? `approved \u00b7 next: factory run ${ticket}` : 'approved', endedAt: matched.approved_at };
 }
 
 function approvalWait(from: string | null, approvedAt: string | null): string | null {
@@ -760,7 +761,7 @@ export async function readRun(options: {
   const gaps: string[] = [];
   const lanes: LaneRow[] = [];
   const approvals = readApprovals(env, reader, runId, summary.repo, summary.ticket);
-  const matched = matchingApproval(env, reader, runId, summary.repo, summary.ticket);
+  const matched = matchingApproval(env, reader, runId, summary.repo, summary.ticket, summary.status);
   const approvedAt = matched.endedAt;
   const approvedMs = approvedAt === null ? Number.NaN : Date.parse(approvedAt);
   let waitFrom: string | null = null;
