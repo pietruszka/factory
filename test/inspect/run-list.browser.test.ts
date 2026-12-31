@@ -139,8 +139,18 @@ test('chrome opens the served list in fixture order', async () => {
     await page.locator('[data-testid="run-list.card.FE-103"]').click();
     await page.waitForURL(/\/runs\/run-103$/);
     await page.reload();
-    await page.waitForSelector('[data-testid="run-detail.header.run"]');
-    expect(await page.locator('[data-testid="run-detail.header.run"]').innerText()).toBe('run-103');
+    const button = page.getByTestId('run-detail.header.details');
+    const sheet = page.getByTestId('run-detail.header.details.sheet');
+    await button.waitFor();
+    expect(await sheet.isVisible()).toBe(false);
+    for (const close of [() => page.keyboard.press('Escape'), () => page.getByTestId('run-detail.header.details.close').click()]) {
+      await button.click();
+      expect(await page.getByTestId('run-detail.details.run').innerText()).toBe('run-103');
+      expect(await sheet.isVisible()).toBe(true);
+      await close();
+      expect(await sheet.isVisible()).toBe(false);
+      expect(await button.evaluate((node) => node === document.activeElement)).toBe(true);
+    }
   } finally {
     await browser.close();
   }

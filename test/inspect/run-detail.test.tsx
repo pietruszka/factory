@@ -175,7 +175,7 @@ test('awaiting approval shows plan hash abc123 and not an approved line when the
   const events = await httpGet(port, '/api/runs/run-wait/events') as { events: { type: string }[] };
   expect(events.events.map((event) => event.type)).not.toContain('approval');
   await show('/runs/run-wait', port);
-  expect(await see('run-detail.header.plan-hash')).toBe('abc123');
+  expect(await see('run-detail.details.plan')).toBe('abc123');
   expect(screen.queryByTestId('run-detail.header.approved')).toBeNull();
   expect(await see('run-detail.timeline.band')).toBe('awaiting approval');
 });
@@ -214,19 +214,6 @@ test('a run that went on after the approval names no next command', async () => 
   log.close();
   await show('/runs/run-done', await start(createFakeProcessTable()));
   expect(await see('run-detail.header.approved')).toBe('approved');
-});
-
-test('a passed run with plan hash abc123 does not show it', async () => {
-  const sb = home();
-  const log = openLog(sb);
-  insertRun(log, { run_id: 'run-passed', ticket: 'FE-205b' });
-  log.appendApproval({ run_id: 'run-passed', plan_hash: 'abc123', approver: 'operator', client: 'cli', approved_at: '2026-12-01T00:05:12.000Z' });
-  log.close();
-  const port = await start(createFakeProcessTable());
-  await show('/runs/run-passed', port);
-  await screen.findByTestId('run-detail.header.title');
-  expect(screen.queryByTestId('run-detail.header.plan-hash')).toBeNull();
-  expect(screen.queryByText('abc123')).toBeNull();
 });
 
 test('steps table has plan and build and says 2 steps', async () => {
@@ -419,7 +406,7 @@ test('context cell is a dash or the raw pair', async () => {
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
-test('header shows base commit, config hash and draft PR 212', async () => {
+test('the page shows base commit, config hash and draft PR 212', async () => {
   const sb = home();
   const log = openLog(sb);
   insertRun(log, { run_id: 'run-meta', ticket: 'FE-212', base_commit: '4e1c9a2', config_hash: 'sha256:7be0' });
@@ -427,8 +414,8 @@ test('header shows base commit, config hash and draft PR 212', async () => {
   log.close();
   const port = await start(createFakeProcessTable());
   await show('/runs/run-meta', port);
-  expect(await see('run-detail.header.base')).toBe('4e1c9a2');
-  expect(await see('run-detail.header.config')).toBe('sha256:7be0');
+  expect(await see('run-detail.details.base')).toBe('4e1c9a2');
+  expect(await see('run-detail.details.config')).toBe('sha256:7be0');
   expect(await see('run-detail.header.pr')).toBe('PR #212');
   expect(screen.getByTestId('run-detail.header.pr').tagName).not.toBe('A');
 });
@@ -444,11 +431,11 @@ test('each run id opens that run', async () => {
   const port = await start(createFakeProcessTable());
   await show('/runs/run-b', port);
   expect(await see('run-detail.header.title')).toBe('FE-123');
-  expect(await see('run-detail.header.run')).toBe('run-b');
+  expect(await see('run-detail.details.run')).toBe('run-b');
   cleanup();
   vi.unstubAllGlobals();
   await show('/runs/run-a', port);
-  expect(await see('run-detail.header.run')).toBe('run-a');
+  expect(await see('run-detail.details.run')).toBe('run-a');
 });
 
 test('an unknown run id says the run was not found', async () => {

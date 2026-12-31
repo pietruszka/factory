@@ -666,7 +666,6 @@ test('/runs shows runs when GET /api/server fails', async () => {
   openAt('/runs');
   await screen.findByTestId('run-list.card.FE-101');
   expect(text('run-list.footer.line')).toBe('Showing 1 of 1 runs');
-  expect(text('app.chip.server')).toBe('read-only');
 });
 
 test('the list polls once per interval', async () => {
@@ -678,7 +677,6 @@ test('the list polls once per interval', async () => {
   openAt('/runs');
   await advance(0);
   expect(cardIds()).toEqual(['run-list.card.FE-101']);
-  expect(text('app.chip.server')).toBe('read-only \u00b7 127.0.0.1:4317');
   await advance(1000);
   expect(cardIds()).toEqual(['run-list.card.FE-101', 'run-list.card.FE-102']);
   expect(poll.requests()).toBe(2);
@@ -694,7 +692,6 @@ test('the run page does not call GET /api/list', async () => {
   );
   openAt('/runs/run-1');
   await advance(0);
-  expect(text('app.chip.server')).toBe('read-only \u00b7 127.0.0.1:4317');
   expect(poll.requests()).toBe(0);
   expect(poll.serverRequests()).toBe(1);
   await advance(1000);
@@ -713,7 +710,6 @@ test('the step page does not call GET /api/list', async () => {
   );
   openAt('/runs/run-1/steps/build/1');
   await advance(0);
-  expect(text('app.chip.server')).toBe('read-only \u00b7 127.0.0.1:4317');
   expect(poll.requests()).toBe(0);
   expect(poll.serverRequests()).toBe(1);
   await advance(1000);

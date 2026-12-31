@@ -120,34 +120,6 @@ export const navLink = style({
   textDecoration: 'none',
 });
 
-export const barTools = style({
-  display: 'flex',
-  alignItems: 'center',
-  gap: '12px',
-});
-
-export const readOnly = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: '8px',
-  height: '32px',
-  margin: 0,
-  padding: '0 12px',
-  borderRadius: vars.radius.badge,
-  border: `1px solid ${vars.color.border}`,
-  background: vars.color.panel,
-  color: vars.color.muted,
-  fontFamily: vars.font.mono,
-  fontSize: '12px',
-  '::before': {
-    content: '""',
-    width: '6px',
-    height: '6px',
-    borderRadius: '50%',
-    background: vars.color.ok,
-  },
-});
-
 export const themeButton = style({
   display: 'grid',
   placeItems: 'center',
