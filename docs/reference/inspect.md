@@ -60,11 +60,12 @@ flowchart LR
   hook --> steps["Steps table and header"]
 ```
 
-The page and `report.md` read the same rows, so their part costs match. Each entry has `part`, `total`, `title`, `state`, `fix_loops`, `duration`, `usage` and `pr`:
+The page and `report.md` read the same rows, so their part costs match. Each entry has `part`, `total`, `title`, `state`, `fix_loops`, `duration`, `usage`, `pr` and `flow_state`:
 
 - `state` is `done` once the review approved the part, `running` while the run is in a phase, `failed` for `needs_human` and `breach`, `stopped` for any other stop, and `pending` for a part that did not start. The title of a pending part comes from `plan.md`.
 - `usage` and `duration` cover the work of the part. A step for the whole ticket, such as `explore-1`, is not in the last part. `duration` is null for a pending part.
 - `pr` is the draft of that part, or null.
+- `flow_state` is the [flow map](#flow-tab) of a part that a later part followed. It is null for the latest part, whose map is `flow_state` of the run, and for a part that did not start.
 
 The Steps table puts a row with these figures above the steps of each part (`p2-build` belongs to part 2). Steps after the last part are under `Whole ticket`. The header names the part a run is in or stopped in, links every pull request, and shows the fix loops of all parts with `max <cap> per part`. On `GET /api/list` a run with more than one pull request has `prs`, every number, and the card says `3 PRs`. The search finds each number. `fix_loops.per_part` is `true` when the cap counts per part, and the card then leaves the cap out.
 
@@ -437,6 +438,20 @@ flowchart LR
 The router no longer gives flow B, but old runs keep it. A refused flow B run shows the ten steps the router had then in place of the map (`run-detail.router-step.<n>`). The step that decided is red: step 6 for tier T2, else step 7. Beside it are the stored `route` event (`run-detail.route-event.<field>`) and the command for the changed ticket. `ui/lib/router-checks.ts` holds the words of the steps.
 
 The `flow A · T1` badge in the header is a button (`run-detail.header.flow-badge`). It opens the phases in one row (`run-detail.flow-popover.<run_id>`) with a link to the tab. Escape or a click outside closes it. With no `flow_state` the badge is plain text.
+
+With several plan parts a tile per part sits above the map (`run-detail.flow-part.<n>`). A click opens an earlier part at `?part=<n>`. Without that the page follows the part the run is in, or the last one. A part that did not start cannot be opened. The line above the Build, Gates and Review columns names the part that is shown.
+
+```mermaid
+flowchart LR
+  latest["events of the latest part"] --> run["flowStateOf: flow_state of the run"]
+  earlier["events of an earlier part"] --> own["flowStateOf"]
+  own --> merged["earlierPartState: flow_state of the part"]
+  run --> merged
+  run --> page["RunFlow"]
+  merged --> page
+```
+
+The steps with `perPart` in `flow-definition.ts` come from the events of the shown part. The other steps run once, so they come from the run. A step that the run is in or stopped in is `pending` on the map of an earlier part, and the stop box stays above the map.
 
 The Fix loops tile says where the loops were used, and the Steps tile names the step that is running.
 

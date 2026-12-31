@@ -1,4 +1,4 @@
-import { style, styleVariants } from '@vanilla-extract/css';
+import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
 
 import { microLabel } from '../../components/section-header.css';
 import { vars } from '../../theme.css';
@@ -295,4 +295,69 @@ export const foot = style({
   color: vars.color.muted,
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.micro,
+});
+
+export const partRow = style({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', marginTop: '16px' });
+
+export const partArrow = style({ color: vars.color.muted, fontFamily: vars.font.mono });
+
+export const partTile = style({
+  position: 'relative',
+  flex: '1 1 200px',
+  minWidth: 0,
+  padding: '10px 13px',
+  selectors: {
+    '&&': { background: vars.color.codeBg },
+    '&&:has([aria-pressed="true"])': { borderColor: vars.color.accent, background: `color-mix(in srgb, ${vars.color.accent} 7%, ${vars.color.codeBg})` },
+    '&&:has(:disabled)': { borderStyle: 'dashed', color: vars.color.muted },
+  },
+});
+
+export const partPick = style({
+  display: 'block',
+  width: '100%',
+  padding: 0,
+  border: 0,
+  background: 'none',
+  color: 'inherit',
+  font: 'inherit',
+  textAlign: 'left',
+  cursor: 'pointer',
+  // The whole tile is the target. The pull request link sits above it.
+  '::after': { content: '""', position: 'absolute', inset: 0 },
+  selectors: { '&:disabled': { cursor: 'default' } },
+});
+
+export const partTitle = style({ fontSize: '13px', fontWeight: 600 });
+
+export const partFoot = style({
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: vars.space.sm,
+  marginTop: '6px',
+  color: vars.color.muted,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.micro,
+});
+
+globalStyle(`${partFoot} a`, { position: 'relative', zIndex: 1 });
+
+export const repeat = style({
+  display: 'grid',
+  gap: '24px',
+  marginBottom: '8px',
+});
+
+/** Over the columns from Build to Review: only flow A has parts. */
+export const repeatLine = style({
+  gridColumn: '2 / 5',
+  display: 'flex',
+  alignItems: 'center',
+  gap: '10px',
+  color: vars.color.accentText,
+  fontFamily: vars.font.mono,
+  fontSize: vars.fontSize.micro,
+  whiteSpace: 'nowrap',
+  '::before': { content: '""', flex: 1, height: '6px', border: '1px solid currentColor', borderWidth: '1px 0 0 1px', transform: 'translateY(3px)', opacity: 0.6 },
+  '::after': { content: '""', flex: 1, height: '6px', border: '1px solid currentColor', borderWidth: '1px 1px 0 0', transform: 'translateY(3px)', opacity: 0.6 },
 });

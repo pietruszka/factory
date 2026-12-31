@@ -24,7 +24,7 @@ import { isSlug } from '../run-folder/path.js';
 import { readPlanApproval } from '../run-state/approval.js';
 import { laneOf, type Lane } from './lanes.js';
 import { costText } from './cost-text.js';
-import { flowStateOf, type FlowStateJson } from './flow-state.js';
+import { earlierPartState, flowStateOf, type FlowStateJson } from './flow-state.js';
 import { textCell, wholeNumber } from './sql-cells.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { countFixLoops } from '../run-state/fix-loops.js';
@@ -204,6 +204,8 @@ interface PartJson extends Pick<PartProgress, 'part' | 'total' | 'title' | 'stat
   duration: string | null;
   usage: UsageJson;
   pr: { number: number; url?: string } | null;
+  /** The flow map of a part that a later one followed. Null for the latest part, whose map is the run's, and for one that did not start. */
+  flow_state: FlowStateJson | null;
 }
 
 interface WorktreeJson {
@@ -842,6 +844,15 @@ export async function readRun(options: {
   const current = parts.filter((part) => part.state !== 'pending').at(-1)?.part;
   const flowEvents = events.filter((event) => Number(event.id) < (starts[0] ?? Infinity) || Number(event.id) >= (starts.at(-1) ?? 0));
   const flowSteps = steps.filter((step) => (parseStepName(step.step)?.part ?? current) === current);
+  const flow = { flow: summary.flow, approved: approvedAt !== null, fixLoops };
+  const flowState = flowStateOf({ ...flow, status: summary.status, events: flowEvents, steps: flowSteps });
+  const mapOf = ({ part, state, events: own }: PartProgress): FlowStateJson | null => {
+    if (flowState === null || state === 'pending' || part === current) return null;
+    const ownSteps = steps.filter((step) => parseStepName(step.step)?.part === part);
+    // A later part starts only once this one is done, so its steps read like those of a finished run.
+    const ownState = flowStateOf({ ...flow, status: 'passed', events: own, steps: ownSteps });
+    return ownState && earlierPartState(flowState, ownState);
+  };
   return {
     schema_version: 1,
     run: {
@@ -855,9 +866,10 @@ export async function readRun(options: {
       pr: readTolerantPayload(runHistoryOfRows(events).latestDraftPr(), 'draft_pr') ?? null,
       fix_loops: { count: countFixLoops(loops), cap: fixLoops },
       ...(parts.length > 0 && {
-        parts: parts.map(({ part, total, title, state, fixLoops: count, duration, pr, events: own }) => ({
-          part, total, title, state, fix_loops: { count, cap: fixLoops }, duration: duration ?? null, usage: usageOf(own), pr: pr ?? null,
-        })),
+        parts: parts.map((progress) => {
+          const { part, total, title, state, fixLoops: count, duration, pr, events: own } = progress;
+          return { part, total, title, state, fix_loops: { count, cap: fixLoops }, duration: duration ?? null, usage: usageOf(own), pr: pr ?? null, flow_state: mapOf(progress) };
+        }),
       }),
       duration: runDuration(
         startedAt,
@@ -882,7 +894,7 @@ export async function readRun(options: {
       run_folder: runFolderOf(env, runId, summary.repo, summary.ticket),
       app_run: appRunOf(env, summary.repo),
       review: summary.flow === 'F' ? reviewPageOf(env, reader, runId, summary.repo, summary.ticket) : null,
-      flow_state: flowStateOf({ flow: summary.flow, status: summary.status, events: flowEvents, steps: flowSteps, approved: approvedAt !== null, fixLoops }),
+      flow_state: flowState,
     },
   };
 }

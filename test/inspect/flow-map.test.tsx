@@ -93,6 +93,58 @@ test('a live run shows the active phase, the fix loop it used, and the running s
   expect(screen.queryByTestId('run-detail.flow-stop.run-1')).toBeNull();
 });
 
+const partOf = (part: number, state: string, over: Record<string, unknown> = {}) => ({
+  part, total: 3, title: `Piece ${part}`, state, fix_loops: { count: 0, cap: 2 }, duration: '1m 0s', usage: { ...EMPTY_TOTALS, cost: '$1.50 reported' }, pr: null, flow_state: null, ...over,
+});
+const FIRST = {
+  ...LIVE.flow_state,
+  current: null,
+  steps: LIVE.flow_state.steps.map((step) => (step.id === 'review' ? at('review', 'done', { step: 'p1-review-1', attempt: 1 }) : step.id === 'fix' ? at('fix', 'skipped', { used: 0, cap: 2 }) : step)),
+};
+const IN_PARTS = {
+  ...LIVE,
+  steps: [row('plan', 'done'), row('p1-review-1', 'done'), row('p2-review-1', 'running')],
+  parts: [partOf(1, 'done', { flow_state: FIRST }), partOf(2, 'running'), partOf(3, 'pending', { duration: null })],
+};
+
+test('a run with several parts opens on the part it is in, and a click shows an earlier part', async () => {
+  const router = open('/runs/run-1/flow', IN_PARTS);
+  expect(await see('run-detail.flow-map.run-1.shown')).toContain('shown: part 2, Piece 2');
+  expect(text('run-detail.flow-map.run-1.summary')).toBe('9 phases · phase 8 of 9 active');
+  expect(text('run-detail.flow-part.2.facts')).toBe('running · 1m 0s · $1.50');
+  expect(text('run-detail.flow-part.3.facts')).toBe('not started');
+  expect(screen.getByTestId<HTMLButtonElement>('run-detail.flow-part.3').disabled).toBe(true);
+  expect(text('run-detail.flow-step.explore')).toContain('Runs once, after the last part.');
+
+  click('run-detail.flow-part.1');
+  expect(router.state.location.search).toBe('?part=1');
+  expect(screen.getByTestId('run-detail.flow-part.1').getAttribute('aria-pressed')).toBe('true');
+  expect(text('run-detail.flow-map.run-1.summary')).toBe('9 phases · part 1 finished');
+  expect(text('run-detail.flow-map.run-1.footer')).toBe('Part 1 finished · status: reviewing · caps.A.fix_loops = 2 per part (part 1: 0 used in gating, 0 used in verifying, 0 used in reviewing)');
+  expect(screen.getByTestId('run-detail.flow-step.review').getAttribute('href')).toBe('/runs/run-1/steps/p1-review-1/1');
+
+  // The part the run is in has no address of its own, so the page follows the run again.
+  click('run-detail.flow-part.2');
+  expect(router.state.location.search).toBe('');
+});
+
+test('a part that did not start cannot be opened by its address, and a one-part run has no parts', async () => {
+  open('/runs/run-1/flow?part=3', IN_PARTS);
+  expect(await see('run-detail.flow-map.run-1.shown')).toContain('shown: part 2, Piece 2');
+  cleanup();
+  open('/runs/run-1/flow?part=1', LIVE);
+  expect(await see('run-detail.flow-map.run-1.summary')).toBe('9 phases · phase 8 of 9 active');
+  expect(screen.queryByTestId('run-detail.flow-part.1')).toBeNull();
+});
+
+test('an earlier part of a stopped run keeps the stop box and is not stopped itself', async () => {
+  const stop = { status: 'needs_human', reason: null, next: 'factory resume FE-123', exit_code: 1 };
+  open('/runs/run-1/flow?part=1', { ...IN_PARTS, status: 'needs_human', parts: [partOf(1, 'done', { flow_state: FIRST }), partOf(2, 'failed')], flow_state: { ...LIVE.flow_state, stop } });
+  expect(await see('run-detail.flow-stop.run-1.title')).toBe('Stopped in reviewing · needs_human (exit 1)');
+  expect(text('run-detail.flow-map.run-1.summary')).toBe('9 phases · part 1 finished');
+  expect(text('run-detail.flow-part.2.facts')).toBe('failed · 1m 0s · $1.50');
+});
+
 test('a finished step opens its step page, and a running or code step is not a link', async () => {
   const router = open('/runs/run-1/flow', LIVE);
   await screen.findByTestId('run-detail.flow-map.run-1');

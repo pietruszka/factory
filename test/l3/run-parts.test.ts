@@ -552,6 +552,29 @@ describe('a plan with several parts in status, report and inspector (FAC-331)', 
     expect(run?.fix_loops.count).toBe(3);
     // The flow map counts the loops of the part it shows.
     expect(run?.flow_state?.steps.find(({ id }) => id === 'fix')).toMatchObject({ step: 'p3-fix-2', used: 2, cap: 2 });
+    // A part that a later one followed keeps its own map, without the stop of the run.
+    const [first, , latest] = run?.parts ?? [];
+    expect(latest?.flow_state).toBeNull();
+    expect(first?.flow_state).toMatchObject({ current: null, stop: null });
+    expect(first?.flow_state?.steps.map(({ id, state: at, step, used }) => [id, at, step, used])).toEqual([
+      ['route', 'done', null, null],
+      ['plan', 'done', null, null],
+      ['approval', 'done', null, null],
+      ['setup', 'done', null, null],
+      ['write-tests', 'done', 'p1-write_tests', null],
+      ['build', 'done', 'p1-build', null],
+      ['gates', 'done', null, null],
+      ['fix', 'done', 'p1-fix-1', 1],
+      ['verifiers', 'done', null, null],
+      ['verify-fix', 'skipped', null, 0],
+      ['review', 'done', 'p1-review-1', null],
+      ['verdict', 'done', null, null],
+      ['review-fix', 'skipped', null, 0],
+      ['explore', 'pending', null, null],
+      ['draft-pr', 'pending', null, null],
+      ['passed', 'pending', null, null],
+      ['merge', 'pending', null, null],
+    ]);
     expect(card?.prs).toBeUndefined();
     expect(report(state)).toContain('## Part 3 of 3: Piece 3\n\n- **Status:** failed\n- **Criteria:**\n  - 3. Criterion 3: not checked\n');
     expect((await status()).stdout).toContain('FE-123  part 3 of 3 (Piece 3)\n');
@@ -578,7 +601,10 @@ describe('a plan with several parts in status, report and inspector (FAC-331)', 
 
     expect(errorOf(result)).toMatchObject({ code: 'explore_stopped', next: expect.stringContaining('with 2 criteria open') });
     expect(codeHost.calls).toEqual([]);
-    expect((await pages(state)).run?.parts?.map((part) => part.state)).toEqual(['done', 'done', 'done']);
+    const paused = (await pages(state)).run;
+    expect(paused?.parts?.map((part) => part.state)).toEqual(['done', 'done', 'done']);
+    const explorers = [paused?.flow_state, paused?.parts?.[0]?.flow_state].map((map) => map?.steps.find(({ id }) => id === 'explore')?.state);
+    expect(explorers).toEqual(['stopped', 'pending']);
 
     const second = await drive(state, seen(2, 3), []);
 

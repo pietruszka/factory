@@ -19,6 +19,37 @@ const usageSchema = z.object({
   context_window: z.number().nullable(),
 });
 
+const flowStateSchema = z.object({
+  phase: z.string(),
+  current: z.string().nullable(),
+  steps: z.array(z.object({
+    id: z.string(),
+    state: z.enum(['done', 'failed', 'running', 'waiting', 'stopped', 'skipped', 'pending']),
+    step: z.string().nullable(),
+    attempt: z.number().nullable(),
+    used: z.number().nullable(),
+    cap: z.number().nullable(),
+  })),
+  stop: z.object({
+    status: z.enum(RUN_STATUSES),
+    reason: z.string().nullable(),
+    next: z.string().nullable(),
+    exit_code: z.number().nullable(),
+  }).nullable(),
+  route: z.object({
+    flow: z.string(),
+    tier: z.string(),
+    size: z.string(),
+    clarity: z.string(),
+    ui_involvement: z.string(),
+    rule: z.string(),
+    decision: z.enum(['accept', 'refused', 'needs_human']),
+    reason: z.string(),
+    next: z.string(),
+    paths: z.array(z.string()),
+  }).nullable(),
+}).nullable().default(null);
+
 const runSchema = z.object({
   run_id: z.string(),
   ticket: z.string().nullable(),
@@ -49,6 +80,8 @@ const runSchema = z.object({
     duration: z.string().nullable(),
     usage: usageSchema,
     pr: z.object({ number: z.number(), url: z.string().optional() }).nullable(),
+    /** Set only for a part that a later one followed. The map of the latest part is `flow_state` of the run. */
+    flow_state: flowStateSchema,
   })).default([]),
   steps: z.array(z.object({
     step: z.string(),
@@ -125,36 +158,7 @@ const runSchema = z.object({
     dropped: z.number().nullable(),
     filtered: z.boolean(),
   }).nullable().default(null),
-  flow_state: z.object({
-    phase: z.string(),
-    current: z.string().nullable(),
-    steps: z.array(z.object({
-      id: z.string(),
-      state: z.enum(['done', 'failed', 'running', 'waiting', 'stopped', 'skipped', 'pending']),
-      step: z.string().nullable(),
-      attempt: z.number().nullable(),
-      used: z.number().nullable(),
-      cap: z.number().nullable(),
-    })),
-    stop: z.object({
-      status: z.enum(RUN_STATUSES),
-      reason: z.string().nullable(),
-      next: z.string().nullable(),
-      exit_code: z.number().nullable(),
-    }).nullable(),
-    route: z.object({
-      flow: z.string(),
-      tier: z.string(),
-      size: z.string(),
-      clarity: z.string(),
-      ui_involvement: z.string(),
-      rule: z.string(),
-      decision: z.enum(['accept', 'refused', 'needs_human']),
-      reason: z.string(),
-      next: z.string(),
-      paths: z.array(z.string()),
-    }).nullable(),
-  }).nullable().default(null),
+  flow_state: flowStateSchema,
 });
 
 const runDetailSchema = z.object({

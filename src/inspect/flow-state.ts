@@ -177,3 +177,23 @@ export function flowStateOf({ flow, status, events, steps: rows, approved, fixLo
     route,
   };
 }
+
+/**
+ * The map of a part that a later part followed. Its own steps come from `own`, the state of its events alone. The
+ * steps that run once come from the run, but where the run is now belongs to the latest part, so that step is pending here.
+ */
+export function earlierPartState(run: FlowStateJson, own: FlowStateJson): FlowStateJson {
+  // Only a flow A plan has several parts.
+  const { stages }: FlowDefinition = FLOWS.A;
+  const perPart = new Set(stages.flatMap((stage) => stage.steps).filter((step) => step.perPart).map((step) => step.id));
+  const ownStep = new Map(own.steps.map((step) => [step.id, step] as const));
+  return {
+    ...run,
+    current: null,
+    stop: null,
+    steps: run.steps.map((step) => {
+      if (perPart.has(step.id)) return ownStep.get(step.id) ?? step;
+      return step.id === run.current ? { ...step, state: 'pending' } : step;
+    }),
+  };
+}
