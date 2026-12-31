@@ -262,7 +262,11 @@ describe('inspect run worktree and app_run', () => {
       run: { app_run: unknown };
     };
 
-    expect(body.run.app_run).toEqual({ command: 'npm run dev', url: 'http://localhost:5173' });
+    expect(body.run.app_run).toEqual({ command: 'npm run dev', port: 5173, cwd: null, url: 'http://localhost:5173' });
+
+    writeRepoYaml(sb, `${UI_YAML}gates_cwd: apps/web\n`);
+    const inFolder = (await httpGet(listenInfo(openInspectServers[0]!).port, `/api/runs/${RUN}`)).body as { run: { app_run: unknown } };
+    expect(inFolder.run.app_run).toMatchObject({ cwd: 'apps/web' });
   });
 
   test('a missing repo yaml, a file with no ui block, and invalid yaml leave app_run null', async () => {

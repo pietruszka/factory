@@ -133,6 +133,8 @@ const runSchema = z.object({
   run_folder: z.object({ path: z.string(), files: z.array(z.string()) }).nullable().default(null),
   app_run: z.object({
     command: z.string(),
+    port: z.number().nullable(),
+    cwd: z.string().nullable(),
     url: z.string().nullable(),
   }).nullable(),
   review: z.object({

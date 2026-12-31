@@ -48,7 +48,7 @@ function install(over: Record<string, unknown> = {}): string[] {
 function present(over: Record<string, unknown> = {}) {
   return {
     worktree: { path: PATH, mode: 'linked', removed: false, exists: true },
-    app_run: { command: 'npm run dev', url: 'http://localhost:5173' },
+    app_run: { command: 'npm run dev', port: 5173, cwd: null, url: 'http://localhost:5173' },
     ...over,
   };
 }
@@ -73,14 +73,14 @@ test('a present worktree with no app_run shows the stored path and copies that p
   expect(written).toEqual([PATH]);
 });
 
-test('a present worktree with app_run shows the cd command, copies it, and links the url', async () => {
+test('a present worktree with app_run shows the run command, copies it, and links the url', async () => {
   const written = install(present());
   openAt('/runs/run-1');
   expect(await see('run-detail.worktree.path')).toBe(PATH);
-  expect(text('run-detail.worktree.command')).toBe(`cd ${PATH} && npm run dev`);
+  expect(text('run-detail.worktree.command')).toBe(`(cd ${PATH} && export PORT=5173 && npm run dev)`);
   expect(screen.getByTestId('run-detail.worktree.url')).toHaveProperty('href', 'http://localhost:5173/');
   click('run-detail.worktree.command-copy');
-  expect(written).toEqual([`cd ${PATH} && npm run dev`]);
+  expect(written).toEqual([`(cd ${PATH} && export PORT=5173 && npm run dev)`]);
 });
 
 test('a path with a space or a quote is single-quoted in the run command', async () => {
@@ -88,20 +88,20 @@ test('a path with a space or a quote is single-quoted in the run command', async
     worktree: { path: SPACED, mode: 'linked', removed: false, exists: true },
   }));
   openAt('/runs/run-1');
-  expect(await see('run-detail.worktree.command')).toBe(`cd '${SPACED}' && npm run dev`);
+  expect(await see('run-detail.worktree.command')).toBe(`(cd '${SPACED}' && export PORT=5173 && npm run dev)`);
   cleanup();
   const quoted = "/tmp/factory's/run_0001";
   install(present({
     worktree: { path: quoted, mode: 'linked', removed: false, exists: true },
   }));
   openAt('/runs/run-1');
-  expect(await see('run-detail.worktree.command')).toBe(`cd '/tmp/factory'\\''s/run_0001' && npm run dev`);
+  expect(await see('run-detail.worktree.command')).toBe(`(cd '/tmp/factory'\\''s/run_0001' && export PORT=5173 && npm run dev)`);
 });
 
 test('a removed or missing worktree shows the historical path, a removed badge, and no copy or run app', async () => {
   install({
     worktree: { path: PATH, mode: 'linked', removed: true, exists: false },
-    app_run: { command: 'npm run dev', url: 'http://localhost:5173' },
+    app_run: { command: 'npm run dev', port: 5173, cwd: null, url: 'http://localhost:5173' },
   });
   openAt('/runs/run-1');
   expect(await see('run-detail.worktree.path')).toBe(PATH);
@@ -115,7 +115,7 @@ test('the worktree strip stays on the gates and event log tabs', async () => {
   install(present());
   openAt('/runs/run-1/gates');
   expect(await see('run-detail.worktree.path')).toBe(PATH);
-  expect(text('run-detail.worktree.command')).toBe(`cd ${PATH} && npm run dev`);
+  expect(text('run-detail.worktree.command')).toBe(`(cd ${PATH} && export PORT=5173 && npm run dev)`);
   openAt('/runs/run-1/events');
   expect(await see('run-detail.worktree.path')).toBe(PATH);
   expect(text('run-detail.header.title')).toBe('FE-123');
