@@ -121,6 +121,23 @@ The fake spawner starts nothing. It records `requests`, `terms` (the `termTree` 
 
 `startDevServer` in `src/verify/dev-server.ts` is the server half of the mockup check and of the explorer: the port check, the start with a `processes` row, the wait for `ui.url` and the stop. `background` starts it as a background process.
 
+`withPort` in `src/verify/port-lock.ts` lets one factory run at a time use a port. The mockup check and the explorer run inside it, from the port check until the server has stopped.
+
+```mermaid
+sequenceDiagram
+  participant A as run A
+  participant L as cacheRoot/ports/PORT.lock
+  participant B as run B
+  A->>L: withPort: BEGIN EXCLUSIVE
+  B->>L: withPort: busy, tries again
+  A->>A: startDevServer, check, stop
+  A->>L: close
+  B->>L: BEGIN EXCLUSIVE
+  B->>B: startDevServer, check, stop
+```
+
+Run B waits instead of taking a picture of run A's app. The lock is a transaction on an empty SQLite file, so the system frees it when the process dies. `factory kill` ends the wait, and so does the run's own time limit, as `timeout`: the wait counts toward that limit, but not toward the explorer's own minutes. A program outside factory, or a run that waits for a [login](/reference/resume#a-login), can still hold the port. That is not waited for: the port check refuses it.
+
 ## Browser session
 
 `openBrowserSession({ env, deps, spawner, driver, log, runId, stepId, url, dir, session? })` in `src/ports/browser-session.ts` starts headless Chrome through the `Spawner`, gives it a `processes` row so `factory kill` stops it, and returns `url`, `videoStartedAt`, `navigate`, `snapshot`, `click`, `type` and `close`. The [explorer](/reference/review#the-explorer) uses it.

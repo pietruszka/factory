@@ -18,7 +18,7 @@ export type { EventInput, RunInput } from './schema.js';
 // the node: prefix from a static import of it and then fails to resolve `sqlite`. This is still
 // the built-in driver; there is no other SQLite dependency.
 // SAFETY: createRequire loads the built-in node:sqlite, whose exports have the type of that module.
-const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
+export const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 
 const BUSY_TIMEOUT_MS = 5000;
 const DIR_MODE = 0o700;

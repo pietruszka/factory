@@ -23,10 +23,10 @@ import { runSteps } from '../run-state/step-runner.js';
 import { isCancelled } from '../run-state/transition.js';
 import type { Run } from '../session/run.js';
 import { startDevServer } from '../verify/dev-server.js';
+import { withPort } from '../verify/port-lock.js';
 import type { RunningStep, StepExitReason, StepRequest, StepResult, WorkerRuntime } from '../worker-runtime/types.js';
 import { requireWorktree } from '../worktree/handle.js';
 import { matchesAnyGlob } from '../write-scope/glob.js';
-import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 import type { ReplyRead } from './checked-step.js';
 import { LIMIT_REACHED, NO_FFMPEG, readExploreProgress, SKIPPED, verdictSchema, VIDEO_NOT_SAVED, type ExploreCheck, type ExploreProgress, type ExploreRecording } from './explore-progress.js';
@@ -115,7 +115,7 @@ function skipReason(run: Run, { config, writeScope }: RunExploringInput): string
   const worktree = requireWorktree(context, runId, ticket);
   const changed = worktree.changedPaths({
     baseCommit: worktree.startCommit() ?? run.baseCommit(),
-    indexPath: openWriteScope({ context, runId }, writeScope).tempFile('explore.index'),
+    tempDir: writeScope.tempDir,
   });
   if (changed.some((path) => matchesAnyGlob(path, ui.paths ?? []))) return undefined;
   return 'The run has no mockup and no changed file matches ui.paths.';
@@ -141,10 +141,6 @@ export function explorerStarted(run: Run): boolean {
   return reader.query('SELECT step FROM steps WHERE run_id = ? ORDER BY rowid DESC LIMIT 1', run.runId)[0]?.step === STEP;
 }
 
-/** The scratch git index of the two reads of a login wait. */
-const waitIndex = (run: Run, writeScope: WriteScopeOptions): string =>
-  openWriteScope({ context: run.context, runId: run.runId }, writeScope).tempFile('login.index');
-
 /** Which files changed since the run began to wait for a login, unless a review came after that. Undefined when none did. */
 function changedInWait(run: Run, writeScope: WriteScopeOptions): string | undefined {
   const last = run.context.reader.query("SELECT type, payload_json FROM events WHERE run_id = ? AND type IN ('login_wait', 'review') ORDER BY id DESC LIMIT 1", run.runId)[0];
@@ -153,7 +149,7 @@ function changedInWait(run: Run, writeScope: WriteScopeOptions): string | undefi
   try {
     changed = requireWorktree(run.context, run.runId, run.ticket).changedPaths({
       baseCommit: readPayload(last, 'login_wait').tree,
-      indexPath: waitIndex(run, writeScope),
+      tempDir: writeScope.tempDir,
     });
   } catch (error) {
     // Nothing refers to the tree, so `git gc` removes it after some weeks.
@@ -527,7 +523,7 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
   const explorer = explorerRuntime(run, input, ui, limits);
   // At once, so that a crash in the first round does not bring back the verdicts of an earlier review.
   explorer.save();
-  if (!input.skip && !explorer.finished()) {
+  const check = async (): Promise<void> => {
     const outcome = await runSteps({
       run,
       runtime: explorer.runtime,
@@ -544,7 +540,7 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
     const loginUrl = explorer.loginUrl();
     if (loginUrl !== undefined) {
       // Before the server starts, so that every way out of the wait is covered.
-      log.appendEvent({ run_id: runId, type: 'login_wait', step: STEP, payload: { tree: worktree.tree({ indexPath: waitIndex(run, input.writeScope) }) } });
+      log.appendEvent({ run_id: runId, type: 'login_wait', step: STEP, payload: { tree: worktree.tree({ tempDir: input.writeScope.tempDir }) } });
       const opened = await openLogin(run, input, ui, loginUrl);
       const refused = readSavedSession(run.context.env, run.repo) === undefined ? '' : ` ${LOGIN_REFUSED}`;
       if ('failure' in opened) stopExplorer('needs_human', `The app asks for a login.${refused} The login window could not be opened: ${opened.failure.replace(/\.?$/, '.')}`);
@@ -557,7 +553,9 @@ export async function runExploring(run: Run, input: RunExploringInput): Promise<
         }
       }
     }
-  }
+  };
+  // Before the step starts, so that the wait takes none of the explorer's own minutes. It covers the start of a login wait too.
+  if (!input.skip && !explorer.finished()) await withPort(run, { port: ui.port, budget: input.budget, step: STEP, code: 'explore' }, check);
   const last = latestAttempt();
   // A crash left it open, and no new attempt followed.
   if (last?.status === 'running') log.upsertStep({ run_id: runId, step: STEP, attempt: last.attempt, status: 'failed', exit_reason: 'killed', ended_at: isoNow(run.context) });

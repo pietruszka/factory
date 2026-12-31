@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+
 import { z } from 'zod';
 
 import { MODEL_ROLES } from '../config/models.js';
@@ -140,7 +140,6 @@ export interface GuardAttempt {
 export type GuardOutcome<T> = { result: T; breach: boolean } | { error: Error; breach: true };
 
 export interface WriteScope {
-  tempFile(name: string): string;
   guard<T>(attempt: GuardAttempt, work: () => Promise<T>): Promise<GuardOutcome<T>>;
   guard<T>(attempt: GuardAttempt, work: () => T): GuardOutcome<T>;
 }
@@ -177,10 +176,6 @@ export function openWriteScope(bound: { context: RunStateContext; runId: string 
     return { result, breach: checkAfter(scoped, mark) };
   }
   return {
-    tempFile(name) {
-      // shortcut: a name that escapes tempDir is returned as-is, upgrade when a caller passes a non-literal.
-      return join(options.tempDir, name);
-    },
     guard,
   };
 }

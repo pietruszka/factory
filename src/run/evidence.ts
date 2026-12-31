@@ -3,7 +3,6 @@ import { FactoryError } from '../platform/errors.js';
 import { writeEvidenceDiff } from '../run-folder/evidence.js';
 import { stop, type Run } from '../session/run.js';
 import { requireWorktree } from '../worktree/handle.js';
-import { openWriteScope } from '../write-scope/guard.js';
 import type { WriteScopeOptions } from '../write-scope/types.js';
 
 function evidenceNext(ticket: string): string {
@@ -14,7 +13,6 @@ function evidenceNext(ticket: string): string {
 export function saveEvidence(run: Run, writeScope: WriteScopeOptions): void {
   const next = evidenceNext(run.ticket);
   const baseCommit = run.baseCommit();
-  const indexPath = openWriteScope({ context: run.context, runId: run.runId }, writeScope).tempFile('evidence.index');
   try {
     writeEvidenceDiff({
       env: run.context.env,
@@ -23,7 +21,7 @@ export function saveEvidence(run: Run, writeScope: WriteScopeOptions): void {
       runId: run.runId,
       diff: requireWorktree(run.context, run.runId, run.ticket).diff({
         baseCommit,
-        indexPath,
+        tempDir: writeScope.tempDir,
       }),
     });
   } catch (error) {
