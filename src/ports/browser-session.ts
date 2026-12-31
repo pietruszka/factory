@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync,
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
-import type { BrowserContextOptions, Page } from 'playwright-core';
+import type { BrowserContextOptions, ElementHandle, Page } from 'playwright-core';
 
 import type { EventLog } from '../event-log/open.js';
 import type { Deps } from '../platform/deps.js';
@@ -20,8 +20,8 @@ export interface PageDriver {
   url(): string;
   goto(url: string): Promise<void>;
   back(): Promise<void>;
-  /** The accessibility tree, with refs such as `[ref=e2]`. */
-  snapshot(): Promise<string>;
+  /** The accessibility tree, with refs such as `[ref=e2]`. Of the refs before it, only those in `keep` surely still work. */
+  snapshot(keep: readonly string[]): Promise<string>;
   click(ref: string): Promise<void>;
   type(ref: string, text: string): Promise<void>;
   press(ref: string, key: string): Promise<void>;
@@ -63,7 +63,8 @@ export interface BrowserSession {
   url(): string;
   /** `url` may be relative to the URL the session was opened with. */
   navigate(url: string): Promise<void>;
-  snapshot(): Promise<string>;
+  /** `keep` are refs of the snapshot before that must still work after this one. */
+  snapshot(keep?: readonly string[]): Promise<string>;
   click(ref: string): Promise<void>;
   type(ref: string, text: string): Promise<void>;
   /** `key` is one of `KEYS`. */
@@ -267,11 +268,11 @@ export async function openBrowserSession(options: OpenBrowserSessionOptions): Pr
       if (!allows(next)) throw refused(next);
       await act(`Opening ${shown(next)}`, () => page.goto(next));
     },
-    snapshot: async () => {
+    snapshot: async (keep = []) => {
       await settle();
       let text = '';
       await act('Reading the page', async () => {
-        text = await page.snapshot();
+        text = await page.snapshot(keep.filter((ref) => REF.test(ref)));
       });
       // `act` settled again, so a page that moved while it was read throws before the text is returned.
       return text;
@@ -548,7 +549,9 @@ export function createPlaywrightBrowserDriver(options: { executable: () => strin
       context.on('page', (popup) => void popups.push(closePopup(popup)));
       // Dismissed by default, so an action behind a confirm() would seem to do nothing.
       context.on('dialog', (dialog) => void dialog.accept().catch(() => undefined));
-      const byRef = (ref: string) => page.locator(`aria-ref=${ref}`);
+      // A new snapshot gives an element whose name changed a new ref, so what an old ref must still reach is held here.
+      let held = new Map<string, ElementHandle>();
+      const byRef = (ref: string) => held.get(ref) ?? page.locator(`aria-ref=${ref}`);
       return {
         url: () => page.url(),
         goto: async (url) => {
@@ -563,7 +566,15 @@ export function createPlaywrightBrowserDriver(options: { executable: () => strin
         back: async () => {
           await page.goBack({ waitUntil: 'load' });
         },
-        snapshot: () => page.ariaSnapshot({ mode: 'ai' }),
+        snapshot: async (keep) => {
+          const next = new Map<string, ElementHandle>();
+          for (const ref of keep) {
+            const element = held.get(ref) ?? (await page.locator(`aria-ref=${ref}`).elementHandles())[0];
+            if (element !== undefined) next.set(ref, element);
+          }
+          held = next;
+          return page.ariaSnapshot({ mode: 'ai' });
+        },
         click: async (ref) => {
           await byRef(ref).click();
           await settleLoad(page);
