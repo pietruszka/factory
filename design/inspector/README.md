@@ -12,7 +12,7 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 
 | File | What it shows |
 | --- | --- |
-| `inspector.figcraft` | FigCraft source, 57 frames on one page. Open it in FigCraft. |
+| `inspector.figcraft` | FigCraft source, 60 frames on one page. Open it in FigCraft. |
 | `inspector.fig` | The same file exported as `.fig` (FigCraft's `.fig` export is experimental). |
 | `00-overview.png` | All 8 frames on one sheet. |
 | `01-run-list-dark.png` | Run list: one card per run (flow, ticket or PR key, summary, six-lane role strip, status, cost, duration, one summed token figure). Newest first, filters by flow and status. |
@@ -72,6 +72,9 @@ These are design files, not code. They live outside `docs/` on purpose: `docs/` 
 | `26a-run-detail-flow-parts-passed.png` | FAC-356: the `Flow` tab of a passed run with three plan parts, with part 1 opened (`?part=1`). A tile per part has its time, cost and pull request. The line above Build, Gates and Review names the part that is shown. 1440 × 1301. |
 | `26b-run-detail-flow-parts-building.png` | The same run while it builds part 2: the page opens on part 2, and part 3 is `not started` and cannot be opened. 1440 × 1287. |
 | `26c-run-detail-flow-parts-paused.png` | The same run paused in the explorer (`needs_human`): every part is done, and `explore-1` is the stopped step. 1440 × 1394. |
+| `27a-run-page-stopped.png` | FAC-344: the run page of a stopped run (FE-145, `needs_human` in `gating`). A next-action box between the header and the tiles says where the run stopped and why, links the log, and has `factory resume FE-145` with `Copy` and `Copy worktree path`. The tab bar is below the tiles. `Run details` in the header opens the sheet of 27b. 1440 × 1480. |
+| `27b-run-page-details-sheet.png` | FAC-344: the same page with the `Run details` sheet open on the right: worktree path, run command with the app link, run, repo, base, config and plan values with `Copy`, and the process line. 1440 × 900. |
+| `27c-next-action-box-states.png` | FAC-344: the next-action box in `awaiting_approval`, `building` with its process gone, and `passed`. A run that builds normally has no box. 1440 × 626. |
 
 All frame PNGs are 1440 px wide at 1x, except the Outputs state variants (03a, 03b, 03c, 10a, 10b), the Conversation state variants (12a, 12b, 12c) and the Screenshots state variants (13b, 13c), which are 904 px wide. `00-overview.png` is 2760 × 1612.
 
