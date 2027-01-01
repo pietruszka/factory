@@ -2283,13 +2283,17 @@ export const attemptGroups = style({
   padding: '17px 17px 20px',
 });
 
-export const roundBlock = style({
-  margin: '0 -6px',
-  border: '1px solid transparent',
-  borderRadius: vars.radius.chip,
-  selectors: {
-    '&[data-state="playing"]': { borderColor: vars.color.accentBorder, background: vars.color.accentSoft, boxShadow: `inset 3px 0 0 ${vars.color.accent}` },
-  },
+export const roundBlock = style({ margin: '0 -6px' });
+
+export const checkTitle = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '14px',
+  margin: 0,
+  padding: '12px 7px 4px 9px',
+  color: vars.color.text,
+  fontSize: vars.fontSize.sm,
+  fontWeight: 600,
 });
 
 export const actionRow = style({
@@ -2306,12 +2310,15 @@ export const actionRow = style({
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.sm,
   textAlign: 'left',
+  selectors: {
+    '&[aria-current="true"]': { borderRadius: vars.radius.sm, background: vars.color.accentSoft, boxShadow: `inset 3px 0 0 ${vars.color.accent}` },
+  },
 });
 
 globalStyle(`button${actionRow}`, { cursor: 'pointer' });
 globalStyle(`${actionRow}[data-look="plain"] > :first-child`, { width: '66px' });
 
-export const roundName = style({ width: '48px', flexShrink: 0, color: vars.color.muted, fontSize: vars.fontSize.sm, whiteSpace: 'nowrap' });
+export const roundName = style({ width: '48px', flexShrink: 0, color: vars.color.muted, fontFamily: vars.font.mono, fontSize: vars.fontSize.sm, fontWeight: 400, whiteSpace: 'nowrap' });
 
 export const timeChip = style({
   minWidth: '68px',

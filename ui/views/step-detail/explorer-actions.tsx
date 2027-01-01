@@ -1,3 +1,5 @@
+import { Fragment } from 'react';
+
 import { EmptyPanel } from '../../components/empty-state';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
@@ -6,7 +8,7 @@ import type { ExplorerAttempt, ExplorerBody } from '../../hooks/use-explorer';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { StepsJson } from './explorer-files';
 import { nameOf } from './round-title';
-import { actionName, actionResult, actionRow, attemptGroups, emptyBox, explorePlain, groupHead, groupTitle, note, playingLabel, roundBlock, roundName, timeChip } from './step-detail.css';
+import { actionName, actionResult, actionRow, attemptGroups, emptyBox, explorePlain, groupHead, groupTitle, note, playingLabel, checkTitle, roundBlock, roundName, timeChip } from './step-detail.css';
 import type { Player } from './use-player';
 
 type Action = ExplorerBody['actions'][number];
@@ -70,11 +72,16 @@ export function ExplorerActions({ run, explorer, player }: { run: DetailRun; exp
                 </div>
                 {own.length === 0 ? <p className={note}>No actions saved for this attempt.</p> : null}
                 {rounds.map((round) => {
-                  const playing = plays && player.attempt === attempt.attempt && player.round === round;
+                  const items = own.filter((action) => action.round === round);
+                  /** One round can run several checks. The first action of each gets a title above it, but a round of one action stays one line. */
+                  const titled = (index: number): boolean => items.length > 1 && items[index]?.title !== undefined && items[index].title !== items[index - 1]?.title;
                   return (
-                    <div key={round} className={roundBlock} data-state={playing ? 'playing' : undefined} data-testid={`step-detail.explorer.round.${attempt.attempt}-${round}`}>
-                      {own.filter((action) => action.round === round).map((item, index) => (
-                        <Row key={`${item.action}-${String(index)}`} item={item} first={index === 0} playing={plays && player.action === item} clock={item.at_ms === null ? DASH : videoClockMs(player.clockAt(attempt.attempt, item.at_ms))} onShow={plays ? () => player.showAction(item) : undefined} />
+                    <div key={round} className={roundBlock} data-testid={`step-detail.explorer.round.${attempt.attempt}-${round}`}>
+                      {items.map((item, index) => (
+                        <Fragment key={`${item.action}-${String(index)}`}>
+                          {titled(index) ? <h4 className={checkTitle}><span className={roundName}>{index === 0 ? `round ${round}` : ''}</span>{item.title}</h4> : null}
+                          <Row item={item} first={index === 0 && !titled(0)} playing={plays && player.action === item} clock={item.at_ms === null ? DASH : videoClockMs(player.clockAt(attempt.attempt, item.at_ms))} onShow={plays ? () => player.showAction(item) : undefined} />
+                        </Fragment>
                       ))}
                     </div>
                   );

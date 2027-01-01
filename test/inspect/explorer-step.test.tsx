@@ -103,7 +103,8 @@ function open(explorer: () => Partial<ExplorerBody> | null, { path = 'steps/expl
 
 const E = 'step-detail.explorer';
 const video = () => screen.getByTestId<HTMLVideoElement>(`${E}.recording.video`);
-const playingRounds = () => screen.queryAllByTestId(/^step-detail\.explorer\.round\./).flatMap((node) => (node.dataset.state === 'playing' ? [node.dataset.testid?.split('.').at(-1)] : []));
+/** The round of the one action that is marked. */
+const playingRounds = () => screen.queryAllByRole('button', { current: true }).map((row) => row.parentElement?.dataset.testid?.split('.').at(-1));
 const clickAction = (round: string, name: RegExp) => fireEvent.click(within(screen.getByTestId(`${E}.round.${round}`)).getByRole('button', { name }));
 const verdicts = (group: 'own' | 'open') => within(screen.getByTestId(`${E}.criteria.${group}`)).getAllByTestId(/criterion\.\d+\.verdict$/).map((node) => node.textContent);
 
@@ -209,6 +210,14 @@ test('the video plays without the waits for the model', async () => {
   fireEvent.pause(player);
   click(`${E}.recording.play`);
   expect(player.currentTime).toBe(2.5);
+});
+
+test('the checks of one round have their own titles in the list, and a round of one action stays one line', async () => {
+  const [one, two] = [{ title: 'Delete an item' }, { title: 'Edit an item' }];
+  open(() => ({ actions: [action(1, 1000, 'navigate /', one), action(1, 2000, 'click e1', one), action(1, 3000, 'navigate /', two), action(2, 4000, 'click e2', one)] }));
+  await see(`${E}.recording.time`);
+  expect(screen.getAllByRole('heading', { level: 4 }).map((title) => title.textContent)).toEqual(['round 1Delete an item', 'Edit an item']);
+  expect(text(`${E}.round.1-2`)).toBe('round 20:03.500click e2done');
 });
 
 test('an action names the element it used, and an older file without it keeps the ref', async () => {

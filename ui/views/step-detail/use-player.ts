@@ -112,7 +112,6 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
     playing,
     speed,
     rounds,
-    round: roundAt(time)?.round ?? null,
     /** The action at this moment. */
     action: own.filter((action) => starts.has(action) && begun(shownAt(parts, starts.get(action) ?? 0), time)).at(-1),
     roundAt,
