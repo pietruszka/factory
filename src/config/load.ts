@@ -265,11 +265,15 @@ function canonicalJson(value: PlainValue): string {
 export function loadConfig(options: LoadOptions): LoadedConfig {
   const paths = resolveFactoryPaths(options.env);
   const global = readGlobal(options.env);
-  const originUrl =
-    options.originUrl === undefined ? readGitOrigin(options.repoPath, options.env) : options.originUrl;
+  const candidates = readRepoFiles(paths.reposDir);
+  let { originUrl } = options;
+  // The git call is only worth it when a file matches by origin.
+  if (originUrl === undefined && candidates.some(({ repo }) => repo.match.origin !== undefined)) {
+    originUrl = readGitOrigin(options.repoPath, options.env);
+  }
   const origin = originUrl === null || originUrl === undefined ? undefined : normaliseOrigin(originUrl);
 
-  const found = chooseRepoFile(readRepoFiles(paths.reposDir), origin, options.repoPath, paths.reposDir);
+  const found = chooseRepoFile(candidates, origin, options.repoPath, paths.reposDir);
 
   // `match` only selects the file. It is not a setting, so it stays out of the merged config and the hash.
   const repoSettings = Object.fromEntries(Object.entries(found.repo).filter(([key]) => key !== 'match'));

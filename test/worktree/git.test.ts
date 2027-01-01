@@ -26,6 +26,13 @@ function initRepo(home: string): string {
 }
 
 describe('runGit profiles', () => {
+  test.each(['user', 'isolated'] as const)('%s runs git with a fixed locale', (profile) => {
+    const home = makeTempHome();
+    const repo = initRepo(home);
+
+    expect(runGit({ PATH: process.env.PATH, HOME: home }, repo, ['-c', 'alias.locale=!echo $LC_ALL', 'locale'], { profile }).stdout).toBe('C');
+  });
+
   test('user reads user.name from the global git config; isolated does not', () => {
     const home = makeTempHome();
     writeGlobalConfig(home, `[user]\n\tname = ${USER_NAME}\n`);

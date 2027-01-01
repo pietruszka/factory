@@ -21,6 +21,9 @@ export const L3_BUDGET_SECONDS = 180;
 /** The macOS CI runner has three cores. `npm test` keeps the two workers of `vitest.config.ts`. */
 const L3_WORKERS = 3;
 
+/** An L3 test starts about 100 processes. The slowest took 5 s on a slow macOS runner, the vitest default limit. */
+const L3_TEST_TIMEOUT_MS = 15_000;
+
 function defaultL3Tests(): string[] {
   // shortcut: top-level *.test.ts only, when an L3 test moves into a subfolder
   return readdirSync('test/l3').filter((name) => name.endsWith('.test.ts'));
@@ -34,7 +37,7 @@ export async function runLayer(opts: RunLayerOptions): Promise<{ exitCode: numbe
     return { exitCode: 1 };
   }
   const startedAt = deps.now();
-  const vitestExit = await runVitest(['run', 'test/l3/', `--maxWorkers=${L3_WORKERS}`]);
+  const vitestExit = await runVitest(['run', 'test/l3/', `--maxWorkers=${L3_WORKERS}`, `--testTimeout=${L3_TEST_TIMEOUT_MS}`]);
   // Round up so a reported time over the budget is always shown as over it.
   const seconds = Math.ceil((deps.now() - startedAt) / 1000);
 

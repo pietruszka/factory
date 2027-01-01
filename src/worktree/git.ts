@@ -48,6 +48,8 @@ export function runGit(
     env: {
       PATH: env.PATH ?? process.env.PATH ?? '',
       HOME: env.HOME ?? '',
+      // With no locale set, git on macOS asks the system settings for one at every start, which is slow.
+      LC_ALL: 'C',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_TERMINAL_PROMPT: '0',
       ...isolation,
