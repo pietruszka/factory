@@ -1,4 +1,4 @@
-import { isJsonRecord, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
+import { isJsonRecord, jsonFinite, jsonText, type JsonRecord, type JsonValue } from '../platform/json.js';
 import { permissionRefusal } from './permission-refusal.js';
 import { createCliRuntime } from '../worker-runtime/cli-runtime.js';
 import type { AdapterRuntimeOptions, StepRequest, WorkerRuntime } from '../worker-runtime/types.js';
@@ -36,6 +36,16 @@ function parseCursorPayload(stdout: string): JsonRecord | undefined {
   return resultLine(trimmed);
 }
 
+/** This CLI includes reasoning in `outputTokens`. Factory adds the two, as OpenCode reports them apart, so take it out here. */
+function splitReasoning(usage: JsonValue | undefined): JsonValue | undefined {
+  if (!isJsonRecord(usage)) return usage;
+  const output = jsonFinite.safeParse(usage.outputTokens);
+  const reasoning = jsonFinite.safeParse(usage.reasoningTokens);
+  // More reasoning than output means that it was not included.
+  if (!output.success || !reasoning.success || reasoning.data > output.data) return usage;
+  return { ...usage, outputTokens: output.data - reasoning.data };
+}
+
 export function parseCursorAgentStepResult(input: JsonValue, modelId?: string): StepResult {
   const parsedRaw = RawStepInputSchema.safeParse(input);
   if (!parsedRaw.success) {
@@ -65,7 +75,7 @@ export function parseCursorAgentStepResult(input: JsonValue, modelId?: string): 
       if (result.success) {
         text = result.data;
       }
-      usage = payload.usage;
+      usage = splitReasoning(payload.usage);
       const session = jsonText.safeParse(payload.session_id);
       if (session.success) {
         sessionId = session.data;

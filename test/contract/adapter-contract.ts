@@ -260,6 +260,28 @@ describe.each([
     expect(result.estimated).toBe(true);
   });
 
+  test.each([
+    { name: 'included in output', output: 2000000, reasoning: 500000, stored: 1500000, cost: 44 },
+    { name: 'larger than output, so reported apart', output: 500000, reasoning: 1500000, stored: 500000, cost: 44 },
+  ])('counts cursor reasoning once when it is $name', ({ output, reasoning, stored, cost }) => {
+    if (cli !== 'cursor-agent') {
+      return;
+    }
+    const usage = { inputTokens: 1000000, outputTokens: output, reasoningTokens: reasoning };
+    const result = parse(
+      {
+        stdout: JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', usage }),
+        stderr: '',
+        exitCode: 0,
+        timedOut: false,
+        cliVersion: '2.0.25',
+      },
+      'claude-opus-5-5-high',
+    );
+    expect(result.usage).toEqual({ ...usage, outputTokens: stored });
+    expect(result.cost).toBe(cost);
+  });
+
   test('keeps cursor cost_missing when model pricing is unknown', () => {
     if (cli !== 'cursor-agent') {
       return;
