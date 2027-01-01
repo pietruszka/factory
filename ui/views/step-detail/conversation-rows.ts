@@ -207,11 +207,12 @@ export function promptOf(records: readonly ConversationLine[]): { text: string; 
   return undefined;
 }
 
-export function folded<T>(rows: readonly T[], open: boolean): { rows: T[]; hiddenRows: T[] } {
-  if (open || rows.length <= 12) return { rows: [...rows], hiddenRows: [] };
+/** Hides the middle of a long log. `settled` is how many rows the fold was placed for. Later rows go below it. */
+export function folded<T>(rows: readonly T[], open: boolean, settled: number): { rows: T[]; hiddenRows: T[] } {
+  if (open || settled <= 12) return { rows: [...rows], hiddenRows: [] };
   return {
-    rows: [...rows.slice(0, 4), ...rows.slice(rows.length - 4)],
-    hiddenRows: rows.slice(4, rows.length - 4),
+    rows: [...rows.slice(0, 4), ...rows.slice(settled - 4)],
+    hiddenRows: rows.slice(4, settled - 4),
   };
 }
 

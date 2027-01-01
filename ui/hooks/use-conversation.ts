@@ -32,7 +32,7 @@ const conversationSchema = z.object({
   }).nullable(),
 });
 
-export type ConversationRecord = z.infer<typeof recordSchema>;
+type ConversationRecord = z.infer<typeof recordSchema>;
 export type ConversationBody = NonNullable<z.infer<typeof conversationSchema>['conversation']>;
 
 type ConversationResponse = z.infer<typeof conversationSchema>;

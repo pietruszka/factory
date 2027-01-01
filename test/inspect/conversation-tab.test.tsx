@@ -390,6 +390,35 @@ test('a line on the stream shows in the log, and leaving the tab, a reconnect or
   expect(text('step-detail.tabs.conversation.count')).toBe('4');
 });
 
+test('a paused log that grows past the fold keeps its rows and adds the new one below', () => {
+  const log = (count: number, pending: number) => (
+    <ConversationView
+      body={{ secrets: 0, empty_reason: null, prompt_path: 'prompts/build.md', prompt_bytes: 12, records: Array.from({ length: count }, (_, index) => said(`row-${index}`)) }}
+      loading={false}
+      running
+      exitReason={null}
+      runStatus="building"
+      nextCommand={null}
+      onOverview={() => undefined}
+      scroll={{ pinned: false, pending }}
+      onScroll={() => undefined}
+    />
+  );
+  const view = render(log(12, 0));
+  expect(screen.queryByTestId('step-detail.conversation.more')).toBeNull();
+
+  view.rerender(log(13, 1));
+  expect(screen.queryByTestId('step-detail.conversation.more')).toBeNull();
+  expect(screen.getByText('row-12')).toBeTruthy();
+
+  view.rerender(log(20, 0));
+  expect(text('step-detail.conversation.more')).toBe('12 more events');
+  view.rerender(log(21, 1));
+  expect(text('step-detail.conversation.more')).toBe('12 more events');
+  expect(screen.getByText('row-16')).toBeTruthy();
+  expect(screen.getByText('row-20')).toBeTruthy();
+});
+
 test('a log that did not exist when the page loaded shows once its first line arrives', async () => {
   const stream = fakeStream();
   const body = conversationBody([], 'missing');
