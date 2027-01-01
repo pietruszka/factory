@@ -119,6 +119,8 @@ function cursorAgentArgs(request: StepRequest): string[] {
     '-p',
     '--trust',
     ...(request.readOnly ? [] : ['--always-approve']),
+    // Without it the CLI waits 10 minutes for a dev server the model left running, then exits with an error and no usage.
+    '--no-wait-for-background',
     '--output-format',
     'stream-json',
     ...(request.readOnly ? ['--mode', 'ask'] : []),

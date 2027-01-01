@@ -45,7 +45,7 @@ This is not the L2 parser type in `src/adapters/step-result.ts`. `toRuntimeStepR
 
 | | Cursor agent | OpenCode |
 | --- | --- | --- |
-| Command | `agent -p --trust [--always-approve] --output-format stream-json [--mode ask] --model <model> [--resume <id>] <prompt>` | `opencode run --format json [--agent plan] --model <model> [--session <id>] <prompt>` |
+| Command | `agent -p --trust [--always-approve] --no-wait-for-background --output-format stream-json [--mode ask] --model <model> [--resume <id>] <prompt>` | `opencode run --format json [--agent plan] --model <model> [--session <id>] <prompt>` |
 | `readOnly` | `--mode ask` | `--agent plan` |
 
 `--always-approve` is only for a write role, and it sits immediately after `--trust`. `--mode ask` is only for a read-only role. `--resume` is only when there is a session id. The OpenCode brackets are the read-only agent and a resume session id.
@@ -64,6 +64,10 @@ OpenCode 2.x `--auto` auto-approves permissions. No OpenCode start passes it, fo
 
 A write role passes `--always-approve` immediately after `--trust`. A read-only role (reviewer, verifiers) keeps `--mode ask` and never passes `--always-approve`, `--force`, or `--yolo`. Write scope still snapshots the worktree and restores every path outside the step's scope. `--always-approve` also approves shell commands. Write scope does not undo a shell command's effects outside the worktree.
 
+### Background work of the Cursor agent
+
+Without `--no-wait-for-background` the `agent` CLI waits up to 10 minutes after the last turn for what the model left running, for example a dev server. Then it stops that work and exits with an error and no `result` line, so a finished step ends as `exit_nonzero` and its cost is lost. Every start passes the flag: the CLI stops background work when the turn ends, and its exit code does not change. `agent --help` does not list the flag. It is in the CLI's own guide (`docs/user-guide/14-headless-mode.md`), checked with version 2.0.31. An `agent` that does not know the flag fails at the start of the step.
+
 ### Refused tool calls
 
 `permissionRefusal` reads the stdout and stderr factory already captured. The first line containing `permission required:` or `No one can approve this action in a non-interactive session` is a refusal. The step runner writes one `step_refusal` event for that step and attempt, with `tool`, `path`, and `reason`. A tool or path that is not in the line is null. When the step stops, the command message gains `The agent refused`. If neither stream has the line, nothing is recorded. The agent CLI's session store is not read.
@@ -72,8 +76,8 @@ A write role passes `--always-approve` immediately after `--trust`. A read-only 
 flowchart TB
   S["step-runner startAttempt"] --> G["write-scope guard: snapshot worktree"]
   G --> A["cursor-agent.ts cursorAgentArgs"]
-  A -->|"write role"| W["agent -p --trust --always-approve --output-format stream-json --model M prompt"]
-  A -->|"readOnly"| R["agent -p --trust --output-format stream-json --mode ask --model M prompt"]
+  A -->|"write role"| W["agent -p --trust --always-approve --no-wait-for-background --output-format stream-json --model M prompt"]
+  A -->|"readOnly"| R["agent -p --trust --no-wait-for-background --output-format stream-json --mode ask --model M prompt"]
   W --> P["parseCursorAgentStepResult: stdout + stderr"]
   R --> P
   P --> D{"stderr or result has a permission refusal?"}
