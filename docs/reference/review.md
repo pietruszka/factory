@@ -60,8 +60,8 @@ sequenceDiagram
   loop until every criterion has a verdict, or a limit
     E->>B: snapshot
     E->>M: path of the prompt file: open criteria, what was done, a page per action
-    M-->>E: JSON with actions and verdicts
-    loop each action, until one fails
+    M-->>E: JSON with blocks, actions and verdicts
+    loop each block, from the start page, until an action fails
       E->>B: click, type, press a key or navigate
       E->>B: snapshot, before the next action
     end
@@ -72,7 +72,8 @@ sequenceDiagram
 
 Factory drives the browser. For each model call it writes the open criteria, what was done and the page as text, after each action of the last reply, to `prompts/explore-1-round-<n>.md` in the run folder, redacted and mode 0600, and the model gets only that path. So no page text or typed text is in a process argument. A later attempt writes `explore-1-<attempt>-round-<n>.md`. The model answers with JSON: the next actions and any finished verdicts. The role `explorer` may change nothing, and the write-scope check covers the whole step, so a file that the dev server writes in the worktree counts too. Such a change is `explore_breach` (exit 3).
 
-- **Pages.** One reply has at most 10 actions, and the next prompt shows the page after each of them, so the model can check several things in one call. The last page is cut at 20,000 characters and is the only one with refs. The pages before it share another 20,000. The prompt tells the model to open no other file; nothing enforces that.
+- **Scenario.** The model plans the checks of all open criteria in its first reply, as blocks of at most 10 actions. A block may cover several criteria, and no more blocks run than there are open criteria. Each block opens `ui.url` first. Nothing clears what the app saved before, so the model is told to give each block its own items. A failed action ends its block, and the next one still runs. An action names its element by role, name and position, so it can use one that is not on the page yet. A reply can also have up to 10 actions that go on from the page as it is, which run before its blocks and may use refs.
+- **Pages.** The next prompt shows the page after each action, so the model judges in the next call. The pages of earlier replies of the same attempt stay in it. The last page is cut at 20,000 characters and is the only one with refs. The pages before it share 60,000. One that is longer than its share shows only the lines that its action changed. The prompt tells the model to open no other file; nothing enforces that.
 - **Verdicts.** `seen`, `not seen`, `broken` or `not checkable`, one per criterion, final once given. They are advisory: `broken` does not stop the run and does not change the review.
 - **Login.** The model answers `"login": true` when the open criteria are behind a login page. That is not a verdict and not a failure: the attempt ends `ok`, and the run stops `needs_human` as `explore_stopped` with a [login window](/reference/resume#a-login) open. A cap of the run that is reached in the same round wins, and no window opens. A [saved login](/reference/ports#login-window) is used from the start.
 - **Limits.** 15 model calls, 10 minutes and $1.50 per run, set with [`explorer`](/reference/factory-config#settings-in-either-file). At a limit with a criterion open, the run stops `needs_human` as `explore_stopped` before the draft opens, and no `explorer` event is stored. The next action names `factory resume <ticket>`, which checks the open criteria with fresh limits, and `factory resume <ticket> --skip-explorer`. The explorer's cost also counts against the run's own cap, or that of the last [part](/reference/caps), so when less than `explorer.usd` is left there, the first command has a `--cap`. A limit that comes with the last verdict stops nothing. The dollar limit needs a cost that the CLI reports or that `rate_table` can price; a call that reports neither cost nor tokens adds nothing. The run's own caps still stop the run.
