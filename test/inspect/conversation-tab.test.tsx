@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -16,6 +16,7 @@ import { see, text } from '../support/text';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
 });
 
 const PROMPT = { kind: 'prompt', path: 'prompts/build.md', text: 'Fix the list.', at: '2026-12-18T00:00:00.000Z' };
@@ -43,7 +44,7 @@ function conversationBody(records: readonly ConversationLine[], empty: 'missing'
   };
 }
 
-function stub(conversation: ReturnType<typeof conversationBody>, exitReason: string | null = null): void {
+function stub(conversation: ReturnType<typeof conversationBody>, exitReason: string | null = null, status = 'done'): void {
   const run = {
     ...runDetailBody().run,
     steps: [{
@@ -53,9 +54,9 @@ function stub(conversation: ReturnType<typeof conversationBody>, exitReason: str
       model: null,
       purpose: null,
       exit_reason: exitReason,
-      status: 'done',
+      status,
       started_at: '2026-12-01T00:01:00.000Z',
-      ended_at: '2026-12-01T00:02:00.000Z',
+      ended_at: status === 'running' ? null : '2026-12-01T00:02:00.000Z',
       usage: EMPTY_TOTALS,
     }],
   };
@@ -326,6 +327,83 @@ test('the stream opens on the Conversation tab only and closes when the tab is l
   expect(opened).toHaveLength(1);
 });
 
+/** Stands in for the browser's `EventSource`. Like the server, a test sends the whole log on every open. */
+function fakeStream() {
+  const sources: EventTarget[] = [];
+  // jsdom has no scrollIntoView, and a pinned running log calls it.
+  Element.prototype.scrollIntoView = () => undefined;
+  vi.stubGlobal('EventSource', class extends EventTarget {
+    constructor() {
+      super();
+      sources.push(this);
+    }
+    close(): void {}
+  });
+  return {
+    opened: () => sources.length,
+    open: () => act(() => { sources.at(-1)?.dispatchEvent(new Event('open')); }),
+    send: (...records: readonly ConversationLine[]) => act(() => {
+      for (const record of records) sources.at(-1)?.dispatchEvent(new MessageEvent('record', { data: JSON.stringify(record) }));
+    }),
+    done: () => act(() => { sources.at(-1)?.dispatchEvent(new MessageEvent('done', { data: '{"reason":"complete"}' })); }),
+  };
+}
+
+const said = (words: string): ConversationLine => ({ ...ASSISTANT, line: ASSISTANT.line.replace('hello', words) });
+
+test('a line on the stream shows in the log, and leaving the tab, a reconnect or the end of the step keeps it', async () => {
+  const stream = fakeStream();
+  const body = conversationBody([PROMPT, ASSISTANT]);
+  stub({ ...body, conversation: { ...body.conversation, live: true } }, null, 'running');
+  openAt('/runs/run-1/steps/build/1?tab=conversation');
+  await waitFor(() => expect(stream.opened()).toBe(1));
+  stream.open();
+
+  stream.send(PROMPT, ASSISTANT, said('key [REDACTED]'));
+  expect(await screen.findByText('key [REDACTED]')).toBeTruthy();
+  expect(text('step-detail.conversation.count')).toBe('2 events so far');
+  expect(text('step-detail.conversation.filters.all')).toBe('all 2');
+  expect(text('step-detail.tabs.conversation.count')).toBe('2');
+  expect(text('step-detail.conversation.secrets')).toBe('[REDACTED] secrets: 1');
+
+  // The server starts from the first line again.
+  stream.open();
+  stream.send(PROMPT, ASSISTANT, said('key [REDACTED]'), said('after the reconnect'));
+  expect(await screen.findByText('after the reconnect')).toBeTruthy();
+  expect(text('step-detail.tabs.conversation.count')).toBe('3');
+
+  // The file as it is now. The test holds back the stream of the second visit.
+  const grown = conversationBody([PROMPT, ASSISTANT, said('key [REDACTED]'), said('after the reconnect')]);
+  stub({ ...grown, conversation: { ...grown.conversation, live: true } }, null, 'running');
+  click('step-detail.tabs.overview');
+  expect(text('step-detail.tabs.conversation.count')).toBe('3');
+  click('step-detail.tabs.conversation');
+  await waitFor(() => expect(stream.opened()).toBe(2));
+  stream.open();
+  stream.send(PROMPT);
+  expect(text('step-detail.tabs.conversation.count')).toBe('3');
+  expect(screen.getByText('after the reconnect')).toBeTruthy();
+
+  stream.send(ASSISTANT, said('key [REDACTED]'), said('after the reconnect'), RESULT);
+  stream.done();
+  expect(await see('step-detail.conversation.result')).toBe('RESULT · DONE');
+  expect(text('step-detail.tabs.conversation.count')).toBe('4');
+});
+
+test('a log that did not exist when the page loaded shows once its first line arrives', async () => {
+  const stream = fakeStream();
+  const body = conversationBody([], 'missing');
+  stub({ ...body, conversation: { ...body.conversation, live: true } }, null, 'running');
+  openAt('/runs/run-1/steps/build/1?tab=conversation');
+  expect(await see('step-detail.conversation.empty')).toBe('No conversation log recorded for this step');
+  await waitFor(() => expect(stream.opened()).toBe(1));
+
+  stream.send(ASSISTANT);
+
+  expect(await see('step-detail.tabs.conversation.count')).toBe('1');
+  expect(screen.queryByTestId('step-detail.conversation.empty')).toBeNull();
+});
+
 test('a running log attaches one scroll listener, pauses when the reader scrolls up and resumes on jump', () => {
   const attached = vi.spyOn(window, 'addEventListener');
   const detached = vi.spyOn(window, 'removeEventListener');
@@ -380,6 +458,5 @@ test('a running log attaches one scroll listener, pauses when the reader scrolls
     expect(tail.mock.calls.length).toBe(paused + 1);
   } finally {
     vi.restoreAllMocks();
-    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   }
 });
