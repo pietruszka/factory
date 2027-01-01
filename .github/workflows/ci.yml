@@ -37,7 +37,8 @@ jobs:
         run: npm run lint
 
       - name: Test
-        run: npm test
+        # The next step runs test/l3/, so it is left out here.
+        run: npm test -- --exclude 'test/l3/**'
 
       - name: Test L3
         run: npm run test:l3
@@ -70,7 +71,8 @@ jobs:
         run: npm run lint
 
       - name: Test
-        run: npm test
+        # The next step runs test/l3/, so it is left out here.
+        run: npm test -- --exclude 'test/l3/**'
 
       - name: Test L3
         run: npm run test:l3

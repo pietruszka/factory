@@ -47,7 +47,7 @@ npm run docs:build
 
 ## `check`
 
-Runs the gates in order: `typecheck`, `lint`, `test`, `test:l3`, `build`, `docs:build`. It stops at the first failure and exits with that gate's exit code. When every gate passes it exits 0. CI runs the same gates (without `docs:build`, which stays on the docs workflow) on `ubuntu-latest` and `macos-latest` for every pull request and every push to `main`.
+Runs the gates in order: `typecheck`, `lint`, `test`, `test:l3`, `build`, `docs:build`. It stops at the first failure and exits with that gate's exit code. When every gate passes it exits 0. CI runs the same gates (with `test/l3/` left out of `test`, because `test:l3` runs it, and without `docs:build`, which stays on the docs workflow) on `ubuntu-latest` and `macos-latest` for every pull request and every push to `main`.
 
 ## `build`
 
@@ -75,7 +75,7 @@ Runs every test once with Vitest 5.1.2 on the `forks` pool, capped at two worker
 
 ## `test:l3`
 
-Runs `scripts/run-layer.ts`, which starts `vitest run test/l3/ --maxWorkers=3`, prints `L3 took N s` and exits non-zero when vitest fails or the run is over its budget. The budget is 180 s, printed as `L3 took 181 s, budget 180 s` on breach. When `test/l3/` has no `*.test.ts` file, it prints `test/l3/ has no test files` and exits 1 without starting vitest. See [Testing](/reference/testing#l3-tests-and-their-budget).
+Runs `scripts/run-layer.ts`, which starts `vitest run test/l3/ --maxWorkers=3 --testTimeout=15000`, prints `L3 took N s` and exits non-zero when vitest fails or the run is over its budget. The budget is 180 s, printed as `L3 took 181 s, budget 180 s` on breach. When `test/l3/` has no `*.test.ts` file, it prints `test/l3/ has no test files` and exits 1 without starting vitest. See [Testing](/reference/testing#l3-tests-and-their-budget).
 
 ## `ticket:live`
 

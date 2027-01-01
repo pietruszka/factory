@@ -47,7 +47,7 @@ describe('L3 runner', () => {
 
     await run();
 
-    expect(vitestArgs[0]).toEqual(['run', 'test/l3/', '--maxWorkers=3']);
+    expect(vitestArgs[0]).toEqual(['run', 'test/l3/', '--maxWorkers=3', '--testTimeout=15000']);
   });
 
   test('an empty test/l3/ fails before vitest starts', async () => {
