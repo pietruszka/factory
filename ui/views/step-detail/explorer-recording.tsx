@@ -101,7 +101,7 @@ export function ExplorerRecording({ explorer, player }: { explorer: ExplorerBody
   const partial = state === 'login' && attempts.at(-1) === shown ? 'partial, up to the login page' : 'local file, read-only';
   return (
     <section className={explorePlain}>
-      <SectionHeader title="Recording" variant="step"><p className={note}>{video === null ? 'local files, read-only' : <><EditorLink root="run" path={video.path}>{video.path}</EditorLink>{` \u00b7 attempt ${attempt} \u00b7 ${partial}${player.cut ? ' \u00b7 waits for the model cut out' : ''}`}</>}</p></SectionHeader>
+      <SectionHeader title="Recording" variant="step"><p className={note}>{video === null ? 'local files, read-only' : <><EditorLink root="run" path={video.path}>{video.path}</EditorLink>{` \u00b7 attempt ${attempt} \u00b7 ${partial}${player.cut ? ' \u00b7 waits cut out' : ''}`}</>}</p></SectionHeader>
       <Panel className={recordingCard}>
         {attempts.length < 2 ? null : (
           <div className={attemptRow}>

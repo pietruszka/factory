@@ -171,7 +171,7 @@ test('the video plays without the waits for the model', async () => {
   fireEvent.durationChange(player);
   // 2.5 to 5, 17.5 to 21 and 63.5 to 66 of the file.
   expect(text(`${E}.recording.time`)).toBe('0:00 / 0:08');
-  expect(screen.getByText(/waits for the model cut out/)).toBeDefined();
+  expect(screen.getByText(/waits cut out/)).toBeDefined();
 
   const playTo = (seconds: number) => {
     player.currentTime = seconds;
