@@ -40,11 +40,12 @@ describe('Cursor agent auto-approves write roles only', () => {
       resumeSessionId: 'ses_example_1',
     });
 
-    expect(withoutResume).toEqual(['-p', '--trust', '--always-approve', '--output-format', 'stream-json', '--model', 'model-a', 'Do the step.']);
+    expect(withoutResume).toEqual(['-p', '--trust', '--always-approve', '--no-wait-for-background', '--output-format', 'stream-json', '--model', 'model-a', 'Do the step.']);
     expect(withResume).toEqual([
       '-p',
       '--trust',
       '--always-approve',
+      '--no-wait-for-background',
       '--output-format',
       'stream-json',
       '--model',
@@ -67,6 +68,7 @@ describe('Cursor agent auto-approves write roles only', () => {
 
     for (const args of [withoutResume, withResume]) {
       expect(args).not.toContain('--always-approve');
+      expect(args).toContain('--no-wait-for-background');
       expect(args).not.toContain('--force');
       expect(args).not.toContain('--yolo');
       expect(args).toContain('--mode');

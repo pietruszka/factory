@@ -42,6 +42,7 @@ describe('cursor-agent stream-json', () => {
       '-p',
       '--trust',
       '--always-approve',
+      '--no-wait-for-background',
       '--output-format',
       'stream-json',
       '--model',
