@@ -114,6 +114,12 @@ export function videoClock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
+/** The same to the millisecond, `1:04.188`, because Factory does several actions in a second. */
+export function videoClockMs(seconds: number): string {
+  const ms = Math.round(seconds * 1000);
+  return `${videoClock(ms / 1000)}.${String(ms % 1000).padStart(3, '0')}`;
+}
+
 export function offsetInRun(runStart: string | null, stepStart: string | null): string {
   const body = span(runStart, stepStart);
   return body === DASH ? DASH : `+${body}`;

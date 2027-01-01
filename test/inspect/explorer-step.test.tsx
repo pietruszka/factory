@@ -103,7 +103,8 @@ function open(explorer: () => Partial<ExplorerBody> | null, { path = 'steps/expl
 
 const E = 'step-detail.explorer';
 const video = () => screen.getByTestId<HTMLVideoElement>(`${E}.recording.video`);
-const playingRounds = () => screen.queryAllByTestId(/^step-detail\.explorer\.round\./).flatMap((node) => (node.dataset.state === 'playing' ? [node.dataset.testid?.split('.').at(-1)] : []));
+/** The round of the one action that is marked. */
+const playingRounds = () => screen.queryAllByRole('button', { current: true }).map((row) => row.parentElement?.dataset.testid?.split('.').at(-1));
 const clickAction = (round: string, name: RegExp) => fireEvent.click(within(screen.getByTestId(`${E}.round.${round}`)).getByRole('button', { name }));
 const verdicts = (group: 'own' | 'open') => within(screen.getByTestId(`${E}.criteria.${group}`)).getAllByTestId(/criterion\.\d+\.verdict$/).map((node) => node.textContent);
 
@@ -119,7 +120,7 @@ test('a finished check opened from run detail shows every verdict, the actions, 
     expect(text(`${E}.criterion.${ac}.note`)).toBe(note);
   });
   expect(text(`${E}.actions.attempt-1`)).toContain('ATTEMPT 1 · 3 ROUNDS');
-  expect(text(`${E}.round.1-2`)).toBe('round 20:18click e1done0:19click e2ui_action_failed');
+  expect(text(`${E}.round.1-2`)).toBe('round 20:03.000click e1done0:04.000click e2ui_action_failed');
   expect([text(`${E}.file.steps`), text(`${E}.file.trace-1`), text(`${E}.file.video-1`)].map((row) => row.split(/[A-Z]/)[0])).toEqual(['explore/steps.json', 'explore/trace.zip', 'explore/video.webm']);
   expect([text(`${E}.usage.rounds`), text(`${E}.usage.minutes`), text(`${E}.usage.usd`)]).toEqual(['3/ 15 rounds', '1m 18s/ 10m 0s', '$0.21/ $1.50']);
   expect(screen.queryByTestId(`${E}.banner`)).toBeNull();
@@ -142,30 +143,87 @@ test('selecting an action seeks the paused video, and the round at the current t
   open(() => ({}));
   await see(`${E}.recording.time`);
   expect(video().getAttribute('src')).toBe('/api/runs/run-1/explorer/video/1');
-  expect([play.mock.calls.length, playingRounds()]).toEqual([0, []]);
+  expect([play.mock.calls.length, playingRounds()]).toEqual([0, ['1-1']]);
 
   clickAction('1-3', /click e3/);
   expect(video().currentTime).toBe(63.5);
   expect(playingRounds()).toEqual(['1-3']);
-  expect(text(`${E}.recording.now`)).toBe('round 3 · 1:03');
+  expect(text(`${E}.recording.now`)).toBe('round 3 · 0:06');
 
   video().currentTime = 20;
   fireEvent.timeUpdate(video());
   expect(playingRounds()).toEqual(['1-2']);
 
-  fireEvent.change(screen.getByTestId(`${E}.recording.scrub`), { target: { value: '5' } });
-  expect([video().currentTime, playingRounds()]).toEqual([5, ['1-1']]);
+  fireEvent.change(screen.getByTestId(`${E}.recording.scrub`), { target: { value: '1' } });
+  expect([video().currentTime, playingRounds()]).toEqual([3.5, ['1-1']]);
 
   click(`${E}.recording.play`);
   expect(play).toHaveBeenCalledOnce();
+  expect(video().playbackRate).toBe(0.5);
   click(`${E}.recording.speed`);
-  expect(video().playbackRate).toBe(1.5);
+  expect(video().playbackRate).toBe(1);
+});
+
+test('the action of the moment is marked in the list and named on the video', async () => {
+  const deleted = 'click button "Delete"';
+  open(() => ({ actions: [action(0, 100, 'navigate /'), action(1, 30_000, 'click e4', { target: 'button "Add"' }), action(1, 30_250, deleted), action(1, 30_500, deleted)] }));
+  await see(`${E}.recording.time`);
+  const now = () => [text(`${E}.recording.action`), screen.getAllByRole('button', { current: true }).map((row) => row.textContent)];
+  expect(now()).toEqual(['navigate /', ['round 00:00.100navigate /▶ playingdone']]);
+
+  const second = within(screen.getByTestId(`${E}.round.1-1`)).getAllByRole('button')[1];
+  if (second === undefined) throw new Error('no second action');
+  fireEvent.click(second);
+  // Halfway from the action before, so it is this one that is marked.
+  expect(video().currentTime).toBe(30.125);
+  expect(now()).toEqual([deleted, [second.textContent]]);
+  expect(second.textContent).toContain('▶ playing');
+
+  video().currentTime = 30.1;
+  fireEvent.timeUpdate(video());
+  expect(text(`${E}.recording.action`)).toBe('click button "Add"');
+});
+
+test('the video plays without the waits for the model', async () => {
+  open(() => ({}));
+  await see(`${E}.recording.time`);
+  const player = video();
+  Object.defineProperty(player, 'duration', { value: 120, configurable: true });
+  fireEvent.durationChange(player);
+  // 2.5 to 5, 17.5 to 21 and 63.5 to 66 of the file.
+  expect(text(`${E}.recording.time`)).toBe('0:00 / 0:08');
+  expect(screen.getByText(/waits cut out/)).toBeDefined();
+
+  const playTo = (seconds: number) => {
+    player.currentTime = seconds;
+    fireEvent.timeUpdate(player);
+    return player.currentTime;
+  };
+  expect(playTo(10)).toBe(10);
+  fireEvent.play(player);
+  expect([0, 4, 5.1, 17.49, 20, 21.2].map(playTo)).toEqual([2.5, 4, 17.5, 17.49, 20, 63.5]);
+  expect(pause).not.toHaveBeenCalled();
+  playTo(66.1);
+  expect(pause).toHaveBeenCalledOnce();
+  expect(text(`${E}.recording.time`)).toBe('0:08 / 0:08');
+
+  fireEvent.pause(player);
+  click(`${E}.recording.play`);
+  expect(player.currentTime).toBe(2.5);
+});
+
+test('the checks of one round have their own titles in the list, and a round of one action stays one line', async () => {
+  const [one, two] = [{ title: 'Delete an item' }, { title: 'Edit an item' }];
+  open(() => ({ actions: [action(1, 1000, 'navigate /', one), action(1, 2000, 'click e1', one), action(1, 3000, 'navigate /', two), action(2, 4000, 'click e2', one)] }));
+  await see(`${E}.recording.time`);
+  expect(screen.getAllByRole('heading', { level: 4 }).map((title) => title.textContent)).toEqual(['round 1Delete an item', 'Edit an item']);
+  expect(text(`${E}.round.1-2`)).toBe('round 20:03.500click e2done');
 });
 
 test('an action names the element it used, and an older file without it keeps the ref', async () => {
   open(() => ({ actions: [action(1, 200, 'click e1', { target: 'button "Delete $&"' }), action(1, 900, 'type "e5" into f1e2', { target: 'textbox' }), action(1, 1000, 'click e3')] }));
   await see(`${E}.recording.time`);
-  expect(text(`${E}.round.1-1`)).toBe('round 10:00click button "Delete $&"▶ playingdone0:00type "e5" into textboxdone0:01click e3done');
+  expect(text(`${E}.round.1-1`)).toBe('round 10:00.200click button "Delete $&"▶ playingdone0:00.900type "e5" into textboxdone0:01.000click e3done');
   clickAction('1-1', /click button "Delete/);
   expect(video().currentTime).toBe(0);
 });
@@ -214,18 +272,18 @@ test('the corner of the video and a tip over the timeline name each round', asyn
     fireEvent.change(scrub, { target: { value } });
     return text(`${E}.recording.now`);
   };
-  expect(['0', '20', '70', '80', '40', '60'].map(nowAt)).toEqual(['round 0 · 0:00 · Open the app', 'round 1 · 0:20 · Type "milk" into New task, click Add', 'round 4 · 1:10 · Add milk', 'round 4 · 1:20 · Edit tea', 'round 2 · 0:40 · Open the delete confirmation', 'round 3 · 1:00']);
-  expect(scrub.getAttribute('aria-valuetext')).toBe('round 3 · 1:00');
+  expect(['0', '2.5', '11.5', '14.5', '6.5', '9'].map(nowAt)).toEqual(['round 0 · 0:00 · Open the app', 'round 1 · 0:02 · Type "milk" into New task, click Add', 'round 4 · 0:11 · Add milk', 'round 4 · 0:14 · Edit tea', 'round 2 · 0:06 · Open the delete confirmation', 'round 3 · 0:09']);
+  expect(scrub.getAttribute('aria-valuetext')).toBe('round 3 · 0:09');
 
-  // 1014 px wide, so 10 px is one second and the mark of round 2 is at 407 px.
+  // 1714 px wide and 17 seconds without the waits, so 100 px is one second and the mark of round 2 is at 657 px.
   const row = scrub.parentElement;
   if (row === null) throw new Error('no timeline');
-  vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1014, 14));
+  vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1714, 14));
   const tipAt = (clientX: number) => {
     fireEvent(row, new MouseEvent('pointermove', { bubbles: true, clientX }));
     return text(`${E}.recording.tip`);
   };
-  expect([402, 404, 5000].map(tipAt)).toEqual(['round 1 · 0:39 · Type "milk" into New task, click Add', 'round 2 · 0:39 · Open the delete confirmation', 'round 4 · 1:40 · Edit tea']);
+  expect([652, 654, 5000].map(tipAt)).toEqual(['round 1 · 0:06 · Type "milk" into New task, click Add', 'round 2 · 0:06 · Open the delete confirmation', 'round 4 · 0:17 · Edit tea']);
   fireEvent.pointerLeave(row);
   expect(screen.queryByTestId(`${E}.recording.tip`)).toBeNull();
 });

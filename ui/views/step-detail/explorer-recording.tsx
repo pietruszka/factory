@@ -6,7 +6,8 @@ import { SectionHeader } from '../../components/section-header';
 import { DASH, videoClock } from '../../format';
 import type { ExplorerBody } from '../../hooks/use-explorer';
 import { NoVideo } from './explorer-files';
-import { attempt as attemptChip, attempts as attemptRow, bigPlay, explorePlain, note, playButton, playerBar, playerBox, playerMark, playerRange, playerScrub, playerStage, playerTime, playerTip, recordingCard, roundOverlay, speedButton } from './step-detail.css';
+import { nameOf } from './round-title';
+import { actionOverlay, attempt as attemptChip, attempts as attemptRow, bigPlay, explorePlain, note, playButton, playerBar, playerBox, playerMark, playerRange, playerScrub, playerStage, playerTime, playerTip, recordingCard, roundOverlay, speedButton } from './step-detail.css';
 import type { Player } from './use-player';
 
 const ID = 'step-detail.explorer.recording';
@@ -54,6 +55,7 @@ function Video({ url, player, several }: { url: string; player: Player; several:
         <span className={roundOverlay} data-testid={`${ID}.now`}>
           {`${several ? `attempt ${attempt} \u00b7 ` : ''}${momentOf(roundAt(time), time)}`}
         </span>
+        {player.action === undefined ? null : <span className={actionOverlay} data-testid={`${ID}.action`}>{nameOf(player.action)}</span>}
         {playing ? null : <span className={bigPlay} aria-hidden="true"><PlayIcon playing={false} /></span>}
       </div>
       <div className={playerBar}>
@@ -83,7 +85,7 @@ function Video({ url, player, several }: { url: string; player: Player; several:
             value={time}
             style={{ '--at': share(time) } as CSSProperties}
             data-testid={`${ID}.scrub`}
-            onChange={(event) => player.show(attempt, Number(event.currentTarget.value))}
+            onChange={(event) => player.seek(Number(event.currentTarget.value))}
           />
         </div>
         <button type="button" className={speedButton} aria-label={`Playback speed ${player.speed}`} data-testid={`${ID}.speed`} onClick={player.nextSpeed}>{`${player.speed}\u00d7`}</button>
@@ -101,7 +103,7 @@ export function ExplorerRecording({ explorer, player }: { explorer: ExplorerBody
   const partial = state === 'login' && attempts.at(-1) === shown ? 'partial, up to the login page' : 'local file, read-only';
   return (
     <section className={explorePlain}>
-      <SectionHeader title="Recording" variant="step"><p className={note}>{video === null ? 'local files, read-only' : <><EditorLink root="run" path={video.path}>{video.path}</EditorLink>{` \u00b7 attempt ${attempt} \u00b7 ${partial}`}</>}</p></SectionHeader>
+      <SectionHeader title="Recording" variant="step"><p className={note}>{video === null ? 'local files, read-only' : <><EditorLink root="run" path={video.path}>{video.path}</EditorLink>{` \u00b7 attempt ${attempt} \u00b7 ${partial}${player.cut ? ' \u00b7 waits cut out' : ''}`}</>}</p></SectionHeader>
       <Panel className={recordingCard}>
         {attempts.length < 2 ? null : (
           <div className={attemptRow}>

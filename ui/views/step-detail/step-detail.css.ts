@@ -2026,10 +2026,8 @@ globalStyle(`${playerStage} video`, { display: 'block', width: '100%', maxHeight
 /** Over the page in the video, whose colours are not ours, so it is dark in both themes. */
 const overVideo = { background: '#08090DD1', color: '#EDEFF4' };
 
-export const roundOverlay = style({
+const overlay = style({
   position: 'absolute',
-  top: '12px',
-  right: '14px',
   padding: '0 14px',
   borderRadius: vars.radius.badge,
   fontFamily: vars.font.mono,
@@ -2042,6 +2040,9 @@ export const roundOverlay = style({
   whiteSpace: 'nowrap',
   ...overVideo,
 });
+
+export const roundOverlay = style([overlay, { top: '12px', right: '14px' }]);
+export const actionOverlay = style([overlay, { bottom: '12px', left: '14px' }]);
 
 export const bigPlay = style({
   position: 'absolute',
@@ -2282,14 +2283,21 @@ export const attemptGroups = style({
   padding: '17px 17px 20px',
 });
 
-export const roundBlock = style({
-  margin: '0 -6px',
-  border: '1px solid transparent',
-  borderRadius: vars.radius.chip,
-  selectors: {
-    '&[data-state="playing"]': { borderColor: vars.color.accentBorder, background: vars.color.accentSoft, boxShadow: `inset 3px 0 0 ${vars.color.accent}` },
-  },
+export const roundBlock = style({ margin: '0 -6px' });
+
+export const checkTitle = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '14px',
+  margin: 0,
+  padding: '12px 7px 4px 9px',
+  color: vars.color.text,
+  fontSize: vars.fontSize.sm,
+  fontWeight: 600,
 });
+
+// A round of one line after a titled group is not part of that group.
+globalStyle(`${roundBlock}:has(${checkTitle}) + ${roundBlock}`, { marginTop: '8px' });
 
 export const actionRow = style({
   display: 'flex',
@@ -2305,15 +2313,18 @@ export const actionRow = style({
   fontFamily: vars.font.mono,
   fontSize: vars.fontSize.sm,
   textAlign: 'left',
+  selectors: {
+    '&[aria-current="true"]': { borderRadius: vars.radius.sm, background: vars.color.accentSoft, boxShadow: `inset 3px 0 0 ${vars.color.accent}` },
+  },
 });
 
 globalStyle(`button${actionRow}`, { cursor: 'pointer' });
 globalStyle(`${actionRow}[data-look="plain"] > :first-child`, { width: '66px' });
 
-export const roundName = style({ width: '48px', flexShrink: 0, color: vars.color.muted, fontSize: vars.fontSize.sm, whiteSpace: 'nowrap' });
+export const roundName = style({ width: '60px', flexShrink: 0, color: vars.color.muted, fontFamily: vars.font.mono, fontSize: vars.fontSize.sm, fontWeight: 400, whiteSpace: 'nowrap' });
 
 export const timeChip = style({
-  minWidth: '50px',
+  minWidth: '68px',
   flexShrink: 0,
   border: `1px solid ${vars.color.border}`,
   borderRadius: vars.radius.sm,
