@@ -8,7 +8,7 @@ import { NextAction } from './next-action';
 import { PrLink } from './pr-link';
 import { RunDetails } from './run-details';
 import {
-  draft, headerDetails, page, reviewGood, reviewWarn, tiles,
+  headerDetails, page, reviewGood, reviewWarn, tiles,
 } from './run-detail.css';
 
 /** `review-1 52s · filter-1 31s`, the latest attempt of each step. */
@@ -42,13 +42,11 @@ export function Header({ run }: { run: DetailRun }) {
         {prs.length < 2 ? null : (
           <MetaItem label="PRs">
             {prs.map((pr) => <PrLink key={pr.number} pr={pr} testId={`run-detail.header.pr.${pr.number}`}>{`#${pr.number}`}</PrLink>)}
-            <span className={draft}>draft</span>
           </MetaItem>
         )}
         {prs.length > 1 || prNumber === null ? null : (
           <MetaItem>
-            <PrLink pr={{ url: prUrl }} testId="run-detail.header.pr">{`PR #${prNumber}`}</PrLink>
-            {flowF ? null : <span className={draft}>draft</span>}
+            <PrLink pr={{ url: prUrl, merged_at: run.pr?.merged_at }} testId="run-detail.header.pr">{`PR #${prNumber}`}</PrLink>
           </MetaItem>
         )}
         {run.status === 'awaiting_mockup_approval' ? <span data-testid="run-detail.header.pause">{'paused \u00b7 0 tokens'}</span> : null}

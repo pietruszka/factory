@@ -57,7 +57,8 @@ function codeHostRepo(options: ApplyCleanOptions, runId: string, path: string, f
 /**
  * Whether the run's worktree is eligible: status is `breach` or `refused` and `ended_at` is set, the latest
  * outcome is `abandoned`, or every plan part has a pull request and each of them has a parseable merge time. A `needs_human` run with open process rows
- * waits for a login, so its dev server still uses the worktree. No file time is read.
+ * waits for a login, so its dev server still uses the worktree. No file time is read. Each merge time is saved as a
+ * `pr_merged` event, and a saved one is not asked for again.
  */
 async function worktreeDue(options: ApplyCleanOptions, run: RetentionRun, path: string): Promise<Verdict> {
   const { reader, codeHost } = options;
@@ -77,11 +78,17 @@ async function worktreeDue(options: ApplyCleanOptions, run: RetentionRun, path: 
   if (!complete) return { due: false };
   // The run stores a bare repo name. gh needs host/owner/name, which is the worktree's origin.
   const repo = codeHostRepo(options, run.run_id, path, run.repo);
-  for (const { number } of drafts) {
+  let due = true;
+  for (const { number, merged_at: saved } of drafts) {
+    if (saved !== undefined) continue;
     try {
       const { mergedAt } = await codeHost.fetchPullRequest(repo, number);
       const merged = jsonText.safeParse(mergedAt);
-      if (!merged.success || !Number.isFinite(Date.parse(merged.data))) return { due: false };
+      if (merged.success && Number.isFinite(Date.parse(merged.data))) {
+        options.log.appendEvent({ run_id: run.run_id, type: 'pr_merged', payload: { number, merged_at: merged.data } });
+      } else {
+        due = false;
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const fallback = 'Check access to the code host, then run `factory clean` again. The worktree was left in place.';
@@ -94,7 +101,7 @@ async function worktreeDue(options: ApplyCleanOptions, run: RetentionRun, path: 
       };
     }
   }
-  return { due: true };
+  return { due };
 }
 
 /** The work-repo checkout a worktree was made from, or a reason it cannot be found. */

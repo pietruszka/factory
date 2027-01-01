@@ -103,7 +103,7 @@ function detailLine(type: string | null, payload: unknown): string | null {
     const status = textOf(body.status);
     return name === null || status === null ? null : `${name} \u00b7 ${status}`;
   }
-  if (type === 'draft_pr') return typeof body.number === 'number' ? `PR #${String(body.number)}` : null;
+  if (type === 'draft_pr' || type === 'pr_merged') return typeof body.number === 'number' ? `PR #${String(body.number)}` : null;
   if (type === 'review') return textOf(body.verdict);
   if (type === 'loop') return textOf(body.kind);
   if (type === 'part_started') return `part ${String(body.part)} of ${String(body.total)} \u00b7 ${String(body.title)}`;

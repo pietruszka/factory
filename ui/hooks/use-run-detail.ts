@@ -50,6 +50,9 @@ const flowStateSchema = z.object({
   }).nullable(),
 }).nullable().default(null);
 
+/** `merged_at` is absent until `factory clean` saw the merge, so absent does not mean that it is open. */
+const prSchema = z.object({ number: z.number(), url: z.string().optional(), merged_at: z.string().optional() });
+
 const runSchema = z.object({
   run_id: z.string(),
   ticket: z.string().nullable(),
@@ -69,7 +72,7 @@ const runSchema = z.object({
   approval_from: z.string().nullable(),
   approved_line: z.string().nullable(),
   approval_ended_at: z.string().nullable(),
-  pr: z.object({ number: z.number(), url: z.string().optional() }).nullable(),
+  pr: prSchema.nullable(),
   fix_loops: z.object({ count: z.number(), cap: z.number().nullable() }),
   totals: usageSchema,
   /** Empty for a plan with one part. */
@@ -81,7 +84,7 @@ const runSchema = z.object({
     fix_loops: z.object({ count: z.number(), cap: z.number().nullable() }),
     duration: z.string().nullable(),
     usage: usageSchema,
-    pr: z.object({ number: z.number(), url: z.string().optional() }).nullable(),
+    pr: prSchema.nullable(),
     /** Set only for a part that a later one followed. The map of the latest part is `flow_state` of the run. */
     flow_state: flowStateSchema,
   })).default([]),

@@ -66,7 +66,7 @@ function PartRow({ part }: { part: DetailRun['parts'][number] }) {
       <td className={own} />
       <td className={own} data-testid={`${prefix}.state`}><StatusBadge tone={PART_TONES[part.state]} size="log" dot>{part.state}</StatusBadge></td>
       <td className={own}>
-        {part.pr === null ? null : <><PrLink pr={part.pr} testId={`${prefix}.pr`}>{`PR #${part.pr.number}`}</PrLink>{' '}<span className={draft}>{'draft \u00b7 '}</span></>}
+        {part.pr === null ? null : <><PrLink pr={part.pr} testId={`${prefix}.pr`}>{`PR #${part.pr.number}`}</PrLink><span className={draft}>{' \u00b7 '}</span></>}
         <span className={draft} data-testid={`${prefix}.fix-loops`}>{part.state === 'pending' ? 'not started' : `fix loops ${fixLoopCount(part.fix_loops)}`}</span>
       </td>
     </tr>

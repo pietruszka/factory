@@ -53,29 +53,39 @@ export function builtParts(reader: EventLogReadOnly, runId: string): BuiltPart[]
   );
 }
 
+/** A saved draft pull request. `merged_at` is absent while factory does not know of a merge. */
+export type SavedDraft = EventPayload<'draft_pr'> & { merged_at?: string };
+
 interface SavedDrafts {
   /** The latest one per part, in the order they opened. */
-  drafts: EventPayload<'draft_pr'>[];
+  drafts: SavedDraft[];
   /** Whether every part has one. */
   complete: boolean;
 }
 
 /** `draftPrs` over the events of one run in id order. */
 export function draftPrsOf(rows: readonly EventRow[], read: typeof readPresentPayload | typeof readTolerantPayload): SavedDrafts {
-  const byPart = new Map<number, EventPayload<'draft_pr'>>();
+  const byPart = new Map<number, SavedDraft>();
+  const merged = new Map<number, string>();
   let total = 1;
   for (const row of rows) {
     if (row.type === 'part_started') total = read(row, 'part_started')?.total ?? total;
     const draft = row.type === 'draft_pr' ? read(row, 'draft_pr') : undefined;
     if (draft !== undefined) byPart.set(draft.part ?? 1, draft);
+    const merge = row.type === 'pr_merged' ? read(row, 'pr_merged') : undefined;
+    if (merge !== undefined) merged.set(merge.number, merge.merged_at);
   }
-  return { drafts: [...byPart.values()], complete: byPart.size >= total };
+  const drafts = [...byPart.values()].map((draft): SavedDraft => {
+    const mergedAt = merged.get(draft.number);
+    return mergedAt === undefined ? draft : { ...draft, merged_at: mergedAt };
+  });
+  return { drafts, complete: byPart.size >= total };
 }
 
 /** The saved draft pull requests of a run. */
 export function draftPrs(reader: EventLogReadOnly, runId: string): SavedDrafts {
   return draftPrsOf(
-    reader.query("SELECT type, payload_json FROM events WHERE run_id = ? AND type IN ('part_started', 'draft_pr') ORDER BY id", runId),
+    reader.query("SELECT type, payload_json FROM events WHERE run_id = ? AND type IN ('part_started', 'draft_pr', 'pr_merged') ORDER BY id", runId),
     readPresentPayload,
   );
 }

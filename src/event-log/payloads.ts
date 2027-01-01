@@ -91,6 +91,8 @@ export const EVENT_PAYLOAD_SCHEMAS = {
     /** The plan part it holds. Absent for a plan with one part. */
     part: z.number().int().min(1).optional(),
   }),
+  /** Written once per pull request by `factory clean`, when the code host gives its merge time. */
+  pr_merged: z.strictObject({ number: z.number().int().min(1), merged_at: text }),
   /** Only for a plan with several parts, once every part has its draft. `number` is null when the code host has no stacks for the repository. */
   pr_stack: z.strictObject({ number: z.number().int().min(1).nullable() }),
   ticket_check: z.strictObject({

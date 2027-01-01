@@ -63,6 +63,15 @@ test('a skipped explorer is skipped in a passed run, and the merge is left to th
   expect(state.steps?.slice(-4)).toEqual(['explore skipped', 'draft-pr done', 'passed done', 'merge pending']);
 });
 
+test('the merge is done once every pull request of the run is saved as merged', () => {
+  const part = (number: number) => at('draft_pr', { number, part: number });
+  const merged = (number: number) => at('pr_merged', { number, merged_at: '2027-01-01T10:00:00.000Z' });
+  const events = [move('opening_pr'), at('part_started', { part: 2, total: 2, title: 'Piece 2', base_commit: 'abc' }), part(1), part(2), merged(1)];
+
+  expect(flowOf('A', 'passed', [], inOrder(...events)).steps?.at(-1)).toBe('merge pending');
+  expect(flowOf('A', 'passed', [], inOrder(...events, merged(2))).steps?.at(-1)).toBe('merge done');
+});
+
 test('a change request on a mockup opens the approval again', () => {
   const asked = inOrder(move('awaiting_mockup_approval'), move('changes_requested'));
   const asking = flowOf('C', 'changes_requested', [done('grill'), done('mockup-v1'), done('grill-v2', 'running')], asked);

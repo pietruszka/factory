@@ -191,6 +191,7 @@ const MERGE: FlowStep = {
   by: 'human',
   about: 'The owner reviews the diff and merges the draft PR.',
   during: [],
+  event: 'pr_merged',
   aboutParts: 'The owner reviews and merges the draft PRs.',
 };
 
