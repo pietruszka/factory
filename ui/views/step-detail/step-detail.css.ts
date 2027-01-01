@@ -2296,6 +2296,9 @@ export const checkTitle = style({
   fontWeight: 600,
 });
 
+// A round of one line after a titled group is not part of that group.
+globalStyle(`${roundBlock}:has(${checkTitle}) + ${roundBlock}`, { marginTop: '8px' });
+
 export const actionRow = style({
   display: 'flex',
   alignItems: 'baseline',
@@ -2318,7 +2321,7 @@ export const actionRow = style({
 globalStyle(`button${actionRow}`, { cursor: 'pointer' });
 globalStyle(`${actionRow}[data-look="plain"] > :first-child`, { width: '66px' });
 
-export const roundName = style({ width: '48px', flexShrink: 0, color: vars.color.muted, fontFamily: vars.font.mono, fontSize: vars.fontSize.sm, fontWeight: 400, whiteSpace: 'nowrap' });
+export const roundName = style({ width: '60px', flexShrink: 0, color: vars.color.muted, fontFamily: vars.font.mono, fontSize: vars.fontSize.sm, fontWeight: 400, whiteSpace: 'nowrap' });
 
 export const timeChip = style({
   minWidth: '68px',
