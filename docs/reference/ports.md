@@ -155,6 +155,7 @@ flowchart TD
 The diagram is the life of one session: the origin rule and the cleanup are in the session, and only `connect` and the page calls are in the driver.
 
 - `snapshot` is the accessibility tree with refs such as `[ref=e2]`. `click`, `type` and `press` take such a ref and refuse anything else. `press` focuses the element and presses one of `KEYS`, without a modifier.
+- A new snapshot gives an element whose name changed a new ref, such as a button that says "Hide" after "Show". `snapshot(keep)` takes the refs of the snapshot before that must still work. A kept element that left the page fails at once.
 - Only the origin of `url` (`ui.url`) is allowed. A top-level navigation elsewhere is blocked, and after every action the main frame URL is checked again, because a server redirect gets past the block. Both are `ui_navigation_refused`, which names the origin and path only, and the snapshot of a foreign page is never returned.
 - A frame of another origin is stopped without a refusal; `about:`, `data:` and `blob:` frames load. A frame whose server redirects to another origin still gets through, so its content can be in the snapshot of the page and its elements can be clicked. Images, scripts and other requests are not blocked.
 - A new tab is closed and its URL is opened in the one page, so a POST body and `window.opener` are lost. A tab that ends on another origin is refused like a link. Dialogs (`alert`, `confirm`, `beforeunload`) are accepted.

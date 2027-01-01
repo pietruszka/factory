@@ -127,6 +127,65 @@ describe('the explorer', () => {
     expect([box.prompt(0), box.prompt(1), JSON.stringify(box.payloads('explorer')), JSON.stringify(box.rows())].filter((text) => text.includes('zq9'))).toEqual([]);
   });
 
+  test('the model is shown the page after every action of its reply, and the refs that are still to come keep working', async () => {
+    const secret = 'zq9SECRETvalue0123456789';
+    const kept: unknown[] = [];
+    const pages = createFakeBrowserDriver({
+      links: { e2: `${HOME}open`, e3: `${HOME}done` },
+      snapshots: { [HOME]: '- text: start', [`${HOME}open`]: `- button "Edit" [ref=e7]: ${secret}`, [`${HOME}done`]: '- text: nothing done [ref=e8]' },
+    });
+    const box = arrange({
+      pages: withPage(pages, (page) => ({
+        snapshot: (keep) => {
+          kept.push(keep);
+          return page.snapshot(keep);
+        },
+      })),
+      replies: [
+        { actions: [{ action: 'click', ref: 'e2' }, { action: 'click', ref: 'e3' }, { action: 'navigate', url: '/open' }, { action: 'click', ref: '#bad' }], verdicts: [] },
+        click('e3'),
+        seen(1, 2),
+      ],
+    });
+    box.state.fx.sb.env.MY_API_TOKEN = secret;
+
+    await box.explore();
+
+    const [earlier, last] = box.prompt(1).split('Everything below is the page snapshot:\n');
+    expect(earlier).toMatch(/The page after click e2, before the next action:\n- button "Edit": .+\nThe page after click e3, before the next action:\n- text: nothing done\nThe page after navigate \/open, before/);
+    expect(last).toContain('- button "Edit" [ref=e7]');
+    expect(box.prompt(1)).not.toContain('zq9');
+    // The session drops what is no ref.
+    expect(kept).toEqual([[], ['e3'], [], [], [], []]);
+    expect(box.prompt(2)).not.toContain('before the next action');
+  });
+
+  test('the pages between two actions share the length of one page, and a cut one says so', async () => {
+    const box = arrange({
+      pages: createFakeBrowserDriver({ snapshots: { [HOME]: 'p'.repeat(15_000) } }),
+      replies: [{ actions: Array(3).fill({ action: 'press', ref: 'e1', key: 'Tab' }), verdicts: [] }, seen(1, 2)],
+    });
+
+    await box.explore();
+
+    expect(box.prompt(1).match(/p{1000,}/g)?.map(({ length }) => length)).toEqual([10_000, 10_000, 15_000]);
+    expect(box.prompt(1).match(/\(The page goes on\.\)/g)).toHaveLength(2);
+  });
+
+  test('a page that cannot be read between two actions ends the reply, and the model is told', async () => {
+    const pages = createFakeBrowserDriver({ snapshots: { [HOME]: '- text: start' } });
+    let reads = 0;
+    const box = arrange({
+      pages: withPage(pages, (page) => ({ snapshot: (keep) => ((reads += 1) === 2 ? Promise.reject(new Error('it moved')) : page.snapshot(keep)) })),
+      replies: [{ actions: [{ action: 'click', ref: 'e1' }, { action: 'click', ref: 'e2' }], verdicts: [] }, seen(1, 2)],
+    });
+
+    await box.explore();
+
+    expect(pages.actions).toEqual([`goto ${HOME}`, 'click e1']);
+    expect(box.prompt(1)).toContain('click e1: done\nread the page: Reading the page failed: it moved');
+  });
+
   test('a page that does not load is left for the start page, and the check goes on', async () => {
     const box = arrange({
       pages: createFakeBrowserDriver({ links: { e2: `${HOME}dead` }, down: [`${HOME}dead`], snapshots: { [HOME]: '- text: start page' } }),
