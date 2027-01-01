@@ -1,13 +1,14 @@
 import { EmptyPanel } from '../../components/empty-state';
 import { Panel } from '../../components/panel';
 import { SectionHeader } from '../../components/section-header';
-import { attemptsOf, localClock, videoClock } from '../../format';
+import { attemptsOf, DASH, localClock, videoClock } from '../../format';
 import type { ExplorerAttempt, ExplorerBody } from '../../hooks/use-explorer';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { StepsJson } from './explorer-files';
 import { nameOf } from './round-title';
 import { actionName, actionResult, actionRow, attemptGroups, emptyBox, explorePlain, groupHead, groupTitle, note, playingLabel, roundBlock, roundName, timeChip } from './step-detail.css';
-import { leadIn, type Player } from './use-player';
+import type { Player } from './use-player';
+import { leadIn } from './video-parts';
 
 type Action = ExplorerBody['actions'][number];
 
@@ -21,12 +22,12 @@ function titleOf({ attempt, status, exit_reason }: ExplorerAttempt, { state, che
   return { tone: 'accent', title: `ATTEMPT ${attempt}${rounds}` };
 }
 
-function Row({ item, first, playing, onShow }: { item: Action; first: boolean; playing: boolean; onShow?: (seconds: number) => void }) {
+function Row({ item, first, playing, clock, onShow }: { item: Action; first: boolean; playing: boolean; clock: string; onShow?: (seconds: number) => void }) {
   const name = nameOf(item);
   const cells = (
     <>
       <span className={roundName}>{first ? `round ${item.round}` : ''}</span>
-      {onShow === undefined || item.at_ms === null ? null : <span className={timeChip} data-state={playing ? 'playing' : undefined}>{videoClock(item.at_ms / 1000)}</span>}
+      {onShow === undefined || item.at_ms === null ? null : <span className={timeChip} data-state={playing ? 'playing' : undefined}>{clock}</span>}
       <span className={actionName}>{name}</span>
       {playing && first ? <span className={playingLabel}>{'\u25b6 playing'}</span> : null}
       <span className={actionResult} data-variant={item.result === 'done' ? 'ok' : 'amber'}>{item.result}</span>
@@ -35,7 +36,7 @@ function Row({ item, first, playing, onShow }: { item: Action; first: boolean; p
   const at = item.at_ms;
   return onShow === undefined || at === null
     ? <div className={actionRow} data-look="plain">{cells}</div>
-    : <button type="button" className={actionRow} aria-current={playing || undefined} aria-label={`round ${item.round}, ${name}, ${item.result}, show the video at ${videoClock(at / 1000)}`} onClick={() => onShow(leadIn(at))}>{cells}</button>;
+    : <button type="button" className={actionRow} aria-current={playing || undefined} aria-label={`round ${item.round}, ${name}, ${item.result}, show the video at ${clock}`} onClick={() => onShow(leadIn(at))}>{cells}</button>;
 }
 
 export function ExplorerActions({ run, explorer, player }: { run: DetailRun; explorer: ExplorerBody; player: Player }) {
@@ -75,7 +76,7 @@ export function ExplorerActions({ run, explorer, player }: { run: DetailRun; exp
                   return (
                     <div key={round} className={roundBlock} data-state={playing ? 'playing' : undefined} data-testid={`step-detail.explorer.round.${attempt.attempt}-${round}`}>
                       {own.filter((action) => action.round === round).map((item, index) => (
-                        <Row key={`${item.action}-${String(index)}`} item={item} first={index === 0} playing={playing} onShow={onShow} />
+                        <Row key={`${item.action}-${String(index)}`} item={item} first={index === 0} playing={playing} clock={item.at_ms === null ? DASH : videoClock(player.clockAt(attempt.attempt, item.at_ms))} onShow={onShow} />
                       ))}
                     </div>
                   );
