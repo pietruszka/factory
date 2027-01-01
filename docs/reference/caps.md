@@ -46,7 +46,7 @@ After each step, `normaliseUsage` produces the dollar figure and flags it. `runS
 | `reported` | The CLI reported a numeric cost. A reported `0` (for example a free model) is a reported zero. |
 | `estimated` | No reported cost, but reported tokens that the config `rate_table` can price. |
 
-A priced `usage` row also stores `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, `context_used` and `context_window`. A component the CLI did not report is null, not zero. The dollar estimate still folds reasoning into output. An unpriced step still writes no row.
+A priced `usage` row also stores `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, `context_used` and `context_window`. A component the CLI did not report is null, not zero. `output_tokens` leaves reasoning out. The `agent` CLI includes reasoning in the output it reports, so the `cursor-agent` adapter subtracts it; OpenCode already reports the two apart. The dollar estimate adds both at the output rate, so each token is priced once. An unpriced step still writes no row.
 
 Estimates use the merged config `rate_table`, not the built-in table used by the adapter tests. The factory does not invent a price: a model with no entry, or a null rate for a token kind that was used, cannot be priced. The caps enforce on whichever figure was produced. The run report (see [Run folder](/reference/run-folder)) keeps splitting the two totals.
 
