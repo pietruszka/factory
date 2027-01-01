@@ -5,7 +5,7 @@ import { EditorProvider } from '../../components/editor-link';
 import { QueryGate } from '../../components/empty-state';
 import { TabBar, TabButton } from '../../components/tab-bar';
 import { useConversation } from '../../hooks/use-conversation';
-import { useRunDetail } from '../../hooks/use-run-detail';
+import { useRunDetail, type DetailStep } from '../../hooks/use-run-detail';
 import { useRunStep } from '../../hooks/use-run-step';
 import { useServer } from '../../hooks/use-server';
 import { useScreenshots } from '../../hooks/use-screenshots';
@@ -29,12 +29,24 @@ export function StepDetail() {
 
 function WorkerStep() {
   const { runId = '', step = '', attempt } = useParams();
-  const { tab, shot, setTab, viewShots, openShot, closeShot } = useStepTab(step);
   const runDetail = useRunDetail(runId);
   const run = runDetail.data?.run ?? null;
   const attempts = run === null ? [] : attemptsOf(run.steps, step);
   const row = attempt === undefined ? attempts.at(-1) : attempts.find((item) => item.attempt === Number(attempt));
   const resolved = attempt ?? (row === undefined ? null : String(row.attempt));
+  return <StepAttempt key={`${runId}/${step}/${resolved}`} runId={runId} step={step} resolved={resolved} runDetail={runDetail} row={row} />;
+}
+
+/** The page of one attempt. Its key drops the log's filter and pause when the run, step or attempt changes. */
+function StepAttempt({ runId, step, resolved, runDetail, row }: {
+  runId: string;
+  step: string;
+  resolved: string | null;
+  runDetail: ReturnType<typeof useRunDetail>;
+  row: DetailStep | undefined;
+}) {
+  const { tab, shot, setTab, viewShots, openShot, closeShot } = useStepTab(step);
+  const run = runDetail.data?.run ?? null;
   const stepDetail = useRunStep(runId, step, resolved, run?.status ?? null);
   const conversation = useConversation(runId, step, resolved, tab === 'conversation');
   const screenshots = useScreenshots(runId, step, resolved, row?.status ?? null, row?.ended_at ?? null);

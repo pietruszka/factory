@@ -85,7 +85,10 @@ export function ConversationView(props: {
   const rows = rowsFrom(body.records);
   const counts = countsOf(rows);
   const filtered = rows.filter((row) => keep(row, filter));
-  const view = folded(filtered, foldOpen);
+  // While paused, the fold stays where it was, so a new line does not move the rows being read.
+  const pending = props.scroll.pending;
+  const settled = pending === 0 ? filtered.length : rowsFrom(body.records.slice(0, -pending)).filter((row) => keep(row, filter)).length;
+  const view = folded(filtered, foldOpen, settled);
   const prompt = promptOf(body.records);
   const hasResult = rows.some((row) => row.key === 'result');
   const stopped = !hasResult && (props.exitReason === 'timeout' || props.exitReason === 'killed' || props.runStatus === 'needs_human');
