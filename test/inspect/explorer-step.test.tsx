@@ -119,7 +119,7 @@ test('a finished check opened from run detail shows every verdict, the actions, 
     expect(text(`${E}.criterion.${ac}.note`)).toBe(note);
   });
   expect(text(`${E}.actions.attempt-1`)).toContain('ATTEMPT 1 · 3 ROUNDS');
-  expect(text(`${E}.round.1-2`)).toBe('round 20:03click e1done0:04click e2ui_action_failed');
+  expect(text(`${E}.round.1-2`)).toBe('round 20:03.000click e1done0:04.000click e2ui_action_failed');
   expect([text(`${E}.file.steps`), text(`${E}.file.trace-1`), text(`${E}.file.video-1`)].map((row) => row.split(/[A-Z]/)[0])).toEqual(['explore/steps.json', 'explore/trace.zip', 'explore/video.webm']);
   expect([text(`${E}.usage.rounds`), text(`${E}.usage.minutes`), text(`${E}.usage.usd`)]).toEqual(['3/ 15 rounds', '1m 18s/ 10m 0s', '$0.21/ $1.50']);
   expect(screen.queryByTestId(`${E}.banner`)).toBeNull();
@@ -163,6 +163,26 @@ test('selecting an action seeks the paused video, and the round at the current t
   expect(video().playbackRate).toBe(1);
 });
 
+test('the action of the moment is marked in the list and named on the video', async () => {
+  const deleted = 'click button "Delete"';
+  open(() => ({ actions: [action(0, 100, 'navigate /'), action(1, 30_000, 'click e4', { target: 'button "Add"' }), action(1, 30_250, deleted), action(1, 30_500, deleted)] }));
+  await see(`${E}.recording.time`);
+  const now = () => [text(`${E}.recording.action`), screen.getAllByRole('button', { current: true }).map((row) => row.textContent)];
+  expect(now()).toEqual(['navigate /', ['round 00:00.100navigate /▶ playingdone']]);
+
+  const second = within(screen.getByTestId(`${E}.round.1-1`)).getAllByRole('button')[1];
+  if (second === undefined) throw new Error('no second action');
+  fireEvent.click(second);
+  // Halfway from the action before, so it is this one that is marked.
+  expect(video().currentTime).toBe(30.125);
+  expect(now()).toEqual([deleted, [second.textContent]]);
+  expect(second.textContent).toContain('▶ playing');
+
+  video().currentTime = 30.1;
+  fireEvent.timeUpdate(video());
+  expect(text(`${E}.recording.action`)).toBe('click button "Add"');
+});
+
 test('the video plays without the waits for the model', async () => {
   open(() => ({}));
   await see(`${E}.recording.time`);
@@ -194,7 +214,7 @@ test('the video plays without the waits for the model', async () => {
 test('an action names the element it used, and an older file without it keeps the ref', async () => {
   open(() => ({ actions: [action(1, 200, 'click e1', { target: 'button "Delete $&"' }), action(1, 900, 'type "e5" into f1e2', { target: 'textbox' }), action(1, 1000, 'click e3')] }));
   await see(`${E}.recording.time`);
-  expect(text(`${E}.round.1-1`)).toBe('round 10:00click button "Delete $&"▶ playingdone0:00type "e5" into textboxdone0:01click e3done');
+  expect(text(`${E}.round.1-1`)).toBe('round 10:00.200click button "Delete $&"▶ playingdone0:00.900type "e5" into textboxdone0:01.000click e3done');
   clickAction('1-1', /click button "Delete/);
   expect(video().currentTime).toBe(0);
 });

@@ -7,7 +7,14 @@ const AFTER_S = 2;
 const SHORT_S = 1;
 
 /** The place in the video, in seconds, that shows an action happen: just before it starts. */
-export const leadIn = (atMs: number): number => Math.max(0, atMs / 1000 - 0.5);
+const leadIn = (atMs: number): number => Math.max(0, atMs / 1000 - 0.5);
+
+/**
+ * Where each action begins on the page: at its lead-in, or halfway from the action before when that is later. So an
+ * action that follows fast does not take the picture of the one before it.
+ */
+export const startsOf = (atMs: readonly number[]): number[] =>
+  atMs.map((at, index) => Math.max(leadIn(at), (at + (atMs[index - 1] ?? -at)) / 2000));
 
 /** The parts of a video around its actions. Between them the page stands still while the model thinks. */
 export function partsOf(atMs: readonly number[], length: number | null): Part[] {

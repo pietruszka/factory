@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { ExplorerBody } from '../../hooks/use-explorer';
 import { roundTitle } from './round-title';
-import { fileAt, leadIn, partsOf, shownAt } from './video-parts';
+import { fileAt, partsOf, shownAt, startsOf } from './video-parts';
 
 /** Half speed first, because Factory does about four actions in a second. */
 const SPEEDS = [0.5, 1, 1.5, 2];
@@ -30,17 +30,23 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
     const seconds = lengths[number];
     return seconds === undefined || !Number.isFinite(seconds) ? null : seconds;
   };
-  const partsIn = (number: number) => partsOf(actions.flatMap((action) => (action.attempt === number && action.at_ms !== null ? [action.at_ms] : [])), fileLength(number));
+  const timesIn = (number: number): number[] => actions.flatMap((action) => (action.attempt === number && action.at_ms !== null ? [action.at_ms] : []));
+  const partsIn = (number: number) => partsOf(timesIn(number), fileLength(number));
   const parts = partsIn(attempt);
   const time = shownAt(parts, at.attempt === attempt ? at.seconds : 0);
   const plays = (number: number): boolean => attempts.some((item) => item.attempt === number && item.video !== null && item.video.bytes !== null && !broken.includes(item.video.url));
+  const starts = new Map(attempts.flatMap(({ attempt: number }) => {
+    const seconds = startsOf(timesIn(number));
+    return actions.filter((action) => action.attempt === number && action.at_ms !== null).map((action, index) => [action, seconds[index] ?? 0] as const);
+  }));
   // The first action of each round, and of each title in it: a round can run several checks. Actions are saved in order.
   const own = actions.filter((action) => action.attempt === attempt);
   const rounds = own
     .filter((action, index) => own.findIndex(({ round, title }) => round === action.round && title === action.title) === index)
-    .flatMap(({ round, title, at_ms }) => (at_ms === null ? [] : [{ round, seconds: shownAt(parts, leadIn(at_ms)), title: roundTitle(own.filter((action) => action.round === round && action.title === title)) }]));
+    .flatMap((first) => (starts.has(first) ? [{ round: first.round, seconds: shownAt(parts, starts.get(first) ?? 0), title: roundTitle(own.filter((action) => action.round === first.round && action.title === first.title)) }] : []));
+  const begun = (start: number, seconds: number): boolean => Math.round(start * 1000) <= Math.round(seconds * 1000);
   /** The latest of these that had begun at `seconds`. */
-  const roundAt = (seconds: number) => rounds.filter((item) => Math.round(item.seconds * 1000) <= Math.round(seconds * 1000)).at(-1);
+  const roundAt = (seconds: number) => rounds.filter((item) => begun(item.seconds, seconds)).at(-1);
   const lengthOf = (number: number): number | null => {
     const seconds = fileLength(number);
     return seconds === null ? null : shownAt(partsIn(number), seconds);
@@ -107,12 +113,15 @@ export function usePlayer({ attempts, actions }: ExplorerBody) {
     speed,
     rounds,
     round: roundAt(time)?.round ?? null,
+    /** The action at this moment. */
+    action: own.filter((action) => starts.has(action) && begun(shownAt(parts, starts.get(action) ?? 0), time)).at(-1),
     roundAt,
     /** Whether this attempt has a video that can be played. */
     plays,
     unplayable: shown?.video != null && broken.includes(shown.video.url),
-    /** Goes to a place in the file, such as the start of an action. */
+    /** Goes to a place in the file. */
     show,
+    showAction: (action: ExplorerBody['actions'][number]) => show(action.attempt, starts.get(action) ?? 0),
     /** Goes to a place on the timeline. */
     seek: (seconds: number) => show(attempt, fileAt(parts, seconds)),
     /** Where an action is on the timeline of its attempt. */

@@ -6,7 +6,8 @@ import { SectionHeader } from '../../components/section-header';
 import { DASH, videoClock } from '../../format';
 import type { ExplorerBody } from '../../hooks/use-explorer';
 import { NoVideo } from './explorer-files';
-import { attempt as attemptChip, attempts as attemptRow, bigPlay, explorePlain, note, playButton, playerBar, playerBox, playerMark, playerRange, playerScrub, playerStage, playerTime, playerTip, recordingCard, roundOverlay, speedButton } from './step-detail.css';
+import { nameOf } from './round-title';
+import { actionOverlay, attempt as attemptChip, attempts as attemptRow, bigPlay, explorePlain, note, playButton, playerBar, playerBox, playerMark, playerRange, playerScrub, playerStage, playerTime, playerTip, recordingCard, roundOverlay, speedButton } from './step-detail.css';
 import type { Player } from './use-player';
 
 const ID = 'step-detail.explorer.recording';
@@ -54,6 +55,7 @@ function Video({ url, player, several }: { url: string; player: Player; several:
         <span className={roundOverlay} data-testid={`${ID}.now`}>
           {`${several ? `attempt ${attempt} \u00b7 ` : ''}${momentOf(roundAt(time), time)}`}
         </span>
+        {player.action === undefined ? null : <span className={actionOverlay} data-testid={`${ID}.action`}>{nameOf(player.action)}</span>}
         {playing ? null : <span className={bigPlay} aria-hidden="true"><PlayIcon playing={false} /></span>}
       </div>
       <div className={playerBar}>
