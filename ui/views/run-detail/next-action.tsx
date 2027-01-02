@@ -4,6 +4,7 @@ import { CopyButton } from '../../components/copy-button';
 import { EditorLink } from '../../components/editor-link';
 import type { DetailRun } from '../../hooks/use-run-detail';
 import { exitReasonWords, variant } from '../../format';
+import { mergedCount, runPrs } from '../../lib/prs';
 import { PrLink } from './pr-link';
 import { nextBox, nextCommand, nextCopy, nextLabel, nextLinks, nextNote, nextReason, nextRow, nextTitle, prLink } from './run-detail.css';
 
@@ -27,22 +28,34 @@ function stopWords(run: DetailRun, action: Action): Words {
   };
 }
 
+/** Factory learns of a merge only from `factory clean`, so without one the words do not say that the pull request is open. */
+function passedWords(run: DetailRun): Words {
+  const total = runPrs(run).length;
+  const merged = mergedCount(run);
+  if (total === 0) return { title: 'Passed', reason: null, labels: ['Record the result'] };
+  if (merged === total) {
+    return { title: total === 1 ? 'Passed \u00b7 PR merged' : `Passed \u00b7 all ${total} PRs merged`, reason: 'The work has landed.', labels: ['Record the result'] };
+  }
+  return {
+    title: merged > 0 ? `Passed \u00b7 ${merged} of ${total} PRs merged` : `Passed \u00b7 ${total === 1 ? 'PR' : `${total} PRs`} created`,
+    reason: 'Review and merge what is still open. This page shows a merge after the next factory clean.',
+    labels: ['After your review, record the result'],
+  };
+}
+
 function wordsOf(run: DetailRun, action: Action): Words {
   switch (action.kind) {
     case 'approval': return { title: 'Awaiting your approval', reason: 'The plan is ready to read.', labels: ['If the plan is right, run'] };
     case 'approved': return { title: 'Plan approved', reason: 'The build has not started.', labels: ['Start the build'] };
     case 'mockup': return { title: 'Awaiting your mockup approval', reason: 'A mockup version is ready to look at.', labels: ['If it is right, run', 'To ask for changes, run'] };
     case 'gone': return { title: `Process gone \u00b7 status still says ${run.status ?? ''}`, reason: 'The process of this run has ended.', labels: ['Check the run'] };
-    case 'passed': return run.pr === null
-      ? { title: 'Passed', reason: null, labels: ['Record the result'] }
-      : { title: 'Passed \u00b7 draft PR open', reason: 'The work is ready for your review.', labels: ['After your review, record the result'] };
+    case 'passed': return passedWords(run);
     default: return stopWords(run, action);
   }
 }
 
 function Links({ run, action, testId }: { run: DetailRun; action: Action; testId: string }) {
   const step = run.steps.at(-1);
-  const prs = run.parts.flatMap((part) => part.pr ?? []);
   switch (action.kind) {
     case 'approval':
     case 'approved':
@@ -52,7 +65,7 @@ function Links({ run, action, testId }: { run: DetailRun; action: Action; testId
     case 'gone':
       return step === undefined ? null : <Link className={prLink} to={`/runs/${run.run_id}/steps/${step.step}/${step.attempt}?tab=conversation`} data-testid={`${testId}.log`}>{`Log of ${step.step}`}</Link>;
     case 'passed':
-      return (prs.length > 0 ? prs : run.pr === null ? [] : [run.pr]).map((pr) => <PrLink key={pr.number} pr={pr} testId={`${testId}.pr.${pr.number}`}>{`PR #${pr.number}`}</PrLink>);
+      return runPrs(run).map((pr) => <PrLink key={pr.number} pr={pr} testId={`${testId}.pr.${pr.number}`}>{`PR #${pr.number}`}</PrLink>);
     default:
       return action.gate === null ? null : <span data-testid={`${testId}.gate`}><EditorLink root="run" path={action.gate.log_path}>{action.gate.log_path}</EditorLink></span>;
   }

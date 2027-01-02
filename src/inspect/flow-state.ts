@@ -6,6 +6,7 @@ import { runHistoryOfRows } from '../event-log/history.js';
 import { readTolerantPayload, type EventPayload } from '../event-log/payloads.js';
 import { isPhase, STOP_STATUSES } from '../event-log/schema.js';
 import { parseStepName } from '../event-log/step-id.js';
+import { draftPrsOf } from '../run-state/parts.js';
 import { textCell } from './sql-cells.js';
 
 type Row = Record<string, SQLOutputValue>;
@@ -87,6 +88,9 @@ export function flowStateOf({ flow, status, events, steps: rows, approved, fixLo
   const finished = status === 'passed' || status === 'approved';
   const stopped = STOP_STATUSES.some((stop) => stop === status);
 
+  const { drafts, complete } = draftPrsOf(events, readTolerantPayload);
+  const merged = complete && drafts.every((draft) => draft.merged_at !== undefined);
+
   function evidenceOf(step: FlowStep): Evidence {
     const row = rowOf(step);
     if (row !== undefined) return row.status === 'done' ? 'ok' : row.status === 'failed' ? 'bad' : 'none';
@@ -134,7 +138,8 @@ export function flowStateOf({ flow, status, events, steps: rows, approved, fixLo
 
   function stateOf(step: FlowStep, index: number): StepState {
     if (step.by === 'end') return finished ? 'done' : 'pending';
-    if (step.during.length === 0) return 'pending';
+    // The merge is outside the run. `factory clean` saves it.
+    if (step.during.length === 0) return merged ? 'done' : 'pending';
     // The person asked for changes, so the approval is open again.
     if (phase === 'changes_requested' && step.id === 'approval') return 'pending';
     if (step === current) {

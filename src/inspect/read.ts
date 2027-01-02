@@ -8,7 +8,7 @@ import { formatUsdCents } from '../cost/format.js';
 import { fixLoopCap } from '../config/load.js';
 import { RepoFileSchema } from '../config/schema.js';
 import { readYamlConfig } from '../config/yaml.js';
-import { openRunHistory, runHistoryOfRows } from '../event-log/history.js';
+import { openRunHistory } from '../event-log/history.js';
 import type { EventLogReadOnly } from '../event-log/open.js';
 import { isKnownEventType, readPayload, readTolerantPayload } from '../event-log/payloads.js';
 import { FactoryError } from '../platform/errors.js';
@@ -30,6 +30,7 @@ import { textCell, wholeNumber } from './sql-cells.js';
 import type { ProcessTable } from '../ports/process-table.js';
 import { countFixLoops } from '../run-state/fix-loops.js';
 import { partProgress, type PartProgress } from '../run-state/part-progress.js';
+import { draftPrsOf, type SavedDraft } from '../run-state/parts.js';
 import { recoveryOf } from '../run-state/pre-approval-next.js';
 import { runDuration } from '../run-state/run-duration.js';
 import { isPhase } from '../event-log/schema.js';
@@ -177,7 +178,7 @@ interface RunDetail extends RunSummary {
   base_commit: string | null;
   config_hash: string | null;
   summary: string | null;
-  pr: { number: number; url?: string } | null;
+  pr: Pick<SavedDraft, 'number' | 'url' | 'merged_at'> | null;
   fix_loops: { count: number; cap: number | null };
   /** Only for a plan with several parts, once the first one started. */
   parts?: PartJson[];
@@ -208,7 +209,7 @@ interface PartJson extends Pick<PartProgress, 'part' | 'total' | 'title' | 'stat
   /** Null for a part that did not start. */
   duration: string | null;
   usage: UsageJson;
-  pr: { number: number; url?: string } | null;
+  pr: Pick<SavedDraft, 'number' | 'url' | 'merged_at'> | null;
   /** The flow map of a part that a later one followed. Null for the latest part, whose map is the run's, and for one that did not start. */
   flow_state: FlowStateJson | null;
 }
@@ -875,7 +876,7 @@ export async function readRun(options: {
       base_commit: openRunHistory(reader, runId).worktree(readTolerantPayload)?.base_commit ?? nullableCell(row.base_commit),
       config_hash: nullableCell(row.config_hash),
       summary: snapshot?.ticket.summary ?? null,
-      pr: readTolerantPayload(runHistoryOfRows(events).latestDraftPr(), 'draft_pr') ?? null,
+      pr: draftPrsOf(events, readTolerantPayload).drafts.at(-1) ?? null,
       fix_loops: { count: countFixLoops(loops), cap: fixLoops },
       ...(parts.length > 0 && {
         parts: parts.map((progress) => {

@@ -1,11 +1,11 @@
 import type { SQLOutputValue } from 'node:sqlite';
 
-import { readTolerantPayload, type EventPayload } from '../event-log/payloads.js';
+import { readTolerantPayload } from '../event-log/payloads.js';
 import { isPhase } from '../event-log/schema.js';
 import { parseStepName } from '../event-log/step-id.js';
 import type { PlanPart } from '../plan/contract.js';
 import { countFixLoops } from './fix-loops.js';
-import { builtPartsOf, draftPrsOf } from './parts.js';
+import { builtPartsOf, draftPrsOf, type SavedDraft } from './parts.js';
 import { runDuration } from './run-duration.js';
 
 type Row = Record<string, SQLOutputValue>;
@@ -21,7 +21,7 @@ export interface PartProgress {
   fixLoops: number;
   /** Active time. Undefined for a part that did not start. */
   duration: string | undefined;
-  pr: EventPayload<'draft_pr'> | undefined;
+  pr: SavedDraft | undefined;
   /** Its events, without those of a step for the whole ticket, such as `explore-1`. */
   events: Row[];
 }

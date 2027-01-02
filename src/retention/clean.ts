@@ -7,7 +7,7 @@ import { retainWorktree, type RetentionRun } from './worktrees.js';
 export interface ApplyCleanOptions {
   env: NodeJS.ProcessEnv;
   deps: Deps;
-  /** Write side of the event log, for `worktree_removed` events only. */
+  /** Write side of the event log, for `worktree_removed` and `pr_merged` events only. */
   log: EventLog;
   reader: EventLogReadOnly;
   codeHost: CodeHost;

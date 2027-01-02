@@ -7,6 +7,7 @@ import { SectionHeader } from '../../components/section-header';
 import { StatusBadge } from '../../components/status-badge';
 import { hashEnds, span, splitCost, variant } from '../../format';
 import type { DetailRun } from '../../hooks/use-run-detail';
+import { mergedCount, runPrs } from '../../lib/prs';
 import { edgesOf, STATE_MARKS, stateOfAll, stepTitle, type FlowView, type ShownStep } from '../../lib/flow';
 import { FlowArrows } from './flow-arrows';
 import {
@@ -50,7 +51,7 @@ function footOf(step: ShownStep, view: FlowView, run: DetailRun, part: number | 
   const used = step.used === null ? '' : `${step.used} / ${step.cap ?? '\u2013'} used`;
   switch (step.state) {
     case 'pending':
-      if (step.during.length === 0) return 'human handoff';
+      if (step.during.length === 0) return mergedCount(run) > 0 ? `${mergedCount(run)} of ${runPrs(run).length} merged` : 'human handoff';
       return [view.stop === null ? 'pending' : 'not reached', ...(step.loop === undefined ? [] : [used])].join(' \u00b7 ');
     case 'skipped':
       return step.detour === undefined ? 'skipped' : 'not needed';
@@ -65,6 +66,7 @@ function footOf(step: ShownStep, view: FlowView, run: DetailRun, part: number | 
     case 'done': {
       if (step.id === 'approval') return run.approval_wait === null ? 'approved' : `approved \u00b7 ${run.approval_wait} wait`;
       if (part !== undefined && step.event === 'draft_pr') return `done \u00b7 ${run.parts.filter(({ pr }) => pr !== null).length} draft PRs`;
+      if (step.event === 'pr_merged') return 'merged';
       const rows = rowsOf(step, run, part);
       const only = rows[0];
       if (only === undefined) {

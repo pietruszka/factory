@@ -52,7 +52,7 @@ The mockups route serves a PNG only for the drawing that exported it, only when 
 
 ```mermaid
 flowchart LR
-  events["part_started, part_committed, draft_pr"] --> progress["partProgress in src/run-state/part-progress.ts"]
+  events["part_started, part_committed, draft_pr, pr_merged"] --> progress["partProgress in src/run-state/part-progress.ts"]
   plan["parts of plan.md"] --> progress
   progress --> read["readRun parts"]
   progress --> report["report.md"]
@@ -64,7 +64,7 @@ The page and `report.md` read the same rows, so their part costs match. Each ent
 
 - `state` is `done` once the review approved the part, `running` while the run is in a phase, `failed` for `needs_human` and `breach`, `stopped` for any other stop, and `pending` for a part that did not start. The title of a pending part comes from `plan.md`.
 - `usage` and `duration` cover the work of the part. A step for the whole ticket, such as `explore-1`, is not in the last part. `duration` is null for a pending part.
-- `pr` is the draft of that part, or null.
+- `pr` is the draft of that part, with `merged_at` once it is known to be merged, or null.
 - `flow_state` is the [flow map](#flow-tab) of a part that a later part followed. It is null for the latest part, whose map is `flow_state` of the run, and for a part that did not start.
 
 The Steps table puts a row with these figures above the steps of each part (`p2-build` belongs to part 2). Steps after the last part are under `Whole ticket`. The header names the part a run is in or stopped in, links every pull request, and shows the fix loops of all parts with `max <cap> per part`. On `GET /api/list` a run with more than one pull request has `prs`, every number, and the card says `3 PRs`. The search finds each number. `fix_loops.per_part` is `true` when the cap counts per part, and the card then leaves the cap out.
@@ -128,7 +128,7 @@ A missing `factory.db` still answers `{"schema_version":1,"runs":[],"active":{"c
 
 `GET /api/runs/<id>` adds `steps`, `processes`, `approvals`, `outcomes` and `gaps` to `run_id`, `ticket`, `repo`, `flow`, `status`, `last_event_at`, `cost` and `stale`, plus `started_at`, `ended_at`, `tier`, `base_commit`, `config_hash`, `summary`, `pr`, `fix_loops`, `duration`, `approval_wait`, `approval_from`, `approved_line`, `approval_ended_at`, `marks`, `flow_state`, [`next_action`](#next-action-box) and `totals`. SQL NULL is JSON `null`. `base_commit` is the commit the run started from, also after a resume. When `stale` is true, `duration` ends at `last_event_at`, and `next_action` says that the process is gone. `schema_version` stays `1`. Steps are in insert order: `step`, `attempt`, `role`, `model`, `purpose`, `exit_reason`, `status`, `started_at`, `ended_at` and `usage`. `exit_reason` and `purpose` are the stored values, or null. Processes are `pid`, `command`, `step`, `started_at`, `ended_at`. Approvals are `plan_hash`, `approver`, `client`, `approved_at`. Outcomes are `outcome`, `reason`, `recorded_at`, oldest first.
 
-`summary` is `ticket.summary` from `ticket.json`, or null when that file is missing. `pr` is the latest `draft_pr` (`number`, and `url` when the payload has one), or null. `fix_loops` is `{ "count", "cap" }`, the same count and cap as the run list. `duration` is active time. The end is `nowIso` while the status is a phase, even when `ended_at` still holds an earlier stop. Otherwise the end is `ended_at` and the clock is ignored. Stopped time, from a `run_status` whose `to` is not a phase until the next whose `to` is a phase, is subtracted. Time in `awaiting_approval` counts, because that status is a phase. The words for a missing end or an unparseable pair stay `not finished (no end time recorded)` or `unknown (the start and end times do not form a duration)`. `approved_line` is `approved` when `readPlanApproval` finds an `approvals.plan_hash` equal to `approvalHash` of `runs/<runId>/plan.md`. The read-only handle does not require `plan.approved` for that line. The approval on the plan step's page goes on with ` · next: factory run <ticket>` while the run is `awaiting_approval`. The time is the latest matching `approved_at`, and that is `approval_ended_at`. No `plan.md`, or no matching hash, leaves both null. `approval_wait` is that matching `approved_at` minus the `started_at` of the latest `run_status` whose payload `to` is `awaiting_approval` and whose `started_at` is at or before that approval. No match, no such status event, or a negative pair is null. The words are the same clock words (`4m 12s`), with no clock fallback. `approval_from` is that same `started_at` when a matching approval exists. With no match it is the latest `run_status` whose payload `to` is `awaiting_approval`, or null. `marks` lists `route`, `gate`, `verifier` and `draft_pr` events whose payload parses, in id order. A parse failure stays a gap and is left out. `preflight` is not a mark. Each mark is `id`, `type`, `started_at`, `ended_at`, `status`, `command`, `flow`, `tier`, `verifier`, `outcome` and `number`. Unused fields are null. `ended_at` on a mark stays null until a writer stores it.
+`summary` is `ticket.summary` from `ticket.json`, or null when that file is missing. `pr` is the latest `draft_pr` (`number`, `url` when the payload has one, and `merged_at` when a `pr_merged` event names it), or null. `fix_loops` is `{ "count", "cap" }`, the same count and cap as the run list. `duration` is active time. The end is `nowIso` while the status is a phase, even when `ended_at` still holds an earlier stop. Otherwise the end is `ended_at` and the clock is ignored. Stopped time, from a `run_status` whose `to` is not a phase until the next whose `to` is a phase, is subtracted. Time in `awaiting_approval` counts, because that status is a phase. The words for a missing end or an unparseable pair stay `not finished (no end time recorded)` or `unknown (the start and end times do not form a duration)`. `approved_line` is `approved` when `readPlanApproval` finds an `approvals.plan_hash` equal to `approvalHash` of `runs/<runId>/plan.md`. The read-only handle does not require `plan.approved` for that line. The approval on the plan step's page goes on with ` · next: factory run <ticket>` while the run is `awaiting_approval`. The time is the latest matching `approved_at`, and that is `approval_ended_at`. No `plan.md`, or no matching hash, leaves both null. `approval_wait` is that matching `approved_at` minus the `started_at` of the latest `run_status` whose payload `to` is `awaiting_approval` and whose `started_at` is at or before that approval. No match, no such status event, or a negative pair is null. The words are the same clock words (`4m 12s`), with no clock fallback. `approval_from` is that same `started_at` when a matching approval exists. With no match it is the latest `run_status` whose payload `to` is `awaiting_approval`, or null. `marks` lists `route`, `gate`, `verifier` and `draft_pr` events whose payload parses, in id order. A parse failure stays a gap and is left out. `preflight` is not a mark. Each mark is `id`, `type`, `started_at`, `ended_at`, `status`, `command`, `flow`, `tier`, `verifier`, `outcome` and `number`. Unused fields are null. `ended_at` on a mark stays null until a writer stores it.
 
 `totals` and each step's `usage` sum only `type = 'usage'` rows. `cost` on the run is unchanged and this page does not read it. A `run_status`, `gate`, `verifier`, `route`, `preflight`, `loop` or `draft_pr` row does not make `totals` partial. `cost` inside the bucket uses the same words as the run `cost`, scoped to that bucket. `detail` is `$0.40 reported + $0.25 est.` when both sources have a priced row, otherwise null. `reported_usd` and `estimated_usd` are the dollar sums (0 when none). The five token columns are null when every value is null, otherwise the sum, and nulls add nothing. `context_used` and `context_window` are the pair on the latest usage row in the bucket. A step's `usage` is the usage rows whose `step` and `attempt` match that row. Unmatched usage still counts in `totals`.
 
@@ -148,7 +148,7 @@ A missing `factory.db` still answers `{"schema_version":1,"runs":[],"active":{"c
 | `stop` | `status`, `reason`, `next` (from `run_stop`) and `exit_code`, or null when the run did not stop. `exit_code` is null when another command ended the run |
 | `route` | The payload of the `route` event, with the rule, the decision and the reason, or null |
 
-`state` is `done`, `failed` (a check that sent the run back), `running`, `waiting` (for a person), `stopped`, `skipped` or `pending`. `used` counts the `loop` events of a fix step against `caps.<flow>.fix_loops`, and the attempts of the flow E red run against one more than that. Both are null for any other step. `Owner merges PR` stays `pending`, because the merge is outside the run. With several plan parts the state is that of the latest part that started, so its loops and checks are not mixed with those of an earlier part.
+`state` is `done`, `failed` (a check that sent the run back), `running`, `waiting` (for a person), `stopped`, `skipped` or `pending`. `used` counts the `loop` events of a fix step against `caps.<flow>.fix_loops`, and the attempts of the flow E red run against one more than that. Both are null for any other step. `Owner merges PR` is outside the run. It is `done` once every pull request of the run has a `pr_merged` event, and `pending` before that, with `1 of 3 merged` when only some have one. With several plan parts the state is that of the latest part that started, so its loops and checks are not mixed with those of an earlier part.
 
 ```mermaid
 flowchart LR
@@ -289,6 +289,19 @@ flowchart LR
 | `mockup` | `awaiting_mockup_approval`. The box links the Refinement tab | `factory resume <ticket> --approve` and `factory resume <ticket> --changes --note "..."` |
 | `gone` | The status is a phase, but no process of the run is alive. The box links the log of the last step | `factory status <ticket>` |
 | `passed` | A passed run with no outcome recorded. The box links every draft pull request of the run | `factory outcome <ticket> accepted` |
+
+The page never asks GitHub. [`factory clean`](/reference/clean) saves each merge it sees as a `pr_merged` event. Until then the page does not know whether a pull request is open, so it does not call it a draft. After that `merged` stands next to the pull request, and the title of the `passed` box counts the merged ones.
+
+```mermaid
+flowchart LR
+  gh["GitHub"] -->|"mergedAt"| clean["factory clean: worktreeDue"]
+  clean --> event["pr_merged event"]
+  event --> drafts["draftPrsOf: merged_at"]
+  drafts --> api["GET /api/runs/:id pr, parts, flow_state"]
+  api --> page["NextAction, PrLink, FlowMap"]
+```
+
+The merge time goes from GitHub to the page only through the event log.
 
 `next_action` is null while a run works normally, for an `approved` flow C run, and for a passed run that has an outcome, that a newer run of the ticket replaced, or that is flow F.
 

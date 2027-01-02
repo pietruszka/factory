@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { click } from '../support/click';
-import { runDetailBody } from '../support/inspect-fixtures';
+import { EMPTY_TOTALS, runDetailBody } from '../support/inspect-fixtures';
 import { DEFAULT_SERVER, server } from '../support/msw';
 import { openAt } from '../support/render-routes';
 import { see, text } from '../support/text';
@@ -77,6 +77,30 @@ test('a passed run links its pull requests and asks for the outcome', async () =
   open('/runs/run-1', { pr: pr(7), next_action: { ...ACTION, kind: 'passed', commands: ['factory outcome FE-123 accepted'], exit_code: null } });
   expect(await see(`${NEXT}.command.1`)).toBe('factory outcome FE-123 accepted');
   expect(screen.getByTestId(`${NEXT}.pr.7`).getAttribute('href')).toBe('https://github.com/acme/app/pull/7');
+});
+
+const MERGED = { merged_at: '2027-01-01T10:00:00.000Z' };
+const PASSED = { ...ACTION, kind: 'passed', commands: ['factory outcome FE-123 accepted'], exit_code: null };
+
+test.each([
+  ['an unknown merge', {}, 'Passed · PR created'],
+  ['a merge', MERGED, 'Passed · PR merged'],
+])('%s is in the box and next to the pull request, and never called a draft', async (_, merged, title) => {
+  open('/runs/run-1', { pr: { number: 7, ...merged }, next_action: PASSED });
+  expect(await see(`${NEXT}.title`)).toBe(title);
+  for (const id of [`${NEXT}.pr.7.merged`, 'run-detail.header.pr.merged']) expect(screen.queryByTestId(id) !== null).toBe(merged === MERGED);
+  expect(document.querySelector('header')?.textContent).not.toContain('draft');
+  expect(text(`${NEXT}.command.1`)).toBe('factory outcome FE-123 accepted');
+});
+
+test('a partly merged stack names the merged pull requests', async () => {
+  const part = (n: number, merged: Partial<typeof MERGED>) => ({ part: n, total: 2, title: `Piece ${n}`, state: 'done', fix_loops: { count: 0, cap: 2 }, duration: null, usage: EMPTY_TOTALS, pr: { number: n, ...merged } });
+  open('/runs/run-1', { pr: { number: 2 }, parts: [part(1, MERGED), part(2, {})], next_action: PASSED });
+  expect(await see(`${NEXT}.title`)).toBe('Passed · 1 of 2 PRs merged');
+  for (const prefix of [`${NEXT}.pr`, 'run-detail.header.pr']) {
+    expect(screen.queryByTestId(`${prefix}.1.merged`)).not.toBeNull();
+    expect(screen.queryByTestId(`${prefix}.2.merged`)).toBeNull();
+  }
 });
 
 test('a run that works normally has no box', async () => {

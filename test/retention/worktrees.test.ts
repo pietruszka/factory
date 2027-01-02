@@ -70,6 +70,7 @@ describe('worktree clean: a merge, an abandon, a breach or a refusal is eligible
       fx.log.appendEvent({ run_id: 'run-a', type: 'draft_pr', payload: { number: 40 + part, part } });
       fx.codeHost.script(40 + part, merged);
     };
+    const mergedNumbers = () => eventsOf(fx.reader, 'run-a', 'pr_merged').map(({ payload }) => (payload as { number: number }).number);
     fx.log.appendEvent({ run_id: 'run-a', type: 'part_started', payload: { part: 3, total: 3, title: 'Piece 3', base_commit: fx.repo.baseCommit } });
     open(1);
     open(2);
@@ -81,10 +82,14 @@ describe('worktree clean: a merge, an abandon, a breach or a refusal is eligible
     fx.codeHost.script(43, null);
     expect((await fx.clean()).worktrees_removed).toEqual([]);
     expect(existsSync(run.worktree)).toBe(true);
+    expect(mergedNumbers()).toEqual([41, 42]);
 
     fx.codeHost.script(43, merged);
     expect((await fx.clean()).worktrees_removed).toEqual([{ run_id: 'run-a', path: run.worktree }]);
     expect(existsSync(run.worktree)).toBe(false);
+    expect(mergedNumbers()).toEqual([41, 42, 43]);
+    const fetched = fx.codeHost.calls.flatMap(({ method, args }) => (method === 'fetchPullRequest' ? [(args as { number: number }).number] : []));
+    expect(fetched).toEqual([41, 42, 43, 43]);
     const deleted = fx.codeHost.calls.flatMap(({ method, args }) => (method === 'deleteBranch' ? [(args as { branch: string }).branch] : []));
     expect(deleted).toEqual([1, 2, 3].map((part) => `factory/FE-201-run-a-part-${part}`));
   });
